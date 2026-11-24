@@ -65,19 +65,11 @@ class _HeroState extends State<_Hero> {
       onExit: (_) => setState(() => _hovered = false),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: skin.line2),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x66000000),
-              blurRadius: 40,
-              offset: Offset(0, 18),
-              spreadRadius: -12,
-            ),
-          ],
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
+          boxShadow: skin.shadow,
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
           child: SizedBox(
             height: heroHeight,
             child: LayoutBuilder(
@@ -219,7 +211,7 @@ class _HeroState extends State<_Hero> {
                                   large: true,
                                   label:
                                       '${(progress * 100).round()}% · ${l10n.videoHeroMinutesLeft(_remainingMinutes(item, progress))}',
-                                  color: Colors.white,
+                                  color: skin.accent,
                                 ),
                               ),
                             ],
@@ -305,6 +297,7 @@ class _HeroState extends State<_Hero> {
                         child: AnimatedContainer(
                           duration: DesktopMotion.imageFade,
                           curve: DesktopMotion.spring,
+                          transformAlignment: Alignment.center,
                           transform:
                               _hovered
                                   ? Matrix4.translationValues(0, -4, 0)

@@ -241,10 +241,10 @@ class _PhotoTile extends StatelessWidget {
                             ),
                           ),
                         if (showCaption && !dragging)
-                          // 样例 `.ph-cap`：标题只在悬停时淡入，右下留给收藏心。
+                          // 样例 `.ph-cap`：标题只在悬停时淡入，右下预留给详情按钮。
                           Positioned(
                             left: 12,
-                            right: 36,
+                            right: onInspect != null ? 44 : 16,
                             bottom: 10,
                             child: AnimatedOpacity(
                               duration: DesktopMotion.of(
@@ -262,12 +262,12 @@ class _PhotoTile extends StatelessWidget {
                             ),
                           ),
                         if (showFavorite && photo.favorite && !dragging)
-                          // 样例 `.ph .fav`：右下角白色心形。
+                          // 收藏心形置于右上角，避免与右下角详情按钮重叠。
                           Positioned(
+                            top: 10,
                             right: 10,
-                            bottom: 10,
                             child: Icon(
-                              DesktopIcons.heart,
+                              DesktopIcons.heartFilled,
                               size: 15,
                               color: Colors.white,
                               shadows: const [
@@ -303,7 +303,7 @@ class _PhotoTile extends StatelessWidget {
                           ),
                         if (onInspect != null && !dragging)
                           Positioned(
-                            top: 10,
+                            bottom: 8,
                             right: 10,
                             child: AnimatedOpacity(
                               opacity: hovered ? 1 : 0,
@@ -312,34 +312,42 @@ class _PhotoTile extends StatelessWidget {
                                 DesktopMotion.fast,
                               ),
                               alwaysIncludeSemantics: true,
-                              child: IgnorePointer(
-                                ignoring: !hovered,
-                                child: Tooltip(
-                                  message:
-                                      AppLocalizations.of(
-                                        context,
-                                      ).desktopOpenDetails,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => onInspect!(photo),
-                                    child: Container(
-                                      width: 24,
-                                      height: 24,
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.48,
-                                        ),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.35,
+                              child: AnimatedScale(
+                                scale: hovered ? 1.0 : 0.86,
+                                duration: DesktopMotion.of(
+                                  context,
+                                  DesktopMotion.fast,
+                                ),
+                                curve: DesktopMotion.spring,
+                                child: IgnorePointer(
+                                  ignoring: !hovered,
+                                  child: Tooltip(
+                                    message:
+                                        AppLocalizations.of(
+                                          context,
+                                        ).desktopOpenDetails,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => onInspect!(photo),
+                                      child: Container(
+                                        width: 26,
+                                        height: 26,
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.56,
+                                          ),
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.30,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      child: const Icon(
-                                        DesktopIcons.info,
-                                        size: 13,
-                                        color: Colors.white,
+                                        child: const Icon(
+                                          DesktopIcons.info,
+                                          size: 13,
+                                          color: Colors.white,
+                                        ),
                                       ),
                                     ),
                                   ),

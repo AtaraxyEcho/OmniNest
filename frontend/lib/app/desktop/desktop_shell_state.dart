@@ -20,6 +20,7 @@ class DesktopAppearance {
     this.reduceMotion = false,
     this.compact = false,
     this.dynamicBg = true,
+    this.weatherFahrenheit = false,
   });
 
   final DesktopAccent accent;
@@ -32,12 +33,16 @@ class DesktopAppearance {
   /// 随封面变色的动态背景开关（关闭时全站切至纯净 Plain 背景）。
   final bool dynamicBg;
 
+  /// 天气温标偏好：false 为摄氏（°C / km/h），true 为华氏（°F / mph）。
+  final bool weatherFahrenheit;
+
   DesktopAppearance copyWith({
     DesktopAccent? accent,
     double? ambient,
     bool? reduceMotion,
     bool? compact,
     bool? dynamicBg,
+    bool? weatherFahrenheit,
   }) {
     return DesktopAppearance(
       accent: accent ?? this.accent,
@@ -45,6 +50,7 @@ class DesktopAppearance {
       reduceMotion: reduceMotion ?? this.reduceMotion,
       compact: compact ?? this.compact,
       dynamicBg: dynamicBg ?? this.dynamicBg,
+      weatherFahrenheit: weatherFahrenheit ?? this.weatherFahrenheit,
     );
   }
 
@@ -55,6 +61,7 @@ class DesktopAppearance {
     'reduceMotion': reduceMotion,
     'compact': compact,
     'dynamicBg': dynamicBg,
+    'weatherFahrenheit': weatherFahrenheit,
   };
 
   factory DesktopAppearance.fromPreferences(
@@ -66,6 +73,7 @@ class DesktopAppearance {
     final reduceRaw = json['reduceMotion'];
     final compactRaw = json['compact'];
     final dynamicBgRaw = json['dynamicBg'];
+    final weatherFahrenheitRaw = json['weatherFahrenheit'];
     return DesktopAppearance(
       accent:
           (accentRaw != null && accentRaw.isNotEmpty)
@@ -75,6 +83,10 @@ class DesktopAppearance {
       reduceMotion: reduceRaw is bool ? reduceRaw : fallback.reduceMotion,
       compact: compactRaw is bool ? compactRaw : fallback.compact,
       dynamicBg: dynamicBgRaw is bool ? dynamicBgRaw : fallback.dynamicBg,
+      weatherFahrenheit:
+          weatherFahrenheitRaw is bool
+              ? weatherFahrenheitRaw
+              : fallback.weatherFahrenheit,
     );
   }
 
@@ -86,11 +98,18 @@ class DesktopAppearance {
           ambient == other.ambient &&
           reduceMotion == other.reduceMotion &&
           compact == other.compact &&
-          dynamicBg == other.dynamicBg;
+          dynamicBg == other.dynamicBg &&
+          weatherFahrenheit == other.weatherFahrenheit;
 
   @override
-  int get hashCode =>
-      Object.hash(accent, ambient, reduceMotion, compact, dynamicBg);
+  int get hashCode => Object.hash(
+    accent,
+    ambient,
+    reduceMotion,
+    compact,
+    dynamicBg,
+    weatherFahrenheit,
+  );
 }
 
 final desktopAppearanceProvider =
@@ -106,6 +125,7 @@ class DesktopAppearanceController extends Notifier<DesktopAppearance> {
   static const _reduceKey = 'omninest.desktop.reduceMotion';
   static const _compactKey = 'omninest.desktop.compact';
   static const _dynamicBgKey = 'omninest.desktop.dynamicBg';
+  static const _weatherFahrenheitKey = 'omninest.desktop.weatherFahrenheit';
   static const _syncDebounce = Duration(milliseconds: 250);
 
   bool _loaded = false;
@@ -158,6 +178,7 @@ class DesktopAppearanceController extends Notifier<DesktopAppearance> {
         reduceMotion: prefs.getBool(_reduceKey) ?? false,
         compact: prefs.getBool(_compactKey) ?? false,
         dynamicBg: prefs.getBool(_dynamicBgKey) ?? true,
+        weatherFahrenheit: prefs.getBool(_weatherFahrenheitKey) ?? false,
       );
     } on Object {
       // 离线或无本地存储环境静默保留默认外观。
@@ -210,6 +231,15 @@ class DesktopAppearanceController extends Notifier<DesktopAppearance> {
     await prefs.setBool(_dynamicBgKey, value);
     if (!ref.mounted) return;
     _scheduleRemotePatch(<String, dynamic>{'dynamicBg': value});
+  }
+
+  Future<void> setWeatherFahrenheit(bool value) async {
+    _localModified = true;
+    state = state.copyWith(weatherFahrenheit: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_weatherFahrenheitKey, value);
+    if (!ref.mounted) return;
+    _scheduleRemotePatch(<String, dynamic>{'weatherFahrenheit': value});
   }
 
   /// 从远端重新同步桌面外观偏好，并保留本地待提交变更。
@@ -354,6 +384,7 @@ class DesktopAppearanceController extends Notifier<DesktopAppearance> {
     await prefs.setBool(_reduceKey, appearance.reduceMotion);
     await prefs.setBool(_compactKey, appearance.compact);
     await prefs.setBool(_dynamicBgKey, appearance.dynamicBg);
+    await prefs.setBool(_weatherFahrenheitKey, appearance.weatherFahrenheit);
   }
 }
 

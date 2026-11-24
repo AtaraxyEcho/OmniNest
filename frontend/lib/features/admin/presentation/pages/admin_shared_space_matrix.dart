@@ -16,7 +16,15 @@ String _adminRoleName(AppLocalizations l10n, String role) {
 /// 服务端按角色逐条写入，因此保存前必须确认；保存过程中禁用勾选，
 /// 成功后只失效一次矩阵 provider，避免逐角色刷新造成草稿被回灌。
 class _SharedSpacePermissionSection extends ConsumerStatefulWidget {
-  const _SharedSpacePermissionSection();
+  const _SharedSpacePermissionSection({
+    this.embedded = false,
+    this.readOnly = false,
+    this.highlightRoleCode,
+  });
+
+  final bool embedded;
+  final bool readOnly;
+  final String? highlightRoleCode;
 
   @override
   ConsumerState<_SharedSpacePermissionSection> createState() =>
@@ -237,120 +245,139 @@ class _SharedSpacePermissionSectionState
     final changed = _changed();
     final hasChanges = changed.isNotEmpty;
 
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasChanges) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: skin.accentWash(0.12),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: skin.accentWash(0.32)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: skin.accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  isZh
+                      ? '${changed.length} 项未保存'
+                      : '${changed.length} unsaved',
+                  style: DesktopType.caption(skin.accent),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        DesktopButton(
+          label: isZh ? '还原' : 'Revert',
+          icon: DesktopIcons.undo,
+          variant: DesktopButtonVariant.ghost,
+          onPressed: _saving || !hasChanges ? null : _resetDraft,
+        ),
+        const SizedBox(width: 8),
+        DesktopButton(
+          label: l10n.adminSharedSpaceMatrixSave,
+          icon: DesktopIcons.check,
+          variant: DesktopButtonVariant.primary,
+          busy: _saving,
+          onPressed: _saving || !hasChanges ? null : _save,
+        ),
+      ],
+    );
+    final body = permissionsAsync.when(
+      loading: () => const DesktopSkeletonRows(count: 4),
+      error:
+          (error, _) => DesktopErrorView(
+            message:
+                describeUserFacingError(error, l10n: l10n).displayMessage,
+            onRetry: () => ref.invalidate(sharedSpacePermissionsProvider),
+            minHeightFactor: 0.2,
+          ),
+      data: (permissions) {
+        _syncDraft(permissions);
+        final currentDraft = _draft!;
+        if (currentDraft.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                l10n.adminSharedSpaceMatrixEmpty,
+                style: DesktopType.caption(skin.text3),
+              ),
+            ),
+          );
+        }
+        final roles = currentDraft.values.toList(growable: false);
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 1040 ? 2 : 1;
+            final cardWidth =
+                (constraints.maxWidth - 14 * (columns - 1)) / columns;
+            return Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: [
+                for (final permission in roles)
+                  SizedBox(
+                    width: cardWidth,
+                    child: _DesktopSharedSpaceRoleCard(
+                      permission: permission,
+                      original: _original[permission.roleId] ?? permission,
+                      roleName: _adminRoleName(l10n, permission.roleCode),
+                      capabilities: capabilities,
+                      saving: _saving,
+                      isZh: isZh,
+                      readOnly: widget.readOnly,
+                      highlighted:
+                          widget.highlightRoleCode != null &&
+                          widget.highlightRoleCode == permission.roleCode,
+                      onToggleCapability:
+                          (capability) => setState(() {
+                            _draft![permission.roleId] = capability.toggle(
+                              permission,
+                            );
+                          }),
+                      onSetAll:
+                          (value) => _setAllCapabilities(permission, value),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    if (widget.embedded) {
+      if (widget.readOnly) {
+        return body;
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(alignment: Alignment.centerRight, child: actions),
+          const SizedBox(height: 12),
+          body,
+        ],
+      );
+    }
     return AdminCard(
       title: l10n.adminSharedSpaceMatrixTitle,
       count: draft?.length,
       subtitle: l10n.adminSharedSpaceMatrixSubtitle,
       childGap: 14,
-      action: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (hasChanges) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: skin.accentWash(0.12),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: skin.accentWash(0.32)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: skin.accent,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    isZh
-                        ? '${changed.length} 项未保存'
-                        : '${changed.length} unsaved',
-                    style: DesktopType.caption(skin.accent),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
-          DesktopButton(
-            label: isZh ? '还原' : 'Revert',
-            icon: DesktopIcons.undo,
-            variant: DesktopButtonVariant.ghost,
-            onPressed: _saving || !hasChanges ? null : _resetDraft,
-          ),
-          const SizedBox(width: 8),
-          DesktopButton(
-            label: l10n.adminSharedSpaceMatrixSave,
-            icon: DesktopIcons.check,
-            variant: DesktopButtonVariant.primary,
-            busy: _saving,
-            onPressed: _saving || !hasChanges ? null : _save,
-          ),
-        ],
-      ),
-      child: permissionsAsync.when(
-        loading: () => const DesktopSkeletonRows(count: 4),
-        error:
-            (error, _) => DesktopErrorView(
-              message:
-                  describeUserFacingError(error, l10n: l10n).displayMessage,
-              onRetry: () => ref.invalidate(sharedSpacePermissionsProvider),
-              minHeightFactor: 0.2,
-            ),
-        data: (permissions) {
-          _syncDraft(permissions);
-          final currentDraft = _draft!;
-          if (currentDraft.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28),
-              child: Center(
-                child: Text(
-                  l10n.adminSharedSpaceMatrixEmpty,
-                  style: DesktopType.caption(skin.text3),
-                ),
-              ),
-            );
-          }
-          final roles = currentDraft.values.toList(growable: false);
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 1040 ? 2 : 1;
-              final cardWidth =
-                  (constraints.maxWidth - 14 * (columns - 1)) / columns;
-              return Wrap(
-                spacing: 14,
-                runSpacing: 14,
-                children: [
-                  for (final permission in roles)
-                    SizedBox(
-                      width: cardWidth,
-                      child: _DesktopSharedSpaceRoleCard(
-                        permission: permission,
-                        original: _original[permission.roleId] ?? permission,
-                        roleName: _adminRoleName(l10n, permission.roleCode),
-                        capabilities: capabilities,
-                        saving: _saving,
-                        isZh: isZh,
-                        onToggleCapability:
-                            (capability) => setState(() {
-                              _draft![permission.roleId] = capability.toggle(
-                                permission,
-                              );
-                            }),
-                        onSetAll:
-                            (value) => _setAllCapabilities(permission, value),
-                      ),
-                    ),
-                ],
-              );
-            },
-          );
-        },
-      ),
+      action: actions,
+      child: body,
     );
   }
 
@@ -439,6 +466,8 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
     required this.isZh,
     required this.onToggleCapability,
     required this.onSetAll,
+    this.readOnly = false,
+    this.highlighted = false,
   });
 
   final AdminSharedSpacePermission permission;
@@ -447,6 +476,8 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
   final List<_SharedSpaceCapability> capabilities;
   final bool saving;
   final bool isZh;
+  final bool readOnly;
+  final bool highlighted;
   final ValueChanged<_SharedSpaceCapability> onToggleCapability;
   final ValueChanged<bool> onSetAll;
 
@@ -456,15 +487,16 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
     final enabledCount =
         capabilities.where((cap) => cap.read(permission)).length;
     final allEnabled = enabledCount == capabilities.length;
-    final roleDirty = !permission.sameCapabilities(original);
+    final roleDirty = !readOnly && !permission.sameCapabilities(original);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: skin.raise,
+        color: highlighted ? skin.accentWash(0.08) : skin.raise,
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
         border: Border.all(
-          color: roleDirty ? skin.accentWash(0.42) : skin.line,
+          color:
+              (roleDirty || highlighted) ? skin.accentWash(0.42) : skin.line,
         ),
       ),
       child: Column(
@@ -509,14 +541,15 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
                   ],
                 ),
               ),
-              DesktopLink(
-                label:
-                    allEnabled
-                        ? (isZh ? '清空' : 'Clear')
-                        : (isZh ? '全选' : 'Select all'),
-                trailing: false,
-                onPressed: saving ? null : () => onSetAll(!allEnabled),
-              ),
+              if (!readOnly)
+                DesktopLink(
+                  label:
+                      allEnabled
+                          ? (isZh ? '清空' : 'Clear')
+                          : (isZh ? '全选' : 'Select all'),
+                  trailing: false,
+                  onPressed: saving ? null : () => onSetAll(!allEnabled),
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -525,14 +558,59 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final capability in capabilities)
-                _DesktopCapabilityPill(
-                  label: capability.label,
-                  checked: capability.read(permission),
-                  dirty:
-                      capability.read(permission) != capability.read(original),
-                  enabled: !saving,
-                  onTap: () => onToggleCapability(capability),
-                ),
+                if (readOnly)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color:
+                          capability.read(permission)
+                              ? skin.accentWash(0.10)
+                              : skin.raise2,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color:
+                            capability.read(permission)
+                                ? skin.accentWash(0.32)
+                                : skin.line,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          capability.read(permission)
+                              ? DesktopIcons.check
+                              : DesktopIcons.close,
+                          size: 11,
+                          color:
+                              capability.read(permission)
+                                  ? skin.accent
+                                  : skin.text3.withValues(alpha: 0.45),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          capability.label,
+                          style: DesktopType.caption(
+                            capability.read(permission)
+                                ? skin.text
+                                : skin.text3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  _DesktopCapabilityPill(
+                    label: capability.label,
+                    checked: capability.read(permission),
+                    dirty:
+                        capability.read(permission) != capability.read(original),
+                    enabled: !saving,
+                    onTap: () => onToggleCapability(capability),
+                  ),
             ],
           ),
         ],

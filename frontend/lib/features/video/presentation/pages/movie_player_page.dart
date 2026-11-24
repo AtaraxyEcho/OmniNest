@@ -184,6 +184,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     _windowChromeController = ref.read(windowChromeControllerProvider.notifier);
     // 显式设置音量，确保有声音
     unawaited(_player.setVolume(_volume));
+    unawaited(_loadPersistedSubtitleScale());
     _startHideTimer();
     if (isMobilePlatform) {
       // 租约会同步修改 Provider 状态，延迟到首帧后获取。
@@ -366,7 +367,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                   isFullscreen: isFullscreen,
                   title:
                       item?.title ?? AppLocalizations.of(context).videoUnknown,
-                  subtitle: _episodeContext(item),
+                  subtitle: _topBarSubtitle(item, plan: value),
                   previousEpisode: navigation.previous,
                   nextEpisode: navigation.next,
                 );

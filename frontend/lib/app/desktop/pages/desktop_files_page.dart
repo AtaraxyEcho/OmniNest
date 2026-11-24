@@ -272,26 +272,22 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
     final mainCardBody = Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
-        // 非自定义壁纸态降模糊为高质感半透明实体面板，开启壁纸时再叠加全幅毛玻璃。
-        color:
-            backdropActive
-                ? (skin.isDark ? skin.panel : const Color(0xCCF7F9F6))
-                : skin.panelSolid.withValues(alpha: 0.88),
+        // 严格对齐样例 polish.css:547-549 的 `.fx-main`：深色为低亮通透舱 `rgba(12,16,19,.66)`，
+        // 浅色为柔白磨砂面 `rgba(247,249,246,.80)` 与发丝描边 `rgba(24,36,30,.14)`。
+        color: skin.isDark ? const Color(0xA80C1013) : const Color(0xCCF7F9F6),
         borderRadius: cardRadius,
-        border: Border.all(color: skin.line),
+        border: Border.all(
+          color: skin.isDark ? skin.line : const Color(0x2418241E),
+        ),
         boxShadow:
             skin.isDark
                 ? const <BoxShadow>[]
                 : const <BoxShadow>[
                   BoxShadow(
-                    color: Color(0x0F1C2320),
-                    blurRadius: 24,
-                    offset: Offset(0, 8),
-                  ),
-                  BoxShadow(
-                    color: Color(0x081C2320),
-                    blurRadius: 6,
-                    offset: Offset(0, 2),
+                    color: Color(0x59283730),
+                    blurRadius: 30,
+                    spreadRadius: -18,
+                    offset: Offset(0, 10),
                   ),
                 ],
       ),
@@ -386,7 +382,12 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
             const SizedBox(height: 12),
             Expanded(
               child: SingleChildScrollView(
-                child: _WithMeSection(state: state, controller: controller),
+                child: _WithMeSection(
+                  state: state,
+                  controller: controller,
+                  onDownload:
+                      (node) => unawaited(_openDownload(controller, node)),
+                ),
               ),
             ),
           ] else if (section == FileManagerSection.uploadQueue) ...[
@@ -722,10 +723,18 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
         if (_dragging)
           Positioned.fill(
             child: _DropVeil(
-              target:
-                  spaceType == 'SHARED'
-                      ? AppLocalizations.of(context).filesSharedSpace
-                      : _sectionTitle(AppLocalizations.of(context), section),
+              target: () {
+                final crumbs =
+                    spaceType == 'SHARED'
+                        ? state?.sharedSpaceBreadcrumbs
+                        : state?.breadcrumbs;
+                if (crumbs != null && crumbs.isNotEmpty) {
+                  return crumbs.last.name;
+                }
+                return spaceType == 'SHARED'
+                    ? AppLocalizations.of(context).filesSharedSpace
+                    : _sectionTitle(AppLocalizations.of(context), section);
+              }(),
             ),
           ),
       ],

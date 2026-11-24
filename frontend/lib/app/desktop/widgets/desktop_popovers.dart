@@ -8,6 +8,8 @@ import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_panels.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
+import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -23,6 +25,12 @@ class DesktopPopover extends StatefulWidget {
     required this.child,
     this.maxHeight,
     this.padding = const EdgeInsets.all(14),
+    this.borderRadius = DesktopMetrics.radiusPop,
+    this.alignment = Alignment.topRight,
+    this.duration = DesktopMotion.pop,
+    this.curve = DesktopMotion.spring,
+    this.translateY = -6.0,
+    this.initialScale = 0.94,
     super.key,
   });
 
@@ -30,6 +38,12 @@ class DesktopPopover extends StatefulWidget {
   final Widget child;
   final double? maxHeight;
   final EdgeInsetsGeometry padding;
+  final double borderRadius;
+  final Alignment alignment;
+  final Duration duration;
+  final Curve curve;
+  final double translateY;
+  final double initialScale;
 
   @override
   State<DesktopPopover> createState() => _DesktopPopoverState();
@@ -39,7 +53,7 @@ class _DesktopPopoverState extends State<DesktopPopover>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: DesktopMotion.pop,
+    duration: widget.duration,
     value: 1,
   );
   bool _played = false;
@@ -67,18 +81,19 @@ class _DesktopPopoverState extends State<DesktopPopover>
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final radius = BorderRadius.circular(widget.borderRadius);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        final t = DesktopMotion.spring.transform(_controller.value);
+        final t = widget.curve.transform(_controller.value);
         return Opacity(
           opacity: _controller.value.clamp(0.0, 1.0),
           alwaysIncludeSemantics: true,
           child: Transform.translate(
-            offset: Offset(0, -6 * (1 - t)),
+            offset: Offset(0, widget.translateY * (1 - t)),
             child: Transform.scale(
-              scale: 0.94 + 0.06 * t,
-              alignment: Alignment.topRight,
+              scale: widget.initialScale + (1 - widget.initialScale) * t,
+              alignment: widget.alignment,
               child: child,
             ),
           ),
@@ -87,10 +102,10 @@ class _DesktopPopoverState extends State<DesktopPopover>
       child: Material(
         color: Colors.transparent,
         child: DesktopOutsetShadow(
-          borderRadius: BorderRadius.circular(DesktopMetrics.radiusPop),
+          borderRadius: radius,
           shadows: skin.shadow,
           child: DesktopGlassSurface(
-            borderRadius: BorderRadius.circular(DesktopMetrics.radiusPop),
+            borderRadius: radius,
             blur: 30,
             saturation: 1.5,
             child: Container(
@@ -103,7 +118,7 @@ class _DesktopPopoverState extends State<DesktopPopover>
               padding: widget.padding,
               decoration: BoxDecoration(
                 color: skin.pop,
-                borderRadius: BorderRadius.circular(DesktopMetrics.radiusPop),
+                borderRadius: radius,
                 border: Border.all(color: skin.line2),
               ),
               child: widget.child,
@@ -115,62 +130,76 @@ class _DesktopPopoverState extends State<DesktopPopover>
   }
 }
 
-/// 浮层的定位容器：贴顶栏下沿、按锚点右对齐，点击外部关闭。
+/// 浮层的定位容器：贴顶栏下沿、按锚点右对齐，支持退场动效与窄窗收边。
 class DesktopPanelLayer extends ConsumerWidget {
   const DesktopPanelLayer({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final shell = ref.watch(desktopShellProvider);
-    if (shell.panel == DesktopPanel.none) {
-      return const SizedBox.shrink();
-    }
+    final panel = ref.watch(desktopShellProvider.select((s) => s.panel));
     final controller = ref.read(desktopShellProvider.notifier);
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final rightInset = switch (shell.panel) {
-      DesktopPanel.account => 150.0,
-      DesktopPanel.notifications => 150.0,
-      DesktopPanel.tasks => 190.0,
-      DesktopPanel.none => 20.0,
-    };
-    final width = switch (shell.panel) {
+    final compact = screenWidth <= DesktopMetrics.titleBarCompactBreakpoint;
+    final rightInset =
+        compact
+            ? 20.0
+            : switch (panel) {
+              DesktopPanel.account => 150.0,
+              DesktopPanel.notifications => 150.0,
+              DesktopPanel.tasks => 190.0,
+              DesktopPanel.none => 20.0,
+            };
+    final width = switch (panel) {
       DesktopPanel.account => 270.0,
       DesktopPanel.notifications => 400.0,
       DesktopPanel.tasks => 420.0,
-      DesktopPanel.none => 0.0,
+      DesktopPanel.none => 270.0,
     };
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: () => controller.setPanel(DesktopPanel.none),
+    final topOffset =
+        (screenWidth <= 700
+            ? DesktopMetrics.titleBarNarrowHeight
+            : DesktopMetrics.titleBarHeight) +
+        2;
+    return DesktopPresence(
+      show: panel != DesktopPanel.none,
+      pop: true,
+      alignment: Alignment.topRight,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => controller.setPanel(DesktopPanel.none),
+            ),
           ),
-        ),
-        Positioned(
-          top: DesktopMetrics.titleBarHeight + 2,
-          right: rightInset.clamp(16.0, screenWidth - width - 16),
-          child: switch (shell.panel) {
-            DesktopPanel.account => DesktopPopover(
-              key: ValueKey<DesktopPanel>(shell.panel),
-              width: width,
-              padding: const EdgeInsets.all(6),
-              child: const _AccountMenu(),
+          Positioned(
+            top: topOffset,
+            right: rightInset.clamp(
+              16.0,
+              (screenWidth - width - 16).clamp(16.0, double.infinity),
             ),
-            DesktopPanel.notifications => DesktopPopover(
-              key: ValueKey<DesktopPanel>(shell.panel),
-              width: width,
-              child: const NotificationsPanel(),
-            ),
-            DesktopPanel.tasks => DesktopPopover(
-              key: ValueKey<DesktopPanel>(shell.panel),
-              width: width,
-              child: const TasksPanel(),
-            ),
-            DesktopPanel.none => const SizedBox.shrink(),
-          },
-        ),
-      ],
+            child: switch (panel) {
+              DesktopPanel.account => DesktopPopover(
+                key: const ValueKey<DesktopPanel>(DesktopPanel.account),
+                width: width,
+                padding: const EdgeInsets.all(6),
+                child: const _AccountMenu(),
+              ),
+              DesktopPanel.notifications => DesktopPopover(
+                key: const ValueKey<DesktopPanel>(DesktopPanel.notifications),
+                width: width,
+                child: const NotificationsPanel(),
+              ),
+              DesktopPanel.tasks => DesktopPopover(
+                key: const ValueKey<DesktopPanel>(DesktopPanel.tasks),
+                width: width,
+                child: const TasksPanel(),
+              ),
+              DesktopPanel.none => const SizedBox.shrink(),
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -213,6 +242,7 @@ class _AccountMenu extends ConsumerWidget {
               Container(
                 width: 40,
                 height: 40,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
@@ -223,10 +253,28 @@ class _AccountMenu extends ConsumerWidget {
                   ),
                 ),
                 alignment: Alignment.center,
-                child: Text(
-                  name.isEmpty ? '·' : name.characters.first.toUpperCase(),
-                  style: DesktopType.bodyStrong(skin.accentInk),
-                ),
+                child:
+                    user?.avatarUrl != null && user!.avatarUrl!.isNotEmpty
+                        ? Image.network(
+                          user.avatarUrl!,
+                          fit: BoxFit.cover,
+                          width: 40,
+                          height: 40,
+                          cacheWidth: 120,
+                          errorBuilder:
+                              (_, _, _) => Text(
+                                name.isEmpty
+                                    ? '·'
+                                    : name.characters.first.toUpperCase(),
+                                style: DesktopType.bodyStrong(skin.accentInk),
+                              ),
+                        )
+                        : Text(
+                          name.isEmpty
+                              ? '·'
+                              : name.characters.first.toUpperCase(),
+                          style: DesktopType.bodyStrong(skin.accentInk),
+                        ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -240,7 +288,22 @@ class _AccountMenu extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                       style: DesktopType.bodyStrong(skin.text),
                     ),
-                    Text(roleLabel, style: DesktopType.caption(skin.text3)),
+                    Text(
+                      () {
+                        final host =
+                            Uri.tryParse(
+                              ref.watch(appEnvironmentProvider)?.apiBaseUrl ??
+                                  '',
+                            )?.host;
+                        if (host != null && host.isNotEmpty) {
+                          return '$roleLabel · $host';
+                        }
+                        return roleLabel;
+                      }(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.caption(skin.text3),
+                    ),
                   ],
                 ),
               ),
@@ -394,8 +457,10 @@ class DesktopMenuTile extends StatelessWidget {
                         style: DesktopType.dense(foreground),
                       ),
                     ),
-                    if (shortcut != null)
-                      Text(shortcut!, style: DesktopType.nano(skin.text3)),
+                    if (shortcut != null) ...[
+                      const SizedBox(width: 8),
+                      DesktopKbdRow(shortcut!, gap: 3),
+                    ],
                   ],
                 ),
               ),

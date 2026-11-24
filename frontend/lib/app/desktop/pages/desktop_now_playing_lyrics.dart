@@ -694,10 +694,10 @@ class _LyricRowItem extends StatelessWidget {
       ],
     );
 
-    // 仅对 1 <= d <= 3 的非悬停近邻行施加焦外模糊（d >= 4 免除 ImageFiltered 防止 saveLayer 掉帧）。
+    // 非当前且非悬停行按距离施加平滑景深模糊，上限 2.1px（避免远行突兀变清晰）。
     final blurSigma =
-        (!isCurrent && !isHovered && distance >= 1 && distance <= 3)
-            ? distance * 0.7
+        (!isCurrent && !isHovered && distance >= 1)
+            ? (distance * 0.7).clamp(0.0, 2.1)
             : 0.0;
     if (blurSigma > 0) {
       content = ImageFiltered(

@@ -180,6 +180,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     required IconData icon,
     required String label,
     required MoviePlayerFeedbackPlacement placement,
+    Duration holdFor = const Duration(milliseconds: 650),
   }) {
     _feedbackTimer?.cancel();
     final sequence = (_feedback?.sequence ?? 0) + 1;
@@ -191,11 +192,35 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
         sequence: sequence,
       );
     });
-    _feedbackTimer = Timer(const Duration(milliseconds: 650), () {
+    _feedbackTimer = Timer(holdFor, () {
       if (mounted) {
         _updateState(() => _feedback = null);
       }
     });
+  }
+
+  /// 桌面端顶部中央毛玻璃 OSD（样例 `.v-osd`）：音量、倍速、音轨、字幕、比例变化时反馈。
+  void _showTopOsd({required IconData icon, required String label}) {
+    if (isMobilePlatform) {
+      return;
+    }
+    _showActionFeedback(
+      icon: icon,
+      label: label,
+      placement: MoviePlayerFeedbackPlacement.top,
+      holdFor: const Duration(milliseconds: 1200),
+    );
+  }
+
+  Future<void> _loadPersistedSubtitleScale() async {
+    try {
+      final scale = await ref.read(videoSubtitleScaleProvider.future);
+      if (mounted && scale != _subtitleScale) {
+        _updateState(() => _subtitleScale = scale);
+      }
+    } on Object {
+      // 测试或本地存储不可用时静默保留默认 1.0 倍率。
+    }
   }
 
   /// 画面上的短时反馈层：中央动作闪现 + 快进/快退文字条。
@@ -238,7 +263,17 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
       _volume = (_volume + delta).clamp(0.0, 100.0);
       _isMuted = _volume <= 0;
     });
+    _volumeListenable.value = _volume;
     unawaited(_player.setVolume(_volume));
+    _showTopOsd(
+      icon:
+          _isMuted
+              ? Icons.volume_off_rounded
+              : _volume < 50
+              ? Icons.volume_down_rounded
+              : Icons.volume_up_rounded,
+      label: '${_volume.round()}%',
+    );
   }
 
   void _changePlaybackSpeed(double delta) {
@@ -248,6 +283,11 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     }
     _updateState(() => _playbackSpeed = speed);
     unawaited(_player.setRate(speed));
+    _showTopOsd(
+      icon: Icons.speed_rounded,
+      label:
+          '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2)}x',
+    );
   }
 
   void _showAudioPanel(PlaybackPlan plan) {
@@ -279,8 +319,12 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
       onDisable: _disableSubtitle,
       onClosed: _onPanelClosed,
       subtitleScale: _subtitleScale,
-      onSubtitleScaleChanged:
-          (scale) => _updateState(() => _subtitleScale = scale),
+      onSubtitleScaleChanged: (scale) {
+        _updateState(() => _subtitleScale = scale);
+        unawaited(
+          ref.read(videoSubtitleScaleProvider.notifier).setScale(scale),
+        );
+      },
     );
   }
 
@@ -293,6 +337,11 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
       onSelect: (speed) {
         _updateState(() => _playbackSpeed = speed);
         unawaited(_player.setRate(speed));
+        _showTopOsd(
+          icon: Icons.speed_rounded,
+          label:
+              '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2)}x',
+        );
       },
       onClosed: _onPanelClosed,
     );
@@ -309,6 +358,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
           _aspectRatio = option.ratio;
           _isFill = option.isFill;
         });
+        _showTopOsd(icon: option.icon, label: option.label);
       },
       onClosed: _onPanelClosed,
     );
@@ -410,6 +460,27 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     return AppLocalizations.of(
       context,
     ).videoSeasonEpisodeLabel(seasonNumber, episodeNumber);
+  }
+
+  /// 桌面端顶栏副标题（样例 `Movies.tsx` 播放器顶栏）：剧集显示季/集号，电影显示年份·类型·画质。
+  String? _topBarSubtitle(MovieVideoItem? item, {required PlaybackPlan plan}) {
+    final episodeLabel = _episodeContext(item);
+    final parts = <String>[
+      if (episodeLabel != null) episodeLabel,
+      if (episodeLabel == null && item?.releaseDate != null)
+        '${item!.releaseDate!.year}',
+      if (episodeLabel == null && item != null && item.genres.isNotEmpty)
+        item.genres.take(2).join(' / '),
+      if ((item?.resolutionHeight ?? 0) >= 2160)
+        '4K'
+      else if ((item?.resolutionHeight ?? 0) >= 1080)
+        '1080p'
+      else if ((item?.resolutionHeight ?? 0) > 0)
+        '${item!.resolutionHeight}p'
+      else if (plan.videoCodec case final codec? when codec.isNotEmpty)
+        codec.toUpperCase(),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   Future<void> _playEpisode(MovieVideoItem episode) async {

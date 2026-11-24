@@ -63,10 +63,12 @@ MoviePlayerKeyboardAction? resolveMoviePlayerKeyboardAction(
     // 播放器 Focus 若同时处理 F11，Windows 上会双重 toggle，表现为「按了没反应」。
     return MoviePlayerKeyboardAction.toggleFullscreen;
   }
-  if (shiftPressed && key == LogicalKeyboardKey.comma) {
+  if ((shiftPressed && key == LogicalKeyboardKey.comma) ||
+      key == LogicalKeyboardKey.bracketLeft) {
     return MoviePlayerKeyboardAction.speedDown;
   }
-  if (shiftPressed && key == LogicalKeyboardKey.period) {
+  if ((shiftPressed && key == LogicalKeyboardKey.period) ||
+      key == LogicalKeyboardKey.bracketRight) {
     return MoviePlayerKeyboardAction.speedUp;
   }
   if (key == LogicalKeyboardKey.keyA) {

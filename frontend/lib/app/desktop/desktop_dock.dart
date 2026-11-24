@@ -15,12 +15,14 @@ import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
+import 'package:omninest/app/desktop/widgets/desktop_visualizer.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/features/photos/photo_dashboard.dart';
@@ -40,13 +42,53 @@ class DesktopDock extends ConsumerStatefulWidget {
   ConsumerState<DesktopDock> createState() => _DesktopDockState();
 }
 
-class _DesktopDockState extends ConsumerState<DesktopDock> {
+class _DesktopDockState extends ConsumerState<DesktopDock>
+    with SingleTickerProviderStateMixin {
   late bool _mountedContent;
+  late final AnimationController _contentSlide;
+  Timer? _contentDelayTimer;
+  bool? _lastOpen;
 
   @override
   void initState() {
     super.initState();
     _mountedContent = ref.read(desktopShellProvider.select((s) => s.dockOpen));
+    _lastOpen = _mountedContent;
+    _contentSlide = AnimationController(
+      vsync: this,
+      duration: DesktopMotion.dockContentSlide,
+      value: _mountedContent ? 1 : 0,
+    );
+  }
+
+  void _syncContentAnimation(BuildContext context, bool open) {
+    if (_lastOpen == open) {
+      return;
+    }
+    _lastOpen = open;
+    _contentDelayTimer?.cancel();
+    _contentDelayTimer = null;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _contentSlide.value = open ? 1 : 0;
+      return;
+    }
+    if (open) {
+      _contentSlide.value = 0;
+      _contentDelayTimer = Timer(DesktopMotion.dockContentDelay, () {
+        if (mounted && _lastOpen == true) {
+          _contentSlide.forward();
+        }
+      });
+    } else {
+      _contentSlide.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _contentDelayTimer?.cancel();
+    _contentSlide.dispose();
+    super.dispose();
   }
 
   @override
@@ -58,114 +100,137 @@ class _DesktopDockState extends ConsumerState<DesktopDock> {
     final detail = ref.watch(desktopShellProvider.select((s) => s.detail));
     final controller = ref.read(desktopShellProvider.notifier);
 
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+
     if (dockOpen && !_mountedContent) {
       _mountedContent = true;
     }
+    _syncContentAnimation(context, dockOpen);
 
-    return ExcludeSemantics(
-      excluding: !dockOpen,
-      child: IgnorePointer(
-        ignoring: !dockOpen,
-        child: FocusScope(
-          canRequestFocus: dockOpen,
-          child: AnimatedContainer(
-            duration: DesktopMotion.of(context, DesktopMotion.dock),
-            curve: DesktopMotion.ease,
-            width: dockOpen ? DesktopMetrics.dockWidth : 0,
-            onEnd: () {
-              if (!mounted) {
-                return;
-              }
-              final isOpen = ref.read(
-                desktopShellProvider.select((s) => s.dockOpen),
-              );
-              if (!isOpen && _mountedContent) {
-                setState(() => _mountedContent = false);
-              }
-            },
-            clipBehavior: Clip.hardEdge,
-            decoration: BoxDecoration(
-              color: _mountedContent ? skin.bg.withValues(alpha: 0.38) : null,
-              border: Border(
-                left: BorderSide(
-                  color: skin.line,
-                  width: dockOpen ? DesktopMetrics.hairline : 0,
-                ),
-              ),
-            ),
-            child:
-                _mountedContent
-                    ? DesktopGlassSurface(
-                      borderRadius: BorderRadius.zero,
-                      blur: 26,
-                      saturation: 1.4,
-                      child: ClipRect(
-                        child: OverflowBox(
-                          // Dock 本身按样例从 0 到 348px 动画；内容保持完整规格，避免
-                          // 收放途中把页签行压窄后触发 RenderFlex 溢出。
-                          alignment: Alignment.centerLeft,
-                          minWidth: DesktopMetrics.dockWidth,
-                          maxWidth: DesktopMetrics.dockWidth,
-                          child: SizedBox(
-                            width: DesktopMetrics.dockWidth,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+    final innerContent =
+        _mountedContent
+            ? ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: DesktopMetrics.dockWidth,
+                maxWidth: DesktopMetrics.dockWidth,
+                child: AnimatedBuilder(
+                  animation: _contentSlide,
+                  builder: (context, child) {
+                    final t = DesktopMotion.ease
+                        .transform(_contentSlide.value)
+                        .clamp(0.0, 1.0);
+                    final fadeT = DesktopMotion.ease
+                        .transform(
+                          (_contentSlide.value / (350 / 500)).clamp(0.0, 1.0),
+                        )
+                        .clamp(0.0, 1.0);
+                    return Opacity(
+                      opacity: fadeT,
+                      alwaysIncludeSemantics: true,
+                      child: Transform.translate(
+                        offset: Offset(28 * (1 - t), 0),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: SizedBox(
+                    width: DesktopMetrics.dockWidth,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              DesktopSeg<DesktopDockTab>(
+                                options: DesktopDockTab.values,
+                                value: dockTab,
+                                small: true,
+                                labelOf:
+                                    (tab) =>
+                                        tab == DesktopDockTab.details
+                                            ? l10n.desktopDockDetails
+                                            : l10n.desktopDockQueue,
+                                onChanged: controller.setDockTab,
+                              ),
+                              DesktopIconButton(
+                                icon: DesktopIcons.close,
+                                tooltip: l10n.desktopClosePanel,
+                                onPressed: () => controller.setDock(false),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Expanded(
+                            child: SingleChildScrollView(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      DesktopSeg<DesktopDockTab>(
-                                        options: DesktopDockTab.values,
-                                        value: dockTab,
-                                        small: true,
-                                        labelOf:
-                                            (tab) =>
-                                                tab == DesktopDockTab.details
-                                                    ? l10n.desktopDockDetails
-                                                    : l10n.desktopDockQueue,
-                                        onChanged: controller.setDockTab,
-                                      ),
-                                      DesktopIconButton(
-                                        icon: DesktopIcons.close,
-                                        tooltip: l10n.desktopClosePanel,
-                                        onPressed:
-                                            () => controller.setDock(false),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Expanded(
-                                    child: SingleChildScrollView(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          if (dockTab == DesktopDockTab.details)
-                                            _DetailsBody(detail: detail)
-                                          else
-                                            const _QueueBody(),
-                                          const SizedBox(
-                                            height:
-                                                DesktopMetrics
-                                                    .playerBarClearance,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
+                                  if (dockTab == DesktopDockTab.details)
+                                    _DetailsBody(detail: detail)
+                                  else
+                                    const _QueueBody(),
+                                  const SizedBox(
+                                    height: DesktopMetrics.playerBarClearance,
                                   ),
                                 ],
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    )
-                    : const Offstage(offstage: true, child: SizedBox.shrink()),
+                    ),
+                  ),
+                ),
+              ),
+            )
+            : const Offstage(offstage: true, child: SizedBox.shrink());
+
+    final dockBox = AnimatedContainer(
+      duration: DesktopMotion.of(context, DesktopMotion.dock),
+      curve: DesktopMotion.ease,
+      width: dockOpen ? DesktopMetrics.dockWidth : 0,
+      onEnd: () {
+        if (!mounted) {
+          return;
+        }
+        final isOpen = ref.read(desktopShellProvider.select((s) => s.dockOpen));
+        if (!isOpen && _mountedContent) {
+          setState(() => _mountedContent = false);
+        }
+      },
+      clipBehavior: Clip.hardEdge,
+      decoration: BoxDecoration(
+        // 自定义壁纸在场时对齐样例 `.bd-on .dock`（38% --bg + blur 26 saturate 1.4）。
+        color:
+            !_mountedContent
+                ? null
+                : backdropActive
+                ? skin.bg.withValues(alpha: 0.38)
+                : skin.chrome,
+        border: Border(
+          left: BorderSide(
+            color: skin.line,
+            width: dockOpen ? DesktopMetrics.hairline : 0,
           ),
         ),
+      ),
+      child:
+          _mountedContent && backdropActive
+              ? BackdropFilter(
+                filter: desktopGlassFilter(blur: 26, saturation: 1.4),
+                child: innerContent,
+              )
+              : innerContent,
+    );
+
+    return ExcludeSemantics(
+      excluding: !dockOpen,
+      child: IgnorePointer(
+        ignoring: !dockOpen,
+        child: FocusScope(canRequestFocus: dockOpen, child: dockBox),
       ),
     );
   }

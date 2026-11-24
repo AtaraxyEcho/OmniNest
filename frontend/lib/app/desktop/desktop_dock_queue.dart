@@ -1,19 +1,50 @@
 part of 'desktop_dock.dart';
 
-class _QueueBody extends ConsumerWidget {
+class _QueueBody extends ConsumerStatefulWidget {
   const _QueueBody();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_QueueBody> createState() => _QueueBodyState();
+}
+
+class _QueueBodyState extends ConsumerState<_QueueBody> {
+  final Set<String> _leavingKeys = <String>{};
+
+  Future<void> _removeWithExit(String playableKey) async {
+    if (_leavingKeys.contains(playableKey)) {
+      return;
+    }
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduced) {
+      ref
+          .read(musicCenterControllerProvider.notifier)
+          .removeFromQueue(playableKey);
+      return;
+    }
+    setState(() => _leavingKeys.add(playableKey));
+    await Future<void>.delayed(DesktopMotion.queueRowLeave);
+    if (!mounted) {
+      return;
+    }
+    setState(() => _leavingKeys.remove(playableKey));
+    ref
+        .read(musicCenterControllerProvider.notifier)
+        .removeFromQueue(playableKey);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final center = ref.watch(musicCenterControllerProvider).asData?.value;
     final queue = center?.playbackItems ?? const <MusicPlayableItem>[];
     final activeIndex = center?.playbackIndex ?? -1;
+    final isPlaying = center?.isPlaying ?? false;
     final controller = ref.read(musicCenterControllerProvider.notifier);
 
     if (queue.isEmpty) {
       return DesktopEmpty(
+        small: true,
         message: l10n.desktopDockQueueEmpty,
         icon: DesktopIcons.queue,
         actionLabel: l10n.desktopOpenMusic,
@@ -59,8 +90,6 @@ class _QueueBody extends ConsumerWidget {
           buildDefaultDragHandles: false,
           itemCount: queue.length,
           onReorderItem: (oldIndex, adjustedIndex) {
-            // reorderQueue 沿用旧版 onReorder 的原始索引约定，
-            // 后移时把已调整索引补回一位（与音乐队列面板同一适配）。
             final rawIndex =
                 adjustedIndex >= oldIndex ? adjustedIndex + 1 : adjustedIndex;
             controller.reorderQueue(oldIndex, rawIndex);
@@ -78,95 +107,134 @@ class _QueueBody extends ConsumerWidget {
             final item = queue[index];
             final track = item.track;
             final isCurrent = index == activeIndex;
+            final leaving = _leavingKeys.contains(item.ref.playableKey);
             return ReorderableDragStartListener(
               key: ValueKey('desktop-queue-$index-${item.ref.playableKey}'),
               index: index,
-              child: DesktopHover(
-                builder:
-                    (context, hovered) => GestureDetector(
-                      onDoubleTap: () => controller.playQueueIndex(index),
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 2),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              isCurrent
-                                  ? skin.accentWash(0.12)
-                                  : hovered
-                                  ? skin.raise
-                                  : Colors.transparent,
-                          borderRadius: BorderRadius.circular(
-                            DesktopMetrics.radiusButton,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              DesktopIcons.list,
-                              size: 14,
-                              color: hovered ? skin.text3 : Colors.transparent,
-                            ),
-                            const SizedBox(width: 10),
-                            SizedBox(
-                              width: 38,
-                              height: 38,
-                              child: DesktopCover(
-                                url: track.listCoverUrl ?? track.coverUrl,
-                                kind: DesktopCoverKind.music,
-                                fallbackIcon: DesktopIcons.music,
-                                borderRadius: BorderRadius.circular(7),
-                                cacheKey: 'desktop-queue-${track.id}',
-                                iconSize: 16,
+              child: IgnorePointer(
+                ignoring: leaving,
+                child: AnimatedContainer(
+                  duration: DesktopMotion.of(
+                    context,
+                    DesktopMotion.queueRowLeave,
+                  ),
+                  curve: DesktopMotion.ease,
+                  transform: Matrix4.translationValues(leaving ? 28 : 0, 0, 0),
+                  child: AnimatedOpacity(
+                    duration: DesktopMotion.of(
+                      context,
+                      DesktopMotion.queueRowLeave,
+                    ),
+                    curve: DesktopMotion.ease,
+                    opacity: leaving ? 0 : 1,
+                    alwaysIncludeSemantics: true,
+                    child: DesktopHover(
+                      builder:
+                          (context, hovered) => GestureDetector(
+                            onTap: () => controller.playQueueIndex(index),
+                            onDoubleTap: () => controller.playQueueIndex(index),
+                            behavior: HitTestBehavior.opaque,
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
+                              decoration: BoxDecoration(
+                                color:
+                                    isCurrent
+                                        ? skin.accentWash(0.12)
+                                        : hovered
+                                        ? skin.raise
+                                        : Colors.transparent,
+                                borderRadius: BorderRadius.circular(
+                                  DesktopMetrics.radiusButton,
+                                ),
+                              ),
+                              child: Row(
                                 children: [
-                                  Text(
-                                    track.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: DesktopType.denseStrong(
-                                      isCurrent ? skin.accent : skin.text,
+                                  Icon(
+                                    DesktopIcons.list,
+                                    size: 14,
+                                    color:
+                                        hovered
+                                            ? skin.text3
+                                            : Colors.transparent,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  SizedBox(
+                                    width: 38,
+                                    height: 38,
+                                    child: DesktopCover(
+                                      url: track.listCoverUrl ?? track.coverUrl,
+                                      kind: DesktopCoverKind.music,
+                                      fallbackIcon: DesktopIcons.music,
+                                      borderRadius: BorderRadius.circular(7),
+                                      cacheKey: 'desktop-queue-${track.id}',
+                                      iconSize: 16,
                                     ),
                                   ),
-                                  Text(
-                                    track.artistName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: DesktopType.caption(skin.text3),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          track.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: DesktopType.denseStrong(
+                                            isCurrent ? skin.accent : skin.text,
+                                          ),
+                                        ),
+                                        Text(
+                                          track.artistName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: DesktopType.caption(
+                                            skin.text3,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
+                                  if (isCurrent)
+                                    isPlaying
+                                        ? DesktopEqualizer(color: skin.accent)
+                                        : Icon(
+                                          DesktopIcons.play,
+                                          size: 13,
+                                          color: skin.accent,
+                                        )
+                                  else
+                                    AnimatedOpacity(
+                                      duration: DesktopMotion.of(
+                                        context,
+                                        DesktopMotion.fast,
+                                      ),
+                                      opacity: hovered ? 1 : 0,
+                                      alwaysIncludeSemantics: true,
+                                      child: DesktopIconButton(
+                                        icon: DesktopIcons.close,
+                                        size:
+                                            DesktopMetrics.iconButtonSmallSize,
+                                        iconSize: 13,
+                                        tooltip: l10n.desktopBookRemove,
+                                        onPressed:
+                                            () => _removeWithExit(
+                                              item.ref.playableKey,
+                                            ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
-                            if (isCurrent)
-                              Icon(
-                                DesktopIcons.volume,
-                                size: 14,
-                                color: skin.accent,
-                              )
-                            else
-                              DesktopIconButton(
-                                icon: DesktopIcons.close,
-                                size: DesktopMetrics.iconButtonSmallSize,
-                                iconSize: 13,
-                                tooltip: l10n.desktopBookRemove,
-                                onPressed:
-                                    () => controller.removeFromQueue(
-                                      item.ref.playableKey,
-                                    ),
-                              ),
-                          ],
-                        ),
-                      ),
+                          ),
                     ),
+                  ),
+                ),
               ),
             );
           },

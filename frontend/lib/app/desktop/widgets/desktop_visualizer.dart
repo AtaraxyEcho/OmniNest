@@ -58,6 +58,15 @@ class _DesktopVisualizerState extends State<DesktopVisualizer>
     super.dispose();
   }
 
+  bool _reducedMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reducedMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _syncTicker();
+  }
+
   /// 只有「正在播放」才值得逐帧推进。
   ///
   /// 此前 ticker 在 initState 里无条件启动，且永不停止：没有音乐时也以
@@ -65,13 +74,7 @@ class _DesktopVisualizerState extends State<DesktopVisualizer>
   /// 重建。停止播放后柱子会自然回落到静止高度，回落完成即可停表——静止
   /// 后的画面与继续空转逐像素一致。
   void _syncTicker() {
-    final animated =
-        widget.playing &&
-        !WidgetsBinding
-            .instance
-            .platformDispatcher
-            .accessibilityFeatures
-            .disableAnimations;
+    final animated = widget.playing && !_reducedMotion;
     if (animated && !_ticker.isActive) {
       _ticker.start();
     } else if (!animated && _ticker.isActive) {
@@ -209,15 +212,15 @@ class _DesktopEqualizerState extends State<DesktopEqualizer>
   );
 
   @override
-  void initState() {
-    super.initState();
-    if (!(WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations)) {
-      _controller.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!reduced) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
+      }
     } else {
+      _controller.stop();
       _controller.value = 0.5;
     }
   }

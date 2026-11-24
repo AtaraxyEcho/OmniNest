@@ -7,53 +7,77 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// 强调色档位逐值取自样例 `Settings.tsx:14`，包括样例明确提供的 Iris 选项。
 abstract final class DesktopPalette {
-  // ── 强调色档（样例 Settings.tsx accents，四档）──────────────────────
-  static const Color sageDark = Color(0xFF8CC5B2);
-  static const Color sageLight = Color(0xFF266B5A);
-  static const Color mistDark = Color(0xFF8FB2D6);
-  static const Color mistLight = Color(0xFF3A6EA0);
-  static const Color copperDark = Color(0xFFD6A67A);
+  // ── 强调色档（quiet.css:7,138-140,183 柔化终值，四档）────────────────
+  static const Color sageDark = Color(0xFFB8C4A6);
+  static const Color sageLight = Color(0xFF476138);
+  static const Color mistDark = Color(0xFF9DB7D4);
+  static const Color mistLight = Color(0xFF3F6A93);
+  static const Color copperDark = Color(0xFFD1A47C);
   static const Color copperLight = Color(0xFF8F5624);
-  static const Color irisDark = Color(0xFFA99BD8);
+  static const Color irisDark = Color(0xFFB0A5D6);
   static const Color irisLight = Color(0xFF6A58B0);
 
-  // ── 深色主题 ────────────────────────────────────────────────────────
-  static const Color bgDark = Color(0xFF0B0E11);
-  static const Color bg2Dark = Color(0xFF11151A);
+  // ── 深色主题（quiet.css:2-8 暖矿物灰炭色系）─────────────────────────
+  static const Color bgDark = Color(0xFF141514);
+  static const Color bg2Dark = Color(0xFF191A18);
 
-  /// 登录页深色样例的右上角径向起始色（`desktop.css:494`）。
+  /// 登录页与启动页深色样例的径向起始色（`desktop.css:494` / `Auth.tsx`）。
   static const Color authGlowDark = Color(0xFF14201D);
-  static const Color panelBaseDark = Color(0xFF0E1216);
-  static const Color panelSolidDark = Color(0xFF161B20);
+  static const Color panelBaseDark = Color(0xFF1D1E1B);
+  static const Color panelSolidDark = Color(0xFF20211E);
+
+  /// 桌面主内容区 `.main .card` 深色基底（`polish.css:660`：`rgba(14, 18, 22, .58)`）。
+  static const Color cardBaseDark = Color(0xFF0E1216);
 
   /// `.drawer` 通用左侧阴影。
   static const Color drawerShadow = Color(0x99000000);
-  static const Color popBaseDark = Color(0xFF1A2026);
-  static const Color textDark = Color(0xFFEEF2F0);
-  static const Color text2Dark = Color(0xFFB1BBB8);
-  static const Color text3Dark = Color(0xFF86918D);
+  static const Color popBaseDark = Color(0xFF232420);
+  static const Color textDark = Color(0xFFEBECE5);
+  static const Color text2Dark = Color(0xFFA4A59D);
+  static const Color text3Dark = Color(0xFF85877E);
   static const Color accentInkDark = Color(0xFF0A1411);
-  static const Color warmDark = Color(0xFFD9B48A);
+  static const Color warmDark = Color(0xFFC0AB89);
   static const Color veilDark = Color(0xFF080B0E);
-  static const Color raiseBaseDark = Color(0xFFFFFFFF);
+  static const Color raiseBaseDark = Color(0xFFE5E5D0);
   static const Color shadowDark = Color(0xA6000000);
   static const Color shadowSoftDark = Color(0x4D000000);
 
-  // ── 浅色主题 ────────────────────────────────────────────────────────
-  static const Color bgLight = Color(0xFFF5F4EF);
-  static const Color bg2Light = Color(0xFFECEBE4);
-  static const Color panelSolidLight = Color(0xFFFFFFFF);
-  static const Color panelBaseLight = Color(0xFFFFFFFF);
-  static const Color popBaseLight = Color(0xFFFFFFFE);
-  static const Color textLight = Color(0xFF0F1613);
-  static const Color text2Light = Color(0xFF2C3832);
-  static const Color text3Light = Color(0xFF46524B);
+  // ── 浅色主题（quiet.css:183 暖亚麻石纸色系）─────────────────────────
+  static const Color bgLight = Color(0xFFECEAE2);
+  static const Color bg2Light = Color(0xFFE4E2D9);
+  static const Color panelSolidLight = Color(0xFFFDFCF9);
+  static const Color panelBaseLight = Color(0xFFFBFAF6);
+  static const Color popBaseLight = Color(0xFFFCFDFB);
+  static const Color textLight = Color(0xFF272B23);
+  static const Color text2Light = Color(0xFF565B4E);
+  static const Color text3Light = Color(0xFF6A6F61);
   static const Color accentInkLight = Color(0xFFFFFFFF);
   static const Color warmLight = Color(0xFF85582C);
-  static const Color veilLight = Color(0xFFF6F5F0);
+  static const Color veilLight = Color(0xFFEEF0EC);
+  static const Color backdropDimLight = Color(0xFFF4F6F2);
   static const Color raiseBaseLight = Color(0xFF18241E);
+  static const Color lineBaseLight = Color(0xFF363E2B);
   static const Color shadowLight = Color(0x59283730);
   static const Color shadowSoftLight = Color(0x1A283730);
+
+  // ── Quiet Space 首页模块台账强调色（quiet.css:211）──────────────────
+  static const Color shortcutMovies = Color(0xFFC9966A);
+  static const Color shortcutMusic = Color(0xFFA58FA8);
+  static const Color shortcutPhotos = Color(0xFF7FA08D);
+  static const Color shortcutReader = Color(0xFFB8AA78);
+
+  // ── Quiet Space 路由环境光池色（Shell.tsx:25-29）────────────────────
+  static const Color quietLightHome = Color(0xFFA48861);
+  static const Color quietLightMovies = Color(0xFFC58C5C);
+  static const Color quietLightPhotos = Color(0xFF827C6C);
+  static const Color quietLightReader = Color(0xFFB59870);
+  static const Color quietLightNeutral = Color(0xFF7A827B);
+
+  // ── Quiet Hero 视窗与天气玻璃前景色（quiet.css:52, 169-171）─────────
+  static const Color quietWindowBase = Color(0xFF4D5349);
+  static const Color quietWindowInk = Color(0xFFF6F4EA);
+  static const Color quietWindowDot = Color(0xFFF3E9CC);
+  static const Color quietWeatherIcon = Color(0xFFF3E2BD);
 
   /// 弹窗/抽屉遮罩（样例 `--scrim-bg: rgba(4,7,9,.4)`）。
   static const Color scrim = Color(0x66040809);
@@ -97,9 +121,12 @@ abstract final class DesktopPalette {
   static const Color heroShadeSoft = Color(0x80050A12);
   static const Color heroShadeClear = Color(0x00050A12);
 
-  // ── 沉浸舞台（样例 .video / .viewer / .np 的固定暗底）───────────────
+  // ── 沉浸舞台（样例 .video / .viewer / .np / .pl-hero 的底色）───────────
   static const Color stageBlack = Color(0xFF05080A);
   static const Color playerBlack = Color(0xFF07090B);
+  static const Color placesHeroDark = Color(0xFF070A0C);
+  static const Color placesHeroChipInkDark = Color(0xFF0B0D0F);
+  static const Color placesHeroLight = Color(0xFFF3F5F1);
   static const Color onStage = Color(0xFFFFFFFF);
 
   // ── 阅读器纸张（样例 .bookview 三档）───────────────────────────────

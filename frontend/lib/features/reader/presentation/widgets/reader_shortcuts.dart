@@ -52,7 +52,11 @@ class ReaderShortcutResolver {
     if (key == LogicalKeyboardKey.escape) {
       return ReaderCommand.closeLayer;
     }
-    if (isTextMode && controlPressed && key == LogicalKeyboardKey.keyF) {
+    if (isTextMode &&
+        ((controlPressed && key == LogicalKeyboardKey.keyF) ||
+            (!shiftPressed &&
+                !controlPressed &&
+                key == LogicalKeyboardKey.slash))) {
       return ReaderCommand.openSearch;
     }
     if (key == LogicalKeyboardKey.keyT) {
@@ -68,7 +72,8 @@ class ReaderShortcutResolver {
         key == LogicalKeyboardKey.keyN) {
       return ReaderCommand.openAnnotations;
     }
-    if (key == LogicalKeyboardKey.keyF) {
+    if (key == LogicalKeyboardKey.keyF ||
+        (isTextMode && key == LogicalKeyboardKey.keyM)) {
       return ReaderCommand.toggleImmersive;
     }
     // F11 不在此映射：app.dart 全局按键处理器统一分发无边框全屏，

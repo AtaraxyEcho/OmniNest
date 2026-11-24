@@ -92,15 +92,14 @@ void main() {
             ),
           );
       await tester.pumpAndSettle();
-      expect(find.byType(BackdropFilter), findsWidgets);
       expect(find.text('Dune'), findsOneWidget);
 
       container.read(desktopShellProvider.notifier).setDock(false);
       await tester.pumpAndSettle();
       expect(
-        find.byType(BackdropFilter),
+        find.text('Dune'),
         findsNothing,
-        reason: '收起动画结束后必须卸载内部模糊，避免隐藏态继续参与合成。',
+        reason: '收起动画结束后必须卸载详情坞子树，避免隐藏态继续参与布局与语义树。',
       );
       expect(tester.takeException(), isNull);
     } finally {

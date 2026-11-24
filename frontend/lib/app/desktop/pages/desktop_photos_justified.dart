@@ -200,9 +200,9 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
     }
     if (_onInspect != null &&
         payload.feedbackWidth > 0 &&
-        localPosition.dx >= payload.feedbackWidth - 36 &&
-        localPosition.dy >= 10 &&
-        localPosition.dy <= 36) {
+        payload.feedbackHeight > 0 &&
+        localPosition.dx >= payload.feedbackWidth - 40 &&
+        localPosition.dy >= payload.feedbackHeight - 40) {
       return;
     }
     if (payload.orderIds.length < 2) return;

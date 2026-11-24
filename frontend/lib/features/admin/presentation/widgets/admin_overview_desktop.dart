@@ -14,6 +14,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
 import 'package:omninest/features/admin/domain/admin_analytics.dart';
 import 'package:omninest/features/admin/domain/admin_console_summary.dart';
@@ -125,7 +126,7 @@ class DesktopAdminOverview extends ConsumerWidget {
           title: l10n.adminSystemHealth,
           action: DesktopLink(
             label: l10n.adminViewLogs,
-            onPressed: () => context.push('/admin/logs'),
+            onPressed: () => context.push('/admin/logs?tab=system'),
           ),
           child:
               summary.health.isEmpty
@@ -294,46 +295,50 @@ class _RecalculateStorageCardState
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      blur: 24,
-      saturation: 1.3,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: radius,
-          border: Border.all(color: skin.line),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.adminRecalculateStorageTitle,
-                    style: DesktopType.cardTitle(skin.text),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.adminRecalculateStorageSubtitle,
-                    style: DesktopType.caption(skin.text3),
-                  ),
-                ],
-              ),
+    final card = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+      decoration: BoxDecoration(
+        color: skin.card,
+        borderRadius: radius,
+        border: Border.all(color: skin.line),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.adminRecalculateStorageTitle,
+                  style: DesktopType.cardTitle(skin.text),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.adminRecalculateStorageSubtitle,
+                  style: DesktopType.caption(skin.text3),
+                ),
+              ],
             ),
-            const SizedBox(width: 16),
-            DesktopButton(
-              label: l10n.adminRecalculate,
-              busy: _busy,
-              onPressed: _busy ? null : _run,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 16),
+          DesktopButton(
+            label: l10n.adminRecalculate,
+            busy: _busy,
+            onPressed: _busy ? null : _run,
+          ),
+        ],
       ),
     );
+    return backdropActive
+        ? DesktopGlassSurface(
+          borderRadius: radius,
+          blur: 24,
+          saturation: 1.3,
+          child: card,
+        )
+        : card;
   }
 }
 

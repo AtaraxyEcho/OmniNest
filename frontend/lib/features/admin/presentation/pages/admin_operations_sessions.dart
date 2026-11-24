@@ -239,9 +239,16 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
     // 桌面统一壳：会话分区按样例画一张卡（筛选 + 行 + 翻页），
     // 工位的指标条与复选批量留给移动/平板形态。
     if (DesktopShellScope.isHosted(context)) {
+      final currentUserId =
+          ref.watch(authSessionProvider).asData?.value.user?.id;
+      final currentSessionId = _inferCurrentSessionId(
+        page.items,
+        currentUserId,
+      );
       return _DesktopSessionsPanel(
         page: page,
         embedded: widget.embedded,
+        currentSessionId: currentSessionId,
         searchController: _desktopSearchController,
         onSearch: _onDesktopSearchChanged,
         busy: busy,
@@ -263,6 +270,7 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
             }),
         onRetention: (value) => setState(() => _retentionDays = value),
         onCleanup: _cleanupSessions,
+        onRevokeOthers: () => _revokeAllOtherSessions(page, currentSessionId),
         onDetail: (session) => _showSessionDetail(context, session),
         onRevoke: _revokeSession,
         onPage:
@@ -665,13 +673,21 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
   }
 
   /// 批量强制下线选中的会话：破坏性确认后逐条执行，失败项跳过。
-  Future<void> _batchRevoke(AdminPage<AdminSessionItem> page) async {
+  Future<void> _batchRevoke(AdminPage<AdminSessionItem> page) => _revokeIds([
+    for (final item in page.items)
+      if (item.isActive && _selectedSessionIds.contains(item.id)) item.id,
+  ]);
+
+  Future<void> _revokeAllOtherSessions(
+    AdminPage<AdminSessionItem> page,
+    String? currentSessionId,
+  ) => _revokeIds([
+    for (final item in page.items)
+      if (item.isActive && item.id != currentSessionId) item.id,
+  ]);
+
+  Future<void> _revokeIds(List<String> ids) async {
     final l10n = AppLocalizations.of(context);
-    // 先按可撤销状态收敛，再弹确认：确认框数量与真正提交的条数一致。
-    final ids = <String>[
-      for (final item in page.items)
-        if (item.isActive && _selectedSessionIds.contains(item.id)) item.id,
-    ];
     if (ids.isEmpty) {
       setState(_selectedSessionIds.clear);
       return;

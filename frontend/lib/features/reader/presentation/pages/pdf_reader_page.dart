@@ -10,6 +10,7 @@ import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/features/reader/application/reader_book_provider.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
@@ -18,6 +19,7 @@ import 'package:omninest/features/reader/application/reader_preferences_controll
 import 'package:omninest/features/reader/application/reader_progress_sync_service.dart';
 import 'package:omninest/features/reader/application/reader_session_recorder.dart';
 import 'package:omninest/features/reader/domain/reader_progress.dart';
+import 'package:omninest/features/reader/presentation/widgets/pdf_reader_desktop_chrome.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_progress_indicator.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_shortcuts.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_comfort_filter.dart';
@@ -60,6 +62,8 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
   bool _volumeKeyPagingPushed = false;
   bool _volumeKeyPagingPreference = true;
   bool _viewerReady = false;
+  bool _chromeVisible = true;
+  final FocusNode _desktopFocusNode = FocusNode();
 
   /// 会话记账：只累计前台活跃时长，切后台挂机不计入阅读统计。
   final DateTime _sessionStart = DateTime.now();
@@ -102,6 +106,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       unawaited(_syncProgress(force: true).onError<Object>((_, _) {}));
     }
     _volumeKeyEventCancel?.call();
+    _desktopFocusNode.dispose();
     if (_volumeKeyPagingPushed) {
       _volumeKeyPagingPushed = false;
       unawaited(
@@ -461,6 +466,12 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
             ref.watch(readerPreferencesProvider).value ??
                 const <String, dynamic>{},
           );
+          final useDesktopChrome =
+              DesktopShellScope.isHosted(context) ||
+              (!isMobilePlatform && MediaQuery.sizeOf(context).width >= 820);
+          if (useDesktopChrome) {
+            return _buildDesktopReader(context, l10n, readerSettings);
+          }
           return Scaffold(
             backgroundColor: readerSettings.surfaceColor,
             appBar: AppBar(
@@ -511,6 +522,71 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
           );
         },
       ),
+    );
+  }
+
+  void _jumpToPage(int target) {
+    if (!_viewerReady || _totalPages <= 0) return;
+    final clamped = target.clamp(1, _totalPages);
+    if (clamped == _currentPage) return;
+    setState(() => _currentPage = clamped);
+    unawaited(_viewerController.goToPage(pageNumber: clamped));
+    unawaited(_syncProgress());
+  }
+
+  void _zoomBy(bool zoomIn) {
+    if (!_viewerReady) return;
+    if (zoomIn) {
+      unawaited(_viewerController.zoomUp());
+    } else {
+      unawaited(_viewerController.zoomDown());
+    }
+  }
+
+  void _resetZoom() {
+    if (!_viewerReady) return;
+    unawaited(_viewerController.setZoom(_viewerController.centerPosition, 1.0));
+  }
+
+  Widget _buildDesktopReader(
+    BuildContext context,
+    AppLocalizations l10n,
+    ReaderViewSettings readerSettings,
+  ) {
+    final detail =
+        ref.watch(readerItemDetailProvider(widget.itemId)).asData?.value;
+    final bookTitle =
+        (detail?.item.title.trim().isNotEmpty ?? false)
+            ? detail!.item.title.trim()
+            : l10n.readerPdfTitle;
+    return PdfDesktopReaderScaffold(
+      focusNode: _desktopFocusNode,
+      settings: readerSettings,
+      title: bookTitle,
+      currentPage: _currentPage,
+      totalPages: _totalPages,
+      chromeVisible: _chromeVisible,
+      viewerReady: _viewerReady,
+      viewer: _buildViewerBody(),
+      onBack: () => unawaited(_handleExit()),
+      onJumpToPage: _jumpToPage,
+      onZoomOut: () => _zoomBy(false),
+      onZoomReset: _resetZoom,
+      onZoomIn: () => _zoomBy(true),
+      onComfortTap:
+          () => unawaited(
+            showPdfDesktopComfortDialog(
+              context: context,
+              initialSettings: readerSettings,
+              onChanged:
+                  (next) => unawaited(
+                    ref
+                        .read(readerPreferencesProvider.notifier)
+                        .save(next.toJson()),
+                  ),
+            ),
+          ),
+      onToggleChrome: () => setState(() => _chromeVisible = !_chromeVisible),
     );
   }
 

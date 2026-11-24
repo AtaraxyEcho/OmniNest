@@ -1,5 +1,87 @@
 part of 'desktop_settings_page.dart';
 
+class _NavRow extends StatelessWidget {
+  const _NavRow({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+    this.liveDot = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+  final bool liveDot;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: DesktopFocusOutline(
+        radius: DesktopMetrics.radiusButton,
+        onActivate: onTap,
+        child: DesktopHover(
+          builder:
+              (context, hovered) => GestureDetector(
+                onTap: onTap,
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: DesktopMotion.of(context, DesktopMotion.fast),
+                  height: DesktopMetrics.navItemHeight,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color:
+                        active
+                            ? skin.raise2
+                            : hovered
+                            ? skin.raise
+                            : Colors.transparent,
+                    borderRadius: BorderRadius.circular(
+                      DesktopMetrics.radiusButton,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        icon,
+                        size: DesktopMetrics.iconSmall,
+                        color: active ? skin.accent : skin.text2,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.navItem(
+                            active ? skin.text : skin.text2,
+                          ),
+                        ),
+                      ),
+                      if (liveDot) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: skin.ok,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AccentSwatch extends StatelessWidget {
   const _AccentSwatch({
     required this.accent,

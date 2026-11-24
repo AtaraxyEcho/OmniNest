@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:material_ui/material_ui.dart';
@@ -8,9 +9,11 @@ import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_popovers.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 
@@ -44,26 +47,35 @@ class DesktopModal extends StatelessWidget {
             duration: DesktopMotion.of(context, DesktopMotion.scrim),
             curve: DesktopMotion.ease,
             builder: (context, scrimT, content) {
-              final scrimAlpha = skin.isDark ? 0.50 : 0.28;
-              return ColoredBox(
-                color: Colors.black.withValues(
-                  alpha: scrimAlpha * scrimT.clamp(0.0, 1.0),
+              final factor = scrimT.clamp(0.0, 1.0);
+              return BackdropFilter(
+                filter: ImageFilter.blur(
+                  sigmaX: 4 * factor,
+                  sigmaY: 4 * factor,
                 ),
-                child: content,
+                child: ColoredBox(
+                  color: DesktopPalette.scrim.withValues(
+                    alpha: DesktopPalette.scrim.a * factor,
+                  ),
+                  child: content,
+                ),
               );
             },
             child: Center(
               child: TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: 1),
-                duration: DesktopMotion.of(context, DesktopMotion.lift),
+                duration: DesktopMotion.of(context, DesktopMotion.modal),
                 curve: DesktopMotion.spring,
                 builder:
                     (context, t, modalCard) => Opacity(
                       opacity: t.clamp(0.0, 1.0),
                       alwaysIncludeSemantics: true,
-                      child: Transform.scale(
-                        scale: 0.94 + 0.06 * t,
-                        child: modalCard,
+                      child: Transform.translate(
+                        offset: Offset(0, 14 * (1 - t)),
+                        child: Transform.scale(
+                          scale: 0.94 + 0.06 * t,
+                          child: modalCard,
+                        ),
                       ),
                     ),
                 child: GestureDetector(
@@ -104,18 +116,20 @@ class DesktopModalHead extends StatelessWidget {
     required this.title,
     required this.onClose,
     this.eyebrow,
+    this.displayTitle = false,
     super.key,
   });
 
   final String title;
   final String? eyebrow;
   final VoidCallback onClose;
+  final bool displayTitle;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 22, 16, 4),
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -127,7 +141,13 @@ class DesktopModalHead extends StatelessWidget {
                 if (eyebrow != null) DesktopEyebrow(eyebrow!),
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(title, style: DesktopType.displaySm(skin.text)),
+                  child: Text(
+                    title,
+                    style:
+                        displayTitle
+                            ? DesktopType.display(skin.text)
+                            : DesktopType.displaySm(skin.text),
+                  ),
                 ),
               ],
             ),
@@ -200,6 +220,7 @@ class DesktopShortcutsSheet extends ConsumerWidget {
           DesktopModalHead(
             eyebrow: l10n.desktopReference,
             title: l10n.desktopKeyboardShortcuts,
+            displayTitle: true,
             onClose:
                 () =>
                     ref.read(desktopShellProvider.notifier).setShortcuts(false),
@@ -235,10 +256,7 @@ class DesktopShortcutsSheet extends ConsumerWidget {
                                       style: DesktopType.dense(skin.text),
                                     ),
                                   ),
-                                  Text(
-                                    row.$2,
-                                    style: DesktopType.kbd(skin.text2),
-                                  ),
+                                  DesktopKbdRow(row.$2),
                                 ],
                               ),
                             ),
@@ -350,10 +368,18 @@ class _DesktopContextMenuState extends ConsumerState<DesktopContextMenu>
         // 与分组标题不按 34px 估算；这里交给布局代理拿真实 childSize。
         CustomSingleChildLayout(
           delegate: _ContextMenuLayout(anchor: menu.position),
-          child: SizedBox(
-            width: _menuWidth,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 220, maxWidth: 280),
+            // 右键菜单使用单调减速 ease（零 spring 过冲）且取消逐项交错位移，
+            // 避免指针处弹出时整体缩放过冲叠加行滑入造成明显抖动。
             child: DesktopPopover(
               width: _menuWidth,
+              borderRadius: DesktopMetrics.radiusContextMenu,
+              alignment: Alignment.topLeft,
+              duration: DesktopMotion.fast,
+              curve: DesktopMotion.ease,
+              translateY: -3.0,
+              initialScale: 0.97,
               padding: const EdgeInsets.all(6),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -379,7 +405,6 @@ class _DesktopContextMenuState extends ConsumerState<DesktopContextMenu>
                         shortcut: menu.items[index].shortcut,
                         danger: menu.items[index].danger,
                         disabled: menu.items[index].disabled,
-                        enterIndex: index,
                         onTap: () {
                           controller.closeMenu();
                           menu.items[index].onPressed?.call();

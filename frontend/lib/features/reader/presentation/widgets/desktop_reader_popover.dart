@@ -28,58 +28,62 @@ class DesktopReaderPopover extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
     final effectiveWidth = math.min(
-      width,
-      math.max(300.0, viewport.width - 40.0),
+      math.max(width, 360.0),
+      viewport.width * 0.92,
     );
-    final maxH = math.max(280.0, viewport.height - 136.0);
     final widthDur = MotionToken.reduced(
       context,
       const Duration(milliseconds: 200),
     );
+    final sheetRadius =
+        alignLeft
+            ? const BorderRadius.only(topRight: Radius.circular(18))
+            : const BorderRadius.only(topLeft: Radius.circular(18));
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 关键修复：外部点击关闭遮罩从 top: 64 开始，严禁遮挡顶部 64px 顶栏！
-        // 打开设置后再点目录/搜索/批注，点击直达顶栏按钮实现一步无缝切换。
+        // 外部点击关闭遮罩从 top: 64 开始，让出顶部 64px 顶栏热区，同时提供柔和暗纱。
         Positioned(
           top: 64,
           left: 0,
           right: 0,
           bottom: 0,
           child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
+            behavior: HitTestBehavior.opaque,
             onTap: onDismissOutside,
-            child: const SizedBox.expand(),
+            child: ColoredBox(color: Colors.black.withValues(alpha: 0.34)),
           ),
         ),
         Positioned(
           top: 64,
-          left: alignLeft ? 20 : null,
-          right: alignLeft ? null : 20,
+          bottom: 0,
+          left: alignLeft ? 0 : null,
+          right: alignLeft ? null : 0,
           child: AnimatedContainer(
             duration: widthDur,
             curve: const Cubic(0.22, 1.0, 0.36, 1.0),
             width: effectiveWidth,
-            constraints: BoxConstraints(maxHeight: maxH),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: sheetRadius,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.46),
-                  blurRadius: 36,
-                  offset: const Offset(0, 14),
+                  color: Colors.black.withValues(alpha: 0.52),
+                  blurRadius: 44,
+                  offset: Offset(alignLeft ? 10 : -10, 0),
                 ),
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: sheetRadius,
               child: BackdropFilter(
                 filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                 child: Material(
-                  color: ReaderReadingPalette.desktopPopoverGlass,
+                  color: ReaderReadingPalette.desktopPopoverGlass.withValues(
+                    alpha: 0.96,
+                  ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: sheetRadius,
                     side: BorderSide(
                       color: Colors.white.withValues(alpha: 0.12),
                     ),

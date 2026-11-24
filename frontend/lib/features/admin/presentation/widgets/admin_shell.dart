@@ -233,10 +233,10 @@ class _AdminShellBody extends StatelessWidget {
         ),
       ),
     );
-    // 自带滚动的分区（日志中心/任务队列）在任意宽度下都不再套外层滚动容器，
-    // 否则同轴嵌套滚动会让内层列表抢不到滚动手势。5 分区容器必须与此同步：
-    // fill 型页签自己用 Expanded，其余页签交给这里的外层滚动。
-    if (_fillSections.contains(section)) {
+    // 桌面统一壳下 6 个分区全部由外层统一滚动，卡片随内容自然自适应高度（对齐样例 Admin.tsx）；
+    // 仅移动/独立工位下带 TabBarView 的日志中心与任务队列沿用 fill 模式。
+    if (!DesktopShellScope.isHosted(context) &&
+        _fillSections.contains(section)) {
       return Padding(padding: padding, child: content);
     }
     return SingleChildScrollView(padding: padding, child: content);

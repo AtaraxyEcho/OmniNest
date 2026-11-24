@@ -8,6 +8,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
   const _DesktopSessionsPanel({
     required this.page,
     this.embedded = false,
+    this.currentSessionId,
     required this.searchController,
     required this.onSearch,
     required this.busy,
@@ -19,6 +20,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
     required this.onPlatform,
     required this.onRetention,
     required this.onCleanup,
+    this.onRevokeOthers,
     required this.onDetail,
     required this.onRevoke,
     required this.onPage,
@@ -26,6 +28,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
 
   final AdminPage<AdminSessionItem> page;
   final bool embedded;
+  final String? currentSessionId;
   final TextEditingController searchController;
   final ValueChanged<String> onSearch;
   final bool busy;
@@ -37,6 +40,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
   final ValueChanged<String> onPlatform;
   final ValueChanged<int> onRetention;
   final VoidCallback onCleanup;
+  final VoidCallback? onRevokeOthers;
   final ValueChanged<AdminSessionItem> onDetail;
   final ValueChanged<AdminSessionItem> onRevoke;
   final ValueChanged<int> onPage;
@@ -46,85 +50,112 @@ class _DesktopSessionsPanel extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final activeCount = page.items.where((item) => item.isActive).length;
+    final otherActiveCount =
+        page.items
+            .where((item) => item.isActive && item.id != currentSessionId)
+            .length;
 
     final content = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (embedded)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: 320,
-                child: DesktopTextField(
-                  controller: searchController,
-                  hint: l10n.adminSessionSearchHint,
-                  prefixIcon: DesktopIcons.search,
-                  height: 36,
-                  onChanged: onSearch,
-                ),
+        // 样例 Admin.tsx `Sessions` `.toolbar`：左搜索+状态芯片+平台/保留期下拉，右清理。
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (embedded)
+                    SizedBox(
+                      width: 240,
+                      child: DesktopTextField(
+                        controller: searchController,
+                        hint: l10n.adminSessionSearchHint,
+                        prefixIcon: DesktopIcons.search,
+                        height: 34,
+                        onChanged: onSearch,
+                      ),
+                    ),
+                  DesktopChipButton(
+                    label: l10n.adminAll,
+                    selected: status == 'ALL',
+                    onTap: () => onStatus('ALL'),
+                  ),
+                  for (final value in const ['ACTIVE', 'REVOKED', 'EXPIRED'])
+                    DesktopChipButton(
+                      label: _statusLabel(l10n, value),
+                      selected: status == value,
+                      onTap: () => onStatus(value),
+                    ),
+                  DesktopSelect<String>(
+                    value: platform,
+                    variant: DesktopSelectVariant.small,
+                    options: [
+                      for (final value in platforms)
+                        DesktopSelectOption(
+                          value: value,
+                          label: value == 'ALL' ? l10n.adminAll : value,
+                        ),
+                    ],
+                    onChanged: onPlatform,
+                  ),
+                  DesktopSelect<int>(
+                    value: retentionDays,
+                    variant: DesktopSelectVariant.small,
+                    options: [
+                      for (final days in const [7, 30, 90, 365])
+                        DesktopSelectOption(
+                          value: days,
+                          label: l10n.adminRetentionDays('$days'),
+                        ),
+                    ],
+                    onChanged: onRetention,
+                  ),
+                ],
               ),
+            ),
+            if (embedded) ...[
+              const SizedBox(width: 12),
+              if (otherActiveCount > 0 && onRevokeOthers != null) ...[
+                DesktopButton(
+                  label: l10n.adminBatchRevokeSessions,
+                  icon: DesktopIcons.signOut,
+                  variant: DesktopButtonVariant.ghost,
+                  onPressed: busy ? null : onRevokeOthers,
+                ),
+                const SizedBox(width: 6),
+              ],
               DesktopButton(
                 label: l10n.adminCleanup,
-                icon: DesktopIcons.trash,
                 variant: DesktopButtonVariant.ghost,
                 onPressed: busy ? null : onCleanup,
               ),
             ],
-          ),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            DesktopChipButton(
-              label: l10n.adminAll,
-              selected: status == 'ALL',
-              onTap: () => onStatus('ALL'),
-            ),
-            for (final value in const ['ACTIVE', 'REVOKED', 'EXPIRED'])
-              DesktopChipButton(
-                label: _statusLabel(l10n, value),
-                selected: status == value,
-                onTap: () => onStatus(value),
-              ),
-            const SizedBox(width: 10),
-            DesktopChipButton(
-              label: l10n.adminAll,
-              selected: platform == 'ALL',
-              onTap: () => onPlatform('ALL'),
-            ),
-            for (final value in platforms.where((item) => item != 'ALL'))
-              DesktopChipButton(
-                label: value,
-                selected: platform == value,
-                onTap: () => onPlatform(value),
-              ),
-            const SizedBox(width: 10),
-            for (final days in const [7, 30, 90, 365])
-              DesktopChipButton(
-                label: l10n.adminRetentionDays('$days'),
-                selected: retentionDays == days,
-                onTap: () => onRetention(days),
-              ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         Text(
           '${l10n.adminActiveSessions}: $activeCount / ${page.totalElements}',
           style: DesktopType.caption(skin.text3),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         if (page.items.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                l10n.adminNoSessions,
-                style: DesktopType.caption(skin.text3),
-              ),
+            padding: const EdgeInsets.symmetric(vertical: 36),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(DesktopIcons.search, size: 20, color: skin.text3),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.adminNoSessions,
+                  style: DesktopType.caption(skin.text3),
+                ),
+              ],
             ),
           )
         else
@@ -132,6 +163,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
             _DesktopSessionRow(
               session: page.items[i],
               first: i == 0,
+              isCurrent: page.items[i].id == currentSessionId,
               onDetail: () => onDetail(page.items[i]),
               onRevoke: () => onRevoke(page.items[i]),
             ),
@@ -148,16 +180,41 @@ class _DesktopSessionsPanel extends StatelessWidget {
       title: l10n.adminSessionList,
       count: page.totalElements,
       subtitle: l10n.adminSessionListSubtitle,
-      action: DesktopButton(
-        label: l10n.adminCleanup,
-        icon: DesktopIcons.trash,
-        variant: DesktopButtonVariant.soft,
-        onPressed: busy ? null : onCleanup,
+      action: Wrap(
+        spacing: 8,
+        children: [
+          if (otherActiveCount > 0 && onRevokeOthers != null)
+            DesktopButton(
+              label: l10n.adminBatchRevokeSessions,
+              icon: DesktopIcons.signOut,
+              variant: DesktopButtonVariant.ghost,
+              onPressed: busy ? null : onRevokeOthers,
+            ),
+          DesktopButton(
+            label: l10n.adminCleanup,
+            icon: DesktopIcons.trash,
+            variant: DesktopButtonVariant.soft,
+            onPressed: busy ? null : onCleanup,
+          ),
+        ],
       ),
       childGap: 14,
       child: content,
     );
   }
+}
+
+String? _inferCurrentSessionId(
+  List<AdminSessionItem> items,
+  String? currentUserId,
+) {
+  if (currentUserId == null || currentUserId.isEmpty) return null;
+  for (final item in items) {
+    if (item.userId == currentUserId && item.isActive) {
+      return item.id;
+    }
+  }
+  return null;
 }
 
 String _statusLabel(AppLocalizations l10n, String status) {
@@ -173,12 +230,14 @@ class _DesktopSessionRow extends StatelessWidget {
   const _DesktopSessionRow({
     required this.session,
     required this.first,
+    required this.isCurrent,
     required this.onDetail,
     required this.onRevoke,
   });
 
   final AdminSessionItem session;
   final bool first;
+  final bool isCurrent;
   final VoidCallback onDetail;
   final VoidCallback onRevoke;
 
@@ -191,93 +250,100 @@ class _DesktopSessionRow extends StatelessWidget {
     final device =
         session.deviceName ?? session.deviceId ?? session.clientPlatform;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: first ? null : Border(top: BorderSide(color: skin.line)),
-      ),
-      child: Row(
-        children: [
-          _DesktopLetterAvatar(text: name, dim: inactive),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.mono(skin.text).copyWith(
-                    decoration: inactive ? TextDecoration.lineThrough : null,
-                    color: inactive ? skin.text3 : skin.text,
+    return DesktopHover(
+      builder:
+          (context, hovered) => GestureDetector(
+            onTap: onDetail,
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              decoration: BoxDecoration(
+                color: hovered ? skin.raise2 : null,
+                border:
+                    first ? null : Border(top: BorderSide(color: skin.line)),
+              ),
+              child: Row(
+                children: [
+                  _DesktopLetterAvatar(text: name, dim: inactive),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesktopType.rowTitle(skin.text).copyWith(
+                                  decoration:
+                                      inactive
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                  color: inactive ? skin.text3 : skin.text,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _DesktopPill(
+                              label: session.clientPlatform,
+                              tone: skin.text2,
+                            ),
+                            if (isCurrent) ...[
+                              const SizedBox(width: 6),
+                              _DesktopPill(
+                                label: l10n.profileSessionsCurrent,
+                                tone: skin.accent,
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$device · ${session.ipAddress}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.caption(skin.text3),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '$device · ${session.ipAddress}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.caption(skin.text3),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            width: 110,
-            child: _DesktopPill(
-              label: session.clientPlatform,
-              tone: skin.text2,
-            ),
-          ),
-          SizedBox(
-            width: 150,
-            child: Text(
-              _shortDateTime(session.lastActiveAt),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: DesktopType.numeric(skin.text3),
-            ),
-          ),
-          SizedBox(
-            width: 130,
-            child: _DesktopPill(
-              label: _sessionStateLabel(l10n, session),
-              tone:
-                  session.isRevoked
-                      ? skin.bad
-                      : session.isExpired
-                      ? skin.text3
-                      : skin.ok,
-            ),
-          ),
-          SizedBox(
-            width: 72,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                DesktopIconButton(
-                  icon: DesktopIcons.eye,
-                  size: 28,
-                  iconSize: 14,
-                  tooltip: l10n.adminSessionDetailTitle,
-                  onPressed: onDetail,
-                ),
-                if (session.isActive)
-                  DesktopIconButton(
-                    icon: DesktopIcons.close,
-                    size: 28,
-                    iconSize: 14,
-                    color: skin.bad,
-                    tooltip: l10n.adminRevokeSession,
-                    onPressed: onRevoke,
+                  const SizedBox(width: 12),
+                  _DesktopPill(
+                    label: _sessionStateLabel(l10n, session),
+                    tone:
+                        session.isRevoked
+                            ? skin.bad
+                            : session.isExpired
+                            ? skin.text3
+                            : skin.ok,
                   ),
-              ],
+                  const SizedBox(width: 12),
+                  Text(
+                    _shortDateTime(session.lastActiveAt),
+                    style: DesktopType.numeric(skin.text3),
+                  ),
+                  const SizedBox(width: 10),
+                  if (session.isActive)
+                    DesktopButton(
+                      label: l10n.adminRevokeSession,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed: onRevoke,
+                    )
+                  else
+                    DesktopIconButton(
+                      icon: DesktopIcons.eye,
+                      size: 28,
+                      iconSize: 14,
+                      tooltip: l10n.adminSessionDetailTitle,
+                      onPressed: onDetail,
+                    ),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
     );
   }
 }

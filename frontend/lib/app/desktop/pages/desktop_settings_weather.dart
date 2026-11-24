@@ -41,6 +41,9 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
     final l10n = AppLocalizations.of(context);
     final location = ref.watch(weatherLocationProvider);
     final weather = ref.watch(realtimeWeatherProvider);
+    final fahrenheit = ref.watch(
+      desktopAppearanceProvider.select((a) => a.weatherFahrenheit),
+    );
     ref.listen(weatherLocationProvider, (previous, next) {
       final value = next.asData?.value;
       if (next.hasValue && !_dirty && !_cityFocus.hasFocus) {
@@ -88,12 +91,42 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
                         ? null
                         : _useDeviceLocation,
               ),
+              DesktopButton(
+                label: l10n.desktopWeatherRefresh,
+                icon: DesktopIcons.retry,
+                variant: DesktopButtonVariant.soft,
+                busy: weather.isLoading,
+                onPressed:
+                    weather.isLoading
+                        ? null
+                        : () => ref.invalidate(realtimeWeatherProvider),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.desktopSettingsUnits,
+                  style: DesktopType.rowTitle(DesktopSkin.of(context).text),
+                ),
+              ),
+              DesktopSeg<bool>(
+                options: const [false, true],
+                value: fahrenheit,
+                labelOf: (f) => f ? '°F' : '°C',
+                onChanged:
+                    (value) => ref
+                        .read(desktopAppearanceProvider.notifier)
+                        .setWeatherFahrenheit(value),
+              ),
             ],
           ),
           const SizedBox(height: 12),
           Divider(height: 1, color: DesktopSkin.of(context).line),
           const SizedBox(height: 12),
-          _WeatherCurrentStatus(weather: weather),
+          _WeatherCurrentStatus(weather: weather, fahrenheit: fahrenheit),
         ],
       ),
     );
@@ -274,9 +307,13 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
 }
 
 class _WeatherCurrentStatus extends StatelessWidget {
-  const _WeatherCurrentStatus({required this.weather});
+  const _WeatherCurrentStatus({
+    required this.weather,
+    required this.fahrenheit,
+  });
 
   final AsyncValue<WeatherData> weather;
+  final bool fahrenheit;
 
   @override
   Widget build(BuildContext context) {
@@ -292,6 +329,12 @@ class _WeatherCurrentStatus extends StatelessWidget {
       _ when value?.isDegraded == true => l10n.weatherStatusUpstreamFailed,
       _ => null,
     };
+    final displayTemp =
+        value == null
+            ? null
+            : fahrenheit
+            ? (value.temp * 9 / 5 + 32).round()
+            : value.temp;
     return Row(
       children: [
         Icon(DesktopIcons.cloud, size: 18, color: skin.accent),
@@ -314,8 +357,11 @@ class _WeatherCurrentStatus extends StatelessWidget {
             ],
           ),
         ),
-        if (value != null && !value.isDegraded)
-          Text('${value.temp}°', style: DesktopType.displaySm(skin.text)),
+        if (value != null && !value.isDegraded && displayTemp != null)
+          Text(
+            '$displayTemp°${fahrenheit ? 'F' : 'C'}',
+            style: DesktopType.displaySm(skin.text),
+          ),
       ],
     );
   }

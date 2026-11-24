@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -10,6 +11,8 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+part 'desktop_empty.dart';
 part 'desktop_image_loading.dart';
 part 'desktop_image.dart';
 
@@ -41,7 +44,7 @@ double _desktopContentSideInset(
   double viewportWidth, {
   double maxWidth = DesktopMetrics.pageMaxWidth,
 }) {
-  final horizontal = (viewportWidth * 0.03).clamp(
+  final horizontal = (viewportWidth * 0.035).clamp(
     DesktopMetrics.pageHorizontalMin,
     DesktopMetrics.pageHorizontalMax,
   );
@@ -51,27 +54,26 @@ double _desktopContentSideInset(
   return (viewportWidth - maxWidth) / 2 + horizontal;
 }
 
-/// 样例 `.page`：限宽 1560、左右 24-52 自适应、底部为播放条留白。
+/// 样例 `.page`（`quiet.css:38` + `motion.css:7-13`）：
+/// 限宽 1570、左右 24–58 自适应、顶层区块默认按 40/110/180/250/320ms 级联入场。
 class DesktopPage extends StatelessWidget {
   const DesktopPage({
     required this.children,
     this.maxWidth = DesktopMetrics.pageMaxWidth,
     this.topPadding,
-    this.staggerChildren = false,
+    this.staggerChildren = true,
     super.key,
   });
 
   final List<Widget> children;
   final double maxWidth;
   final double? topPadding;
-
-  /// 首页按样例给每个顶层区块挂 55ms 交错入场；其他页面保持即显。
   final bool staggerChildren;
 
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final horizontal = (width * 0.03).clamp(
+    final horizontal = (width * 0.035).clamp(
       DesktopMetrics.pageHorizontalMin,
       DesktopMetrics.pageHorizontalMax,
     );
@@ -90,14 +92,27 @@ class DesktopPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < children.length; i++)
-                staggerChildren
-                    ? DesktopStagger(index: i, child: children[i])
-                    : children[i],
+                _wrapStageChild(i, children[i]),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _wrapStageChild(int index, Widget child) {
+    if (!staggerChildren) {
+      return child;
+    }
+    if (child is Flexible) {
+      return Flexible(
+        key: child.key,
+        flex: child.flex,
+        fit: child.fit,
+        child: DesktopStage(index: index, child: child.child),
+      );
+    }
+    return DesktopStage(index: index, child: child);
   }
 }
 
@@ -107,7 +122,7 @@ class DesktopSliverPage extends StatefulWidget {
   const DesktopSliverPage({
     this.controller,
     this.topPadding = DesktopMetrics.pageTopPadding,
-    this.bottomPadding = 130.0,
+    this.bottomPadding = DesktopMetrics.playerBarClearance,
     required this.slivers,
     super.key,
   });
@@ -209,7 +224,7 @@ class DesktopStickySliver extends StatefulWidget {
 }
 
 class _DesktopStickySliverState extends State<DesktopStickySliver> {
-  static const int _maxMeasurePasses = 3;
+  static const int _maxMeasurePasses = 8;
 
   double? _measuredHeight;
   int _measurePasses = 0;
@@ -442,6 +457,25 @@ class DesktopPageHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final titleShadows =
+        backdropActive
+            ? <Shadow>[
+              Shadow(
+                color: skin.bg.withValues(alpha: 0.70),
+                blurRadius: 14,
+                offset: const Offset(0, 1),
+              ),
+            ]
+            : skin.isDark
+            ? <Shadow>[
+              Shadow(
+                color: Colors.black.withValues(alpha: 0.55),
+                blurRadius: 14,
+                offset: const Offset(0, 1),
+              ),
+            ]
+            : null;
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -449,7 +483,12 @@ class DesktopPageHead extends StatelessWidget {
         if (eyebrow != null) DesktopEyebrow(eyebrow!),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text(title, style: DesktopType.display(skin.text)),
+          child: Text(
+            title,
+            style: DesktopType.pageTitle(
+              skin.text,
+            ).copyWith(shadows: titleShadows),
+          ),
         ),
         if (subtitle != null)
           Padding(
@@ -472,26 +511,29 @@ class DesktopPageHead extends StatelessWidget {
     return Padding(
       padding:
           sticky
-              ? const EdgeInsets.symmetric(vertical: 10)
+              ? const EdgeInsets.fromLTRB(0, 10, 0, 16)
               : const EdgeInsets.only(top: 8, bottom: 26),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (actions.isEmpty || !actionsRightAlignedWhenWrapped) {
-            return Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              spacing: 20,
-              runSpacing: 14,
-              children: [
-                heading,
-                if (actions.isNotEmpty)
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: actions,
-                  ),
-              ],
+            return SizedBox(
+              width: constraints.hasBoundedWidth ? constraints.maxWidth : null,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 20,
+                runSpacing: 14,
+                children: [
+                  heading,
+                  if (actions.isNotEmpty)
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: actions,
+                    ),
+                ],
+              ),
             );
           }
 
@@ -529,6 +571,7 @@ class DesktopSection extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.compact = false,
+    this.quiet = false,
     super.key,
   });
 
@@ -538,14 +581,28 @@ class DesktopSection extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final bool compact;
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final titleShadows =
+        backdropActive
+            ? <Shadow>[
+              Shadow(
+                color: skin.bg.withValues(alpha: 0.70),
+                blurRadius: 14,
+                offset: const Offset(0, 1),
+              ),
+            ]
+            : null;
     return Padding(
       padding: EdgeInsets.only(
         bottom:
-            compact
+            quiet
+                ? DesktopMetrics.sectionGapQuiet
+                : compact
                 ? DesktopMetrics.sectionGapCompact
                 : DesktopMetrics.sectionGap,
       ),
@@ -553,7 +610,7 @@ class DesktopSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: EdgeInsets.only(bottom: quiet ? 17 : 16),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -561,19 +618,35 @@ class DesktopSection extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (eyebrow != null) DesktopEyebrow(eyebrow!),
+                      if (eyebrow != null)
+                        quiet
+                            ? Padding(
+                              padding: const EdgeInsets.only(bottom: 5),
+                              child: Text(
+                                eyebrow!.toUpperCase(),
+                                style: DesktopType.quietEyebrow(skin.text3),
+                              ),
+                            )
+                            : DesktopEyebrow(eyebrow!),
                       Padding(
-                        padding: const EdgeInsets.only(top: 2),
+                        padding: EdgeInsets.only(top: quiet ? 0 : 2),
                         child: Text(
                           title,
-                          style: DesktopType.sectionTitle(skin.text),
+                          style: (quiet
+                                  ? DesktopType.quietSectionTitle(skin.text)
+                                  : DesktopType.sectionTitle(skin.text))
+                              .copyWith(shadows: titleShadows),
                         ),
                       ),
                     ],
                   ),
                 ),
                 if (actionLabel != null)
-                  DesktopLink(label: actionLabel!, onPressed: onAction),
+                  DesktopLink(
+                    label: actionLabel!,
+                    onPressed: onAction,
+                    quiet: quiet,
+                  ),
               ],
             ),
           ),
@@ -584,13 +657,14 @@ class DesktopSection extends StatelessWidget {
   }
 }
 
-/// 样例 `.link`：强调色文字 + 右尖括号。
+/// 样例 `.link`：强调色文字 + 右尖括号（`quiet` 档用于首页弱化次级链接）。
 class DesktopLink extends StatelessWidget {
   const DesktopLink({
     required this.label,
     required this.onPressed,
     this.icon,
     this.trailing = true,
+    this.quiet = false,
     super.key,
   });
 
@@ -598,10 +672,12 @@ class DesktopLink extends StatelessWidget {
   final VoidCallback? onPressed;
   final IconData? icon;
   final bool trailing;
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final fg = quiet ? skin.text2 : skin.accent;
     return DesktopHover(
       enabled: onPressed != null,
       builder:
@@ -617,7 +693,7 @@ class DesktopLink extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: 13, color: skin.accent),
+                      Icon(icon, size: quiet ? 12 : 13, color: fg),
                       const SizedBox(width: 4),
                     ],
                     Flexible(
@@ -625,11 +701,18 @@ class DesktopLink extends StatelessWidget {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.link(skin.accent),
+                        style:
+                            quiet
+                                ? DesktopType.quietLink(fg)
+                                : DesktopType.link(fg),
                       ),
                     ),
                     if (trailing)
-                      Icon(DesktopIcons.chevron, size: 14, color: skin.accent),
+                      Icon(
+                        DesktopIcons.chevron,
+                        size: quiet ? 13 : 14,
+                        color: fg,
+                      ),
                   ],
                 ),
               ),
@@ -639,7 +722,7 @@ class DesktopLink extends StatelessWidget {
   }
 }
 
-/// 样例 `.card`：半透明面板 + 发丝描边 + 18 圆角。
+/// 样例 `.card`（`quiet.css:88`）：默认采用哑光面板底色，仅在壁纸在场时启用玻璃模糊。
 class DesktopCard extends StatelessWidget {
   const DesktopCard({
     required this.child,
@@ -657,74 +740,57 @@ class DesktopCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
-    Widget surface = ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter.grouped(
-        filterConfig: ImageFilterConfig(
-          desktopGlassFilter(blur: 24, saturation: 1.3),
-        ),
-        child: RepaintBoundary(
-          child: Container(
-            decoration: BoxDecoration(
-              color: skin.card,
-              borderRadius: radius,
-              border: Border.all(color: skin.line),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              borderRadius: radius,
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: padding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (title != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                title!,
-                                style: DesktopType.cardTitle(skin.text),
-                              ),
-                            ),
-                            if (action != null) action!,
-                          ],
+    Widget inner = Container(
+      decoration: BoxDecoration(
+        color: skin.card,
+        borderRadius: radius,
+        border: Border.all(color: skin.line),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (title != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title!,
+                          style: DesktopType.cardTitle(skin.text),
                         ),
                       ),
-                    child,
-                  ],
+                      if (action != null) action!,
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              child,
+            ],
           ),
         ),
       ),
     );
-    if (!skin.isDark) {
-      surface = DesktopOutsetShadow(
+    if (backdropActive) {
+      inner = ClipRRect(
         borderRadius: radius,
-        shadows: const [
-          BoxShadow(
-            color: Color(0x0F28322C),
-            blurRadius: 2,
-            offset: Offset(0, 1),
+        child: BackdropFilter.grouped(
+          filterConfig: ImageFilterConfig(
+            desktopGlassFilter(blur: 22, saturation: 1.3),
           ),
-          BoxShadow(
-            color: Color(0x47283730),
-            blurRadius: 28,
-            spreadRadius: -18,
-            offset: Offset(0, 10),
-          ),
-        ],
-        child: surface,
+          child: RepaintBoundary(child: inner),
+        ),
       );
     }
-    return Padding(padding: const EdgeInsets.only(bottom: 16), child: surface);
+    return Padding(padding: const EdgeInsets.only(bottom: 16), child: inner);
   }
 }
 
@@ -827,123 +893,6 @@ class DesktopKeyValues extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// 样例 `.empty`：圆形光晕章 + 标题/说明分层 + soft 按钮动作。
-class DesktopEmpty extends StatelessWidget {
-  const DesktopEmpty({
-    required this.message,
-    this.icon = DesktopIcons.info,
-    this.description,
-    this.actionLabel,
-    this.onAction,
-    this.large = false,
-    this.small = false,
-    super.key,
-  });
-
-  final String message;
-  final IconData icon;
-
-  /// 可选第二行说明；不传时保持单段空态，兼容既有 23 处调用点。
-  final String? description;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  /// 整页级空态（样例 `.empty.big`：`padding 90px 20px`）。
-  final bool large;
-
-  /// 面板内嵌空态（样例 `.empty-sm`：`padding 24px 16px`，图标 18 + 11）。
-  /// 与 [large] 同时为真时按整页级渲染。
-  final bool small;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final accent = skin.accent;
-    final compact = small && !large;
-    final padding =
-        large
-            ? const EdgeInsets.symmetric(vertical: 90, horizontal: 20)
-            : compact
-            ? const EdgeInsets.symmetric(vertical: 24, horizontal: 16)
-            : const EdgeInsets.symmetric(vertical: 44, horizontal: 24);
-    final iconSize = compact ? 18.0 : 24.0;
-    final iconPadding = compact ? 11.0 : 16.0;
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      label: message,
-      child: Padding(
-        padding: padding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(bottom: compact ? 6 : 10),
-              child: Container(
-                padding: EdgeInsets.all(iconPadding),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.4, -0.5),
-                    radius: 1.03,
-                    colors: [
-                      accent.withValues(alpha: 0.22),
-                      accent.withValues(alpha: 0.08),
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: accent.withValues(alpha: 0.06),
-                      blurRadius: 0,
-                      spreadRadius: 7,
-                    ),
-                  ],
-                ),
-                foregroundDecoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: accent.withValues(alpha: 0.22)),
-                ),
-                child: Icon(icon, size: iconSize, color: accent),
-              ),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 300),
-              child: Text(
-                message,
-                textAlign: TextAlign.center,
-                style: DesktopType.medium(
-                  skin.text,
-                ).copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-            if (description != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 300),
-                  child: Text(
-                    description!,
-                    textAlign: TextAlign.center,
-                    style: DesktopType.dense(skin.text3).copyWith(height: 1.55),
-                  ),
-                ),
-              ),
-            if (actionLabel != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: DesktopButton(
-                  label: actionLabel!,
-                  variant: DesktopButtonVariant.soft,
-                  onPressed: onAction,
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

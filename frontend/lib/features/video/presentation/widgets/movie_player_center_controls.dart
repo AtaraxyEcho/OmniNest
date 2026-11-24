@@ -96,9 +96,9 @@ class MoviePlayerCenterControls extends StatelessWidget {
   }
 }
 
-enum MoviePlayerFeedbackPlacement { center, left, right }
+enum MoviePlayerFeedbackPlacement { center, left, right, top }
 
-/// 显示快进、快退等短时操作反馈。
+/// 显示快进、快退、音量/倍速/字幕 OSD 等短时操作反馈。
 class MoviePlayerActionFeedback extends StatelessWidget {
   const MoviePlayerActionFeedback({
     required this.icon,
@@ -113,42 +113,67 @@ class MoviePlayerActionFeedback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTopOsd = placement == MoviePlayerFeedbackPlacement.top;
     final alignment = switch (placement) {
       MoviePlayerFeedbackPlacement.center => Alignment.center,
       MoviePlayerFeedbackPlacement.left => const Alignment(-0.55, 0),
       MoviePlayerFeedbackPlacement.right => const Alignment(0.55, 0),
+      MoviePlayerFeedbackPlacement.top => const Alignment(0, -0.78),
     };
     final colors = context.videoColors;
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: Align(
-          alignment: alignment,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.playerPanelSurface.withValues(alpha: 0.86),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, color: colors.playerControlForeground, size: 22),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: colors.playerControlForeground,
-                      fontSize: AppTypography.bodyMedium,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
+    final content = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: isTopOsd ? 16 : 14,
+        vertical: isTopOsd ? 9 : 10,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            color: colors.playerControlForeground,
+            size: isTopOsd ? 18 : 22,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: colors.playerControlForeground,
+              fontSize: AppTypography.bodyMedium,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-        ),
+        ],
       ),
+    );
+    final pill =
+        isTopOsd
+            ? ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.62),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
+                  ),
+                  child: content,
+                ),
+              ),
+            )
+            : DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.playerPanelSurface.withValues(alpha: 0.86),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: content,
+            );
+    return Positioned.fill(
+      child: IgnorePointer(child: Align(alignment: alignment, child: pill)),
     );
   }
 }

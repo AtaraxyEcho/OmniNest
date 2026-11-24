@@ -63,10 +63,19 @@ class _AlbumRail extends StatelessWidget {
 }
 
 class _PlaylistCard extends ConsumerWidget {
-  const _PlaylistCard({required this.playlist, required this.onOpen});
+  const _PlaylistCard({
+    required this.playlist,
+    required this.onOpen,
+    this.onPlay,
+    this.onEdit,
+    this.onDelete,
+  });
 
   final MusicPlaylist playlist;
   final VoidCallback onOpen;
+  final VoidCallback? onPlay;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   List<String> _resolveCollageUrls(MusicCenterState? state) {
     final seen = <String>{};
@@ -94,80 +103,153 @@ class _PlaylistCard extends ConsumerWidget {
     final musicState = ref.watch(musicCenterControllerProvider).asData?.value;
     final covers = _resolveCollageUrls(musicState);
     final useCollage = covers.length >= 2;
-    return DesktopHoverLift(
-      onTap: onOpen,
-      tooltip: l10n.musicOpenPlaylist,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Stack(
-            children: [
-              // 样例歌单卡是 `.album`，没有 `.tilt`：只有封面静态描边 +
-              // 14px 圆角，hover 只上移 4px。多图可用时渲染 2×2 四宫格拼贴封面。
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      blurRadius: 30,
-                      offset: const Offset(0, 14),
-                      spreadRadius: -12,
-                    ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child:
-                        useCollage
-                            ? _PlaylistCollageCover(
-                              playlistId: playlist.id,
-                              urls: covers,
-                            )
-                            : DesktopCover(
-                              url: playlist.listCoverUrl,
-                              kind: DesktopCoverKind.music,
-                              fallbackIcon: DesktopIcons.queue,
-                              cacheKey: 'desktop-playlist-${playlist.id}',
-                              iconSize: 28,
+    return DesktopHover(
+      builder:
+          (context, hovered) => GestureDetector(
+            onTap: onOpen,
+            onSecondaryTapDown:
+                (onPlay != null || onEdit != null || onDelete != null)
+                    ? (details) {
+                      ref.read(desktopShellProvider.notifier).openMenu(
+                        details.globalPosition,
+                        [
+                          DesktopMenuItem(
+                            label: l10n.desktopPlay,
+                            icon: DesktopIcons.play,
+                            onPressed: onPlay ?? onOpen,
+                          ),
+                          if (onEdit != null)
+                            DesktopMenuItem(
+                              label: l10n.musicEditPlaylist,
+                              icon: DesktopIcons.edit,
+                              onPressed: onEdit!,
                             ),
+                          if (onDelete != null) ...[
+                            const DesktopMenuItem.separator(),
+                            DesktopMenuItem(
+                              label: l10n.musicDeletePlaylist,
+                              icon: DesktopIcons.trash,
+                              danger: true,
+                              onPressed: onDelete!,
+                            ),
+                          ],
+                        ],
+                      );
+                    }
+                    : null,
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: DesktopMotion.springHover,
+              curve: DesktopMotion.spring,
+              transform: Matrix4.translationValues(0, hovered ? -4 : 0, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    children: [
+                      // 样例歌单卡是 `.album`，没有 `.tilt`：14px 圆角 + hover 上移 4px，多图可用时渲染 2×2 四宫格拼贴封面。
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.6),
+                              blurRadius: 30,
+                              offset: const Offset(0, 14),
+                              spreadRadius: -12,
+                            ),
+                          ],
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child:
+                                useCollage
+                                    ? _PlaylistCollageCover(
+                                      playlistId: playlist.id,
+                                      urls: covers,
+                                    )
+                                    : DesktopCover(
+                                      url: playlist.listCoverUrl,
+                                      kind: DesktopCoverKind.music,
+                                      fallbackIcon: DesktopIcons.queue,
+                                      cacheKey:
+                                          'desktop-playlist-${playlist.id}',
+                                      iconSize: 28,
+                                    ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: AnimatedOpacity(
+                          duration: DesktopMotion.of(
+                            context,
+                            const Duration(milliseconds: 220),
+                          ),
+                          opacity: hovered ? 1.0 : 0.0,
+                          alwaysIncludeSemantics: true,
+                          child: AnimatedScale(
+                            duration: DesktopMotion.of(
+                              context,
+                              const Duration(milliseconds: 260),
+                            ),
+                            curve: DesktopMotion.spring,
+                            scale: hovered ? 1.0 : 0.84,
+                            child: IgnorePointer(
+                              ignoring: !hovered,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onPlay ?? onOpen,
+                                child: Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: skin.accent,
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.45,
+                                        ),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 6),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Icon(
+                                    DesktopIcons.play,
+                                    size: 17,
+                                    color: skin.accentInk,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: skin.bg.withValues(alpha: 0.72),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: skin.line2),
+                  const SizedBox(height: 10),
+                  Text(
+                    playlist.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DesktopType.bodyStrong(skin.text),
                   ),
-                  child: Icon(DesktopIcons.play, size: 16, color: skin.text),
-                ),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.musicDeckTrackCount(playlist.trackCount),
+                    style: DesktopType.caption(skin.text3),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            playlist.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DesktopType.bodyStrong(skin.text),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            l10n.musicDeckTrackCount(playlist.trackCount),
-            style: DesktopType.caption(skin.text3),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -268,6 +350,8 @@ class _PlaylistDetail extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onTrackPlay,
+    this.onRemoveTrack,
+    this.onBrowseTracks,
   });
 
   final MusicPlaylist playlist;
@@ -282,11 +366,27 @@ class _PlaylistDetail extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final ValueChanged<MusicTrack> onTrackPlay;
+  final ValueChanged<MusicTrack>? onRemoveTrack;
+  final VoidCallback? onBrowseTracks;
+
+  List<String> _collageCovers() {
+    final seen = <String>{};
+    final urls = <String>[];
+    for (final track in tracks) {
+      final url = _firstMusicCover(track.listCoverUrl, track.coverUrl)?.trim();
+      if (url != null && url.isNotEmpty && seen.add(url)) {
+        urls.add(url);
+        if (urls.length >= 4) break;
+      }
+    }
+    return urls;
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final collage = _collageCovers();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -308,13 +408,19 @@ class _PlaylistDetail extends StatelessWidget {
               height: 190,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-                child: DesktopCover(
-                  url: playlist.listCoverUrl,
-                  kind: DesktopCoverKind.music,
-                  fallbackIcon: DesktopIcons.queue,
-                  cacheKey: 'desktop-playlist-detail-${playlist.id}',
-                  iconSize: 36,
-                ),
+                child:
+                    collage.length >= 2
+                        ? _PlaylistCollageCover(
+                          playlistId: playlist.id,
+                          urls: collage,
+                        )
+                        : DesktopCover(
+                          url: playlist.listCoverUrl,
+                          kind: DesktopCoverKind.music,
+                          fallbackIcon: DesktopIcons.queue,
+                          cacheKey: 'desktop-playlist-detail-${playlist.id}',
+                          iconSize: 36,
+                        ),
               ),
             ),
             const SizedBox(width: 28),
@@ -398,11 +504,22 @@ class _PlaylistDetail extends StatelessWidget {
         if (tracks.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 50),
-            child: Center(
-              child: Text(
-                l10n.musicPlaylistEmptyHint,
-                style: DesktopType.medium(skin.text3),
-              ),
+            child: Column(
+              children: [
+                Text(
+                  l10n.musicPlaylistEmptyHint,
+                  style: DesktopType.medium(skin.text3),
+                ),
+                if (onBrowseTracks != null) ...[
+                  const SizedBox(height: 14),
+                  DesktopButton(
+                    label: l10n.desktopMusicTracks,
+                    icon: DesktopIcons.music,
+                    variant: DesktopButtonVariant.soft,
+                    onPressed: onBrowseTracks,
+                  ),
+                ],
+              ],
             ),
           )
         else
@@ -411,6 +528,7 @@ class _PlaylistDetail extends StatelessWidget {
             currentId: currentId,
             playing: playing,
             onPlay: onTrackPlay,
+            onRemoveFromPlaylist: onRemoveTrack,
           ),
         if (loadingMore)
           const Padding(

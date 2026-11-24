@@ -21,12 +21,18 @@ extension _FilesPageActions on _DesktopFilesPageState {
       FileManagerSection.recycleBin => state.recycleBin,
       _ => state.files,
     };
-    // 其余分类由服务端收窄，「文件夹」是纯前端分类（后端没有这个参数），
-    // 整页数据已在手，就地按节点类型过滤。
+    // 共享空间、最近、收藏、回收站以及「文件夹」分类在内存列表上就地过滤，
+    // 确保点击任意分类筛选片都能即时生效。
+    final clientSideCategory =
+        state.fileCategory == FileBrowserFileCategory.folders ||
+        section != FileManagerSection.allFiles ||
+        state.spaceType == 'SHARED';
     final scoped =
-        state.fileCategory == FileBrowserFileCategory.folders
-            ? pool.where((node) => node.isFolder).toList(growable: false)
-            : pool;
+        !clientSideCategory || state.fileCategory == FileBrowserFileCategory.all
+            ? pool
+            : pool
+                .where((node) => _matchesFileCategory(node, state.fileCategory))
+                .toList(growable: false);
     final keyword = query.trim().toLowerCase();
     final filtered =
         keyword.isEmpty
@@ -192,6 +198,13 @@ extension _FilesPageActions on _DesktopFilesPageState {
           label: l10n.filesDownload,
           icon: DesktopIcons.download,
           onPressed: (_, _) => unawaited(_openDownload(activeController, node)),
+        ),
+      if (!recycle && !node.isFolder && !isShared)
+        DesktopDetailAction(
+          label: l10n.filesUploadNewVersion,
+          icon: DesktopIcons.upload,
+          onPressed:
+              (_, _) => unawaited(_uploadNewVersion(activeController, node)),
         ),
       if (!recycle && !isShared)
         DesktopDetailAction(
@@ -530,10 +543,7 @@ extension _FilesPageActions on _DesktopFilesPageState {
     FileBrowserState? state,
   ) async {
     final files = await FilePick.openMultipleFiles();
-    if (files.isEmpty) {
-      return;
-    }
-    await _upload(files, controller, state);
+    if (files.isNotEmpty) await _upload(files, controller, state);
   }
 
   Future<void> _upload(
@@ -541,16 +551,12 @@ extension _FilesPageActions on _DesktopFilesPageState {
     FileBrowserController controller,
     FileBrowserState? state,
   ) async {
-    if (state == null) {
-      return;
-    }
+    if (state == null) return;
     final result = await controller.uploadFiles(
       files,
       target: UploadTarget.of(state),
     );
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     final l10n = AppLocalizations.of(context);
     showDesktopToast(
       context,

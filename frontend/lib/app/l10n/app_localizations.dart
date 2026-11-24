@@ -12241,6 +12241,12 @@ abstract class AppLocalizations {
   /// **'Eye Care'**
   String get readerThemeEyeCare;
 
+  /// No description provided for @readerThemeDusk.
+  ///
+  /// In en, this message translates to:
+  /// **'Dusk'**
+  String get readerThemeDusk;
+
   /// No description provided for @readerThemeDark.
   ///
   /// In en, this message translates to:
@@ -22350,6 +22356,18 @@ abstract class AppLocalizations {
   /// **'The new version was not uploaded'**
   String get filesVersionUploadIncomplete;
 
+  /// No description provided for @filesUploadNewVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload new version'**
+  String get filesUploadNewVersion;
+
+  /// No description provided for @filesUploadNewVersionSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'New version uploaded'**
+  String get filesUploadNewVersionSuccess;
+
   /// No description provided for @errorSecurityScanFailed.
   ///
   /// In en, this message translates to:
@@ -29069,6 +29087,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **' → Shared space'**
   String get desktopMediaImportSharedTaskSuffix;
+
+  /// No description provided for @desktopSidebarWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'WORKSPACE'**
+  String get desktopSidebarWorkspace;
+
+  /// No description provided for @desktopHomeQuietSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A little space for everything you love.\nSettle in. Make yourself at home.'**
+  String get desktopHomeQuietSubtitle;
+
+  /// No description provided for @desktopHomeQuietResumeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick up where you left off'**
+  String get desktopHomeQuietResumeTitle;
+
+  /// No description provided for @desktopHomeQuietFromMovies.
+  ///
+  /// In en, this message translates to:
+  /// **'FROM YOUR MOVIES'**
+  String get desktopHomeQuietFromMovies;
+
+  /// No description provided for @desktopHomeQuietMoment.
+  ///
+  /// In en, this message translates to:
+  /// **'A quiet moment'**
+  String get desktopHomeQuietMoment;
+
+  /// No description provided for @desktopHomeQuietUnitTitles.
+  ///
+  /// In en, this message translates to:
+  /// **'titles'**
+  String get desktopHomeQuietUnitTitles;
+
+  /// No description provided for @desktopHomeQuietUnitTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'tracks'**
+  String get desktopHomeQuietUnitTracks;
+
+  /// No description provided for @desktopHomeQuietUnitPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'photos'**
+  String get desktopHomeQuietUnitPhotos;
+
+  /// No description provided for @desktopHomeQuietUnitBooks.
+  ///
+  /// In en, this message translates to:
+  /// **'books'**
+  String get desktopHomeQuietUnitBooks;
+
+  /// No description provided for @desktopHomeQuietMoviesDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} in progress · stories worth staying in for'**
+  String desktopHomeQuietMoviesDetail(int count);
+
+  /// No description provided for @desktopHomeQuietMusicDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h this week · find your frequency'**
+  String desktopHomeQuietMusicDetail(String hours);
+
+  /// No description provided for @desktopHomeQuietPhotosDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} today · keep the fleeting moments'**
+  String desktopHomeQuietPhotosDetail(int count);
+
+  /// No description provided for @desktopHomeQuietReaderDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{days}-day streak · a world between the lines'**
+  String desktopHomeQuietReaderDetail(int days);
+
+  /// No description provided for @desktopHomeQuietInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'IN PROGRESS'**
+  String get desktopHomeQuietInProgress;
+
+  /// No description provided for @desktopHomeQuietMadeForMoment.
+  ///
+  /// In en, this message translates to:
+  /// **'MADE FOR THIS MOMENT'**
+  String get desktopHomeQuietMadeForMoment;
+
+  /// No description provided for @desktopWeatherFeelsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Feels like'**
+  String get desktopWeatherFeelsLabel;
+
+  /// No description provided for @desktopWeatherHighLowLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'High / Low'**
+  String get desktopWeatherHighLowLabel;
+
+  /// No description provided for @desktopWeatherHumidityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Humidity'**
+  String get desktopWeatherHumidityLabel;
+
+  /// No description provided for @desktopWeatherWindLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Wind'**
+  String get desktopWeatherWindLabel;
+
+  /// No description provided for @desktopHoverPreviewTag.
+  ///
+  /// In en, this message translates to:
+  /// **'PREVIEW'**
+  String get desktopHoverPreviewTag;
+
+  /// No description provided for @desktopSlideshowStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Slideshow started · Space to pause · Esc to exit'**
+  String get desktopSlideshowStarted;
+
+  /// No description provided for @desktopSlideshowPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get desktopSlideshowPaused;
+
+  /// No description provided for @desktopPhotosMoveToFront.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to front'**
+  String get desktopPhotosMoveToFront;
+
+  /// No description provided for @desktopPhotosRemoveFromAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from this album'**
+  String get desktopPhotosRemoveFromAlbum;
+
+  /// No description provided for @desktopPhotosShareLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link'**
+  String get desktopPhotosShareLink;
+
+  /// No description provided for @desktopPhotosNoMatchingPlaces.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching places'**
+  String get desktopPhotosNoMatchingPlaces;
+
+  /// No description provided for @desktopPhotosSearchPlaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Search places…'**
+  String get desktopPhotosSearchPlaces;
+
+  /// No description provided for @desktopGlobeAutoRotate.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-rotate'**
+  String get desktopGlobeAutoRotate;
+
+  /// No description provided for @desktopGlobeRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Route'**
+  String get desktopGlobeRoute;
+
+  /// No description provided for @desktopGlobeFlyRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Fly route'**
+  String get desktopGlobeFlyRoute;
+
+  /// No description provided for @desktopGlobeStopFlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get desktopGlobeStopFlight;
+
+  /// No description provided for @desktopReaderSessionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading session saved · {minutes} min'**
+  String desktopReaderSessionSaved(int minutes);
+
+  /// No description provided for @desktopSettingsAdaptiveContrast.
+  ///
+  /// In en, this message translates to:
+  /// **'Adaptive text contrast'**
+  String get desktopSettingsAdaptiveContrast;
+
+  /// No description provided for @desktopSettingsAdaptiveContrastDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically adjust dim veil over bright wallpapers to keep text crisp.'**
+  String get desktopSettingsAdaptiveContrastDesc;
+
+  /// No description provided for @desktopSettingsUnits.
+  ///
+  /// In en, this message translates to:
+  /// **'Temperature units'**
+  String get desktopSettingsUnits;
+
+  /// No description provided for @desktopSettingsAboutDesktopTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'OmniNest Desktop'**
+  String get desktopSettingsAboutDesktopTitle;
+
+  /// No description provided for @desktopMusicAddToPlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to playlist…'**
+  String get desktopMusicAddToPlaylist;
+
+  /// No description provided for @desktopMusicRemoveFromPlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from playlist'**
+  String get desktopMusicRemoveFromPlaylist;
+
+  /// No description provided for @desktopMusicBrowseTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse tracks'**
+  String get desktopMusicBrowseTracks;
+
+  /// No description provided for @desktopMusicPlaylistEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This playlist is empty'**
+  String get desktopMusicPlaylistEmptyTitle;
+
+  /// No description provided for @desktopFilesSaveToMyFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to My files'**
+  String get desktopFilesSaveToMyFiles;
+
+  /// No description provided for @desktopMetaLocalOnlyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes apply to this library only. The original file is never modified.'**
+  String get desktopMetaLocalOnlyNote;
 }
 
 class _AppLocalizationsDelegate

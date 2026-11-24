@@ -67,7 +67,6 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
           child: DesktopSeg<int>(
             options: const [0, 1, 2, 3],
             value: _tab,
-            small: true,
             labelOf:
                 (value) => switch (value) {
                   0 => l10n.readerDetailInfo,
@@ -116,7 +115,7 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
                   canExpandDescription && !_showFullDescription
                       ? TextOverflow.ellipsis
                       : TextOverflow.visible,
-              style: DesktopType.body(skin.text2),
+              style: DesktopType.detailProse(skin.text2),
             ),
           ),
         ),
@@ -315,6 +314,9 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     if (marks.isEmpty && saved.isEmpty) {
       return _placeholder(l10n.desktopBookNoNotes);
     }
+    final chapterTitles = <String, String>{
+      for (final chapter in widget.chapters) chapter.id: chapter.title,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -323,7 +325,7 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
             quote: mark.highlightText ?? '',
             note: mark.note ?? '',
             meta:
-                '${mark.chapterId ?? l10n.desktopBookHighlight}'
+                '${(mark.chapterId != null ? chapterTitles[mark.chapterId!] : null) ?? l10n.desktopBookHighlight}'
                 '${mark.createdAt == null ? '' : ' · ${_shortDate(mark.createdAt!)}'}',
             color: _parseColor(mark.color),
           ),

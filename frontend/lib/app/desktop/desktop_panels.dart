@@ -10,6 +10,7 @@ import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/features/notifications/domain/notification_models.dart';
@@ -148,150 +149,154 @@ class NotificationsPanelState extends ConsumerState<NotificationsPanel> {
                       final progress = _notifProgress(item);
                       final title = _notificationTitle(item, l10n);
                       final message = _notificationMessage(item, l10n);
-                      return DesktopHover(
-                        builder:
-                            (context, hovered) => GestureDetector(
-                              // 样例 `Shell.tsx:129`：点行只标已读，不关面板也不
-                              // 跳转；跳转是行内那条独立的动作链接。
-                              onTap: () => controller.markRead(item.id),
-                              behavior: HitTestBehavior.opaque,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 11,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          hovered
-                                              ? skin.raise
-                                              : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(
-                                        DesktopMetrics.radius,
+                      return DesktopRise(
+                        delay: Duration(
+                          milliseconds: (index * 50).clamp(0, 250),
+                        ),
+                        child: DesktopHover(
+                          builder:
+                              (context, hovered) => GestureDetector(
+                                // 样例 `Shell.tsx:129`：点行只标已读，不关面板也不
+                                // 跳转；跳转是行内那条独立的动作链接。
+                                onTap: () => controller.markRead(item.id),
+                                behavior: HitTestBehavior.opaque,
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 11,
                                       ),
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Container(
-                                          width: 34,
-                                          height: 34,
-                                          decoration: BoxDecoration(
-                                            color: skin.raise2,
-                                            borderRadius: BorderRadius.circular(
-                                              10,
+                                      decoration: BoxDecoration(
+                                        color:
+                                            hovered
+                                                ? skin.raise
+                                                : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(
+                                          DesktopMetrics.radius,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Container(
+                                            width: 34,
+                                            height: 34,
+                                            decoration: BoxDecoration(
+                                              color: skin.raise2,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Icon(
+                                              notificationTypeIcon(item.type),
+                                              size: 16,
+                                              color: skin.accent,
                                             ),
                                           ),
-                                          child: Icon(
-                                            notificationTypeIcon(item.type),
-                                            size: 16,
-                                            color:
-                                                item.read
-                                                    ? skin.text3
-                                                    : skin.accent,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                title,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                // 样例 `.notif strong`：13 / 600。
-                                                style: DesktopType.dense(
-                                                  item.read
-                                                      ? skin.text2
-                                                      : skin.text,
-                                                ).copyWith(
-                                                  fontWeight: FontWeight.w600,
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  title,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  // 样例 `.notif strong`：13 / 600。
+                                                  style: DesktopType.dense(
+                                                    item.read
+                                                        ? skin.text2
+                                                        : skin.text,
+                                                  ).copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
                                                 ),
-                                              ),
-                                              if (message != null)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        top: 2,
-                                                      ),
-                                                  child: Text(
-                                                    message,
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    // 样例 `.notif p`：12.5 / text2。
-                                                    style:
-                                                        DesktopType.secondary(
-                                                          skin.text2,
+                                                if (message != null)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          top: 2,
                                                         ),
+                                                    child: Text(
+                                                      message,
+                                                      maxLines: 2,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      // 样例 `.notif p`：12.5 / text2。
+                                                      style:
+                                                          DesktopType.secondary(
+                                                            skin.text2,
+                                                          ),
+                                                    ),
                                                   ),
-                                                ),
-                                              if (progress != null)
-                                                _NotifProgress(value: progress),
-                                              if (action != null)
-                                                Align(
-                                                  alignment:
-                                                      Alignment.centerLeft,
-                                                  child: DesktopLink(
-                                                    label: action.label,
-                                                    onPressed: () {
-                                                      controller.markRead(
-                                                        item.id,
-                                                      );
-                                                      shell.setPanel(
-                                                        DesktopPanel.none,
-                                                      );
-                                                      _openNotifAction(
-                                                        context,
-                                                        action.route,
-                                                      );
-                                                    },
+                                                if (progress != null)
+                                                  _NotifProgress(
+                                                    value: progress,
                                                   ),
-                                                ),
+                                                if (action != null)
+                                                  Align(
+                                                    alignment:
+                                                        Alignment.centerLeft,
+                                                    child: DesktopLink(
+                                                      label: action.label,
+                                                      onPressed: () {
+                                                        controller.markRead(
+                                                          item.id,
+                                                        );
+                                                        shell.setPanel(
+                                                          DesktopPanel.none,
+                                                        );
+                                                        _openNotifAction(
+                                                          context,
+                                                          action.route,
+                                                        );
+                                                      },
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          // 样例 `.notif time`：11 / text3 的右列时间。
+                                          Text(
+                                            _notifTime(context, item.createdAt),
+                                            style: DesktopType.micro(
+                                              skin.text3,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    // 样例 `.notif.unread::before`：行左缘外侧的
+                                    // 6px 强调点，不占列宽。
+                                    if (!item.read)
+                                      Positioned(
+                                        left: -2,
+                                        top: 22,
+                                        child: Container(
+                                          width: 6,
+                                          height: 6,
+                                          decoration: BoxDecoration(
+                                            color: skin.accent,
+                                            shape: BoxShape.circle,
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: skin.accentWash(0.6),
+                                                blurRadius: 10,
+                                              ),
                                             ],
                                           ),
                                         ),
-                                        const SizedBox(width: 12),
-                                        // 样例 `.notif time`：11 / text3 的右列时间。
-                                        Text(
-                                          _notifTime(context, item.createdAt),
-                                          style: DesktopType.caption(
-                                            skin.text3,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  // 样例 `.notif.unread::before`：行左缘外侧的
-                                  // 6px 强调点，不占列宽。
-                                  if (!item.read)
-                                    Positioned(
-                                      left: -2,
-                                      top: 22,
-                                      child: Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          color: skin.accent,
-                                          shape: BoxShape.circle,
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: skin.accentWash(0.6),
-                                              blurRadius: 10,
-                                            ),
-                                          ],
-                                        ),
                                       ),
-                                    ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
+                        ),
                       );
                     },
                   ),
@@ -511,6 +516,7 @@ class TasksPanelState extends ConsumerState<TasksPanel> {
           child:
               tasks.isEmpty && mediaImports.isEmpty
                   ? DesktopEmpty(
+                    small: true,
                     message: l10n.desktopNothingRunning,
                     icon: DesktopIcons.check,
                   )

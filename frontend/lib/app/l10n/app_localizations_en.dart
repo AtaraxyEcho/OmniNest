@@ -6684,6 +6684,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerThemeEyeCare => 'Eye Care';
 
   @override
+  String get readerThemeDusk => 'Dusk';
+
+  @override
   String get readerThemeDark => 'Dark';
 
   @override
@@ -12314,6 +12317,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesVersionUploadIncomplete => 'The new version was not uploaded';
 
   @override
+  String get filesUploadNewVersion => 'Upload new version';
+
+  @override
+  String get filesUploadNewVersionSuccess => 'New version uploaded';
+
+  @override
   String get errorSecurityScanFailed =>
       'Security scan did not finish. The file is kept; check the library later or import again.';
 
@@ -16072,4 +16081,144 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopMediaImportSharedTaskSuffix => ' → Shared space';
+
+  @override
+  String get desktopSidebarWorkspace => 'WORKSPACE';
+
+  @override
+  String get desktopHomeQuietSubtitle =>
+      'A little space for everything you love.\nSettle in. Make yourself at home.';
+
+  @override
+  String get desktopHomeQuietResumeTitle => 'Pick up where you left off';
+
+  @override
+  String get desktopHomeQuietFromMovies => 'FROM YOUR MOVIES';
+
+  @override
+  String get desktopHomeQuietMoment => 'A quiet moment';
+
+  @override
+  String get desktopHomeQuietUnitTitles => 'titles';
+
+  @override
+  String get desktopHomeQuietUnitTracks => 'tracks';
+
+  @override
+  String get desktopHomeQuietUnitPhotos => 'photos';
+
+  @override
+  String get desktopHomeQuietUnitBooks => 'books';
+
+  @override
+  String desktopHomeQuietMoviesDetail(int count) {
+    return '$count in progress · stories worth staying in for';
+  }
+
+  @override
+  String desktopHomeQuietMusicDetail(String hours) {
+    return '$hours h this week · find your frequency';
+  }
+
+  @override
+  String desktopHomeQuietPhotosDetail(int count) {
+    return '+$count today · keep the fleeting moments';
+  }
+
+  @override
+  String desktopHomeQuietReaderDetail(int days) {
+    return '$days-day streak · a world between the lines';
+  }
+
+  @override
+  String get desktopHomeQuietInProgress => 'IN PROGRESS';
+
+  @override
+  String get desktopHomeQuietMadeForMoment => 'MADE FOR THIS MOMENT';
+
+  @override
+  String get desktopWeatherFeelsLabel => 'Feels like';
+
+  @override
+  String get desktopWeatherHighLowLabel => 'High / Low';
+
+  @override
+  String get desktopWeatherHumidityLabel => 'Humidity';
+
+  @override
+  String get desktopWeatherWindLabel => 'Wind';
+
+  @override
+  String get desktopHoverPreviewTag => 'PREVIEW';
+
+  @override
+  String get desktopSlideshowStarted =>
+      'Slideshow started · Space to pause · Esc to exit';
+
+  @override
+  String get desktopSlideshowPaused => 'Paused';
+
+  @override
+  String get desktopPhotosMoveToFront => 'Move to front';
+
+  @override
+  String get desktopPhotosRemoveFromAlbum => 'Remove from this album';
+
+  @override
+  String get desktopPhotosShareLink => 'Share link';
+
+  @override
+  String get desktopPhotosNoMatchingPlaces => 'No matching places';
+
+  @override
+  String get desktopPhotosSearchPlaces => 'Search places…';
+
+  @override
+  String get desktopGlobeAutoRotate => 'Auto-rotate';
+
+  @override
+  String get desktopGlobeRoute => 'Route';
+
+  @override
+  String get desktopGlobeFlyRoute => 'Fly route';
+
+  @override
+  String get desktopGlobeStopFlight => 'Stop';
+
+  @override
+  String desktopReaderSessionSaved(int minutes) {
+    return 'Reading session saved · $minutes min';
+  }
+
+  @override
+  String get desktopSettingsAdaptiveContrast => 'Adaptive text contrast';
+
+  @override
+  String get desktopSettingsAdaptiveContrastDesc =>
+      'Automatically adjust dim veil over bright wallpapers to keep text crisp.';
+
+  @override
+  String get desktopSettingsUnits => 'Temperature units';
+
+  @override
+  String get desktopSettingsAboutDesktopTitle => 'OmniNest Desktop';
+
+  @override
+  String get desktopMusicAddToPlaylist => 'Add to playlist…';
+
+  @override
+  String get desktopMusicRemoveFromPlaylist => 'Remove from playlist';
+
+  @override
+  String get desktopMusicBrowseTracks => 'Browse tracks';
+
+  @override
+  String get desktopMusicPlaylistEmptyTitle => 'This playlist is empty';
+
+  @override
+  String get desktopFilesSaveToMyFiles => 'Save to My files';
+
+  @override
+  String get desktopMetaLocalOnlyNote =>
+      'Changes apply to this library only. The original file is never modified.';
 }

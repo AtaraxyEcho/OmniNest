@@ -1,5 +1,73 @@
 part of 'admin_operations_pages.dart';
 
+class _DesktopRoleColorRow extends StatelessWidget {
+  const _DesktopRoleColorRow({
+    required this.selectedIndex,
+    required this.onSelect,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final swatches = <Color>[
+      skin.accent,
+      skin.ok,
+      skin.warm,
+      skin.bad,
+      DesktopPalette.kindFolder,
+      DesktopPalette.kindImage,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          isZh ? '角色标识色' : 'Role color',
+          style: DesktopType.caption(skin.text2),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (var i = 0; i < swatches.length; i++)
+              GestureDetector(
+                onTap: () => onSelect(i),
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: DesktopMotion.of(context, DesktopMotion.fast),
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: swatches[i],
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color:
+                          selectedIndex == i ? skin.text : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                  child:
+                      selectedIndex == i
+                          ? Icon(
+                            DesktopIcons.check,
+                            size: 14,
+                            color: skin.accentInk,
+                          )
+                          : null,
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// 角色分区的桌面排版（样例 `AdminIdentity.tsx` 的 Roles / Permissions 两张卡）：
 /// 角色卡网格（图标 + 描述 + 权限比 + 模块标签）+ 业务模块权限矩阵。
 /// 权限编辑、新建与删除仍走既有对话框，不复制业务逻辑。
@@ -14,6 +82,7 @@ class _DesktopRolesPanel extends ConsumerStatefulWidget {
 
 class _DesktopRolesPanelState extends ConsumerState<_DesktopRolesPanel> {
   String? _selectedRoleCode;
+  int _matrixTab = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +112,8 @@ class _DesktopRolesPanelState extends ConsumerState<_DesktopRolesPanel> {
             : view.roles
                 .where((role) => role.code == _selectedRoleCode)
                 .firstOrNull;
+    final canEditSelected =
+        selectedRole != null && selectedRole.code != AdminRoles.superAdmin;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -115,27 +186,59 @@ class _DesktopRolesPanelState extends ConsumerState<_DesktopRolesPanel> {
         const SizedBox(height: 14),
         AdminCard(
           title:
-              selectedRole == null
+              selectedRole == null || _matrixTab == 1
                   ? l10n.adminPermissionMatrixTitle
                   : '${l10n.adminPermissionMatrixTitle} · ${selectedRole.name}',
           subtitle: l10n.adminPermissionMatrixSubtitle,
-          action:
-              selectedRole == null
-                  ? null
-                  : DesktopLink(
-                    label: l10n.desktopFilesClear,
-                    onPressed: () => setState(() => _selectedRoleCode = null),
-                  ),
-          child: _DesktopPermissionMatrix(
-            permissions: view.permissions,
-            roleCount: view.roles.length,
-            selectedRole: selectedRole,
+          action: Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (canManageSharedSpace)
+                DesktopSeg<int>(
+                  options: const [0, 1],
+                  value: _matrixTab,
+                  small: true,
+                  labelOf:
+                      (index) =>
+                          index == 0
+                              ? l10n.adminPermissionMatrixTitle
+                              : l10n.adminSharedSpaceMatrixTitle,
+                  onChanged: (index) => setState(() => _matrixTab = index),
+                ),
+              if (canEditSelected)
+                DesktopButton(
+                  label: l10n.adminConfigurePermissions,
+                  icon: DesktopIcons.edit,
+                  variant: DesktopButtonVariant.soft,
+                  onPressed:
+                      () => showDesktopDrawer<void>(
+                        context,
+                        width: 560,
+                        builder:
+                            (_) => _RolePermissionDialog(
+                              role: selectedRole,
+                              permissions: view.permissions,
+                              drawerMode: true,
+                              initialTab: _matrixTab,
+                            ),
+                      ),
+                ),
+            ],
           ),
+          child:
+              _matrixTab == 1 && canManageSharedSpace
+                  ? _SharedSpacePermissionSection(
+                    embedded: true,
+                    readOnly: true,
+                    highlightRoleCode: selectedRole?.code,
+                  )
+                  : _DesktopPermissionMatrix(
+                    permissions: view.permissions,
+                    roleCount: view.roles.length,
+                    selectedRole: selectedRole,
+                  ),
         ),
-        if (canManageSharedSpace) ...[
-          const SizedBox(height: 14),
-          const _SharedSpacePermissionSection(),
-        ],
       ],
     );
   }
@@ -161,6 +264,12 @@ class _DesktopRoleCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final locked = role.code == AdminRoles.superAdmin;
+    final userCount = ref
+        .watch(adminConsoleSummaryProvider)
+        .asData
+        ?.value
+        .users
+        .roleCount(role.code);
     final modules = <String>{
       for (final item in permissions)
         if (role.permissions.contains(item.code)) item.module,
@@ -228,9 +337,13 @@ class _DesktopRoleCard extends ConsumerWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              role.builtIn
-                                  ? l10n.adminRoleBuiltinTag
-                                  : l10n.adminRoleCustomTag,
+                              userCount == null
+                                  ? (role.builtIn
+                                      ? l10n.adminRoleBuiltinTag
+                                      : l10n.adminRoleCustomTag)
+                                  : '${role.builtIn ? l10n.adminRoleBuiltinTag : l10n.adminRoleCustomTag} · ${l10n.adminUsers}: $userCount',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: DesktopType.micro(skin.text3),
                             ),
                           ],
@@ -469,7 +582,7 @@ class _DesktopPermissionMatrix extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          for (final permission in entry.value.take(3))
+                          for (final permission in entry.value)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 3),
                               child: Row(
@@ -507,11 +620,6 @@ class _DesktopPermissionMatrix extends StatelessWidget {
                                   ),
                                 ],
                               ),
-                            ),
-                          if (entry.value.length > 3)
-                            Text(
-                              '+${entry.value.length - 3}',
-                              style: DesktopType.micro(skin.text3),
                             ),
                         ],
                       ),

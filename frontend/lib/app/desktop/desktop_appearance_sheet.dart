@@ -155,15 +155,6 @@ class DesktopAppearanceSheet extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       row(
-                        title: l10n.desktopDynamicBackground,
-                        hint: l10n.desktopDynamicBackgroundHint,
-                        trailing: DesktopToggle(
-                          value: appearance.dynamicBg,
-                          label: l10n.desktopDynamicBackground,
-                          onChanged: controller.setDynamicBg,
-                        ),
-                      ),
-                      row(
                         title: l10n.desktopAmbientLight,
                         hint: l10n.desktopAmbientHint,
                         trailing: SizedBox(
@@ -237,43 +228,28 @@ class DesktopAppearanceSheet extends ConsumerWidget {
                       row(
                         title: l10n.desktopTextSize,
                         hint: l10n.desktopTextSizeHint,
-                        trailing: SizedBox(
-                          width: 230,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: DesktopSlider(
-                                  value:
-                                      ((fontScale.percent ?? 100) - 85)
-                                          .clamp(0, 40)
-                                          .toDouble(),
-                                  max: 40,
-                                  onChanged: (value) {
-                                    final percent =
-                                        85 + (value / 5).round() * 5;
-                                    ref
-                                        .read(
-                                          fontScaleControllerProvider.notifier,
-                                        )
-                                        .setPreset(
-                                          FontScalePreset.fromPercent(percent),
-                                        );
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              SizedBox(
-                                width: 44,
-                                child: Text(
-                                  l10n.desktopPercentValue(
-                                    fontScale.percent ?? 100,
-                                  ),
-                                  textAlign: TextAlign.right,
-                                  style: DesktopType.numeric(skin.text),
-                                ),
-                              ),
-                            ],
+                        trailing: DesktopSeg<int>(
+                          options: const [90, 100, 110, 120],
+                          value: const [90, 100, 110, 120].reduce(
+                            (a, b) =>
+                                (b - (fontScale.percent ?? 100)).abs() <
+                                        (a - (fontScale.percent ?? 100)).abs()
+                                    ? b
+                                    : a,
                           ),
+                          small: true,
+                          labelOf: (percent) => switch (percent) {
+                            90 => l10n.fontScaleCompact,
+                            110 => l10n.fontScaleComfortable,
+                            120 => l10n.fontScaleLarge,
+                            _ => l10n.fontScaleStandard,
+                          },
+                          onChanged:
+                              (percent) => ref
+                                  .read(fontScaleControllerProvider.notifier)
+                                  .setPreset(
+                                    FontScalePreset.fromPercent(percent),
+                                  ),
                         ),
                       ),
                     ],

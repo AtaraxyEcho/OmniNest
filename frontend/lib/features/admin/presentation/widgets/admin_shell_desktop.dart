@@ -32,6 +32,9 @@ class _DesktopAdminShell extends ConsumerWidget {
     );
     // 样例 `.set-nav` 是 5 个分区按钮，不再按组展开成 10 行。
     final primary = AdminSection.visiblePrimary(permissions);
+    final summary = ref.watch(adminConsoleControllerProvider).asData?.value;
+    final operationsIssueCount =
+        summary == null ? 0 : summary.tasks.failed + summary.tasks.dlq;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -68,6 +71,10 @@ class _DesktopAdminShell extends ConsumerWidget {
                           section: item,
                           label: _sectionGroupLabel(l10n, item.group),
                           selected: item.group == section.group,
+                          badgeCount:
+                              item.group == AdminSectionGroup.operations
+                                  ? operationsIssueCount
+                                  : 0,
                           onTap: () => onSectionChanged(item),
                         ),
                     ],
@@ -100,12 +107,14 @@ class _DesktopAdminNavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final AdminSection section;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +163,30 @@ class _DesktopAdminNavItem extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (badgeCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: skin.bad.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(
+                              DesktopMetrics.radiusPill,
+                            ),
+                            border: Border.all(
+                              color: skin.bad.withValues(alpha: 0.36),
+                            ),
+                          ),
+                          child: Text(
+                            '$badgeCount',
+                            style: DesktopType.caption(
+                              skin.bad,
+                            ).copyWith(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

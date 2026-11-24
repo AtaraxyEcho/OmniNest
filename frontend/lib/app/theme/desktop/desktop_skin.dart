@@ -41,30 +41,34 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
     final tint = accent.resolve(isDark: isDark);
     final raiseBase =
         isDark ? DesktopPalette.raiseBaseDark : DesktopPalette.raiseBaseLight;
+    final lineBase =
+        isDark ? DesktopPalette.raiseBaseDark : DesktopPalette.lineBaseLight;
     final bg = isDark ? DesktopPalette.bgDark : DesktopPalette.bgLight;
+    final panel =
+        isDark ? DesktopPalette.panelBaseDark : DesktopPalette.panelBaseLight;
     return DesktopSkin(
       isDark: isDark,
       bg: bg,
       bg2: isDark ? DesktopPalette.bg2Dark : DesktopPalette.bg2Light,
-      panel:
-          isDark
-              ? DesktopPalette.panelSolidDark.withValues(alpha: 0.66)
-              : DesktopPalette.panelBaseLight.withValues(alpha: 0.78),
+      // quiet.css:3, 183：哑光面板底色（用于阅读卡、树栏、配置行等非 .card 表面）。
+      panel: panel,
+      // polish.css:660-661（quiet.css:88 仅移除 backdrop-filter，保留背景规则）：
+      // 深色主区卡片用深黑 rgba(14,18,22,.58)，浅色用 55% --bg 半透通透底。
       card:
           isDark
-              ? DesktopPalette.panelBaseDark.withValues(alpha: 0.58)
+              ? DesktopPalette.cardBaseDark.withValues(alpha: 0.58)
               : bg.withValues(alpha: 0.55),
       panelSolid:
           isDark
               ? DesktopPalette.panelSolidDark
               : DesktopPalette.panelSolidLight,
       pop: (isDark ? DesktopPalette.popBaseDark : DesktopPalette.popBaseLight)
-          .withValues(alpha: isDark ? 0.90 : 0.95),
-      raise: raiseBase.withValues(alpha: isDark ? 0.040 : 0.045),
-      raise2: raiseBase.withValues(alpha: isDark ? 0.075 : 0.080),
+          .withValues(alpha: isDark ? 0.97 : 0.92),
+      raise: raiseBase.withValues(alpha: isDark ? 0.035 : 0.045),
+      raise2: raiseBase.withValues(alpha: isDark ? 0.065 : 0.080),
       raise3: raiseBase.withValues(alpha: isDark ? 0.120 : 0.130),
-      line: raiseBase.withValues(alpha: isDark ? 0.085 : 0.160),
-      line2: raiseBase.withValues(alpha: isDark ? 0.170 : 0.240),
+      line: lineBase.withValues(alpha: isDark ? 0.075 : 0.130),
+      line2: lineBase.withValues(alpha: isDark ? 0.160 : 0.240),
       text: isDark ? DesktopPalette.textDark : DesktopPalette.textLight,
       text2: isDark ? DesktopPalette.text2Dark : DesktopPalette.text2Light,
       text3: isDark ? DesktopPalette.text3Dark : DesktopPalette.text3Light,
@@ -72,10 +76,8 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
       accentInk:
           isDark ? DesktopPalette.accentInkDark : DesktopPalette.accentInkLight,
       warm: isDark ? DesktopPalette.warmDark : DesktopPalette.warmLight,
-      // `--veil` 自身带 .72/.8 alpha；`.amb-veil` 再以 .86/.7 作为整层
-      // opacity 合成，两个值不能互相替代。
       veil: (isDark ? DesktopPalette.veilDark : DesktopPalette.veilLight)
-          .withValues(alpha: isDark ? 0.72 : 0.90),
+          .withValues(alpha: isDark ? 0.72 : 0.80),
       ambientOpacity: isDark ? 1 : 0.55,
       shadow: [
         BoxShadow(
@@ -118,6 +120,12 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
   final Color veil;
   final double ambientOpacity;
   final List<BoxShadow> shadow;
+
+  /// 标题栏与侧边栏的静谧底色（`quiet.css:18, 25, 185`）。
+  Color get chrome => isDark ? bg : Color.lerp(bg, Colors.white, 0.30)!;
+
+  /// 浮动播放条玻璃表面色（`motion.css:55`: `panel-solid @ 88%`）。
+  Color get playerBarSurface => panelSolid.withValues(alpha: 0.88);
 
   /// 样例反复出现的 `color-mix(in oklab, var(--accent) N%, transparent)`。
   Color accentWash(double fraction) => accent.withValues(alpha: fraction);
@@ -240,29 +248,26 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
   }
 }
 
-/// 桌面几何令牌，逐值取自样例的固定像素。
+/// 桌面几何令牌，逐值取自样例终值（`quiet.css` + `polish.css` + `motion.css`）。
 abstract final class DesktopMetrics {
-  /// `.titlebar` 高度。
-  static const double titleBarHeight = 46;
+  /// `.titlebar` 高度（`quiet.css:18`，窄屏 `<=700px` 降至 55）。
+  static const double titleBarHeight = 62;
+  static const double titleBarNarrowHeight = 55;
 
-  /// `desktop.css:500`：窗口低于该宽度时标题栏改为 auto / 1fr / auto。
+  /// `quiet.css:97`：窗口低于该宽度时标题栏改为 auto / 1fr / auto。
   static const double titleBarCompactBreakpoint = 1180;
 
-  /// `.sidebar` 展开宽度。
-  static const double sidebarWidth = 232;
-
-  /// `.sidebar.slim` 折叠宽度。
-  static const double sidebarSlimWidth = 64;
+  /// `.sidebar` 展开宽度 / 中档宽度 / 折叠宽度（`quiet.css:223-224, 242`）。
+  static const double sidebarWidth = 204;
+  static const double sidebarMediumWidth = 184;
+  static const double sidebarSlimWidth = 68;
+  static const double sidebarNarrowWidth = 62;
 
   /// `.dock.open` 宽度。
   static const double dockWidth = 348;
 
-  /// `.playerbar`（more.css 终值）高度与最大宽度。
-  ///
-  /// `width: min(1080px, calc(100% - 40px))` 的 1080 是**描边面板本身**的宽度。
-  /// 玻璃层必须和它共用同一个盒子；若在玻璃里再塞 margin，模糊背板会比面板
-  /// 宽 40px，视觉上就是「播放器底下又垫了一层玻璃」。
-  static const double playerBarHeight = 66;
+  /// `.playerbar`（`motion.css:55` + `quiet.css:89` 终值）高度、圆角与最大宽度。
+  static const double playerBarHeight = 72;
   static const double playerBarMaxWidth = 1080;
   static const double playerBarCompactMaxWidth = 860;
   static const double playerBarWideMargin = 20;
@@ -283,26 +288,24 @@ abstract final class DesktopMetrics {
   static const double playerBarSeekTimeWidth = 36;
   static const double playerBarSeekGap = 8;
   static const double playerBarSeekHeight = 14;
-  static const double playerBarBottom = 14;
+  static const double playerBarBottom = 15;
 
-  /// `.root --pb-space`：所有页面为浮动播放条预留的底部空间。
-  ///
-  /// polish.css:138 终值 116 = 66px 条高 + 14px 底距 + 36px 呼吸空间；
-  /// extra.css:16 的 104 已被 polish.css 覆盖，别再退回去。
+  /// `.root --pb-space`：所有页面为浮动播放条预留的底部空间（116px）。
   static const double playerBarClearance = 116;
 
-  /// `.page` 最大宽度与上下内边距。
-  static const double pageMaxWidth = 1560;
-  static const double pageTopPadding = 22;
-  static const double pageTopPaddingCompact = 14;
+  /// `.page` 最大宽度与上下内边距（`quiet.css:38, 141`）。
+  static const double pageMaxWidth = 1570;
+  static const double pageTopPadding = 28;
+  static const double pageTopPaddingCompact = 16;
   static const double pageHorizontalMin = 24;
-  static const double pageHorizontalMax = 52;
+  static const double pageHorizontalMax = 58;
   static const double pageHeadSplitBreakpoint = 980;
 
-  /// `.nav-item` 高度（常规 / 紧凑密度 / 次级）。
-  static const double navItemHeight = 38;
+  /// `.nav-item` 高度（`quiet.css:30, 32, 144`）。
+  static const double navItemHeight = 39;
   static const double navItemHeightCompact = 33;
-  static const double navItemSubHeight = 32;
+  static const double navItemSubHeight = 35;
+  static const double navItemSubHeightCompact = 30;
 
   /// `.btn` / `.btn.lg` / `.tb-btn` / `.tb-btn.big`。
   static const double buttonHeight = 34;
@@ -315,26 +318,32 @@ abstract final class DesktopMetrics {
   static const double fieldHeight = 40;
   static const double searchBoxHeight = 36;
 
-  /// 圆角三档 `--r-sm/--r/--r-lg` 与样例中的专用圆角。
+  /// 圆角档位（`polish.css:803` + `quiet.css` + `motion.css:55`）。
+  static const double radiusNav = 6;
+  static const double radiusSearchPill = 7;
   static const double radiusSmall = 8;
+  static const double radiusSm = 10;
   static const double radius = 12;
+  static const double radiusMd = 14;
   static const double radiusLarge = 18;
   static const double radiusButton = 10;
   static const double radiusButtonLarge = 12;
   static const double radiusIconButton = 9;
+  static const double radiusIconButtonBig = 12;
 
   /// `.vtoggle button` 的内块圆角（`extra.css:454` 的 `7px`）。
   static const double radiusToggle = 7;
   static const double radiusCard = 18;
-  static const double radiusHero = 26;
+  static const double radiusHero = 24;
   static const double radiusDialog = 20;
   static const double radiusPop = 14;
-  static const double radiusPlayerBar = 20;
+  static const double radiusContextMenu = 12;
+  static const double radiusPlayerBar = 18;
 
   /// 胶囊圆角：样例 `.chip-btn` / `.tag` / `.dotc` 一律 `99px`。
   static const double radiusPill = 99;
 
-  /// 超胶囊：样例只在 `.dd-pill`、`.np-qpill`、`.nps-*`、`.sf-demo` 四处写 `999px`。
+  /// 超胶囊：样例只在 `.dd-pill`、`.np-qpill`、`.nps-*`、`.sf-demo`、`.quiet-resume` 写 `999px`。
   static const double radiusCapsule = 999;
 
   /// 图标边长（样例 `<Icon size>` 的常用三档）。
@@ -350,7 +359,8 @@ abstract final class DesktopMetrics {
   static const double railGap = 18;
   static const double gridGap = 22;
 
-  /// `.sect` 区块下间距（常规 / 紧凑）。
+  /// `.sect` 区块下间距（常规 / 紧凑 / 首页静谧）。
   static const double sectionGap = 40;
   static const double sectionGapCompact = 28;
+  static const double sectionGapQuiet = 32;
 }

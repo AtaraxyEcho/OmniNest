@@ -549,12 +549,12 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
               skin: skin,
             ),
           ],
-          const SizedBox(height: 16),
-          Text(
-            l10n.filesSharesEmptyMessage,
-            style: DesktopType.caption(skin.text3),
-          ),
-          if (_links.isNotEmpty) const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          if (_links.isEmpty)
+            Text(
+              l10n.filesSharesEmptyMessage,
+              style: DesktopType.caption(skin.text3),
+            ),
           for (final link in _links)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -695,166 +695,91 @@ Widget _shareOptionRow(String label, List<Widget> options, DesktopSkin skin) {
   );
 }
 
-/// 详情与历史版本（样例 `DetailsDialog` 的 Versions 页）。
-class _DetailsDialog extends StatefulWidget {
-  const _DetailsDialog({required this.controller, required this.node});
-
-  final FileBrowserController controller;
-  final FileNode node;
-
-  @override
-  State<_DetailsDialog> createState() => _DetailsDialogState();
-}
-
-class _DetailsDialogState extends State<_DetailsDialog> {
-  List<FileVersion>? _versions;
-  bool _loading = true;
-  Object? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    try {
-      final versions = await widget.controller.listFileVersions(widget.node.id);
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _versions = versions;
-        _loading = false;
-      });
-    } on Object catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _error = error;
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _restore(FileVersion version) async {
+extension _FilesVersionUploadAction on _DesktopFilesPageState {
+  Future<void> _uploadNewVersion(
+    FileBrowserController controller,
+    FileNode node,
+  ) async {
+    final picked = await FilePick.openSingleFile();
+    if (picked == null || !mounted) return;
     final l10n = AppLocalizations.of(context);
     try {
-      await widget.controller.restoreFileVersion(widget.node, version.id);
-      if (!mounted) {
-        return;
-      }
-      showDesktopToast(context, l10n.filesRestore, icon: DesktopIcons.undo);
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
-      unawaited(_load());
-    } on Object catch (error) {
-      if (!mounted) {
-        return;
-      }
+      await controller.replaceFileWithNewVersion(node, picked);
+      if (!mounted) return;
       showDesktopToast(
         context,
-        failureToast(l10n, l10n.filesRestore, error),
+        l10n.filesUploadNewVersionSuccess,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      showDesktopToast(
+        context,
+        failureToast(l10n, l10n.filesUploadNewVersion, error),
         kind: DesktopToastKind.error,
         icon: DesktopIcons.info,
       );
     }
   }
+}
+
+/// 面包屑单段：全程使用 26px Newsreader 衬线，支持拖放文件直接移动至该祖先目录。
+class _BreadcrumbSegment extends StatelessWidget {
+  const _BreadcrumbSegment({
+    required this.label,
+    required this.current,
+    this.onTap,
+    this.onDropFiles,
+  });
+
+  final String label;
+  final bool current;
+  final VoidCallback? onTap;
+  final ValueChanged<List<String>>? onDropFiles;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return DesktopDialog(
-      width: 620,
-      eyebrow: l10n.desktopFilesDetails,
-      title: widget.node.name,
-      lead: Icon(_fileIcon(widget.node), size: 20, color: skin.accent),
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DesktopKeyValues(
-            entries: [
-              MapEntry(
-                l10n.desktopFilesSize,
-                formatFileSize(widget.node.sizeBytes),
-              ),
-              MapEntry(
-                l10n.desktopFilesModified,
-                _formatDate(widget.node.updatedAt),
-              ),
-              MapEntry(l10n.filesAccess, widget.node.normalizedPath),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            l10n.desktopFilesVersions.toUpperCase(),
-            style: DesktopType.eyebrow(skin.text3),
-          ),
-          const SizedBox(height: 8),
-          if (_loading)
-            const SizedBox(height: 40)
-          else if (_error != null)
-            Text(
-              failureToast(l10n, l10n.desktopFilesVersions, _error!),
-              style: DesktopType.caption(DesktopPalette.bad),
-            )
-          else
-            for (final version in _versions ?? const <FileVersion>[])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            version.isCurrent
-                                ? skin.accentWash(0.14)
-                                : skin.raise,
-                        borderRadius: BorderRadius.circular(
-                          DesktopMetrics.radiusPill,
-                        ),
-                      ),
-                      child: Text(
-                        'v${version.versionNo}',
-                        style: DesktopType.nano(
-                          version.isCurrent ? skin.accent : skin.text3,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${formatFileSize(version.sizeBytes)} · '
-                        '${_formatDate(version.createdAt)}',
-                        style: DesktopType.caption(skin.text2),
-                      ),
-                    ),
-                    if (!version.isCurrent)
-                      DesktopButton(
-                        label: l10n.filesRestore,
-                        icon: DesktopIcons.undo,
-                        variant: DesktopButtonVariant.ghost,
-                        onPressed: () => unawaited(_restore(version)),
-                      ),
-                  ],
+    final clickable = onTap != null;
+    Widget body({required bool drop}) => DesktopHover(
+      enabled: clickable,
+      builder:
+          (context, hovered) => GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color:
+                    drop
+                        ? skin.accentWash(0.18)
+                        : hovered && clickable
+                        ? skin.raise2
+                        : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: drop ? skin.accent : Colors.transparent,
                 ),
               ),
-        ],
-      ),
-      actions: [
-        DesktopButton(
-          label: l10n.filesClose,
-          onPressed: () => closeDesktopModal(context),
-        ),
-      ],
+              child: Text(
+                label,
+                style: DesktopType.crumbTitle(
+                  drop
+                      ? skin.accent
+                      : current || hovered
+                      ? skin.text
+                      : skin.text2,
+                ),
+              ),
+            ),
+          ),
+    );
+    if (onDropFiles == null) return body(drop: false);
+    return DragTarget<List<String>>(
+      onWillAcceptWithDetails: (d) => d.data.isNotEmpty,
+      onAcceptWithDetails: (d) => onDropFiles!(d.data),
+      builder: (context, c, _) => body(drop: c.isNotEmpty),
     );
   }
 }

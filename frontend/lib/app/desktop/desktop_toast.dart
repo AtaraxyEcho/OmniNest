@@ -332,7 +332,6 @@ class _ToastItemState extends State<_ToastItem> with TickerProviderStateMixin {
               filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
               child: Container(
                 constraints: const BoxConstraints(minWidth: 260),
-                padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
                 decoration: BoxDecoration(
                   color: skin.pop,
                   borderRadius: BorderRadius.circular(16),
@@ -340,54 +339,57 @@ class _ToastItemState extends State<_ToastItem> with TickerProviderStateMixin {
                 ),
                 child: Stack(
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 26,
-                          height: 26,
-                          decoration: BoxDecoration(
-                            color: tint.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: tint.withValues(alpha: 0.18),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              toast.icon ?? toast.kind.icon(),
+                              size: 15,
+                              color: tint,
+                            ),
                           ),
-                          child: Icon(
-                            toast.icon ?? toast.kind.icon(),
-                            size: 15,
-                            color: tint,
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Text(
+                              toast.message,
+                              style: DesktopType.dense(
+                                skin.text,
+                              ).copyWith(height: 1.35),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 11),
-                        Expanded(
-                          child: Text(
-                            toast.message,
-                            style: DesktopType.dense(
-                              skin.text,
-                            ).copyWith(height: 1.35),
-                          ),
-                        ),
-                        if (toast.actionLabel != null) ...[
-                          const SizedBox(width: 6),
-                          _ToastAction(
-                            label: toast.actionLabel!,
-                            color: tint,
+                          if (toast.actionLabel != null) ...[
+                            const SizedBox(width: 6),
+                            _ToastAction(
+                              label: toast.actionLabel!,
+                              color: tint,
+                              onTap: () {
+                                toast.onAction?.call();
+                                _dismiss();
+                              },
+                            ),
+                          ],
+                          const SizedBox(width: 2),
+                          _ToastClose(
                             onTap: () {
-                              toast.onAction?.call();
                               _dismiss();
                             },
                           ),
                         ],
-                        const SizedBox(width: 2),
-                        _ToastClose(
-                          onTap: () {
-                            _dismiss();
-                          },
-                        ),
-                      ],
+                      ),
                     ),
-                    // 生命条：线性缩到 0，悬停时暂停（样例 :hover 暂停动画）。
+                    // 生命条：置于未裁切的底边，线性缩到 0，悬停时暂停（样例 polish.css:29-33）。
                     Positioned(
-                      left: -12,
-                      right: -10,
-                      bottom: -11,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
                       child: AnimatedBuilder(
                         animation: _life,
                         builder: (context, _) {
@@ -431,13 +433,26 @@ class _ToastAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextButton(
       onPressed: onTap,
-      style: TextButton.styleFrom(
-        foregroundColor: color,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        minimumSize: Size.zero,
+      style: ButtonStyle(
+        foregroundColor: WidgetStatePropertyAll(color),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.hovered)
+                  ? color.withValues(alpha: 0.14)
+                  : Colors.transparent,
+        ),
+        overlayColor: WidgetStatePropertyAll(color.withValues(alpha: 0.10)),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        textStyle: DesktopType.denseStrong(color),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        textStyle: WidgetStatePropertyAll(
+          DesktopType.denseStrong(color).copyWith(fontWeight: FontWeight.w600),
+        ),
       ),
       child: Text(label),
     );
@@ -463,10 +478,19 @@ class _ToastClose extends StatelessWidget {
           padding: EdgeInsets.zero,
           iconSize: 13,
           constraints: const BoxConstraints.tightFor(width: 24, height: 24),
-          style: IconButton.styleFrom(
-            foregroundColor: skin.text3,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(7),
+          style: ButtonStyle(
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (states) =>
+                  states.contains(WidgetState.hovered) ? skin.text : skin.text3,
+            ),
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) =>
+                  states.contains(WidgetState.hovered)
+                      ? skin.raise2
+                      : Colors.transparent,
+            ),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
             ),
           ),
           icon: const Icon(DesktopIcons.close),

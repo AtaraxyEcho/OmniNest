@@ -95,6 +95,7 @@ class ReaderViewTopBar extends StatelessWidget {
         onSearch: onSearch,
         onShowContents: onShowContents,
         onAddBookmark: onAddBookmark,
+        onToggleTts: onToggleTts,
         onShowAnnotations: onShowAnnotations,
         onShowSettings: onShowSettings,
         onSettingsChanged: onSettingsChanged,

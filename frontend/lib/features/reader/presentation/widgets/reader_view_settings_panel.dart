@@ -461,11 +461,12 @@ class ReaderViewSettingsPanel extends StatelessWidget {
   }
 
   static String _themeName(AppLocalizations l10n, int index) {
+    // 严格对应 ReaderReadingPalette.values = [light, eyeCare, dusk, dark]。
     return switch (index) {
       0 => l10n.readerThemeLight,
       1 => l10n.readerThemeEyeCare,
-      2 => l10n.readerThemeDark,
-      _ => l10n.readerThemeGreen,
+      2 => l10n.readerThemeDusk,
+      _ => l10n.readerThemeDark,
     };
   }
 

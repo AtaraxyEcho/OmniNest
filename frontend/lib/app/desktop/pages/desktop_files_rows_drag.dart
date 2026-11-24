@@ -286,7 +286,17 @@ class _DesktopDraftFolderEditorState extends State<_DesktopDraftFolderEditor> {
         baseOffset: 0,
         extentOffset: widget.defaultName.length,
       );
-    _focusNode = FocusNode()..addListener(_onFocusChanged);
+    _focusNode = FocusNode(
+      debugLabel: 'desktop-draft-folder',
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          _cancel();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
@@ -294,15 +304,9 @@ class _DesktopDraftFolderEditorState extends State<_DesktopDraftFolderEditor> {
 
   @override
   void dispose() {
-    _focusNode
-      ..removeListener(_onFocusChanged)
-      ..dispose();
+    _focusNode.dispose();
     _controller.dispose();
     super.dispose();
-  }
-
-  void _onFocusChanged() {
-    if (!_focusNode.hasFocus) _submit();
   }
 
   void _submit() {
@@ -319,19 +323,48 @@ class _DesktopDraftFolderEditorState extends State<_DesktopDraftFolderEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final editor = TextField(
-      controller: _controller,
-      focusNode: _focusNode,
-      autofocus: true,
-      maxLines: 1,
-      style: DesktopType.rowTitle(skin.text),
-      decoration: const InputDecoration(
-        isDense: true,
-        border: InputBorder.none,
-        contentPadding: EdgeInsets.zero,
+    final editorBox = Container(
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: skin.panel,
+        borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+        border: Border.all(color: skin.accent.withValues(alpha: 0.65)),
       ),
-      onSubmitted: (_) => _submit(),
+      alignment: Alignment.centerLeft,
+      child: TextField(
+        controller: _controller,
+        focusNode: _focusNode,
+        autofocus: true,
+        maxLines: 1,
+        textAlignVertical: TextAlignVertical.center,
+        style: DesktopType.rowTitle(skin.text),
+        cursorColor: skin.accent,
+        decoration: const InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          contentPadding: EdgeInsets.zero,
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+    );
+    final confirmBtn = DesktopIconButton(
+      icon: DesktopIcons.check,
+      size: 30,
+      iconSize: 15,
+      color: skin.accent,
+      tooltip: l10n.filesConfirm,
+      onPressed: _submit,
+    );
+    final cancelBtn = DesktopIconButton(
+      icon: DesktopIcons.close,
+      size: 30,
+      iconSize: 15,
+      color: skin.text3,
+      tooltip: l10n.filesCancel,
+      onPressed: _cancel,
     );
     final content =
         widget.compact
@@ -340,53 +373,65 @@ class _DesktopDraftFolderEditorState extends State<_DesktopDraftFolderEditor> {
                 const SizedBox(width: _FileColumns.tick + _FileColumns.gap),
                 SizedBox(
                   width: _FileColumns.icon,
-                  child: Icon(
-                    DesktopIcons.folder,
-                    size: 20,
-                    color: DesktopPalette.kindFolder,
+                  child: Center(
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: DesktopPalette.kindFolder.withValues(
+                          alpha: 0.15,
+                        ),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        DesktopIcons.folder,
+                        size: 17,
+                        color: DesktopPalette.kindFolder,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: _FileColumns.gap),
-                Expanded(child: editor),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: editorBox,
+                ),
+                const SizedBox(width: 8),
+                confirmBtn,
+                const SizedBox(width: 2),
+                cancelBtn,
               ],
             )
             : Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
+                const Icon(
                   DesktopIcons.folder,
                   size: 34,
                   color: DesktopPalette.kindFolder,
                 ),
                 const SizedBox(height: 10),
-                editor,
+                editorBox,
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [confirmBtn, const SizedBox(width: 4), cancelBtn],
+                ),
               ],
             );
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancel},
-      child: Focus(
-        onKeyEvent: (_, event) {
-          if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.enter) {
-            _submit();
-            return KeyEventResult.handled;
-          }
-          return KeyEventResult.ignored;
-        },
-        child: Container(
-          constraints: BoxConstraints(minHeight: widget.compact ? 58 : 176),
-          padding:
-              widget.compact
-                  ? const EdgeInsets.symmetric(horizontal: 11)
-                  : const EdgeInsets.fromLTRB(12, 18, 12, 14),
-          decoration: BoxDecoration(
-            color: skin.accentWash(0.1),
-            borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-            border: Border.all(color: skin.accentWash(0.35)),
-          ),
-          child: content,
-        ),
+    return Container(
+      constraints: BoxConstraints(minHeight: widget.compact ? 58 : 176),
+      margin: widget.compact ? const EdgeInsets.only(bottom: 4) : null,
+      padding:
+          widget.compact
+              ? const EdgeInsets.symmetric(horizontal: 11, vertical: 6)
+              : const EdgeInsets.fromLTRB(12, 14, 12, 12),
+      decoration: BoxDecoration(
+        color: skin.accentWash(0.08),
+        borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+        border: Border.all(color: skin.accentWash(0.32)),
       ),
+      child: content,
     );
   }
 }

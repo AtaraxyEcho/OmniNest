@@ -42,7 +42,6 @@ class _CinemaPlaceholder extends StatelessWidget {
       decoration: BoxDecoration(
         color: skin.panel,
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
-        border: Border.all(color: skin.line),
       ),
       child: Stack(
         children: [
@@ -195,95 +194,121 @@ class _CinemaState extends ConsumerState<_Cinema> {
     // 避免低清位图二次拉伸产生亚像素锯齿与抖动。
     final heroCacheWidth = (size.width * dpr * 1.15).round().clamp(1600, 2880);
     final active = widget.items[_index];
+    final radius = BorderRadius.circular(DesktopMetrics.radiusHero);
     return MouseRegion(
       onEnter: (_) => _paused = true,
       onExit: (_) => _paused = false,
-      child: Container(
-        height: height,
-        margin: const EdgeInsets.only(bottom: 30),
-        decoration: BoxDecoration(
-          color: DesktopPalette.stageBlack,
-          borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
-          boxShadow: skin.shadow,
-        ),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
-          border: Border.all(color: skin.line2),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            for (var i = 0; i < widget.items.length; i++)
-              AnimatedOpacity(
-                duration: DesktopMotion.of(
-                  context,
-                  const Duration(milliseconds: 1200),
-                ),
-                opacity: i == _index ? 1 : 0,
-                alwaysIncludeSemantics: true,
-                // 所有 slide 都常驻：切换时只淡入淡出，不再把上一张的
-                // 子树整块换成 SizedBox.shrink() 造成海报瞬间跳位。
-                child: _KenBurns(
-                  active: i == _index,
-                  child: DesktopCover(
-                    url:
-                        widget.items[i].backdropUrl ??
-                        widget.items[i].posterUrl,
-                    kind: DesktopCoverKind.network,
-                    fallbackIcon: DesktopIcons.film,
-                    cacheKey: 'desktop-cinema-${widget.items[i].id}',
-                    cacheWidth: heroCacheWidth,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 30),
+        child: DesktopOutsetShadow(
+          borderRadius: radius,
+          shadows: skin.shadow,
+          child: ClipRRect(
+            borderRadius: radius,
+            child: SizedBox(
+              height: height,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const Positioned(
+                    left: -2,
+                    top: -2,
+                    right: -2,
+                    bottom: -2,
+                    child: ColoredBox(color: DesktopPalette.stageBlack),
                   ),
-                ),
-              ),
-            const _CinemaShade(),
-            Positioned(
-              left: (size.width * 0.04).clamp(28.0, 64.0),
-              bottom: (size.height * 0.06).clamp(34.0, 66.0),
-              child: _CinemaCopy(
-                key: ValueKey(active.id),
-                item: active,
-                progress: _progressFor(active),
-              ),
-            ),
-            if (widget.items.length > 1)
-              Positioned(
-                right: 28,
-                bottom: 28,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < widget.items.length; i++)
-                      GestureDetector(
-                        onTap: () => _setIndex(i),
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 8,
-                          ),
-                          child: AnimatedContainer(
-                            duration: DesktopMotion.of(
-                              context,
-                              const Duration(milliseconds: 500),
+                  for (var i = 0; i < widget.items.length; i++)
+                    // 四边 2px 过出血：避免非整数 DPI 下 Ken Burns 缩放/平移在
+                    // ClipRRect 左边界暴露 0.5px 抗锯齿亮边或底色渗漏。
+                    Positioned(
+                      left: -2,
+                      top: -2,
+                      right: -2,
+                      bottom: -2,
+                      child: AnimatedOpacity(
+                        duration: DesktopMotion.of(
+                          context,
+                          const Duration(milliseconds: 1200),
+                        ),
+                        opacity: i == _index ? 1 : 0,
+                        alwaysIncludeSemantics: true,
+                        // 所有 slide 都常驻：切换时只淡入淡出，不再把上一张的
+                        // 子树整块换成 SizedBox.shrink() 造成海报瞬间跳位。
+                        child: _KenBurns(
+                          active: i == _index,
+                          child: DesktopCover(
+                            url:
+                                widget.items[i].backdropUrl ??
+                                widget.items[i].posterUrl,
+                            kind: DesktopCoverKind.network,
+                            fallbackIcon: DesktopIcons.film,
+                            fallback: const ColoredBox(
+                              color: DesktopPalette.stageBlack,
                             ),
-                            curve: DesktopMotion.ease,
-                            width: i == _index ? 40 : 22,
-                            height: 3,
-                            decoration: BoxDecoration(
-                              color:
-                                  i == _index
-                                      ? Colors.white
-                                      : Colors.white.withValues(alpha: 0.30),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
+                            cacheKey: 'desktop-cinema-${widget.items[i].id}',
+                            cacheWidth: heroCacheWidth,
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                  const Positioned(
+                    left: -2,
+                    top: -2,
+                    right: -2,
+                    bottom: -2,
+                    child: _CinemaShade(),
+                  ),
+                  Positioned(
+                    left: (size.width * 0.04).clamp(28.0, 64.0),
+                    bottom: (size.height * 0.06).clamp(34.0, 66.0),
+                    child: _CinemaCopy(
+                      key: ValueKey(active.id),
+                      item: active,
+                      progress: _progressFor(active),
+                    ),
+                  ),
+                  if (widget.items.length > 1)
+                    Positioned(
+                      right: 28,
+                      bottom: 28,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < widget.items.length; i++)
+                            GestureDetector(
+                              onTap: () => _setIndex(i),
+                              behavior: HitTestBehavior.opaque,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 8,
+                                ),
+                                child: AnimatedContainer(
+                                  duration: DesktopMotion.of(
+                                    context,
+                                    const Duration(milliseconds: 500),
+                                  ),
+                                  curve: DesktopMotion.ease,
+                                  width: i == _index ? 40 : 22,
+                                  height: 3,
+                                  decoration: BoxDecoration(
+                                    color:
+                                        i == _index
+                                            ? Colors.white
+                                            : Colors.white.withValues(
+                                              alpha: 0.30,
+                                            ),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -304,28 +329,39 @@ class _CinemaShade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            Colors.black.withValues(alpha: 0.85),
-            Colors.black.withValues(alpha: 0.35),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.55, 1.0],
-        ),
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [Colors.black.withValues(alpha: 0.70), Colors.transparent],
-            stops: const [0.0, 0.45],
+    return const IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0xF2040709),
+                    Color(0x66040709),
+                    Color(0x00040709),
+                  ],
+                  stops: [0.0, 0.52, 1.0],
+                ),
+              ),
+            ),
           ),
-        ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [Color(0xB3040709), Color(0x00040709)],
+                  stops: [0.0, 0.45],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

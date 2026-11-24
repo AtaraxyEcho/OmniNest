@@ -12,9 +12,13 @@ import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_photo_transition.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
+import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
+import 'package:omninest/app/desktop/widgets/desktop_press.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -55,9 +59,8 @@ class DesktopPhotoViewerPage extends ConsumerStatefulWidget {
 
 class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     with SingleTickerProviderStateMixin {
-  /// 双端统一幻灯片节奏：6.0s 停留间隔 + 7.2s 线性 Ken Burns + 900ms 交叉淡入。
-  static const Duration _slideInterval = Duration(milliseconds: 6000);
-  static const Duration _kenBurnsDuration = Duration(milliseconds: 7200);
+  /// 样例 `Photos.tsx` 幻灯片节奏：默认 5s（支持 3/5/8/12s 切换）+ 慢推 Ken Burns + 900ms 交叉淡入。
+  static const List<int> _slideshowIntervalOptions = <int>[3, 5, 8, 12];
   static const Duration _slideshowCrossfade = Duration(milliseconds: 900);
 
   final TransformationController _zoom = TransformationController();
@@ -70,7 +73,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   );
   late final AnimationController _slideProgress = AnimationController(
     vsync: this,
-    duration: _slideInterval,
+    duration: Duration(seconds: _slideshowIntervalSeconds),
   );
   Offset? _lastDoubleTapLocal;
 
@@ -78,12 +81,21 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   double _rotation = 0;
   double _scale = 1;
   bool _info = false;
+  bool _infoMounted = false;
+  bool _flightSettled = false;
   bool _slideshow = false;
+  bool _slideshowPaused = false;
+  int _slideshowIntervalSeconds = 5;
+  bool _slideshowIdle = false;
+  Timer? _slideshowIdleTimer;
   bool _thumbnailsVisible = true;
   bool _pointerInsideViewer = false;
   bool _shareOpen = false;
   bool _shareScrimMounted = false;
   bool _loadingMoreBrowsePhotos = false;
+
+  Duration get _kenBurnsDuration =>
+      Duration(milliseconds: _slideshowIntervalSeconds * 1000 + 1600);
 
   @override
   void initState() {
@@ -104,6 +116,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
       _scale = 1;
       _zoom.value = Matrix4.identity();
       _info = false;
+      _infoMounted = false;
       _shareOpen = false;
       _shareScrimMounted = false;
       if (_slideshow) _slideProgress.forward(from: 0);
@@ -133,6 +146,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
 
   @override
   void dispose() {
+    _slideshowIdleTimer?.cancel();
     DesktopPhotoTransitionRegistry.instance.clearViewerStage(this);
     _slideProgress
       ..removeStatusListener(_onSlideProgressStatus)
@@ -151,6 +165,18 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     if (_slideshow && _currentId == previousId) _slideProgress.forward(from: 0);
   }
 
+  void _setInfoOpen(bool open) {
+    if (_info == open && (!open || _infoMounted)) {
+      return;
+    }
+    setState(() {
+      _info = open;
+      if (open) {
+        _infoMounted = true;
+      }
+    });
+  }
+
   void _syncScale() {
     final value = _zoom.value.getMaxScaleOnAxis();
     if ((value - _scale).abs() > 0.01) setState(() => _scale = value);
@@ -160,12 +186,42 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     if (_pointerInsideViewer != value) {
       setState(() => _pointerInsideViewer = value);
     }
+    if (value) {
+      _bumpSlideshowIdle();
+    }
+  }
+
+  void _bumpSlideshowIdle() {
+    if (!_slideshow) {
+      _slideshowIdleTimer?.cancel();
+      _slideshowIdleTimer = null;
+      if (_slideshowIdle) {
+        setState(() => _slideshowIdle = false);
+      }
+      return;
+    }
+    if (_slideshowIdle) {
+      setState(() => _slideshowIdle = false);
+    }
+    _slideshowIdleTimer?.cancel();
+    _slideshowIdleTimer = Timer(DesktopMotion.slideshowIdle, () {
+      if (mounted && _slideshow) {
+        setState(() => _slideshowIdle = true);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final outerTheme = Theme.of(context);
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.accent),
+    );
+    final skin = DesktopSkin.resolve(isDark: true, accent: accent);
+    final mergedExtensions = outerTheme.extensions.values
+      .where((ext) => ext is! DesktopSkin)
+      .toList(growable: true)..add(skin);
     final browseScope = ref.watch(photoBrowseScopeProvider);
     final libraryPhotos =
         ref.watch(photoListProvider).asData?.value.items ?? const <PhotoItem>[];
@@ -187,54 +243,95 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     final detailAsync = ref.watch(photoDetailProvider(_currentId));
     final photo = detailAsync.asData?.value ?? fallback;
     _syncTransitionStage(photo);
-    final chromeVisible = !_slideshow || _pointerInsideViewer;
+    final chromeVisible =
+        !_slideshow || (_pointerInsideViewer && !_slideshowIdle);
+    final isInFlight = DesktopPhotoTransitionFlightScope.isInFlightOf(context);
+    if (!isInFlight && !_flightSettled) {
+      _flightSettled = true;
+    }
+    final backdropOpacity = DesktopPhotoTransitionFlightScope.backdropOpacityOf(
+      context,
+    );
+    final chromeOpacity = DesktopPhotoTransitionFlightScope.chromeOpacityOf(
+      context,
+    );
 
-    return Focus(
-      focusNode: _focus,
-      autofocus: true,
-      onKeyEvent: (node, event) => _onKey(event),
-      child: MouseRegion(
-        onEnter: (_) => _setPointerInsideViewer(true),
-        onExit: (_) => _setPointerInsideViewer(false),
-        child: ColoredBox(
-          color: DesktopPalette.stageBlack,
+    return Theme(
+      data: outerTheme.copyWith(
+        brightness: Brightness.dark,
+        extensions: mergedExtensions,
+      ),
+      child: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        onKeyEvent: (node, event) => _onKey(event),
+        child: MouseRegion(
+          cursor:
+              _slideshow && _slideshowIdle
+                  ? SystemMouseCursors.none
+                  : SystemMouseCursors.basic,
+          onEnter: (_) => _setPointerInsideViewer(true),
+          onHover: (_) => _bumpSlideshowIdle(),
+          onExit: (_) => _setPointerInsideViewer(false),
           child: Stack(
             children: [
-              // 柔和模糊背景属纯装饰层，外包 ExcludeSemantics 防止 Windows AXTree 桥异常。
+              // 底层纯黑幕布仅做色值透明插值，彻底避免全屏 Opacity saveLayer 离屏合成开销。
               Positioned.fill(
                 child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: AnimatedSwitcher(
-                      duration: DesktopMotion.of(
-                        context,
-                        _slideshow
-                            ? _slideshowCrossfade
-                            : const Duration(milliseconds: 450),
-                      ),
-                      switchInCurve: Curves.easeInOutCubic,
-                      switchOutCurve: Curves.easeInOutCubic,
-                      transitionBuilder: semanticsSafeFadeTransition,
-                      layoutBuilder:
-                          (currentChild, previousChildren) =>
-                              excludeExitingSemanticsStack(
-                                currentChild,
-                                previousChildren,
-                                fit: StackFit.expand,
-                              ),
-                      child:
-                          photo == null
-                              ? const ColoredBox(
-                                key: ValueKey<String>('viewer-bg-empty'),
-                                color: DesktopPalette.stageBlack,
-                              )
-                              : SlideshowBlurredCover(
-                                key: ValueKey<String>('viewer-bg-${photo.id}'),
-                                photo: photo,
-                              ),
-                    ),
+                  child: AnimatedBuilder(
+                    animation: backdropOpacity,
+                    builder:
+                        (context, _) => ColoredBox(
+                          color: DesktopPalette.stageBlack.withValues(
+                            alpha: backdropOpacity.value.clamp(0.0, 1.0),
+                          ),
+                        ),
                   ),
                 ),
               ),
+              // 柔和模糊色网延后至进场飞行落地后再采样淡入，避免首帧触发 GPU→CPU
+              // 像素回读（toByteData）卡顿；退场时随 chromeOpacity 在 300ms 内同步散去。
+              if (_flightSettled)
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: FadeTransition(
+                        opacity: chromeOpacity,
+                        alwaysIncludeSemantics: true,
+                        child: AnimatedSwitcher(
+                          duration: DesktopMotion.of(
+                            context,
+                            _slideshow
+                                ? _slideshowCrossfade
+                                : const Duration(milliseconds: 450),
+                          ),
+                          switchInCurve: Curves.easeInOutCubic,
+                          switchOutCurve: Curves.easeInOutCubic,
+                          transitionBuilder: semanticsSafeFadeTransition,
+                          layoutBuilder:
+                              (currentChild, previousChildren) =>
+                                  excludeExitingSemanticsStack(
+                                    currentChild,
+                                    previousChildren,
+                                    fit: StackFit.expand,
+                                  ),
+                          child:
+                              photo == null
+                                  ? const ColoredBox(
+                                    key: ValueKey<String>('viewer-bg-empty'),
+                                    color: DesktopPalette.stageBlack,
+                                  )
+                                  : SlideshowBlurredCover(
+                                    key: ValueKey<String>(
+                                      'viewer-bg-${photo.id}',
+                                    ),
+                                    photo: photo,
+                                  ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (photo == null) ...[
                 Positioned(
                   left: 0,
@@ -292,95 +389,136 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
                   photo: photo,
                   zoom: _zoom,
                   rotation: _rotation,
-                  slideshow: _slideshow,
+                  slideshow: _slideshow && !_slideshowPaused,
+                  slideshowActive: _slideshow,
                   kenBurnsDuration: _kenBurnsDuration,
                   crossfadeDuration: _slideshowCrossfade,
                   infoOpen: _info,
-                  onDismissInfo: () => setState(() => _info = false),
+                  onDismissInfo:
+                      _slideshow
+                          ? _toggleSlideshowPause
+                          : () => _setInfoOpen(false),
                   onDoubleTapDown: (pos) => _lastDoubleTapLocal = pos,
                   onDoubleTap: _toggleZoom,
                   onWheel: _onWheel,
                   onImageError: _onPhotoImageError,
                 ),
-                // 补齐旧版上下三段式暗纱渐变（底部 0xB8 → 0x2E → transparent，
-                // 控件隐藏时保留 0.4 透明底纱）。
-                SlideshowGradients(visible: chromeVisible),
-                _TopBar(
-                  photo: photo,
-                  index: index,
-                  total: list.length,
-                  info: _info,
-                  slideshow: _slideshow,
-                  visible: chromeVisible,
-                  favorite: photo.favorite,
-                  onClose: _close,
-                  onToggleInfo: () => setState(() => _info = !_info),
-                  onToggleSlideshow: _toggleSlideshow,
-                  onRotate: () => setState(() => _rotation += 90),
-                  onToggleFavorite: () => _toggleFavorite(photo),
-                  onEdit:
-                      () => desktopPush(context, '/photos/${photo.id}/edit'),
-                  onShare: () {
-                    setState(() {
-                      _info = false;
-                      _shareOpen = true;
-                      _shareScrimMounted = true;
-                    });
-                  },
-                  onDelete: () => unawaited(_moveToTrash(photo)),
-                ),
-                _NavButton(
-                  alignment: Alignment.centerLeft,
-                  icon: DesktopIcons.left,
-                  tooltip: l10n.desktopPhotosPrevious,
-                  onPressed: list.length > 1 ? () => _step(-1) : null,
-                ),
-                _NavButton(
-                  alignment: Alignment.centerRight,
-                  icon: DesktopIcons.chevron,
-                  tooltip: l10n.desktopPhotosNext,
-                  onPressed:
-                      list.length > 1 || canLoadNextPage
-                          ? () => _step(1)
-                          : null,
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    ignoring: !chromeVisible,
-                    child: AnimatedOpacity(
-                      opacity: chromeVisible ? 1 : 0,
-                      duration: DesktopMotion.of(
-                        context,
-                        DesktopMotion.viewerChrome,
-                      ),
-                      alwaysIncludeSemantics: true,
-                      child: _Filmstrip(
-                        photos: list,
-                        currentPhoto: photo,
-                        currentIndex: math.max(index, 0),
-                        slideshow: _slideshow,
-                        thumbnailsVisible: _thumbnailsVisible,
-                        slideProgress: _slideProgress,
-                        onPick: _select,
-                        onToggleSlideshow: _toggleSlideshow,
-                        onToggleThumbnails:
-                            () => setState(
-                              () => _thumbnailsVisible = !_thumbnailsVisible,
+                Positioned.fill(
+                  child: FadeTransition(
+                    opacity: chromeOpacity,
+                    alwaysIncludeSemantics: true,
+                    child: Stack(
+                      children: [
+                        if (_slideshow)
+                          _SlideshowEditorialOverlay(
+                            photo: photo,
+                            index: math.max(index, 0),
+                            total: list.length,
+                            paused: _slideshowPaused,
+                            slideProgress: _slideProgress,
+                          )
+                        else
+                          SlideshowGradients(visible: chromeVisible),
+                        _TopBar(
+                          photo: photo,
+                          index: index,
+                          total: list.length,
+                          info: _info,
+                          slideshow: _slideshow,
+                          slideshowPaused: _slideshowPaused,
+                          slideshowIntervalSeconds: _slideshowIntervalSeconds,
+                          visible: chromeVisible,
+                          favorite: photo.favorite,
+                          onClose: _close,
+                          onToggleInfo: () => _setInfoOpen(!_info),
+                          onToggleSlideshow: _toggleSlideshow,
+                          onCycleSlideshowInterval: _cycleSlideshowInterval,
+                          onRotate: () => setState(() => _rotation += 90),
+                          onToggleFavorite: () => _toggleFavorite(photo),
+                          onEdit:
+                              () => desktopPush(
+                                context,
+                                '/photos/${photo.id}/edit',
+                              ),
+                          onShare: () {
+                            setState(() {
+                              _info = false;
+                              _shareOpen = true;
+                              _shareScrimMounted = true;
+                            });
+                          },
+                          onDelete: () => unawaited(_moveToTrash(photo)),
+                        ),
+                        _NavButton(
+                          alignment: Alignment.centerLeft,
+                          icon: DesktopIcons.left,
+                          tooltip: l10n.desktopPhotosPrevious,
+                          visible: chromeVisible,
+                          onPressed: list.length > 1 ? () => _step(-1) : null,
+                        ),
+                        _NavButton(
+                          alignment: Alignment.centerRight,
+                          icon: DesktopIcons.chevron,
+                          tooltip: l10n.desktopPhotosNext,
+                          visible: chromeVisible,
+                          horizontalInset: _info ? 366 : 20,
+                          onPressed:
+                              list.length > 1 || canLoadNextPage
+                                  ? () => _step(1)
+                                  : null,
+                        ),
+                        if (!_slideshow)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: IgnorePointer(
+                              ignoring: !chromeVisible,
+                              child: AnimatedOpacity(
+                                opacity: chromeVisible ? 1 : 0,
+                                duration: DesktopMotion.of(
+                                  context,
+                                  DesktopMotion.viewerChrome,
+                                ),
+                                alwaysIncludeSemantics: true,
+                                child: _Filmstrip(
+                                  photos: list,
+                                  currentPhoto: photo,
+                                  currentIndex: math.max(index, 0),
+                                  slideshow: _slideshow,
+                                  thumbnailsVisible: _thumbnailsVisible,
+                                  deferThumbnails: !_flightSettled,
+                                  slideProgress: _slideProgress,
+                                  onPick: _select,
+                                  onToggleSlideshow: _toggleSlideshow,
+                                  onToggleThumbnails:
+                                      () => setState(
+                                        () =>
+                                            _thumbnailsVisible =
+                                                !_thumbnailsVisible,
+                                      ),
+                                ),
+                              ),
                             ),
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-                _InfoPanel(
-                  open: _info,
-                  photo: photo,
-                  scale: _scale,
-                  onClose: () => setState(() => _info = false),
-                  onZoom: _setScale,
-                ),
+                // 信息面板关闭时彻底卸载其 BackdropFilter(24)，消除每次进出过渡的常驻离屏模糊开销。
+                if (_info || _infoMounted)
+                  _InfoPanel(
+                    open: _info,
+                    photo: photo,
+                    scale: _scale,
+                    onClose: () => _setInfoOpen(false),
+                    onDismissed: () {
+                      if (!_info && _infoMounted && mounted) {
+                        setState(() => _infoMounted = false);
+                      }
+                    },
+                    onZoom: _setScale,
+                  ),
                 // 分享遮罩仅在打开及退场动画期间挂载，不可见时彻底卸载全屏 BackdropFilter。
                 if (_shareOpen || _shareScrimMounted)
                   Positioned.fill(
@@ -593,14 +731,58 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   // ── 动作 ────────────────────────────────────────────────────────────
 
   void _toggleSlideshow() {
-    setState(() => _slideshow = !_slideshow);
+    setState(() {
+      _slideshow = !_slideshow;
+      _slideshowPaused = false;
+      _slideshowIdle = false;
+      if (_slideshow) {
+        _info = false;
+        _scale = 1;
+        _zoom.value = Matrix4.identity();
+      }
+    });
     if (_slideshow) {
-      _slideProgress.forward(from: 0);
+      _slideProgress
+        ..duration = Duration(seconds: _slideshowIntervalSeconds)
+        ..forward(from: 0);
+      _bumpSlideshowIdle();
+      final l10n = AppLocalizations.of(context);
+      showDesktopToast(
+        context,
+        l10n.desktopSlideshowStarted,
+        icon: DesktopIcons.play,
+      );
     } else {
+      _slideshowIdleTimer?.cancel();
+      _slideshowIdleTimer = null;
       _slideProgress
         ..stop()
         ..reset();
     }
+  }
+
+  void _toggleSlideshowPause() {
+    if (!_slideshow) return;
+    setState(() => _slideshowPaused = !_slideshowPaused);
+    if (_slideshowPaused) {
+      _slideProgress.stop();
+    } else {
+      _slideProgress.forward();
+    }
+    _bumpSlideshowIdle();
+  }
+
+  void _cycleSlideshowInterval() {
+    final idx = _slideshowIntervalOptions.indexOf(_slideshowIntervalSeconds);
+    final next =
+        _slideshowIntervalOptions[(idx + 1) % _slideshowIntervalOptions.length];
+    setState(() => _slideshowIntervalSeconds = next);
+    _slideProgress.duration = Duration(seconds: next);
+    if (_slideshow && !_slideshowPaused) {
+      _slideProgress.forward(from: 0);
+    }
+    _bumpSlideshowIdle();
+    showDesktopToast(context, '${next}s', icon: DesktopIcons.clock);
   }
 
   Future<void> _toggleFavorite(PhotoItem photo) async {
@@ -680,23 +862,35 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
-      _info ? setState(() => _info = false) : _close();
+      if (_slideshow) {
+        _toggleSlideshow();
+      } else if (_info) {
+        _setInfoOpen(false);
+      } else {
+        _close();
+      }
     } else if (key == LogicalKeyboardKey.arrowRight) {
       _step(1);
     } else if (key == LogicalKeyboardKey.arrowLeft) {
       _step(-1);
-    } else if (key == LogicalKeyboardKey.delete && !_shareOpen) {
+    } else if (key == LogicalKeyboardKey.delete && !_shareOpen && !_slideshow) {
       final photo = _currentPhoto();
       if (photo != null) unawaited(_moveToTrash(photo));
-    } else if (key == LogicalKeyboardKey.keyI) {
-      setState(() => _info = !_info);
+    } else if (key == LogicalKeyboardKey.keyI && !_slideshow) {
+      _setInfoOpen(!_info);
+    } else if (key == LogicalKeyboardKey.keyR && !_shareOpen && !_slideshow) {
+      setState(() => _rotation += 90);
     } else if (key == LogicalKeyboardKey.equal ||
         key == LogicalKeyboardKey.add) {
       _setScale(_scale + 0.5);
     } else if (key == LogicalKeyboardKey.minus) {
       _setScale(_scale - 0.5);
     } else if (key == LogicalKeyboardKey.space) {
-      _toggleSlideshow();
+      if (_slideshow) {
+        _toggleSlideshowPause();
+      } else {
+        _toggleSlideshow();
+      }
     } else {
       return KeyEventResult.ignored;
     }
@@ -718,182 +912,5 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
       if (item.id == _currentId) return item;
     }
     return null;
-  }
-}
-
-class _ViewerStage extends StatelessWidget {
-  const _ViewerStage({
-    required this.stageKey,
-    required this.imageKey,
-    required this.photo,
-    required this.zoom,
-    required this.rotation,
-    required this.slideshow,
-    required this.kenBurnsDuration,
-    required this.crossfadeDuration,
-    required this.infoOpen,
-    required this.onDismissInfo,
-    required this.onDoubleTapDown,
-    required this.onDoubleTap,
-    required this.onWheel,
-    required this.onImageError,
-  });
-
-  final GlobalKey stageKey;
-  final GlobalKey imageKey;
-  final PhotoItem photo;
-  final TransformationController zoom;
-  final double rotation;
-  final bool slideshow;
-  final Duration kenBurnsDuration;
-  final Duration crossfadeDuration;
-  final bool infoOpen;
-  final VoidCallback onDismissInfo;
-  final ValueChanged<Offset> onDoubleTapDown;
-  final VoidCallback onDoubleTap;
-  final ValueChanged<PointerSignalEvent> onWheel;
-  final ValueChanged<String> onImageError;
-
-  Widget _buildPhotoImage(BuildContext context, PhotoItem target) {
-    final skin = DesktopSkin.of(context);
-    final source = target.coverUrl;
-    final radius = BorderRadius.circular(DesktopMetrics.radiusSmall);
-    final fallback = ColoredBox(
-      color: skin.raise2,
-      child: Center(
-        child: Icon(DesktopIcons.image, size: 28, color: skin.text3),
-      ),
-    );
-    Widget content = fallback;
-    if (source != null && source.isNotEmpty) {
-      content = Image.network(
-        source,
-        fit: BoxFit.contain,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (context, error, stack) {
-          onImageError(source);
-          return fallback;
-        },
-      );
-    }
-    final hideForFlight =
-        DesktopPhotoTransitionFlightScope.shouldHideStageImage(context);
-    return Opacity(
-      key: imageKey,
-      opacity: hideForFlight ? 0.0 : 1.0,
-      alwaysIncludeSemantics: true,
-      child: ClipRRect(borderRadius: radius, child: content),
-    );
-  }
-
-  Widget _buildSlideBody(
-    BuildContext context,
-    PhotoItem target,
-    Duration effectiveKenBurns,
-    bool animateKenBurns,
-  ) {
-    final photoContent = Center(
-      child: AnimatedRotation(
-        turns: rotation / 360,
-        duration: DesktopMotion.of(context, DesktopMotion.fast),
-        curve: DesktopMotion.ease,
-        child: _buildPhotoImage(context, target),
-      ),
-    );
-    if (!slideshow) {
-      return photoContent;
-    }
-    // 电影级匀速推镜：7.2s、1.00 → 1.055、纯中心推镜（Offset.zero）、Curves.linear，
-    // 单 Transform(filterQuality: FilterQuality.medium) + RepaintBoundary 消除抖动与重绘扩散。
-    return TweenAnimationBuilder<double>(
-      key: ValueKey<String>('kb-${target.id}-$slideshow'),
-      tween: Tween<double>(begin: 0, end: animateKenBurns ? 1 : 0),
-      duration: effectiveKenBurns,
-      curve: Curves.linear,
-      builder: (context, progress, child) {
-        final scale = 1.0 + 0.055 * progress;
-        return Transform(
-          alignment: Alignment.center,
-          filterQuality: FilterQuality.medium,
-          transform: Matrix4.identity()..scaleByDouble(scale, scale, 1.0, 1.0),
-          child: child,
-        );
-      },
-      child: RepaintBoundary(child: photoContent),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final effectiveKenBurns = DesktopMotion.of(context, kenBurnsDuration);
-    final animateKenBurns = slideshow && effectiveKenBurns != Duration.zero;
-    final effectiveCrossfade = DesktopMotion.of(context, crossfadeDuration);
-    final compact = MediaQuery.sizeOf(context).width <= 760;
-    final basePadding =
-        compact
-            ? const EdgeInsets.fromLTRB(12, 68, 12, 84)
-            : const EdgeInsets.fromLTRB(92, 72, 92, 92);
-    final effectivePadding =
-        infoOpen && !compact
-            ? EdgeInsets.fromLTRB(
-              basePadding.left,
-              basePadding.top,
-              350,
-              basePadding.bottom,
-            )
-            : basePadding;
-
-    final slideChild = _buildSlideBody(
-      context,
-      photo,
-      effectiveKenBurns,
-      animateKenBurns,
-    );
-
-    return Positioned.fill(
-      child: AnimatedPadding(
-        duration: MotionToken.reduced(context, DesktopMotion.viewerStage),
-        curve: DesktopMotion.ease,
-        padding: effectivePadding,
-        child: Listener(
-          key: stageKey,
-          onPointerSignal: onWheel,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: infoOpen ? onDismissInfo : null,
-            onDoubleTapDown:
-                (details) => onDoubleTapDown(details.localPosition),
-            onDoubleTap: onDoubleTap,
-            child: InteractiveViewer(
-              transformationController: zoom,
-              minScale: 1,
-              maxScale: 5,
-              child:
-                  slideshow
-                      ? AnimatedSwitcher(
-                        duration: effectiveCrossfade,
-                        switchInCurve: Curves.easeInOutCubic,
-                        switchOutCurve: Curves.easeInOutCubic,
-                        transitionBuilder: semanticsSafeFadeTransition,
-                        layoutBuilder:
-                            (currentChild, previousChildren) =>
-                                excludeExitingSemanticsStack(
-                                  currentChild,
-                                  previousChildren,
-                                  alignment: Alignment.center,
-                                  fit: StackFit.expand,
-                                ),
-                        child: KeyedSubtree(
-                          key: ValueKey<String>('viewer-slide-${photo.id}'),
-                          child: slideChild,
-                        ),
-                      )
-                      : slideChild,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

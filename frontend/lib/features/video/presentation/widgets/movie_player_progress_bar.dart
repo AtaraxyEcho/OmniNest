@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
 
@@ -139,6 +140,8 @@ class _TimelineTrack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.videoColors;
+    final desktopSkin = DesktopSkin.maybeOf(context);
+    final playedColor = desktopSkin?.accent ?? colors.playerTimelinePlayed;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final animDuration =
         reducedMotion ? Duration.zero : const Duration(milliseconds: 180);
@@ -191,7 +194,7 @@ class _TimelineTrack extends StatelessWidget {
                 height: trackHeight,
                 width: maxWidth * clampedValue,
                 decoration: BoxDecoration(
-                  color: colors.playerTimelinePlayed,
+                  color: playedColor,
                   borderRadius: BorderRadius.circular(trackRadius),
                 ),
               ),
@@ -232,6 +235,11 @@ class _TimelineTrack extends StatelessWidget {
                         color: colors.playerControlForeground,
                         shape: BoxShape.circle,
                         boxShadow: [
+                          if (desktopSkin != null)
+                            BoxShadow(
+                              color: desktopSkin.accentWash(0.45),
+                              spreadRadius: 4,
+                            ),
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.45),
                             blurRadius: 6,

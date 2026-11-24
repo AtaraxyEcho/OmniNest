@@ -99,7 +99,8 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
     );
     final motionAllowed =
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
-    final desiredActive = inScope && motionAllowed;
+    final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final desiredActive = inScope && motionAllowed && routeCurrent;
     _syncActiveState(desiredActive);
 
     // 切出壁纸作用域时不再返回空盒子：那样会把 AppBackdropSurface 连同

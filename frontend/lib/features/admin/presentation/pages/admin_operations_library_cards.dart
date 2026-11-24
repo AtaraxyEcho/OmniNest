@@ -178,78 +178,212 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
       builder:
           (context, hovered) => AnimatedContainer(
             duration: DesktopMotion.of(context, DesktopMotion.fast),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             decoration: BoxDecoration(
               color: hovered ? skin.raise2 : skin.raise,
-              borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: hovered ? skin.line2 : skin.line),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
+                // 对齐样例 `.src-top`：图标 + 名称/路径/内联标签 + 右侧主操作与更多菜单一行排布。
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: skin.accentWash(0.14),
-                        borderRadius: BorderRadius.circular(
-                          DesktopMetrics.radiusSmall,
+                    Opacity(
+                      opacity: source.enabled ? 1.0 : 0.55,
+                      alwaysIncludeSemantics: true,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: skin.raise2,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          DesktopIcons.film,
+                          size: 18,
+                          color: skin.accent,
                         ),
                       ),
-                      child: Icon(
-                        DesktopIcons.film,
-                        size: 19,
-                        color: skin.accent,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Opacity(
+                        opacity: source.enabled ? 1.0 : 0.55,
+                        alwaysIncludeSemantics: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              source.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.rowTitle(skin.text),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$locationName/${source.relativeRoot}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.mono(skin.text3),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                _DesktopLibraryPill(
+                                  label: _libraryTypeLabel(
+                                    l10n,
+                                    source.libraryType,
+                                  ),
+                                ),
+                                _DesktopLibraryPill(
+                                  label: _libraryHealthLabel(
+                                    l10n,
+                                    source.healthStatus,
+                                  ),
+                                ),
+                                _DesktopLibraryPill(
+                                  label: _libraryVisibilityLabel(
+                                    l10n,
+                                    source.visibility,
+                                  ),
+                                ),
+                                _DesktopLibraryPill(label: policy),
+                                _DesktopLibraryPill(
+                                  label:
+                                      '$indexed ${l10n.adminLibraryIndexedUnit}',
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            source.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.rowTitle(skin.text),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (reviewable)
+                          DesktopButton(
+                            label: l10n.adminLibraryReviewCandidates,
+                            variant: DesktopButtonVariant.primary,
+                            onPressed: canManage ? onReview : null,
+                          )
+                        else if (active && run != null) ...[
+                          if (run.status == 'APPLYING')
+                            DesktopButton(
+                              label: l10n.adminLibraryPauseScan,
+                              variant: DesktopButtonVariant.soft,
+                              onPressed: canManage ? () => onPause(run) : null,
+                            ),
+                          DesktopButton(
+                            label: l10n.adminLibraryCancelScan,
+                            variant: DesktopButtonVariant.ghost,
+                            onPressed: canManage ? () => onCancel(run) : null,
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '$locationName · ${source.relativeRoot}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.caption(skin.text3),
+                        ] else
+                          DesktopButton(
+                            label: l10n.adminLibraryDiscoverUpdates,
+                            variant: DesktopButtonVariant.soft,
+                            onPressed:
+                                canManage && source.enabled
+                                    ? () => onScan(source)
+                                    : null,
                           ),
-                        ],
-                      ),
-                    ),
-                    _DesktopLibraryStatusPill(
-                      label: _scanStatusLabel(l10n, status),
-                      tone: _scanStatusTone(status),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _DesktopLibraryPill(
-                      label: _libraryTypeLabel(l10n, source.libraryType),
-                    ),
-                    _DesktopLibraryPill(
-                      label: '$indexed ${l10n.adminLibraryIndexedUnit}',
-                    ),
-                    _DesktopLibraryPill(label: policy),
-                    _DesktopLibraryPill(
-                      label: _libraryVisibilityLabel(l10n, source.visibility),
-                    ),
-                    _DesktopLibraryPill(
-                      label: _libraryHealthLabel(l10n, source.healthStatus),
+                        if (canManage)
+                          PopupMenuButton<String>(
+                            tooltip: l10n.desktopMoreActions,
+                            color: skin.pop,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                DesktopMetrics.radiusContextMenu,
+                              ),
+                              side: BorderSide(color: skin.line2),
+                            ),
+                            onSelected: (action) {
+                              if (action == 'edit') onEdit();
+                              if (action == 'access') onAccess();
+                              if (action == 'review') onReview();
+                              if (action == 'delete') onDelete();
+                            },
+                            itemBuilder:
+                                (_) => [
+                                  PopupMenuItem<String>(
+                                    value: 'edit',
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          DesktopIcons.edit,
+                                          size: 14,
+                                          color: skin.text2,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          l10n.videoEditLibrarySource,
+                                          style: DesktopType.dense(skin.text),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  PopupMenuItem<String>(
+                                    value: 'access',
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          DesktopIcons.users,
+                                          size: 14,
+                                          color: skin.text2,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          l10n.adminLibraryAccessTitle,
+                                          style: DesktopType.dense(skin.text),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  PopupMenuItem<String>(
+                                    value: 'delete',
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          DesktopIcons.trash,
+                                          size: 14,
+                                          color: skin.bad,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          l10n.adminLibraryDeleteSourceTitle,
+                                          style: DesktopType.dense(skin.bad),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(
+                                  DesktopMetrics.radiusIconButton,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                DesktopIcons.more,
+                                size: 16,
+                                color: skin.text2,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -257,60 +391,6 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
                   source: source,
                   run: run,
                   status: status,
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (reviewable)
-                      DesktopButton(
-                        label: l10n.adminLibraryReviewCandidates,
-                        icon: DesktopIcons.list2,
-                        variant: DesktopButtonVariant.primary,
-                        onPressed: canManage ? onReview : null,
-                      )
-                    else if (active && run != null) ...[
-                      if (run.status == 'APPLYING')
-                        DesktopButton(
-                          label: l10n.adminLibraryPauseScan,
-                          icon: DesktopIcons.pause,
-                          variant: DesktopButtonVariant.soft,
-                          onPressed: canManage ? () => onPause(run) : null,
-                        ),
-                      DesktopButton(
-                        label: l10n.adminLibraryCancelScan,
-                        icon: DesktopIcons.close,
-                        variant: DesktopButtonVariant.ghost,
-                        onPressed: canManage ? () => onCancel(run) : null,
-                      ),
-                    ] else
-                      DesktopButton(
-                        label: l10n.adminLibraryDiscoverUpdates,
-                        icon: DesktopIcons.retry,
-                        variant: DesktopButtonVariant.soft,
-                        onPressed:
-                            canManage && source.enabled
-                                ? () => onScan(source)
-                                : null,
-                      ),
-                    DesktopButton.iconOnly(
-                      icon: DesktopIcons.users,
-                      tooltip: l10n.adminLibraryAccessTitle,
-                      onPressed: canManage ? onAccess : null,
-                    ),
-                    DesktopButton.iconOnly(
-                      icon: DesktopIcons.edit,
-                      tooltip: l10n.videoEditLibrarySource,
-                      onPressed: canManage ? onEdit : null,
-                    ),
-                    DesktopButton.iconOnly(
-                      icon: DesktopIcons.trash,
-                      variant: DesktopButtonVariant.danger,
-                      tooltip: l10n.adminLibraryDeleteSourceTitle,
-                      onPressed: canManage ? onDelete : null,
-                    ),
-                  ],
                 ),
               ],
             ),

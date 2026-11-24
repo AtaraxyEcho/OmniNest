@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_now_playing_transition.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
@@ -12,6 +13,7 @@ import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_press.dart';
 import 'package:omninest/app/desktop/widgets/desktop_visualizer.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -20,7 +22,6 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
-import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart'
     show LocalMusicRef;
 import 'package:omninest/features/music/music_portal.dart';
@@ -146,31 +147,40 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
             key: const ValueKey('desktop-player-bar'),
             width: panelWidth,
             height: DesktopMetrics.playerBarHeight,
-            // 阴影画在玻璃盒外：CSS 的 box-shadow 在 playerbar 外面，Flutter
-            // 的 ClipRRect 会裁掉子内容的阴影，所以由这层非裁剪盒单独负责。
+            // 样例 `motion.css:55`：软浮卡片投影 + 28px 毛玻璃 + panelSolid @ 88% + 1px line。
             child: DesktopOutsetShadow(
               borderRadius: BorderRadius.circular(
                 DesktopMetrics.radiusPlayerBar,
               ),
-              shadows: skin.shadow,
+              shadows: const [
+                BoxShadow(
+                  color: Color(0x73000000),
+                  blurRadius: 40,
+                  offset: Offset(0, 18),
+                  spreadRadius: -14,
+                ),
+                BoxShadow(
+                  color: Color(0x1F000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
               child: DesktopGlassSurface(
                 key: const ValueKey('desktop-player-bar-glass'),
                 borderRadius: BorderRadius.circular(
                   DesktopMetrics.radiusPlayerBar,
                 ),
-                blur: 36,
-                saturation: 1.7,
-                // 面板、描边、玻璃三者同一个盒子：这里不能再出现 margin，
-                // 否则模糊背板比可见面板宽一圈，就是截图里的第二层。
+                blur: 28,
+                saturation: 1.4,
                 child: Container(
                   key: const ValueKey('desktop-player-bar-panel'),
-                  padding: const EdgeInsets.fromLTRB(8, 0, 14, 0),
+                  padding: const EdgeInsets.fromLTRB(10, 0, 18, 0),
                   decoration: BoxDecoration(
-                    color: skin.panel,
+                    color: skin.playerBarSurface,
                     borderRadius: BorderRadius.circular(
                       DesktopMetrics.radiusPlayerBar,
                     ),
-                    border: Border.all(color: skin.line2),
+                    border: Border.all(color: skin.line),
                   ),
                   child:
                       track == null
@@ -180,6 +190,13 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                           )
                           : Builder(
                             builder: (context) {
+                              void openNowPlaying() {
+                                DesktopNowPlayingArtTransition.captureSource(
+                                  artUrl: track.coverUrl ?? track.listCoverUrl,
+                                );
+                                desktopPush(context, DesktopRoutes.nowPlaying);
+                              }
+
                               return Row(
                                 children: [
                                   SizedBox(
@@ -190,31 +207,47 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                         track: track,
                                         playing: playing,
                                         showArtist: !narrow,
-                                        onOpen:
-                                            () => desktopPush(
-                                              context,
-                                              DesktopRoutes.nowPlaying,
-                                            ),
+                                        onOpen: openNowPlaying,
                                       ),
                                     ),
                                   ),
                                   SizedBox(width: sectionGap),
-                                  DesktopIconButton(
-                                    key: const ValueKey(
-                                      'desktop-player-favorite',
+                                  DesktopConfirmPop(
+                                    active: favorite,
+                                    child: DesktopIconButton(
+                                      key: const ValueKey(
+                                        'desktop-player-favorite',
+                                      ),
+                                      icon:
+                                          favorite
+                                              ? DesktopIcons.heartFilled
+                                              : DesktopIcons.heart,
+                                      tooltip: l10n.desktopFavorite,
+                                      color: favorite ? skin.liked : null,
+                                      onPressed: () {
+                                        if (canFavorite) {
+                                          unawaited(_toggleFavorite(current));
+                                          return;
+                                        }
+                                        final isZh =
+                                            Localizations.localeOf(
+                                              context,
+                                            ).languageCode ==
+                                            'zh';
+                                        showDesktopToast(
+                                          context,
+                                          !canManageOwnActivity
+                                              ? (isZh
+                                                  ? '当前账号暂无收藏权限'
+                                                  : 'You do not have permission to manage favorites')
+                                              : (isZh
+                                                  ? '暂仅支持收藏本地曲目'
+                                                  : 'Only local tracks can be favorited'),
+                                          kind: DesktopToastKind.info,
+                                          icon: DesktopIcons.info,
+                                        );
+                                      },
                                     ),
-                                    icon:
-                                        favorite
-                                            ? DesktopIcons.heartFilled
-                                            : DesktopIcons.heart,
-                                    tooltip: l10n.desktopFavorite,
-                                    color: favorite ? skin.liked : null,
-                                    onPressed:
-                                        !canFavorite
-                                            ? null
-                                            : () => unawaited(
-                                              _toggleFavorite(current),
-                                            ),
                                   ),
                                   SizedBox(width: sectionGap),
                                   Expanded(
@@ -417,7 +450,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                             max: 100,
                                             trackColor: skin.raise3,
                                             fillColor: skin.accent,
-                                            thumbAlwaysVisible: true,
+                                            thumbAlwaysVisible: false,
                                             onChanged: (_) {},
                                           ),
                                         ],
@@ -468,7 +501,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                                     max: 100,
                                                     trackColor: skin.raise3,
                                                     fillColor: skin.accent,
-                                                    thumbAlwaysVisible: true,
+                                                    thumbAlwaysVisible: false,
                                                     onChanged: engine.setVolume,
                                                   ),
                                                 ],
@@ -486,11 +519,7 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                         ),
                                         icon: DesktopIcons.expand,
                                         tooltip: l10n.desktopExpand,
-                                        onPressed:
-                                            () => desktopPush(
-                                              context,
-                                              DesktopRoutes.nowPlaying,
-                                            ),
+                                        onPressed: openNowPlaying,
                                       ),
                                     ],
                                   ),
@@ -552,12 +581,19 @@ class _TrackCell extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            track.title,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.denseStrong(skin.text),
+                          DesktopRise(
+                            key: ValueKey<String>(track.id),
+                            duration: DesktopMotion.pane,
+                            offset: 8,
+                            child: Text(
+                              track.title,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.denseStrong(
+                                skin.text,
+                              ).copyWith(fontWeight: FontWeight.w600),
+                            ),
                           ),
                           if (showArtist) ...[
                             const SizedBox(height: 1),
@@ -566,7 +602,7 @@ class _TrackCell extends StatelessWidget {
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.ellipsis,
-                              style: DesktopType.micro(skin.text3),
+                              style: DesktopType.fieldHint(skin.text3),
                             ),
                           ],
                         ],
@@ -581,9 +617,9 @@ class _TrackCell extends StatelessWidget {
   }
 }
 
-/// 播放条封面（样例 `.pb-art`）：暂停时是 11 圆角方块，播放时变成唱片——
-/// 圆角收成 50%、中心打一个孔、9s 一圈匀速转。圆角与旋转分开跑：
-/// 圆角跟 `.8s var(--ease)` 收束，旋转与播放态同生共死。
+/// 播放条封面（样例 `polish.css:705-710` + `motion.css:56`）：
+/// 稳态 `52×52` 圆角 `10px` 方形封面（不旋转、不裁圆、无孔洞）；播放时在底部与四周
+/// 柔和呼吸 2.8s 强调色微光，并挂载共享元素锚点键供沉浸页飞入过渡使用。
 class _SpinningArt extends StatefulWidget {
   const _SpinningArt({required this.track, required this.playing});
 
@@ -596,14 +632,25 @@ class _SpinningArt extends StatefulWidget {
 
 class _SpinningArtState extends State<_SpinningArt>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(
+  late final AnimationController _breathe = AnimationController(
     vsync: this,
-    duration: DesktopMotion.vinylSpin,
+    duration: DesktopMotion.playerBreathe,
   );
+
+  bool _reducedMotion = false;
 
   @override
   void initState() {
     super.initState();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (_reducedMotion != reduced) {
+      _reducedMotion = reduced;
+    }
     _sync();
   }
 
@@ -614,76 +661,66 @@ class _SpinningArtState extends State<_SpinningArt>
   }
 
   void _sync() {
-    final animate =
-        widget.playing &&
-        !(WidgetsBinding
-            .instance
-            .platformDispatcher
-            .accessibilityFeatures
-            .disableAnimations);
+    final animate = widget.playing && !_reducedMotion;
     if (animate) {
-      if (!_spin.isAnimating) {
-        _spin.repeat();
+      if (!_breathe.isAnimating) {
+        _breathe.repeat(reverse: true);
       }
     } else {
-      _spin.stop();
+      _breathe.stop();
+      _breathe.value = 0;
     }
   }
 
   @override
   void dispose() {
-    _spin.dispose();
+    _breathe.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    return AnimatedContainer(
-      duration: DesktopMotion.of(context, DesktopMotion.slow),
-      curve: DesktopMotion.ease,
-      width: 46,
-      height: 46,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(widget.playing ? 23 : 11),
-        boxShadow: [
-          BoxShadow(
-            color: skin.shadow.first.color.withValues(alpha: 0.4),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          RotationTransition(
-            turns: _spin,
-            child: DesktopCover(
-              url: widget.track.listCoverUrl ?? widget.track.coverUrl,
-              kind: DesktopCoverKind.music,
-              fallbackIcon: DesktopIcons.music,
-              cacheKey: 'desktop-player-${widget.track.id}',
-              iconSize: 18,
-            ),
-          ),
-          if (widget.playing)
-            Center(
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: skin.bg,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.20),
-                    width: 2,
-                  ),
-                ),
+    final radius = BorderRadius.circular(DesktopMetrics.radiusSm);
+    return AnimatedBuilder(
+      animation: _breathe,
+      builder: (context, child) {
+        final glow =
+            widget.playing ? Curves.easeInOut.transform(_breathe.value) : 0.0;
+        return Container(
+          key: DesktopNowPlayingArtTransition.sourceKey,
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.40),
+                blurRadius: widget.playing ? 22 : 18,
+                offset: const Offset(0, 6),
               ),
-            ),
-        ],
+              if (widget.playing) ...[
+                BoxShadow(
+                  color: skin.accentWash(0.28 + 0.27 * glow),
+                  blurRadius: 0,
+                  spreadRadius: 1.5 + 0.5 * glow,
+                ),
+                BoxShadow(
+                  color: skin.accentWash(0.18 + 0.17 * glow),
+                  blurRadius: 14 + 8 * glow,
+                ),
+              ],
+            ],
+          ),
+          child: ClipRRect(borderRadius: radius, child: child),
+        );
+      },
+      child: DesktopCover(
+        url: widget.track.listCoverUrl ?? widget.track.coverUrl,
+        kind: DesktopCoverKind.music,
+        fallbackIcon: DesktopIcons.music,
+        cacheKey: 'desktop-player-${widget.track.id}',
+        iconSize: 18,
       ),
     );
   }

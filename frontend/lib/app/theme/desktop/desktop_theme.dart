@@ -115,16 +115,9 @@ abstract final class DesktopTheme {
         thickness: DesktopMetrics.hairline,
         space: DesktopMetrics.hairline,
       ),
-      // 样例 polish.css 的统一滚动条：12px 轨道、透明边距托出胶囊滑块，
-      // 悬停染强调色。浏览器默认滚动条会立刻把界面拉回「网页控件」观感。
+      // 样例 polish.css:157-169 的统一滚动条：稳定 4.5px 胶囊滑块，悬停染强调色。
       scrollbarTheme: ScrollbarThemeData(
-        thickness: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.hovered) ||
-                      states.contains(WidgetState.dragged)
-                  ? 6.0
-                  : 4.5,
-        ),
+        thickness: const WidgetStatePropertyAll(4.5),
         radius: const Radius.circular(DesktopMetrics.radiusPill),
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.dragged)) {
@@ -214,17 +207,26 @@ abstract final class DesktopTheme {
         base.displayLarge,
         DesktopType.sizeDisplay,
         skin.text,
-      ).copyWith(fontFamily: DesktopType.serifFamily),
+      ).copyWith(
+        fontFamily: DesktopType.serifFamily,
+        fontFamilyFallback: DesktopType.serifFallback,
+      ),
       displayMedium: sized(
         base.displayMedium,
         DesktopType.sizeStat,
         skin.text,
-      ).copyWith(fontFamily: DesktopType.serifFamily),
+      ).copyWith(
+        fontFamily: DesktopType.serifFamily,
+        fontFamilyFallback: DesktopType.serifFallback,
+      ),
       displaySmall: sized(
         base.displaySmall,
         DesktopType.sizeSection,
         skin.text,
-      ).copyWith(fontFamily: DesktopType.serifFamily),
+      ).copyWith(
+        fontFamily: DesktopType.serifFamily,
+        fontFamilyFallback: DesktopType.serifFallback,
+      ),
       headlineLarge: sized(
         base.headlineLarge,
         DesktopType.sizeSection,

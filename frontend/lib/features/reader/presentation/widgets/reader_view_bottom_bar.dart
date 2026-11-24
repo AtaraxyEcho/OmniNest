@@ -415,9 +415,10 @@ class _ReaderProgressSliderState extends State<_ReaderProgressSlider> {
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
           overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
           activeTrackColor: widget.settings.accentColor,
-          inactiveTrackColor: widget.settings.onSurfaceColor.withValues(
-            alpha: 0.30,
-          ),
+          inactiveTrackColor:
+              widget.settings.isDark
+                  ? Colors.white.withValues(alpha: 0.20)
+                  : widget.settings.onSurfaceColor.withValues(alpha: 0.24),
           thumbColor: widget.settings.accentColor,
           overlayColor: widget.settings.accentColor.withValues(alpha: 0.16),
           activeTickMarkColor: Colors.transparent,

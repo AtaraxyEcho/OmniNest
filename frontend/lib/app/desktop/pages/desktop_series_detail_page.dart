@@ -88,13 +88,37 @@ class _DesktopSeriesDetailPageState
     final skin = DesktopSkin.of(context);
     final detailAsync = ref.watch(movieSeriesDetailProvider(widget.seriesId));
     return detailAsync.when(
-      loading:
-          () => const Center(
-            child: SizedBox(
-              width: 320,
-              child: DesktopSkeletonRows(count: 6, avatar: false),
-            ),
+      loading: () {
+        final heroHeight = (MediaQuery.sizeOf(context).height * 0.48).clamp(
+          360.0,
+          500.0,
+        );
+        return SingleChildScrollView(
+          child: DesktopPage(
+            topPadding: DesktopMetrics.pageTopPaddingCompact,
+            staggerChildren: false,
+            children: [
+              const SizedBox(height: 6),
+              DesktopSkeletonBox(
+                height: heroHeight,
+                radius: DesktopMetrics.radiusHero,
+                index: 0,
+              ),
+              const SizedBox(height: 22),
+              const DesktopSkeletonBox(height: 82, radius: 16, index: 1),
+              const SizedBox(height: 22),
+              const DesktopSkeletonBox(
+                width: 300,
+                height: 38,
+                radius: 10,
+                index: 2,
+              ),
+              const SizedBox(height: 20),
+              const DesktopSkeletonRows(count: 4, avatar: false),
+            ],
           ),
+        );
+      },
       error:
           (error, _) => DesktopErrorView(
             message: failureToast(l10n, l10n.desktopNavMovies, error),
@@ -110,6 +134,24 @@ class _DesktopSeriesDetailPageState
         final favorite =
             favoriteAsync.asData?.value ?? detail.series.isFavorite;
         final series = detail.series;
+        final playIntent =
+            ref.watch(seriesPlayIntentProvider(widget.seriesId)).asData?.value;
+        MovieContinueWatching? activeResume;
+        if (playIntent?.kind == SeriesPlayIntentKind.resume &&
+            playIntent?.videoItemId != null) {
+          for (final entry
+              in dashboard?.continueWatching ??
+                  const <MovieContinueWatching>[]) {
+            if (entry.id == playIntent!.videoItemId) {
+              activeResume = entry;
+              break;
+            }
+          }
+        }
+        final resumeProgress =
+            activeResume != null
+                ? (activeResume.progressPercent / 100).clamp(0.0, 1.0)
+                : 0.0;
         _syncAmbientCover(series.backdropImageUrl ?? series.posterImageUrl);
         final related = <MovieSeries>[
           for (final candidate in dashboard?.series ?? const <MovieSeries>[])
@@ -117,7 +159,7 @@ class _DesktopSeriesDetailPageState
                 (candidate.genres.any(series.genres.contains) ||
                     candidate.seriesType == series.seriesType))
               candidate,
-        ].take(8).toList(growable: false);
+        ].take(5).toList(growable: false);
         final tabs = <(_SeriesTab, String)>[
           (_SeriesTab.overview, l10n.videoDetailTabOverview),
           (_SeriesTab.episodes, l10n.desktopSeriesEpisodes),
@@ -134,8 +176,19 @@ class _DesktopSeriesDetailPageState
                 seasons: detail.seasons.length,
                 favorite: favorite,
                 busy: _playing || _savingFavorite,
+                resumeProgress: resumeProgress,
                 onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
                 onPlay: _play,
+                onFromStart:
+                    activeResume == null
+                        ? null
+                        : () => desktopPush(
+                          context,
+                          DesktopRoutes.moviePlay(
+                            activeResume!.id,
+                            fromStart: true,
+                          ),
+                        ),
                 onToggleFavorite: () => _toggleFavorite(favorite),
               ),
               const SizedBox(height: 22),
@@ -149,7 +202,6 @@ class _DesktopSeriesDetailPageState
                   labelOf:
                       (tab) => tabs.firstWhere((entry) => entry.$1 == tab).$2,
                   onChanged: (value) => setState(() => _tab = value),
-                  small: true,
                 ),
               ),
               const SizedBox(height: 20),

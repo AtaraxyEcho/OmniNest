@@ -343,6 +343,7 @@ class _CreateRoleDialogState extends ConsumerState<_CreateRoleDialog> {
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
   final Set<String> _selected = <String>{};
+  int _selectedColorIndex = 0;
   bool _submitting = false;
   String? _errorMessage;
 
@@ -421,14 +422,9 @@ class _CreateRoleDialogState extends ConsumerState<_CreateRoleDialog> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 14),
-            DesktopTextField(
-              controller: _descriptionController,
-              label: l10n.adminRoleDescription,
-              maxLength: 500,
-              maxLines: 3,
-              height: 84,
-              keyName: 'admin-create-role-description',
-            ),
+            DesktopTextField(controller: _descriptionController, label: l10n.adminRoleDescription, maxLength: 500, maxLines: 2, height: 58, keyName: 'admin-create-role-description'),
+            const SizedBox(height: 14),
+            _DesktopRoleColorRow(selectedIndex: _selectedColorIndex, onSelect: (index) => setState(() => _selectedColorIndex = index)),
             const SizedBox(height: 20),
             Row(
               children: [
@@ -448,7 +444,7 @@ class _CreateRoleDialogState extends ConsumerState<_CreateRoleDialog> {
               ],
             ),
             const SizedBox(height: 10),
-            AdminPermissionTreePicker(
+            _DesktopPermissionGroupsEditor(
               permissions: _permissions,
               selected: _selected,
               onTogglePermission:
@@ -655,11 +651,13 @@ class _RolePermissionDialog extends ConsumerStatefulWidget {
     required this.role,
     required this.permissions,
     this.drawerMode = false,
+    this.initialTab = 0,
   });
 
   final AdminRoleDetail role;
   final List<AdminPermissionDetail> permissions;
   final bool drawerMode;
+  final int initialTab;
 
   @override
   ConsumerState<_RolePermissionDialog> createState() =>
@@ -673,6 +671,13 @@ class _RolePermissionDialogState extends ConsumerState<_RolePermissionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.drawerMode) {
+      return _DesktopRolePermissionDrawer(
+        role: widget.role,
+        permissions: widget.permissions,
+        initialTab: widget.initialTab,
+      );
+    }
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final enabledPermissions =
@@ -688,70 +693,6 @@ class _RolePermissionDialogState extends ConsumerState<_RolePermissionDialog> {
           }),
       onToggleModule: _toggleModule,
     );
-    if (widget.drawerMode) {
-      final skin = DesktopSkin.of(context);
-      return DesktopDrawerFrame(
-        eyebrow: l10n.adminRoles,
-        title: l10n.adminConfigureRolePermissions(widget.role.name),
-        subtitle: widget.role.code,
-        footer: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DesktopButton(
-              label: l10n.coreCancel,
-              variant: DesktopButtonVariant.ghost,
-              onPressed: _submitting ? null : () => closeDesktopModal(context),
-            ),
-            const SizedBox(width: 8),
-            DesktopButton(
-              label: l10n.adminSave,
-              icon: DesktopIcons.check,
-              variant: DesktopButtonVariant.primary,
-              busy: _submitting,
-              onPressed: _submitting ? null : _submit,
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.adminPermissionSelectedCount(
-                      '${_selected.length}',
-                      '${widget.permissions.length}',
-                    ),
-                    style: DesktopType.caption(skin.text3),
-                  ),
-                ),
-                DesktopLink(
-                  label: l10n.adminPermissionSelectAll,
-                  onPressed:
-                      () => setState(
-                        () => _selected.addAll(
-                          enabledPermissions.map((item) => item.code),
-                        ),
-                      ),
-                ),
-                const SizedBox(width: 12),
-                DesktopLink(
-                  label: l10n.adminPermissionClear,
-                  onPressed: () => setState(_selected.clear),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            permissionPicker,
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(_error!, style: DesktopType.caption(skin.bad)),
-            ],
-          ],
-        ),
-      );
-    }
     return WorkstationDialogFrame(
       title: l10n.adminConfigureRolePermissions(widget.role.name),
       headerLabel: widget.role.code,

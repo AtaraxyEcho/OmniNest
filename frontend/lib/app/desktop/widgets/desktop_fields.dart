@@ -214,83 +214,150 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
           child: child!,
         );
       },
-      child: AnimatedContainer(
-        duration: motionDuration,
-        curve: Curves.easeOut,
-        height: widget.height,
-        // 不给 alignment：Container 会把 child 包进 Align 并放宽约束，
-        // 输入框只剩文字行高（20px），点击空白处与整框高度都对不上。
-        decoration: BoxDecoration(
-          color: focused ? fillFocused : fill,
-          borderRadius: radius,
-          border: Border.all(color: borderColor, width: 1),
-        ),
-        child: TextField(
-          key:
-              widget.keyName == null ? null : ValueKey<String>(widget.keyName!),
-          controller: widget.controller,
-          focusNode: _focus,
-          enabled: widget.enabled,
-          autofocus: widget.autofocus,
-          obscureText: widget.obscure,
-          autocorrect: !widget.obscure,
-          enableSuggestions: !widget.obscure,
-          onChanged: widget.onChanged,
-          onSubmitted: widget.onSubmitted,
-          style: DesktopType.field(skin.text),
-          cursorColor: skin.accent,
-          maxLines: multiline ? null : 1,
-          minLines: multiline ? null : 1,
-          expands: multiline,
-          textAlignVertical:
-              multiline ? TextAlignVertical.top : TextAlignVertical.center,
-          maxLength: widget.maxLength,
-          keyboardType: widget.keyboardType,
-          textInputAction: widget.textInputAction,
-          // Material 自带计数器会挤进 34 高的小框；计数由 [counterBuilder]
-          // 画在 label 行右侧（样例 `· {n} lines`）。
-          buildCounter:
-              (
-                _, {
-                required int currentLength,
-                required bool isFocused,
-                required int? maxLength,
-              }) => null,
-          inputFormatters: [
-            ...?widget.inputFormatters,
-            if (widget.maxLength != null)
-              LengthLimitingTextInputFormatter(widget.maxLength),
-          ],
-          decoration: InputDecoration(
-            isDense: true,
-            filled: false,
-            fillColor: Colors.transparent,
-            hintText: widget.hint,
-            hintStyle: DesktopType.field(skin.text3),
-            prefixIcon:
-                widget.prefixIcon == null
-                    ? null
-                    : Icon(widget.prefixIcon, size: 15, color: skin.text3),
-            prefixIconConstraints: const BoxConstraints(
-              minWidth: 34,
-              minHeight: 30,
-            ),
-            suffixIcon: widget.trailing,
-            suffixIconConstraints: const BoxConstraints(
-              minWidth: 34,
-              minHeight: 30,
-            ),
-            contentPadding: EdgeInsets.symmetric(
-              horizontal: multiline ? 12 : (widget.prefixIcon == null ? 12 : 0),
-              vertical: multiline ? 10 : 0,
-            ),
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            disabledBorder: InputBorder.none,
-            errorBorder: InputBorder.none,
-            focusedErrorBorder: InputBorder.none,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: widget.enabled ? () => _focus.requestFocus() : null,
+        child: AnimatedContainer(
+          duration: motionDuration,
+          curve: Curves.easeOut,
+          height: widget.height,
+          alignment: multiline ? Alignment.topLeft : Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: focused ? fillFocused : fill,
+            borderRadius: radius,
+            border: Border.all(color: borderColor, width: 1),
           ),
+          child:
+              multiline
+                  ? TextField(
+                    key:
+                        widget.keyName == null
+                            ? null
+                            : ValueKey<String>(widget.keyName!),
+                    controller: widget.controller,
+                    focusNode: _focus,
+                    enabled: widget.enabled,
+                    autofocus: widget.autofocus,
+                    obscureText: widget.obscure,
+                    autocorrect: !widget.obscure,
+                    enableSuggestions: !widget.obscure,
+                    onChanged: widget.onChanged,
+                    onSubmitted: widget.onSubmitted,
+                    style: DesktopType.field(skin.text),
+                    cursorColor: skin.accent,
+                    maxLines: null,
+                    minLines: null,
+                    expands: true,
+                    textAlignVertical: TextAlignVertical.top,
+                    maxLength: widget.maxLength,
+                    keyboardType: widget.keyboardType,
+                    textInputAction: widget.textInputAction,
+                    buildCounter:
+                        (
+                          _, {
+                          required int currentLength,
+                          required bool isFocused,
+                          required int? maxLength,
+                        }) => null,
+                    inputFormatters: [
+                      ...?widget.inputFormatters,
+                      if (widget.maxLength != null)
+                        LengthLimitingTextInputFormatter(widget.maxLength),
+                    ],
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      hintText: widget.hint,
+                      hintStyle: DesktopType.field(skin.text3),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                    ),
+                  )
+                  : Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (widget.prefixIcon != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 11, right: 7),
+                          child: Icon(
+                            widget.prefixIcon,
+                            size: 15,
+                            color: skin.text3,
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          key:
+                              widget.keyName == null
+                                  ? null
+                                  : ValueKey<String>(widget.keyName!),
+                          controller: widget.controller,
+                          focusNode: _focus,
+                          enabled: widget.enabled,
+                          autofocus: widget.autofocus,
+                          obscureText: widget.obscure,
+                          autocorrect: !widget.obscure,
+                          enableSuggestions: !widget.obscure,
+                          onChanged: widget.onChanged,
+                          onSubmitted: widget.onSubmitted,
+                          style: DesktopType.field(skin.text),
+                          cursorColor: skin.accent,
+                          maxLines: 1,
+                          minLines: 1,
+                          textAlignVertical: TextAlignVertical.center,
+                          maxLength: widget.maxLength,
+                          keyboardType: widget.keyboardType,
+                          textInputAction: widget.textInputAction,
+                          buildCounter:
+                              (
+                                _, {
+                                required int currentLength,
+                                required bool isFocused,
+                                required int? maxLength,
+                              }) => null,
+                          inputFormatters: [
+                            ...?widget.inputFormatters,
+                            if (widget.maxLength != null)
+                              LengthLimitingTextInputFormatter(
+                                widget.maxLength,
+                              ),
+                          ],
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            filled: false,
+                            fillColor: Colors.transparent,
+                            hintText: widget.hint,
+                            hintStyle: DesktopType.field(skin.text3),
+                            contentPadding: EdgeInsets.zero,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                      if (widget.trailing != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, right: 6),
+                          child: widget.trailing,
+                        )
+                      else
+                        const SizedBox(width: 12),
+                    ],
+                  ),
         ),
       ),
     );

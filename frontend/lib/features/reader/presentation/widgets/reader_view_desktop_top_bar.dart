@@ -16,13 +16,14 @@ enum _ReaderTopIcon {
   list2,
   bookmark,
   highlight,
+  tts,
   type,
 }
 
 /// 桌面原型 `.bk-top`（v5 全宽底层拖拽标准化）：
 /// - 64px 全宽底层 `DesktopWindowDragRegion` 支持任意空白区窗口拖拽与双击最大化；
 /// - 上层左右按钮与模式胶囊作为独立兄弟节点脱离 `onDoubleTap` 竞技场，0ms 响应且绝不误触最大化；
-/// - 单个 Expanded 占满中段弹性空白，模式胶囊与 5 枚细线矢量工具图标严格锚定右缘 20px。
+/// - 单个 Expanded 占满中段弹性空白，模式胶囊与细线矢量工具图标严格锚定右缘 20px。
 class ReaderDesktopTopBar extends StatelessWidget {
   const ReaderDesktopTopBar({
     required this.settings,
@@ -37,6 +38,7 @@ class ReaderDesktopTopBar extends StatelessWidget {
     required this.onSettingsChanged,
     required this.isBookmarked,
     required this.pageModeEnabled,
+    this.onToggleTts,
     this.activePanel,
     this.annotationBadgeCount = 0,
     super.key,
@@ -49,6 +51,7 @@ class ReaderDesktopTopBar extends StatelessWidget {
   final VoidCallback onSearch;
   final VoidCallback? onShowContents;
   final VoidCallback? onAddBookmark;
+  final VoidCallback? onToggleTts;
   final VoidCallback? onShowAnnotations;
   final VoidCallback? onShowSettings;
   final ValueChanged<ReaderViewSettings>? onSettingsChanged;
@@ -245,6 +248,17 @@ class ReaderDesktopTopBar extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (onToggleTts != null) ...[
+                      const SizedBox(width: 4),
+                      _DesktopIconButton(
+                        icon: _ReaderTopIcon.tts,
+                        label: l10n.readerReadAloud,
+                        foreground: foreground,
+                        accent: settings.accentColor,
+                        bookMode: bookMode,
+                        onPressed: onToggleTts,
+                      ),
+                    ],
                     const SizedBox(width: 4),
                     _DesktopIconButton(
                       icon: _ReaderTopIcon.type,
@@ -733,6 +747,32 @@ class _ReaderLineIconPainter extends CustomPainter {
           )
           ..drawLine(const Offset(13.5, 7.5), const Offset(16.5, 10.5), stroke)
           ..drawLine(const Offset(13, 20), const Offset(21, 20), stroke);
+      case _ReaderTopIcon.tts:
+        final speaker =
+            Path()
+              ..moveTo(4, 9.5)
+              ..lineTo(8.5, 9.5)
+              ..lineTo(13.5, 5.5)
+              ..lineTo(13.5, 18.5)
+              ..lineTo(8.5, 14.5)
+              ..lineTo(4, 14.5)
+              ..close();
+        canvas
+          ..drawPath(speaker, stroke)
+          ..drawArc(
+            const Rect.fromLTWH(13.5, 8.5, 4.5, 7),
+            -0.8,
+            1.6,
+            false,
+            stroke,
+          )
+          ..drawArc(
+            const Rect.fromLTWH(15.5, 6, 5.5, 12),
+            -0.85,
+            1.7,
+            false,
+            stroke,
+          );
       case _ReaderTopIcon.type:
         canvas
           ..drawPath(

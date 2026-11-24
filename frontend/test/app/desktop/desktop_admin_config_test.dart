@@ -68,9 +68,13 @@ void main() {
     // 布尔项用开关；输入框两枚：顶部搜索 + 数值项。
     expect(find.byType(DesktopToggle), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(2));
-    // 需重启的配置带标签；会话历史此时为空。
+    // 需重启的配置带标签；切换到变更历史栏目后展示空会话历史。
     expect(find.text('Restart Required'), findsOneWidget);
+    await tester.tap(find.text('Change history'));
+    await tester.pump();
     expect(find.text('No changes this session.'), findsOneWidget);
+    await tester.tap(find.text('All').last);
+    await tester.pump();
 
     // 改一个值后出现浮动保存条；放弃后消失。
     await tester.tap(find.byType(DesktopToggle));

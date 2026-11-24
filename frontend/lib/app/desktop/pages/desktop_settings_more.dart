@@ -11,6 +11,29 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
   bool _checking = false;
   AppVersionInfo? _info;
   String? _error;
+  String? _appVersion;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadPackageInfo());
+  }
+
+  Future<void> _loadPackageInfo() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) {
+        return;
+      }
+      final build = info.buildNumber.trim();
+      setState(() {
+        _appVersion =
+            build.isNotEmpty ? '${info.version} ($build)' : info.version;
+      });
+    } on Object {
+      // 测试环境或平台插件不可用时回退到默认版本提示文案。
+    }
+  }
 
   Future<void> _check() async {
     if (_checking) {
@@ -39,6 +62,14 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
     }
   }
 
+  Future<void> _openUpdateLink(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || !uri.hasScheme) {
+      return;
+    }
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -46,14 +77,36 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
     final host =
         Uri.tryParse(ref.read(appEnvironmentProvider)?.apiBaseUrl ?? '')?.host;
     final latest = _info?.latestVersion;
+    final downloadUrl = _info?.downloadUrl ?? _info?.releaseNotesUrl;
     return _Card(
       title: l10n.settingsAbout,
-      subtitle: l10n.settingsAboutHint,
+      subtitle: _appVersion == null ? l10n.settingsAboutHint : 'v$_appVersion',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            decoration: BoxDecoration(
+              color: skin.raise,
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+              border: Border.all(color: skin.line),
+            ),
+            child: Column(
+              children: [
+                DesktopBrandLockup(color: skin.text),
+                const SizedBox(height: 6),
+                Text(
+                  _appVersion == null
+                      ? l10n.settingsAboutHint
+                      : 'v$_appVersion',
+                  style: DesktopType.caption(skin.text3),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           _KvRow(
-            label: l10n.desktopSettingsServerVersion,
+            label: l10n.profileServerAddress,
             value: (host == null || host.isEmpty) ? '—' : host,
           ),
           const SizedBox(height: 8),
@@ -70,15 +123,25 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
               style: DesktopType.bodyStrong(skin.text2),
             ),
           const SizedBox(height: 14),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopButton(
-              label: l10n.settingsCheckUpdate,
-              icon: DesktopIcons.retry,
-              variant: DesktopButtonVariant.soft,
-              busy: _checking,
-              onPressed: _checking ? null : _check,
-            ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              DesktopButton(
+                label: l10n.settingsCheckUpdate,
+                icon: DesktopIcons.retry,
+                variant: DesktopButtonVariant.soft,
+                busy: _checking,
+                onPressed: _checking ? null : _check,
+              ),
+              if (latest != null && downloadUrl != null)
+                DesktopButton(
+                  label: l10n.settingsOpenDownloadPage,
+                  icon: DesktopIcons.download,
+                  variant: DesktopButtonVariant.primary,
+                  onPressed: () => unawaited(_openUpdateLink(downloadUrl)),
+                ),
+            ],
           ),
         ],
       ),

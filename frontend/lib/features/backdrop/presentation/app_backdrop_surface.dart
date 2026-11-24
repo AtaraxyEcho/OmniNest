@@ -11,6 +11,7 @@ import 'package:omninest/features/backdrop/presentation/app_backdrop_video_view.
 import 'package:omninest/features/backdrop/presentation/bundled_wallpaper_poster.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/app/theme/backdrop_scrim_colors.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 
@@ -125,16 +126,27 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
                 child: SizedBox.expand(child: media),
               ),
             );
+    // 样例 `BackdropView.tsx:42`：模糊时轻微放大 `1 + blur / 200` 并开启 `TileMode.clamp` 消除四周暗边。
+    final blurScale = shouldBlur ? (1.0 + blurSigma / 200.0) : 1.0;
     final mediaLayer =
         shouldBlur
-            ? ImageFiltered(
-              imageFilter: ImageFilter.blur(
-                sigmaX: blurSigma,
-                sigmaY: blurSigma,
+            ? ClipRect(
+              child: Transform.scale(
+                scale: blurScale,
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: blurSigma,
+                    sigmaY: blurSigma,
+                    tileMode: TileMode.clamp,
+                  ),
+                  child: animatedMedia,
+                ),
               ),
-              child: animatedMedia,
             )
             : animatedMedia;
+    // 样例 `extra.css:128`：浅色主题下壁纸暗纱应切换为浅石纸遮罩 `#F4F6F2`，避免把文字压黑。
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final dimBase = isLight ? DesktopPalette.backdropDimLight : Colors.black;
     return ExcludeSemantics(
       child: IgnorePointer(
         child: RepaintBoundary(
@@ -144,7 +156,7 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
               mediaLayer,
               if (settings.dimAmount > 0.01)
                 ColoredBox(
-                  color: Colors.black.withValues(alpha: settings.dimAmount),
+                  color: dimBase.withValues(alpha: settings.dimAmount),
                 ),
             ],
           ),

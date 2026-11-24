@@ -1,5 +1,61 @@
 part of 'desktop_files_page.dart';
 
+bool _matchesFileCategory(FileNode node, FileBrowserFileCategory category) {
+  if (category == FileBrowserFileCategory.all) return true;
+  if (category == FileBrowserFileCategory.folders) return node.isFolder;
+  if (node.isFolder) return false;
+  final mime = (node.mimeType ?? '').toLowerCase();
+  final name = node.name.toLowerCase();
+  final dot = name.lastIndexOf('.');
+  final ext = dot >= 0 && dot < name.length - 1 ? name.substring(dot + 1) : '';
+  bool isImage() =>
+      mime.startsWith('image/') ||
+      const {'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp', 'svg', 'avif'}
+          .contains(ext);
+  bool isVideo() =>
+      mime.startsWith('video/') ||
+      const {'mp4', 'mkv', 'mov', 'avi', 'webm', 'flv', 'm4v', 'ts'}
+          .contains(ext);
+  bool isAudio() =>
+      mime.startsWith('audio/') ||
+      const {'mp3', 'flac', 'wav', 'aac', 'ogg', 'm4a', 'opus', 'ape'}
+          .contains(ext);
+  bool isNovel() => const {'epub', 'mobi', 'azw3', 'txt', 'fb2'}.contains(ext);
+  bool isComic() => const {'cbz', 'cbr', 'cb7'}.contains(ext);
+  bool isArchive() =>
+      mime.contains('zip') ||
+      mime.contains('tar') ||
+      mime.contains('compressed') ||
+      const {'zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'}.contains(ext);
+  bool isDoc() =>
+      mime.startsWith('text/') ||
+      mime.contains('pdf') ||
+      mime.contains('document') ||
+      mime.contains('spreadsheet') ||
+      mime.contains('presentation') ||
+      const {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'md', 'csv'}
+          .contains(ext);
+  return switch (category) {
+    FileBrowserFileCategory.all => true,
+    FileBrowserFileCategory.folders => node.isFolder,
+    FileBrowserFileCategory.image => isImage(),
+    FileBrowserFileCategory.video => isVideo(),
+    FileBrowserFileCategory.audio => isAudio(),
+    FileBrowserFileCategory.document => isDoc(),
+    FileBrowserFileCategory.novel => isNovel(),
+    FileBrowserFileCategory.comic => isComic(),
+    FileBrowserFileCategory.archive => isArchive(),
+    FileBrowserFileCategory.other =>
+      !isImage() &&
+          !isVideo() &&
+          !isAudio() &&
+          !isDoc() &&
+          !isNovel() &&
+          !isComic() &&
+          !isArchive(),
+  };
+}
+
 /// 文件夹树：根级一次拉取，展开时才拉子级；展平后虚拟化渲染并内置树顶工具条。
 class _FolderTree extends ConsumerStatefulWidget {
   const _FolderTree({
@@ -39,8 +95,7 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
   final Map<String, String> _parentSignatures = <String, String>{};
   final Map<String, int> _fetchGenerations = <String, int>{};
   bool _loadedRoot = false;
-  bool _filterExpanded = false;
-  String _filterQuery = '';
+  final String _filterQuery = '';
   String? _lastParentKey;
   String? _lastSpaceType;
 
@@ -208,9 +263,6 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
       _parentSignatures.clear();
       _open.clear();
       _disposeAllFocusNodes();
-      _filterQuery = '';
-      _filterExpanded = false;
-      _filterController.clear();
       _lastParentKey = state.parentId ?? '';
       final parentKey = state.parentId ?? '';
       if (parentKey.isEmpty) {
@@ -280,68 +332,6 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
         _open.add(folder.id);
         unawaited(_reload(folder.id));
       }
-    });
-  }
-
-  void _collapseAll() {
-    if (_open.isEmpty) {
-      return;
-    }
-    setState(() {
-      _open.clear();
-      final rootIds =
-          (_children[''] ?? const <FileNode>[]).map((node) => node.id).toSet();
-      _pruneFocusNodes(rootIds);
-    });
-  }
-
-  Future<void> _revealActiveFolder() async {
-    final state = widget.state;
-    final activeId = widget.currentId;
-    if (state == null || activeId == null) {
-      return;
-    }
-    final crumbs =
-        state.spaceType == 'SHARED'
-            ? state.sharedSpaceBreadcrumbs
-            : state.breadcrumbs;
-    final ancestorIds = <String>[
-      for (final node in crumbs)
-        if (node.id != activeId) node.id,
-    ];
-    setState(() {
-      if (_filterQuery.isNotEmpty) {
-        _filterQuery = '';
-        _filterController.clear();
-      }
-      _open.addAll(ancestorIds);
-    });
-    if (!_children.containsKey('')) {
-      await _load(null);
-    }
-    for (final id in ancestorIds) {
-      if (!mounted) return;
-      if (!_children.containsKey(id)) {
-        await _load(id);
-      }
-    }
-    if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) return;
-      final nodes = _flattenVisibleNodes();
-      final index = nodes.indexWhere((node) => node.folder.id == activeId);
-      if (index < 0) return;
-      final target = (index * _FilesRailGeometry.nodeHeight).clamp(
-        0.0,
-        _scrollController.position.maxScrollExtent,
-      );
-      unawaited(
-        _scrollController.animateTo(
-          target,
-          duration: DesktopMotion.of(context, DesktopMotion.soft),
-          curve: DesktopMotion.ease,
-        ),
-      );
     });
   }
 
@@ -420,14 +410,12 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
     final visibleNodes =
         _loadedRoot ? _flattenVisibleNodes() : const <_VisibleTreeNode>[];
     final shared = widget.state?.spaceType == 'SHARED';
-    final showToolbar = _loadedRoot && root.isNotEmpty;
 
     return CustomScrollView(
       controller: _scrollController,
       slivers: [
         if (widget.leadingItems.isNotEmpty)
           SliverList(delegate: SliverChildListDelegate(widget.leadingItems)),
-        if (showToolbar) SliverToBoxAdapter(child: _buildToolbar(context)),
         if (!_loadedRoot)
           const SliverToBoxAdapter(child: SizedBox(height: 4))
         else if (root.isEmpty)
@@ -449,98 +437,6 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
         if (widget.trailingItems.isNotEmpty)
           SliverList(delegate: SliverChildListDelegate(widget.trailingItems)),
       ],
-    );
-  }
-
-  Widget _buildToolbar(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final hasActive = widget.currentId != null;
-    final hasOpen = _open.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 2, 4, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Spacer(),
-              _TreeMiniAction(
-                icon: DesktopIcons.filter,
-                tooltip: isZh ? '筛选目录' : 'Filter folders',
-                active: _filterExpanded || _filterQuery.isNotEmpty,
-                onTap: () {
-                  setState(() {
-                    _filterExpanded = !_filterExpanded;
-                    if (!_filterExpanded && _filterQuery.isNotEmpty) {
-                      _filterQuery = '';
-                      _filterController.clear();
-                    }
-                  });
-                },
-              ),
-              _TreeMiniAction(
-                icon: DesktopIcons.pin,
-                tooltip: isZh ? '定位当前目录' : 'Reveal active folder',
-                enabled: hasActive,
-                onTap: () => unawaited(_revealActiveFolder()),
-              ),
-              _TreeMiniAction(
-                icon: DesktopIcons.chevUp,
-                tooltip: isZh ? '全部折叠' : 'Collapse all',
-                enabled: hasOpen,
-                onTap: _collapseAll,
-              ),
-            ],
-          ),
-          if (_filterExpanded)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 2),
-              child: Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  color: skin.raise,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: skin.line),
-                ),
-                child: Row(
-                  children: [
-                    Icon(DesktopIcons.search, size: 13, color: skin.text3),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: TextField(
-                        controller: _filterController,
-                        onChanged:
-                            (value) => setState(() => _filterQuery = value),
-                        style: DesktopType.caption(skin.text),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
-                          hintText: isZh ? '过滤已加载目录…' : 'Filter folders…',
-                          hintStyle: DesktopType.caption(skin.text3),
-                        ),
-                      ),
-                    ),
-                    if (_filterQuery.isNotEmpty)
-                      GestureDetector(
-                        onTap: () {
-                          _filterController.clear();
-                          setState(() => _filterQuery = '');
-                        },
-                        child: Icon(
-                          DesktopIcons.close,
-                          size: 13,
-                          color: skin.text3,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 

@@ -463,9 +463,14 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
     if (state == null) {
       return;
     }
+    final hadSelection = state.selectedFileIds.isNotEmpty;
     if (!state.selectedFileIds.contains(node.id)) {
       _select(controller, node);
     }
+    // 首次点更多按钮触发选中时，顶部多选操作栏会出现并将列表下推约 66px，
+    // 同步补偿菜单纵坐标，避免菜单悬在上方错位。
+    final menuPosition =
+        !hadSelection ? Offset(position.dx, position.dy + 66) : position;
     final l10n = AppLocalizations.of(context);
     final recycle = state.section == FileManagerSection.recycleBin;
     final sharedSpace =
@@ -595,7 +600,7 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
         ),
       );
     }
-    ref.read(desktopShellProvider.notifier).openMenu(position, items);
+    ref.read(desktopShellProvider.notifier).openMenu(menuPosition, items);
   }
 
   Future<void> _toggleFavorite(

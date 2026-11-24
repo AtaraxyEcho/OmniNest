@@ -45,7 +45,7 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
     bool isMine(AppBackdropAsset asset) =>
         asset.sourceType != AppBackdropSourceType.bundled;
     bool isStill(AppBackdropAsset asset) =>
-        asset.mediaType != AppBackdropMediaType.video;
+        asset.mediaType == AppBackdropMediaType.image;
 
     final items = assets
         .where((asset) {
@@ -347,9 +347,7 @@ class _BackdropTile extends StatelessWidget {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: DesktopPalette.onStage.withValues(
-                                  alpha: 0.65,
-                                ),
+                                color: Colors.black.withValues(alpha: 0.65),
                                 borderRadius: BorderRadius.circular(
                                   DesktopMetrics.radiusPill,
                                 ),

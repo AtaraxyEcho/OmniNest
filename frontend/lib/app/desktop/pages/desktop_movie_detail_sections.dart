@@ -40,7 +40,7 @@ class _OverviewState extends State<_Overview> {
           constraints: const BoxConstraints(maxWidth: 560),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final style = DesktopType.body(skin.text2).copyWith(height: 1.65);
+              final style = DesktopType.detailProse(skin.text2);
               final painter = TextPainter(
                 text: TextSpan(text: synopsis, style: style),
                 maxLines: 3,
@@ -478,7 +478,7 @@ class _MovieFileRow extends StatelessWidget {
               size,
               if (file.primary) ...[
                 const SizedBox(width: 12),
-                DesktopChip(l10n.desktopMoviesPrimaryFile),
+                DesktopChip(l10n.desktopMoviesPrimaryFile, tone: skin.accent),
               ],
             ],
           );
@@ -544,7 +544,10 @@ class _RelatedRail extends StatelessWidget {
                         [
                           if (item.releaseDate != null)
                             '${item.releaseDate!.year}',
-                          if (item.genres.isNotEmpty) _kindLabel(item, l10n),
+                          if (item.genres.isNotEmpty)
+                            item.genres.first
+                          else
+                            _kindLabel(item, l10n),
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

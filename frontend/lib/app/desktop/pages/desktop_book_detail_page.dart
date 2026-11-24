@@ -127,7 +127,9 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
             item.isComic ||
             item.itemType.toUpperCase() == 'PDF' ||
             chapters.isNotEmpty;
-        final tone = Color.lerp(skin.panelSolid, skin.accent, 0.24)!;
+        final bookTone = DesktopPalette.bookToneFor(item.id).tone;
+        final tone =
+            Color.lerp(skin.panelSolid, bookTone, skin.isDark ? 0.24 : 0.30)!;
 
         return SingleChildScrollView(
           child: DesktopPage(
@@ -265,7 +267,8 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                                   if (hasProgress)
                                     DesktopButton(
                                       label: l10n.desktopMoviesFromStart,
-                                      variant: DesktopButtonVariant.glass,
+                                      icon: DesktopIcons.retry,
+                                      variant: DesktopButtonVariant.soft,
                                       large: true,
                                       onPressed:
                                           !canOpenReader

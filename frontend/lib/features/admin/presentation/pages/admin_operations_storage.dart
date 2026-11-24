@@ -100,6 +100,15 @@ Future<bool> _confirmDisableStorage(
   AppLocalizations l10n,
   AdminStorageLocation location,
 ) async {
+  if (DesktopShellScope.isHosted(context)) {
+    return showDesktopConfirm(
+      context,
+      title: l10n.adminStorageDisableConfirmTitle,
+      message: l10n.adminStorageDisableConfirmBody(location.name),
+      confirmLabel: l10n.adminStorageDisableAction,
+      destructive: true,
+    );
+  }
   return showWorkstationConfirmDialog(
     context,
     title: l10n.adminStorageDisableConfirmTitle,
@@ -114,6 +123,15 @@ Future<bool> _confirmDeleteStorage(
   AppLocalizations l10n,
   AdminStorageLocation location,
 ) async {
+  if (DesktopShellScope.isHosted(context)) {
+    return showDesktopConfirm(
+      context,
+      title: l10n.adminStorageDeleteConfirmTitle,
+      message: l10n.adminStorageDeleteConfirmBody(location.name),
+      confirmLabel: l10n.adminStorageDeleteAction,
+      destructive: true,
+    );
+  }
   return showWorkstationConfirmDialog(
     context,
     title: l10n.adminStorageDeleteConfirmTitle,

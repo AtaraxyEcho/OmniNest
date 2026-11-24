@@ -105,38 +105,9 @@ class _DesktopLogsPanel extends StatelessWidget {
         auditMode ? filterOptions : const <String>['ALL', 'SUCCESS', 'FAILED'];
 
     final content = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (embedded)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: 320,
-                child: DesktopTextField(
-                  controller: searchController,
-                  hint: l10n.adminLoginAuditSearchHint,
-                  prefixIcon: DesktopIcons.search,
-                  height: 36,
-                  onChanged: onSearch,
-                ),
-              ),
-              DesktopButton(
-                label: l10n.adminListExportCsv,
-                icon: DesktopIcons.download,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: onExport,
-              ),
-              DesktopButton(
-                label: l10n.adminCleanup,
-                icon: DesktopIcons.trash,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: onCleanup,
-              ),
-            ],
-          ),
         if (showTabs) ...[
           Align(
             alignment: Alignment.centerLeft,
@@ -154,19 +125,54 @@ class _DesktopLogsPanel extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
+        // 样例 Admin.tsx `Audit` `.toolbar`：左搜索+结果芯片，右导出 CSV 与清理。
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            for (final value in options.take(14))
-              DesktopChipButton(
-                label: _logFilterLabel(l10n, value),
-                selected: filter == value,
-                onTap: () => onFilter(value),
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (embedded)
+                    SizedBox(
+                      width: 260,
+                      child: DesktopTextField(
+                        controller: searchController,
+                        hint: l10n.adminLoginAuditSearchHint,
+                        prefixIcon: DesktopIcons.search,
+                        height: 34,
+                        onChanged: onSearch,
+                      ),
+                    ),
+                  for (final value in options.take(14))
+                    DesktopChipButton(
+                      label: _logFilterLabel(l10n, value),
+                      selected: filter == value,
+                      onTap: () => onFilter(value),
+                    ),
+                ],
               ),
+            ),
+            if (embedded) ...[
+              const SizedBox(width: 12),
+              DesktopButton(
+                label: l10n.adminListExportCsv,
+                icon: DesktopIcons.download,
+                variant: DesktopButtonVariant.ghost,
+                onPressed: onExport,
+              ),
+              const SizedBox(width: 4),
+              DesktopButton(
+                label: l10n.adminCleanup,
+                variant: DesktopButtonVariant.ghost,
+                onPressed: onCleanup,
+              ),
+            ],
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 12),
         if (error != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
@@ -180,12 +186,14 @@ class _DesktopLogsPanel extends StatelessWidget {
           )
         else if (page == null || page.items.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                l10n.adminNoMatch,
-                style: DesktopType.caption(skin.text3),
-              ),
+            padding: const EdgeInsets.symmetric(vertical: 36),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(DesktopIcons.search, size: 20, color: skin.text3),
+                const SizedBox(height: 8),
+                Text(l10n.adminNoMatch, style: DesktopType.caption(skin.text3)),
+              ],
             ),
           )
         else if (auditMode)
@@ -338,52 +346,52 @@ class _DesktopLoginRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final ok = log.loginResult.toUpperCase() == 'SUCCESS';
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: first ? null : Border(top: BorderSide(color: skin.line)),
-      ),
-      child: Row(
-        children: [
-          _DesktopLetterAvatar(text: log.username),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return DesktopHover(
+      builder:
+          (context, hovered) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            decoration: BoxDecoration(
+              color: hovered ? skin.raise2 : null,
+              border: first ? null : Border(top: BorderSide(color: skin.line)),
+            ),
+            child: Row(
               children: [
-                Text(
-                  log.username,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.rowTitle(skin.text),
+                _DesktopLetterAvatar(text: log.username),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        log.username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${log.clientPlatform} · ${log.ipAddress}'
+                        '${log.failureReason == null ? '' : ' · ${log.failureReason}'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(width: 12),
+                _DesktopPill(
+                  label: ok ? l10n.adminLoginSuccess : l10n.adminLoginFailed,
+                  tone: ok ? skin.ok : skin.bad,
+                ),
+                const SizedBox(width: 14),
                 Text(
-                  '${log.clientPlatform} · ${log.ipAddress}'
-                  '${log.failureReason == null ? '' : ' · ${log.failureReason}'}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.caption(skin.text3),
+                  _shortDateTime(log.createdAt),
+                  style: DesktopType.numeric(skin.text3),
                 ),
               ],
             ),
           ),
-          SizedBox(
-            width: 110,
-            child: _DesktopPill(
-              label: ok ? l10n.adminLoginSuccess : l10n.adminLoginFailed,
-              tone: ok ? skin.ok : skin.bad,
-            ),
-          ),
-          SizedBox(
-            width: 150,
-            child: Text(
-              _shortDateTime(log.createdAt),
-              style: DesktopType.numeric(skin.text3),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

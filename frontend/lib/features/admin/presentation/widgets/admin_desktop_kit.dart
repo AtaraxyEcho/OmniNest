@@ -4,6 +4,7 @@ import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_pager.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
 /// 管理台桌面分区的共用骨架（样例 `desktop.css` 的 `.card` / `.adm-stats` /
 /// `.pager`）。各分区只写内容，卡片内距、标题阶梯与翻页条几何都在这里，
@@ -36,64 +37,67 @@ class AdminCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      blur: 24,
-      saturation: 1.3,
-      child: Container(
-        decoration: BoxDecoration(
-          // 原型 `.card` 使用半透明 panel；`raise` 会让管理页在背景库
-          // 开启时退化成几乎不见的深色块，浅色主题也失去层次。
-          color: skin.panel,
-          borderRadius: radius,
-          border: Border.all(color: skin.line),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            // 样例 `.card { padding: 22px 24px }`。
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          text: title,
-                          style: DesktopType.cardTitle(skin.text),
-                          children: [
-                            if (count != null)
-                              TextSpan(
-                                text: ' · $count',
-                                style: DesktopType.caption(skin.text3),
-                              ),
-                          ],
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+    final card = Container(
+      decoration: BoxDecoration(
+        // polish.css:660-661 `.main .card`：深色深黑 58%，浅色 55% --bg。
+        color: skin.card,
+        borderRadius: radius,
+        border: Border.all(color: skin.line),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          // 样例 `.card { padding: 22px 24px }`。
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        text: title,
+                        style: DesktopType.cardTitle(skin.text),
+                        children: [
+                          if (count != null)
+                            TextSpan(
+                              text: ' · $count',
+                              style: DesktopType.caption(skin.text3),
+                            ),
+                        ],
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    if (action != null) ...[const SizedBox(width: 12), action!],
-                  ],
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 6),
-                  Text(subtitle!, style: DesktopType.caption(skin.text3)),
+                  ),
+                  if (action != null) ...[const SizedBox(width: 12), action!],
                 ],
-                SizedBox(height: childGap),
-                child,
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 6),
+                Text(subtitle!, style: DesktopType.caption(skin.text3)),
               ],
-            ),
+              SizedBox(height: childGap),
+              child,
+            ],
           ),
         ),
       ),
     );
+    return backdropActive
+        ? DesktopGlassSurface(
+          borderRadius: radius,
+          blur: 24,
+          saturation: 1.3,
+          child: card,
+        )
+        : card;
   }
 }
 
@@ -113,35 +117,39 @@ class AdminStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      blur: 24,
-      saturation: 1.3,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: radius,
-          border: Border.all(color: skin.line),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label.toUpperCase(), style: DesktopType.eyebrow(skin.text3)),
-            const SizedBox(height: 8),
-            Text(value, style: DesktopType.adminStatValue(skin.text)),
-            const SizedBox(height: 2),
-            Text(
-              hint,
-              style: DesktopType.caption(skin.text3),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
+    final card = Container(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: BoxDecoration(
+        color: skin.card,
+        borderRadius: radius,
+        border: Border.all(color: skin.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label.toUpperCase(), style: DesktopType.eyebrow(skin.text3)),
+          const SizedBox(height: 8),
+          Text(value, style: DesktopType.adminStatValue(skin.text)),
+          const SizedBox(height: 2),
+          Text(
+            hint,
+            style: DesktopType.caption(skin.text3),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ),
     );
+    return backdropActive
+        ? DesktopGlassSurface(
+          borderRadius: radius,
+          blur: 24,
+          saturation: 1.3,
+          child: card,
+        )
+        : card;
   }
 }
 

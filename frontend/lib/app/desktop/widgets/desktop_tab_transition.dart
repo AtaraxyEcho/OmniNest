@@ -52,11 +52,11 @@ class _DesktopTabTransitionState extends State<DesktopTabTransition> {
     );
     final inDuration = DesktopMotion.of(
       context,
-      const Duration(milliseconds: 240),
+      const Duration(milliseconds: 300),
     );
     final outDuration = DesktopMotion.of(
       context,
-      const Duration(milliseconds: 160),
+      const Duration(milliseconds: 180),
     );
     final reduced = inDuration == Duration.zero;
 
@@ -92,8 +92,9 @@ class _DesktopTabTransitionState extends State<DesktopTabTransition> {
                             isEntering
                                 ? (1 - t) * 18.0 * _direction
                                 : (1 - t) * -12.0 * _direction;
+                        final dy = isEntering ? (1 - t) * 8.0 : 0.0;
                         return Transform.translate(
-                          offset: Offset(dx, 0),
+                          offset: Offset(dx, dy),
                           child: inner,
                         );
                       },

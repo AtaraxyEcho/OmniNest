@@ -179,10 +179,9 @@ void main() {
       const ValueKey<String>('desktop-titlebar-search'),
     );
     final rect = tester.getRect(search);
-    expect(rect.width, 520);
-    // `.titlebar` 的内容盒从 14px 左内距开始，CSS grid 的中心因此是
-    // `(14 + viewportWidth) / 2`，而不是窗口几何中心。
-    expect(rect.center.dx, closeTo((14 + kDesktopViewport.width) / 2, 1));
+    expect(rect.width, 420);
+    // `quiet.css:18` `.titlebar` 左内距 26px，搜索胶囊上限 420px。
+    expect(rect.center.dx, closeTo((26 + kDesktopViewport.width) / 2, 1));
   });
 
   testWidgets('播放条只有一层玻璃：描边面板与模糊背板同宽同高', (tester) async {
@@ -198,17 +197,17 @@ void main() {
     );
     expect(glass, findsOneWidget);
     expect(panel, findsOneWidget);
-    expect(tester.getSize(glass), const Size(1080, 66));
+    expect(tester.getSize(glass), const Size(1080, 72));
     expect(tester.getRect(panel), tester.getRect(glass));
     expect(tester.getRect(glass).left, 260);
-    expect(tester.getRect(glass).bottom, 986);
+    expect(tester.getRect(glass).bottom, 985);
   });
 
   testWidgets('窄屏播放条按 more.css 收成 860px 并保留 14px 外边距', (tester) async {
     await pumpShell(tester, viewport: const Size(1100, 800));
 
     final glass = find.byKey(const ValueKey('desktop-player-bar-glass'));
-    expect(tester.getSize(glass), const Size(860, 66));
+    expect(tester.getSize(glass), const Size(860, 72));
     expect(tester.getRect(glass).left, 120);
     expect(tester.getRect(glass).right, 980);
   });

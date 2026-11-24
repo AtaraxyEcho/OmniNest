@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/workstation_controls.dart';
 import 'package:omninest/features/admin/domain/admin_operations.dart';
 
@@ -82,6 +86,9 @@ class _AdminPermissionTreePickerState extends State<AdminPermissionTreePicker> {
     for (final item in widget.permissions.where((item) => item.enabled)) {
       modules.putIfAbsent(item.module, () => []).add(item);
     }
+    if (DesktopShellScope.isHosted(context)) {
+      return _buildDesktopCards(context, modules);
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,6 +111,102 @@ class _AdminPermissionTreePickerState extends State<AdminPermissionTreePicker> {
                     : const SizedBox(width: double.infinity),
           ),
           const SizedBox(height: 14),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDesktopCards(
+    BuildContext context,
+    Map<String, List<AdminPermissionDetail>> modules,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final entry in modules.entries) ...[
+          Builder(
+            builder: (context) {
+              final allInModule = _permissionsOf(entry.key);
+              final enabledInModule = allInModule
+                  .where((item) => item.enabled)
+                  .toList(growable: false);
+              final selectedCount =
+                  enabledInModule
+                      .where((item) => widget.selected.contains(item.code))
+                      .length;
+              final allSelected =
+                  enabledInModule.isNotEmpty &&
+                  selectedCount == enabledInModule.length;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                decoration: BoxDecoration(
+                  color: skin.raise,
+                  borderRadius: BorderRadius.circular(
+                    DesktopMetrics.radiusSmall,
+                  ),
+                  border: Border.all(
+                    color:
+                        selectedCount > 0 ? skin.accentWash(0.32) : skin.line,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            adminPermissionModuleLabel(l10n, entry.key),
+                            style: DesktopType.bodyStrong(skin.text),
+                          ),
+                        ),
+                        Text(
+                          '$selectedCount / ${enabledInModule.length}',
+                          style: DesktopType.numeric(
+                            selectedCount > 0 ? skin.accent : skin.text3,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        DesktopChipButton(
+                          soft: true,
+                          label: allSelected ? l10n.desktopFilesClear : l10n.adminAll,
+                          selected: allSelected,
+                          onTap: () => widget.onToggleModule(entry.key),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final permission in allInModule)
+                          Opacity(
+                            opacity: permission.enabled ? 1 : 0.45,
+                            alwaysIncludeSemantics: true,
+                            child: DesktopChipButton(
+                              label: permission.name,
+                              selected: widget.selected.contains(
+                                permission.code,
+                              ),
+                              onTap:
+                                  permission.enabled
+                                      ? () =>
+                                          widget.onTogglePermission(permission)
+                                      : () {},
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ],
       ],
     );

@@ -72,6 +72,11 @@ class _FilesToolbar extends StatelessWidget {
                                     : controller.goToRoot(),
                               )
                               : null,
+                      onDropFiles:
+                          showCrumbs && crumbs.isNotEmpty
+                              ? (ids) =>
+                                  unawaited(controller.moveFilesTo(ids, ''))
+                              : null,
                     ),
                     if (showCrumbs)
                       for (var i = 0; i < crumbs.length; i++) ...[
@@ -95,6 +100,12 @@ class _FilesToolbar extends StatelessWidget {
                                           i,
                                         )
                                         : controller.goToBreadcrumb(i),
+                                  ),
+                          onDropFiles:
+                              i == crumbs.length - 1
+                                  ? null
+                                  : (ids) => unawaited(
+                                    controller.moveFilesTo(ids, crumbs[i].id),
                                   ),
                         ),
                       ],
@@ -609,47 +620,6 @@ abstract final class _FileColumns {
 
   /// 行内动作列。
   static const double actions = 108;
-}
-
-/// 面包屑单段：全程使用 26px Newsreader 衬线，可点击段悬停带 `skin.raise2` 圆角底。
-class _BreadcrumbSegment extends StatelessWidget {
-  const _BreadcrumbSegment({
-    required this.label,
-    required this.current,
-    this.onTap,
-  });
-
-  final String label;
-  final bool current;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final clickable = onTap != null;
-    return DesktopHover(
-      enabled: clickable,
-      builder:
-          (context, hovered) => GestureDetector(
-            onTap: onTap,
-            behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: DesktopMotion.of(context, DesktopMotion.fast),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: hovered && clickable ? skin.raise2 : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                label,
-                style: DesktopType.crumbTitle(
-                  current || hovered ? skin.text : skin.text2,
-                ),
-              ),
-            ),
-          ),
-    );
-  }
 }
 
 /// 三态全选复选框（未选 / 半选 / 全选）。

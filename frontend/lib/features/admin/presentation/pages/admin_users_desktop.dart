@@ -67,13 +67,10 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
             children: [
               SizedBox(
-                width: 260,
+                width: 280,
                 child: DesktopTextField(
                   keyName: 'admin-users-search',
                   controller: _search,
@@ -86,10 +83,44 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
                   },
                 ),
               ),
+              const Spacer(),
+              Text(l10n.adminSortLabel, style: DesktopType.caption(skin.text3)),
+              const SizedBox(width: 8),
+              DesktopSelect<String>(
+                keyName: 'admin-users-sort',
+                variant: DesktopSelectVariant.small,
+                width: 148,
+                value: state.sortField,
+                options: [
+                  DesktopSelectOption(
+                    value: 'username',
+                    label: l10n.adminSortName,
+                  ),
+                  DesktopSelectOption(
+                    value: 'usedBytes',
+                    label: l10n.adminSortStorageUsed,
+                  ),
+                  DesktopSelectOption(
+                    value: 'lastLoginAt',
+                    label: l10n.adminSortLastActive,
+                  ),
+                ],
+                onChanged:
+                    (value) => controller.setSort(value, value == 'username'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 14,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
               _UserFilterGroup(
                 label: l10n.adminRole,
                 children: [
                   DesktopChipButton(
+                    soft: true,
                     label: l10n.adminAllRoles,
                     selected: state.roleFilter == 'ALL',
                     onTap: () => controller.setRoleFilter('ALL'),
@@ -101,6 +132,7 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
                     AdminRoles.guest,
                   ])
                     DesktopChipButton(
+                      soft: true,
                       label: adminRoleDisplayName(l10n, role),
                       selected: state.roleFilter == role,
                       onTap: () => controller.setRoleFilter(role),
@@ -111,11 +143,13 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
                 label: l10n.adminStatusColumn,
                 children: [
                   DesktopChipButton(
+                    soft: true,
                     label: l10n.adminAll,
                     selected: state.statusFilter == 'ALL',
                     onTap: () => controller.setStatusFilter('ALL'),
                   ),
                   DesktopChipButton(
+                    soft: true,
                     label: l10n.adminUserStatusActive,
                     selected: state.statusFilter == AdminUserStatus.active,
                     onTap:
@@ -123,47 +157,13 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
                             controller.setStatusFilter(AdminUserStatus.active),
                   ),
                   DesktopChipButton(
+                    soft: true,
                     label: l10n.adminUserStatusDisabled,
                     selected: state.statusFilter == AdminUserStatus.disabled,
                     onTap:
                         () => controller.setStatusFilter(
                           AdminUserStatus.disabled,
                         ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    l10n.adminSortLabel,
-                    style: DesktopType.caption(skin.text3),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 160,
-                    child: DesktopSelect<String>(
-                      keyName: 'admin-users-sort',
-                      variant: DesktopSelectVariant.small,
-                      value: state.sortField,
-                      options: [
-                        DesktopSelectOption(
-                          value: 'username',
-                          label: l10n.adminSortName,
-                        ),
-                        DesktopSelectOption(
-                          value: 'usedBytes',
-                          label: l10n.adminSortStorageUsed,
-                        ),
-                        DesktopSelectOption(
-                          value: 'lastLoginAt',
-                          label: l10n.adminSortLastActive,
-                        ),
-                      ],
-                      onChanged:
-                          (value) =>
-                              controller.setSort(value, value == 'username'),
-                    ),
                   ),
                 ],
               ),

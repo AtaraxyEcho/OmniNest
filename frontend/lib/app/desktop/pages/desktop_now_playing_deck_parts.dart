@@ -153,16 +153,18 @@ class _Platter extends StatelessWidget {
     required this.cover,
     required this.playing,
     required this.size,
+    required this.plinthSize,
   });
 
   final Animation<double> spin;
   final String? cover;
   final bool playing;
   final double size;
+  final double plinthSize;
 
   @override
   Widget build(BuildContext context) {
-    final labelSize = size * 0.28;
+    final labelSize = plinthSize * 0.28;
     return Container(
       padding: EdgeInsets.all(size * 0.008),
       decoration: BoxDecoration(
@@ -216,13 +218,13 @@ class _Platter extends StatelessWidget {
                     children: [
                       cover == null
                           ? const ColoredBox(color: Color(0xFF1A2026))
-                          : Image.network(
-                            cover!,
+                          : DesktopCover(
+                            url: cover,
+                            kind: DesktopCoverKind.music,
+                            fallbackIcon: DesktopIcons.music,
                             fit: BoxFit.cover,
                             cacheWidth: 192,
-                            errorBuilder:
-                                (_, _, _) =>
-                                    const ColoredBox(color: Color(0xFF1A2026)),
+                            cacheHeight: 192,
                           ),
                       DecoratedBox(
                         decoration: BoxDecoration(
@@ -239,10 +241,10 @@ class _Platter extends StatelessWidget {
                   ),
                 ),
               ),
-              // 中心金属轴心。
+              // 中心金属轴心（2.4cqw 相对唱机宽度 plinthSize）。
               Container(
-                width: size * 0.024,
-                height: size * 0.024,
+                width: plinthSize * 0.024,
+                height: plinthSize * 0.024,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: const RadialGradient(

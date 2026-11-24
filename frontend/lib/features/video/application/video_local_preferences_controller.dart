@@ -26,3 +26,24 @@ class VideoLocalPreferencesController extends AsyncNotifier<bool> {
         .markAudioCacheNoticeShown();
   }
 }
+
+final videoSubtitleScaleProvider =
+    AsyncNotifierProvider<VideoSubtitleScaleController, double>(
+      VideoSubtitleScaleController.new,
+    );
+
+/// 持久化播放器的字幕字号缩放倍率，跨视频会话保持一致。
+class VideoSubtitleScaleController extends AsyncNotifier<double> {
+  @override
+  Future<double> build() {
+    return ref.read(videoLocalPreferenceStoreProvider).loadSubtitleScale();
+  }
+
+  Future<void> setScale(double scale) async {
+    final clamped = scale.clamp(0.7, 1.6);
+    state = AsyncData(clamped);
+    await ref
+        .read(videoLocalPreferenceStoreProvider)
+        .saveSubtitleScale(clamped);
+  }
+}

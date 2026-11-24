@@ -25,6 +25,7 @@ abstract final class DesktopRoutes {
   static const String settingsSecurity = '/profile?section=security';
   static const String settingsNotifications = '/profile?section=notifications';
   static const String settingsBackdrop = '/profile?section=backdrop';
+  static const String settingsStorage = '/profile?section=storage';
   static const String adminOperations = '/admin/ops';
 
   static String movieDetail(String id) => '/video/$id';

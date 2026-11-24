@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -9,7 +10,6 @@ import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
-import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/features/admin/application/admin_console_controller.dart';
@@ -77,18 +77,12 @@ class _AdminGroupPageState extends State<AdminGroupPage> {
         desktop &&
         (widget.group == AdminSectionGroup.identity ||
             widget.group == AdminSectionGroup.storage);
-    if (desktop &&
-        widget.group == AdminSectionGroup.operations &&
-        active != AdminSection.maintenance) {
+    if (desktop && widget.group == AdminSectionGroup.operations) {
       return _DesktopOperationsHub(
         initialSection: active,
         onTabChanged: (section) {
           setState(() => _tab = section);
           widget.onTabChanged(section);
-        },
-        onMaintenance: () {
-          setState(() => _tab = AdminSection.maintenance);
-          widget.onTabChanged(AdminSection.maintenance);
         },
       );
     }
@@ -179,21 +173,21 @@ class _AdminGroupPageState extends State<AdminGroupPage> {
 enum _DesktopOperationsTab {
   tasks,
   deadLetters,
+  operationAudit,
   signInAudit,
   sessions,
   systemLogs,
+  maintenance,
 }
 
 class _DesktopOperationsHub extends ConsumerStatefulWidget {
   const _DesktopOperationsHub({
     required this.initialSection,
     required this.onTabChanged,
-    required this.onMaintenance,
   });
 
   final AdminSection initialSection;
   final ValueChanged<AdminSection> onTabChanged;
-  final VoidCallback onMaintenance;
 
   @override
   ConsumerState<_DesktopOperationsHub> createState() =>
@@ -201,29 +195,43 @@ class _DesktopOperationsHub extends ConsumerStatefulWidget {
 }
 
 class _DesktopOperationsHubState extends ConsumerState<_DesktopOperationsHub> {
-  late _DesktopOperationsTab _tab = _tabForSection(widget.initialSection);
+  _DesktopOperationsTab? _tab;
 
   @override
   void didUpdateWidget(covariant _DesktopOperationsHub oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialSection != widget.initialSection) {
-      _tab = _tabForSection(widget.initialSection);
+      _tab = _tabForSection(widget.initialSection, context);
     }
   }
 
-  _DesktopOperationsTab _tabForSection(AdminSection section) =>
-      switch (section) {
-        AdminSection.sessions => _DesktopOperationsTab.sessions,
-        AdminSection.logs => _DesktopOperationsTab.signInAudit,
-        _ => _DesktopOperationsTab.tasks,
-      };
+  _DesktopOperationsTab _tabForSection(
+    AdminSection section,
+    BuildContext context,
+  ) {
+    final tabQuery =
+        GoRouter.maybeOf(context)?.state.uri.queryParameters['tab'];
+    return switch (section) {
+      AdminSection.sessions => _DesktopOperationsTab.sessions,
+      AdminSection.maintenance => _DesktopOperationsTab.maintenance,
+      AdminSection.logs =>
+        tabQuery == 'system'
+            ? _DesktopOperationsTab.systemLogs
+            : tabQuery == 'audit'
+            ? _DesktopOperationsTab.operationAudit
+            : _DesktopOperationsTab.signInAudit,
+      _ => _DesktopOperationsTab.tasks,
+    };
+  }
 
   AdminSection _sectionForTab(_DesktopOperationsTab tab) => switch (tab) {
     _DesktopOperationsTab.tasks ||
     _DesktopOperationsTab.deadLetters => AdminSection.tasks,
+    _DesktopOperationsTab.operationAudit ||
     _DesktopOperationsTab.signInAudit ||
     _DesktopOperationsTab.systemLogs => AdminSection.logs,
     _DesktopOperationsTab.sessions => AdminSection.sessions,
+    _DesktopOperationsTab.maintenance => AdminSection.maintenance,
   };
 
   @override
@@ -239,15 +247,20 @@ class _DesktopOperationsHubState extends ConsumerState<_DesktopOperationsHub> {
       if (AdminSection.tasks.isVisibleTo(permissions))
         _DesktopOperationsTab.deadLetters,
       if (AdminSection.logs.isVisibleTo(permissions))
+        _DesktopOperationsTab.operationAudit,
+      if (AdminSection.logs.isVisibleTo(permissions))
         _DesktopOperationsTab.signInAudit,
       if (AdminSection.sessions.isVisibleTo(permissions))
         _DesktopOperationsTab.sessions,
       if (AdminSection.logs.isVisibleTo(permissions))
         _DesktopOperationsTab.systemLogs,
+      if (AdminSection.maintenance.isVisibleTo(permissions))
+        _DesktopOperationsTab.maintenance,
     ];
     if (available.isEmpty) return const SizedBox.shrink();
     final tabs = available;
-    final selected = tabs.contains(_tab) ? _tab : tabs.first;
+    final current = _tab ?? _tabForSection(widget.initialSection, context);
+    final selected = tabs.contains(current) ? current : tabs.first;
     final body = switch (selected) {
       _DesktopOperationsTab.tasks => const AdminTasksPage(
         initialTab: 0,
@@ -259,6 +272,11 @@ class _DesktopOperationsHubState extends ConsumerState<_DesktopOperationsHub> {
         hideDesktopTabSelector: true,
         embedded: true,
       ),
+      _DesktopOperationsTab.operationAudit => const AdminLogsPage(
+        initialTab: 0,
+        hideDesktopTabSelector: true,
+        embedded: true,
+      ),
       _DesktopOperationsTab.signInAudit => const AdminLogsPage(
         initialTab: 1,
         hideDesktopTabSelector: true,
@@ -266,15 +284,17 @@ class _DesktopOperationsHubState extends ConsumerState<_DesktopOperationsHub> {
       ),
       _DesktopOperationsTab.sessions => const AdminSessionsPage(embedded: true),
       _DesktopOperationsTab.systemLogs => const AdminSystemLogsPage(),
+      _DesktopOperationsTab.maintenance => const AdminMaintenancePage(),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
       decoration: BoxDecoration(
-        color: skin.raise,
+        color: skin.card,
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
         border: Border.all(color: skin.line),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Align(
@@ -287,9 +307,12 @@ class _DesktopOperationsHubState extends ConsumerState<_DesktopOperationsHub> {
                   (tab) => switch (tab) {
                     _DesktopOperationsTab.tasks => l10n.adminTaskList,
                     _DesktopOperationsTab.deadLetters => l10n.adminDlq,
+                    _DesktopOperationsTab.operationAudit => l10n.adminTabAudit,
                     _DesktopOperationsTab.signInAudit => l10n.adminTabLoginLog,
                     _DesktopOperationsTab.sessions => l10n.adminNavSessions,
                     _DesktopOperationsTab.systemLogs => l10n.adminSystemLogs,
+                    _DesktopOperationsTab.maintenance =>
+                      l10n.adminNavMaintenance,
                   },
               onChanged: (tab) {
                 setState(() => _tab = tab);
@@ -297,23 +320,8 @@ class _DesktopOperationsHubState extends ConsumerState<_DesktopOperationsHub> {
               },
             ),
           ),
-          const SizedBox(height: 14),
-          Expanded(
-            child:
-                selected == _DesktopOperationsTab.systemLogs
-                    ? body
-                    : SingleChildScrollView(child: body),
-          ),
-          if (AdminSection.maintenance.isVisibleTo(permissions)) ...[
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerRight,
-              child: DesktopLink(
-                label: l10n.adminNavMaintenance,
-                onPressed: widget.onMaintenance,
-              ),
-            ),
-          ],
+          const SizedBox(height: 16),
+          body,
         ],
       ),
     );

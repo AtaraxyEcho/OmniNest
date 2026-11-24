@@ -2722,6 +2722,7 @@
   "readerSearch": "搜索",
   "readerThemeLight": "浅色",
   "readerThemeEyeCare": "护眼",
+  "readerThemeDusk": "暮色",
   "readerThemeDark": "深色",
   "readerThemeGreen": "绿色",
   "readerSettingsTitle": "阅读设置",
@@ -5468,6 +5469,8 @@
   "errorUnnamedResource": "未命名资源",
   "errorUploadUrlMissing": "上传地址无效",
   "filesVersionUploadIncomplete": "新版本上传未完成",
+  "filesUploadNewVersion": "上传新版本",
+  "filesUploadNewVersionSuccess": "新版本已上传",
   "errorSecurityScanFailed": "安全扫描未完成，文件已保留；请稍后在书库查看，或重新导入",
   "errorOtherCategory": "其他",
   "musicBatchFailedTitles": "失败：{titles}",
@@ -6989,5 +6992,82 @@
   "desktopMediaImportClearSelection": "清除选择",
   "desktopMediaImportFilter": "筛选文件",
   "desktopMediaImportNoMatches": "没有匹配的文件。",
-  "desktopMediaImportSharedTaskSuffix": " → 共享空间"
+  "desktopMediaImportSharedTaskSuffix": " → 共享空间",
+  "desktopSidebarWorkspace": "我的空间",
+  "desktopHomeQuietSubtitle": "给所有热爱，留一方天地。\n放慢脚步，回到自己的节奏。",
+  "desktopHomeQuietResumeTitle": "从上次停下的地方继续",
+  "desktopHomeQuietFromMovies": "来自你的电影库",
+  "desktopHomeQuietMoment": "此刻宁静",
+  "desktopHomeQuietUnitTitles": "部影视",
+  "desktopHomeQuietUnitTracks": "首曲目",
+  "desktopHomeQuietUnitPhotos": "张照片",
+  "desktopHomeQuietUnitBooks": "本书",
+  "desktopHomeQuietMoviesDetail": "{count} 部在看 · 值得为之停留的故事",
+  "@desktopHomeQuietMoviesDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopHomeQuietMusicDetail": "本周 {hours} 小时 · 找到属于你的频率",
+  "@desktopHomeQuietMusicDetail": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopHomeQuietPhotosDetail": "今日 +{count} · 收藏转瞬即逝的美好",
+  "@desktopHomeQuietPhotosDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopHomeQuietReaderDetail": "连续阅读 {days} 天 · 字里行间，自有天地",
+  "@desktopHomeQuietReaderDetail": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopHomeQuietInProgress": "继续观看",
+  "desktopHomeQuietMadeForMoment": "此刻聆听",
+  "desktopWeatherFeelsLabel": "体感",
+  "desktopWeatherHighLowLabel": "最高 / 最低",
+  "desktopWeatherHumidityLabel": "湿度",
+  "desktopWeatherWindLabel": "风速",
+  "desktopHoverPreviewTag": "预览",
+  "desktopSlideshowStarted": "幻灯片已开始 · 空格暂停 · Esc 退出",
+  "desktopSlideshowPaused": "已暂停",
+  "desktopPhotosMoveToFront": "移至最前",
+  "desktopPhotosRemoveFromAlbum": "从此相册移除",
+  "desktopPhotosShareLink": "分享链接",
+  "desktopPhotosNoMatchingPlaces": "没有匹配的地点",
+  "desktopPhotosSearchPlaces": "搜索地点…",
+  "desktopGlobeAutoRotate": "自动旋转",
+  "desktopGlobeRoute": "路线",
+  "desktopGlobeFlyRoute": "巡航路线",
+  "desktopGlobeStopFlight": "停止",
+  "desktopReaderSessionSaved": "已保存阅读记录 · {minutes} 分钟",
+  "@desktopReaderSessionSaved": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopSettingsAdaptiveContrast": "自适应文字对比度",
+  "desktopSettingsAdaptiveContrastDesc": "根据壁纸亮度自动调节压暗遮罩，确保文字清晰可读。",
+  "desktopSettingsUnits": "温度单位",
+  "desktopSettingsAboutDesktopTitle": "OmniNest 桌面端",
+  "desktopMusicAddToPlaylist": "添加到歌单…",
+  "desktopMusicRemoveFromPlaylist": "从歌单移除",
+  "desktopMusicBrowseTracks": "浏览曲目",
+  "desktopMusicPlaylistEmptyTitle": "该歌单为空",
+  "desktopFilesSaveToMyFiles": "保存到我的文件",
+  "desktopMetaLocalOnlyNote": "修改仅作用于当前媒体库，原始文件不会被改动。"
 }

@@ -361,8 +361,8 @@ COLORREF FlutterWindow::ResolveSizingGapColor() const {
                 &size);
     light_theme = light_mode != 0;
   }
-  // 与桌面皮肤 --bg 同源（DesktopPalette.bgDark #0B0E11 / bgLight #F5F4EF）。
-  return light_theme ? RGB(245, 244, 239) : RGB(11, 14, 17);
+  // 与桌面皮肤 --bg 同源（quiet.css 深色 #141514 / 浅色 #ECEAE2）。
+  return light_theme ? RGB(236, 234, 226) : RGB(20, 21, 20);
 }
 
 HBRUSH FlutterWindow::EnsureSizingGapBrush() {
@@ -397,8 +397,8 @@ void FlutterWindow::RefreshTaskbarAutoHideState() {
   }
 }
 
-void FlutterWindow::PaintSizingGap(HWND hwnd) {
-  if (!sizing_move_active_ || !flutter_controller_ ||
+void FlutterWindow::PaintSizingGap(HWND hwnd, bool force) {
+  if ((!sizing_move_active_ && !force) || !flutter_controller_ ||
       !flutter_controller_->view()) {
     return;
   }
@@ -471,6 +471,10 @@ void SetDwmCornerPreference(HWND hwnd, DWORD preference) {
 // 非全屏无边框态保留 {0, 0, 0, 1} 扩展帧以维持 DWM 原生阴影与最大/最小化
 // 动画；全屏态使用 {0, 0, 0, 0} 彻底去掉阴影。
 void ReassertFramelessBorder(HWND hwnd, bool fullscreen) {
+  // 确保 Windows DWM 硬件加速的最大化/还原/最小化动画未被外部样式写入禁用。
+  BOOL transitions_disabled = FALSE;
+  DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED,
+                        &transitions_disabled, sizeof(transitions_disabled));
   SetDwmBorderVisible(hwnd, false);
   MARGINS margins = fullscreen ? MARGINS{0, 0, 0, 0} : MARGINS{0, 0, 0, 1};
   DwmExtendFrameIntoClientArea(hwnd, &margins);
@@ -811,23 +815,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
     case WM_SIZE: {
-      // 模态缩放循环里引擎来不及按新尺寸出帧，子窗口会滞后于客户区；
-      // 露出的那条不填就是白边（实测 255,255,255）。只在循环内填主题底色。
-      //
-      // 顺序不能颠倒：`Win32Window::MessageHandler` 内部会
-      // `MoveWindow(child_content_, …, width, height, FALSE)` 把子窗口拉到
-      // 新客户区尺寸，之后再调本函数时 `covered_right/bottom` 恒等于
-      // `client.right/bottom`，函数会在第一个 if 处直接返回——补缝一行都
-      // 没画过，这就是拖边放大时右/下缘那圈残影。必须先按子窗口**当前**
-      // （尚未扩大的）矩形把新增暴露带铺上主题底色，再让基类去挪子窗口。
-      PaintSizingGap(hwnd);
-      // Parent MoveWindow keeps child_content_ in place; then re-assert the
-      // Flutter view fills the client after maximize/restore/frameless snaps.
+      // 模态缩放循环与最大化扩窗瞬间，引擎按新尺寸出帧前先用当前主题底色
+      // 填补右/下新增暴露带，消除闪黑/闪白撕裂感。
+      const bool maximized_or_restored =
+          wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED;
+      PaintSizingGap(hwnd, wparam == SIZE_MAXIMIZED);
       const LRESULT size_result =
           Win32Window::MessageHandler(hwnd, message, wparam, lparam);
-      if (window_frame_hidden_ || wparam == SIZE_MAXIMIZED ||
-          wparam == SIZE_RESTORED) {
+      if (window_frame_hidden_ && !window_fullscreen_ &&
+          maximized_or_restored) {
+        SetDwmCornerPreference(
+            hwnd, ::IsZoomed(hwnd) ? kDwmwcpDoNotRound : kDwmwcpRound);
+      }
+      if (window_frame_hidden_ || maximized_or_restored) {
         SyncFlutterViewChild();
+        // 最大化/还原后立刻通知 Flutter 在下一个 vsync 输出新尺寸帧，
+        // 避免 DWM 缩放动画收尾后滞留一两帧旧尺寸画面。
+        if (maximized_or_restored && flutter_controller_) {
+          flutter_controller_->ForceRedraw();
+        }
       }
       return size_result;
     }

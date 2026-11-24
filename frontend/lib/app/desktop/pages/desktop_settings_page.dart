@@ -9,7 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
 import 'package:omninest/app/appearance/application/font_scale_controller.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
+import 'package:omninest/app/desktop/desktop_brand.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
@@ -33,6 +36,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/version/app_version_api.dart';
 import 'package:omninest/core/version/app_version_controller.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/notifications/application/notification_preferences_controller.dart';
@@ -143,163 +147,152 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
       DesktopSettingsSection.about: DesktopIcons.info,
     };
 
-    return SingleChildScrollView(
-      child: DesktopPage(
-        topPadding: DesktopMetrics.pageTopPaddingCompact,
-        children: [
-          DesktopPageHead(
-            eyebrow:
-                '${name.isEmpty ? l10n.desktopAccount : name} · ${l10n.desktopOwner}'
-                    .toUpperCase(),
-            title: l10n.desktopNavSettings,
-            // 样例 `Settings.tsx:39` 的 PageHead 只有眉标 + 标题，没有副标题。
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontal = (width * 0.035).clamp(
+      DesktopMetrics.pageHorizontalMin,
+      DesktopMetrics.pageHorizontalMax,
+    );
+    final header = DesktopPageHead(
+      eyebrow:
+          '${name.isEmpty ? l10n.desktopAccount : name} · ${l10n.desktopOwner}'
+              .toUpperCase(),
+      title: l10n.desktopNavSettings,
+      // 样例 `Settings.tsx:39` 的 PageHead 只有眉标 + 标题，没有副标题。
+    );
+    final sectionContent = KeyedSubtree(
+      key: ValueKey<DesktopSettingsSection>(_section),
+      child: DesktopRise(
+        child: switch (_section) {
+          DesktopSettingsSection.appearance => const _AppearanceSection(),
+          DesktopSettingsSection.backdrop => const _BackdropSection(),
+          DesktopSettingsSection.profile => _ProfileSection(
+            name: name,
+            email: user?.email ?? '',
+            role: user?.role ?? '',
+            avatarUrl: user?.avatarUrl,
+            skin: skin,
           ),
-          LayoutBuilder(
+          DesktopSettingsSection.notifications => const _NotificationsSection(),
+          DesktopSettingsSection.security => const _SecuritySection(),
+          DesktopSettingsSection.services => const _ServicesSection(),
+          DesktopSettingsSection.storage => const _StorageSection(),
+          DesktopSettingsSection.about => const _AboutSection(),
+        },
+      ),
+    );
+
+    final backdropLive = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) =>
+            (async.asData?.value.selectedBackdropId ?? '').trim().isNotEmpty,
+      ),
+    );
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        // 样例 `.set-layout`：220px 固定侧栏 + 40px 间距 + 720px 主列，整体紧凑不拉伸。
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            horizontal,
+            DesktopMetrics.pageTopPaddingCompact,
+            horizontal,
+            0,
+          ),
+          child: LayoutBuilder(
             builder: (context, constraints) {
-              final narrow = constraints.maxWidth < 980;
-              final nav = SizedBox(
-                width: narrow ? double.infinity : 220,
-                child: Wrap(
-                  direction: narrow ? Axis.horizontal : Axis.vertical,
-                  spacing: narrow ? 6 : 0,
-                  runSpacing: narrow ? 6 : 0,
-                  children: [
-                    for (final section in DesktopSettingsSection.values)
-                      SizedBox(
-                        width: narrow ? null : 220,
-                        child: _NavRow(
-                          label: labels[section] ?? '',
-                          icon: icons[section]!,
-                          active: _section == section,
-                          onTap: () => setState(() => _section = section),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-              final body = LayoutBuilder(
-                builder: (context, bodyConstraints) {
-                  final bodyWidth =
-                      bodyConstraints.maxWidth > 760
-                          ? 760.0
-                          : bodyConstraints.maxWidth;
-                  return SizedBox(
-                    width: bodyWidth,
-                    child: KeyedSubtree(
-                      key: ValueKey<DesktopSettingsSection>(_section),
-                      child: DesktopRise(
-                        child: switch (_section) {
-                          DesktopSettingsSection.appearance =>
-                            const _AppearanceSection(),
-                          DesktopSettingsSection.backdrop =>
-                            const _BackdropSection(),
-                          DesktopSettingsSection.profile => _ProfileSection(
-                            name: name,
-                            email: user?.email ?? '',
-                            role: user?.role ?? '',
-                            avatarUrl: user?.avatarUrl,
-                            skin: skin,
-                          ),
-                          DesktopSettingsSection.notifications =>
-                            const _NotificationsSection(),
-                          DesktopSettingsSection.security =>
-                            const _SecuritySection(),
-                          DesktopSettingsSection.services =>
-                            const _ServicesSection(),
-                          DesktopSettingsSection.storage =>
-                            const _StorageSection(),
-                          DesktopSettingsSection.about => const _AboutSection(),
-                        },
-                      ),
-                    ),
-                  );
-                },
-              );
+              final narrow = constraints.maxWidth < 900;
               if (narrow) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [nav, const SizedBox(height: 16), body],
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.only(
+                    bottom: DesktopMetrics.playerBarClearance,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      header,
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final section in DesktopSettingsSection.values)
+                            _NavRow(
+                              label: labels[section] ?? '',
+                              icon: icons[section]!,
+                              active: _section == section,
+                              liveDot:
+                                  section == DesktopSettingsSection.backdrop &&
+                                  backdropLive,
+                              onTap: () => setState(() => _section = section),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      sectionContent,
+                    ],
+                  ),
                 );
               }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  nav,
-                  const SizedBox(width: 40),
-                  Expanded(child: body),
+                  header,
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 220,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.only(
+                              bottom: DesktopMetrics.playerBarClearance,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final section
+                                    in DesktopSettingsSection.values)
+                                  _NavRow(
+                                    label: labels[section] ?? '',
+                                    icon: icons[section]!,
+                                    active: _section == section,
+                                    liveDot:
+                                        section ==
+                                            DesktopSettingsSection.backdrop &&
+                                        backdropLive,
+                                    onTap:
+                                        () =>
+                                            setState(() => _section = section),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 40),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.only(
+                              bottom: DesktopMetrics.playerBarClearance,
+                            ),
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 720,
+                                ),
+                                child: sectionContent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               );
             },
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NavRow extends StatelessWidget {
-  const _NavRow({
-    required this.label,
-    required this.icon,
-    required this.active,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: DesktopFocusOutline(
-        radius: DesktopMetrics.radiusButton,
-        onActivate: onTap,
-        child: DesktopHover(
-          builder:
-              (context, hovered) => GestureDetector(
-                onTap: onTap,
-                behavior: HitTestBehavior.opaque,
-                child: AnimatedContainer(
-                  duration: DesktopMotion.of(context, DesktopMotion.fast),
-                  height: DesktopMetrics.navItemHeight,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color:
-                        active
-                            ? skin.raise2
-                            : hovered
-                            ? skin.raise
-                            : Colors.transparent,
-                    borderRadius: BorderRadius.circular(
-                      DesktopMetrics.radiusButton,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        icon,
-                        size: DesktopMetrics.iconSmall,
-                        color: active ? skin.accent : skin.text2,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.navItem(
-                            active ? skin.text : skin.text2,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
         ),
       ),
     );
@@ -385,40 +378,22 @@ class _AppearanceSection extends ConsumerWidget {
               _SettingsPreferenceRow(
                 title: l10n.desktopTextSize,
                 hint: l10n.desktopTextSizeHint,
-                child: SizedBox(
-                  width: 250,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: DesktopSlider(
-                          value:
-                              ((fontScale.percent ?? 100) - 85)
-                                  .clamp(0, 40)
-                                  .toDouble(),
-                          max: 40,
-                          onChanged: (value) {
-                            final percent = 85 + (value / 5).round() * 5;
-                            ref
-                                .read(fontScaleControllerProvider.notifier)
-                                .setPreset(
-                                  FontScalePreset.fromPercent(percent),
-                                );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 48,
-                        child: Text(
-                          l10n.desktopPercentValue(fontScale.percent ?? 100),
-                          textAlign: TextAlign.right,
-                          style: DesktopType.numeric(
-                            DesktopSkin.of(context).text3,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                // 样例 Settings.tsx:61：离散四档分段选择器，避免拖拽过程中排版跳动干扰指针。
+                child: DesktopSeg<int>(
+                  options: const [90, 100, 110, 120],
+                  value: _nearestTextScalePercent(fontScale.percent ?? 100),
+                  small: true,
+                  labelOf:
+                      (percent) => switch (percent) {
+                        90 => l10n.fontScaleCompact,
+                        110 => l10n.fontScaleComfortable,
+                        120 => l10n.fontScaleLarge,
+                        _ => l10n.fontScaleStandard,
+                      },
+                  onChanged:
+                      (percent) => ref
+                          .read(fontScaleControllerProvider.notifier)
+                          .setPreset(FontScalePreset.fromPercent(percent)),
                 ),
               ),
             ],
@@ -428,44 +403,6 @@ class _AppearanceSection extends ConsumerWidget {
           title: l10n.desktopAtmosphere,
           child: Column(
             children: [
-              _SettingsPreferenceRow(
-                title: l10n.desktopDynamicBackground,
-                hint: l10n.desktopDynamicBackgroundHint,
-                child: DesktopToggle(
-                  value: appearance.dynamicBg,
-                  onChanged: controller.setDynamicBg,
-                  label: l10n.desktopDynamicBackground,
-                ),
-              ),
-              _SettingsPreferenceRow(
-                title: l10n.desktopAmbientLight,
-                hint: l10n.desktopAmbientHint,
-                child: SizedBox(
-                  width: 250,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: DesktopSlider(
-                          value: appearance.ambient,
-                          max: 100,
-                          onChanged: controller.setAmbient,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 48,
-                        child: Text(
-                          l10n.desktopPercentValue(appearance.ambient.round()),
-                          textAlign: TextAlign.right,
-                          style: DesktopType.numeric(
-                            DesktopSkin.of(context).text3,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
               _SettingsPreferenceRow(
                 title: l10n.desktopReduceMotion,
                 hint: l10n.desktopReduceMotionHint,
@@ -502,7 +439,18 @@ class _AppearanceSection extends ConsumerWidget {
   }
 }
 
-class _SettingsPreferenceRow extends StatelessWidget {
+int _nearestTextScalePercent(int current) {
+  const options = [90, 100, 110, 120];
+  var best = options.first;
+  for (final option in options) {
+    if ((option - current).abs() < (best - current).abs()) {
+      best = option;
+    }
+  }
+  return best;
+}
+
+class _SettingsPreferenceRow extends ConsumerWidget {
   const _SettingsPreferenceRow({
     required this.title,
     required this.hint,
@@ -514,10 +462,15 @@ class _SettingsPreferenceRow extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+    final compact = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.compact),
+    );
+    return AnimatedContainer(
+      duration: DesktopMotion.of(context, DesktopMotion.soft),
+      curve: DesktopMotion.ease,
+      padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: skin.line)),
       ),

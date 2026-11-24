@@ -310,6 +310,28 @@ class _AlbumSlideVinyl extends StatelessWidget {
 
 enum _MusicTrackSort { title, artist, album, duration }
 
+class _UnifiedTrackEntry {
+  const _UnifiedTrackEntry.local(this.local) : online = null;
+  const _UnifiedTrackEntry.online(this.online) : local = null;
+
+  final MusicTrack? local;
+  final OnlineTrack? online;
+
+  String get title => local?.title ?? online?.title ?? '';
+  String get artist => local?.artistName ?? online?.artistName ?? '';
+  String get album => local?.albumTitle ?? online?.albumTitle ?? '';
+  int get durationSeconds {
+    if (local != null) return local!.durationSeconds ?? 0;
+    final text = online?.durationText ?? '';
+    final parts = text.split(':');
+    if (parts.length == 2) {
+      return (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
+    }
+    return 0;
+  }
+  bool get isFavorite => local?.favorite ?? true;
+}
+
 class _TracksView extends StatefulWidget {
   const _TracksView({
     required this.tracks,
@@ -317,12 +339,22 @@ class _TracksView extends StatefulWidget {
     required this.onPlay,
     required this.currentId,
     required this.playing,
+    this.onlineTracks = const <OnlineTrack>[],
+    this.onPlayOnline,
+    this.hasMoreOnline = false,
+    this.loadingMoreOnline = false,
+    this.onLoadMoreOnline,
     this.showControls = true,
   });
 
   final List<MusicTrack> tracks;
+  final List<OnlineTrack> onlineTracks;
   final TextEditingController search;
   final ValueChanged<MusicTrack> onPlay;
+  final ValueChanged<OnlineTrack>? onPlayOnline;
+  final bool hasMoreOnline;
+  final bool loadingMoreOnline;
+  final VoidCallback? onLoadMoreOnline;
   final String? currentId;
   final bool playing;
   final bool showControls;
@@ -337,46 +369,53 @@ class _TracksViewState extends State<_TracksView> {
   int _page = 0;
   int _pageSize = 20;
 
-  List<MusicTrack> _filteredTracks() {
+  List<_UnifiedTrackEntry> _allEntries() => [
+    for (final track in widget.tracks) _UnifiedTrackEntry.local(track),
+    for (final track in widget.onlineTracks) _UnifiedTrackEntry.online(track),
+  ];
+
+  List<_UnifiedTrackEntry> _filteredEntries() {
     final query = widget.search.text.trim().toLowerCase();
-    final tracks =
-        widget.tracks.where((track) {
-          if (widget.showControls && _favoritesOnly && !track.favorite) {
+    final entries =
+        _allEntries().where((entry) {
+          if (widget.showControls && _favoritesOnly && !entry.isFavorite) {
             return false;
           }
           if (!widget.showControls || query.isEmpty) {
             return true;
           }
-          return '${track.title} ${track.artistName} ${track.albumTitle}'
+          return '${entry.title} ${entry.artist} ${entry.album}'
               .toLowerCase()
               .contains(query);
         }).toList();
     if (widget.showControls) {
-      tracks.sort((a, b) {
+      entries.sort((a, b) {
         return switch (_sort) {
           _MusicTrackSort.title => a.title.toLowerCase().compareTo(
             b.title.toLowerCase(),
           ),
-          _MusicTrackSort.artist => a.artistName.toLowerCase().compareTo(
-            b.artistName.toLowerCase(),
+          _MusicTrackSort.artist => a.artist.toLowerCase().compareTo(
+            b.artist.toLowerCase(),
           ),
-          _MusicTrackSort.album => a.albumTitle.toLowerCase().compareTo(
-            b.albumTitle.toLowerCase(),
+          _MusicTrackSort.album => a.album.toLowerCase().compareTo(
+            b.album.toLowerCase(),
           ),
-          _MusicTrackSort.duration => (a.durationSeconds ?? 0).compareTo(
-            b.durationSeconds ?? 0,
+          _MusicTrackSort.duration => a.durationSeconds.compareTo(
+            b.durationSeconds,
           ),
         };
       });
     }
-    return tracks;
+    return entries;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final filtered = _filteredTracks();
+    final allEntries = _allEntries();
+    final filtered = _filteredEntries();
+    final showSourceBadges = widget.onlineTracks.isNotEmpty;
     final totalPages = (filtered.length / _pageSize).ceil().clamp(1, 1 << 30);
     final page = _page.clamp(0, totalPages - 1);
     final start = page * _pageSize;
@@ -391,131 +430,174 @@ class _TracksViewState extends State<_TracksView> {
         if (widget.showControls)
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 18,
-              runSpacing: 12,
-              children: [
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 10,
-                  children: [
-                    SizedBox(
-                      width: 320,
-                      child: DesktopTextField(
-                        key: const ValueKey<String>('desktop-music-search'),
-                        controller: widget.search,
-                        onChanged: (value) {
-                          setState(() => _page = 0);
-                        },
-                        hint: l10n.desktopMusicSearchHint,
-                        prefixIcon: DesktopIcons.search,
-                        height: 36,
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 18,
+                runSpacing: 12,
+                children: [
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: 300,
+                        child: DesktopTextField(
+                          key: const ValueKey<String>('desktop-music-search'),
+                          controller: widget.search,
+                          onChanged: (value) {
+                            setState(() => _page = 0);
+                          },
+                          hint: l10n.desktopMusicSearchHint,
+                          prefixIcon: DesktopIcons.search,
+                          height: 36,
+                        ),
                       ),
-                    ),
-                    DesktopChipButton(
-                      soft: true,
-                      label: l10n.desktopFilterAll,
-                      selected: !_favoritesOnly,
-                      count: widget.tracks.length,
-                      onTap:
-                          () => setState(() {
-                            _favoritesOnly = false;
-                            _page = 0;
-                          }),
-                    ),
-                    DesktopChipButton(
-                      soft: true,
-                      label: l10n.desktopPinnedFavorites,
-                      selected: _favoritesOnly,
-                      count:
-                          widget.tracks.where((track) => track.favorite).length,
-                      onTap:
-                          () => setState(() {
-                            _favoritesOnly = true;
-                            _page = 0;
-                          }),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      l10n.desktopReaderSortLabel,
-                      style: DesktopType.caption(skin.text3),
-                    ),
-                    const SizedBox(width: 8),
-                    DesktopSelect<_MusicTrackSort>(
-                      value: _sort,
-                      variant: DesktopSelectVariant.small,
-                      width: 158,
-                      options: [
-                        DesktopSelectOption(
-                          value: _MusicTrackSort.title,
-                          label: l10n.desktopSortTitle,
-                        ),
-                        DesktopSelectOption(
-                          value: _MusicTrackSort.artist,
-                          label: l10n.musicFieldArtist,
-                        ),
-                        DesktopSelectOption(
-                          value: _MusicTrackSort.album,
-                          label: l10n.desktopColAlbum,
-                        ),
-                        DesktopSelectOption(
-                          value: _MusicTrackSort.duration,
-                          label: l10n.musicFieldDuration,
-                        ),
-                      ],
-                      onChanged:
-                          (value) => setState(() {
-                            _sort = value;
-                            _page = 0;
-                          }),
-                    ),
-                  ],
-                ),
-              ],
+                      DesktopChipButton(
+                        soft: true,
+                        label: l10n.desktopFilterAll,
+                        selected: !_favoritesOnly,
+                        count: allEntries.length,
+                        onTap:
+                            () => setState(() {
+                              _favoritesOnly = false;
+                              _page = 0;
+                            }),
+                      ),
+                      DesktopChipButton(
+                        soft: true,
+                        label: l10n.desktopPinnedFavorites,
+                        selected: _favoritesOnly,
+                        count:
+                            allEntries.where((entry) => entry.isFavorite).length,
+                        onTap:
+                            () => setState(() {
+                              _favoritesOnly = true;
+                              _page = 0;
+                            }),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.desktopReaderSortLabel,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                      const SizedBox(width: 8),
+                      DesktopSelect<_MusicTrackSort>(
+                        value: _sort,
+                        variant: DesktopSelectVariant.small,
+                        width: 158,
+                        options: [
+                          DesktopSelectOption(
+                            value: _MusicTrackSort.title,
+                            label: l10n.desktopSortTitle,
+                          ),
+                          DesktopSelectOption(
+                            value: _MusicTrackSort.artist,
+                            label: l10n.musicFieldArtist,
+                          ),
+                          DesktopSelectOption(
+                            value: _MusicTrackSort.album,
+                            label: l10n.desktopColAlbum,
+                          ),
+                          DesktopSelectOption(
+                            value: _MusicTrackSort.duration,
+                            label: l10n.musicFieldDuration,
+                          ),
+                        ],
+                        onChanged:
+                            (value) => setState(() {
+                              _sort = value;
+                              _page = 0;
+                            }),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        if (visible.isEmpty)
+        if (visible.isEmpty && !widget.showControls)
           DesktopEmpty(
-            message:
-                widget.showControls
-                    ? l10n.desktopMusicNoTracks
-                    : l10n.musicNoFavoritesYet,
-            icon:
-                widget.showControls ? DesktopIcons.search : DesktopIcons.heart,
-            description: widget.showControls ? null : l10n.musicNoFavoritesHint,
-            actionLabel:
-                widget.showControls &&
-                        (widget.search.text.isNotEmpty || _favoritesOnly)
-                    ? l10n.desktopReaderClearFilters
-                    : null,
-            onAction:
-                widget.showControls &&
-                        (widget.search.text.isNotEmpty || _favoritesOnly)
-                    ? () {
-                      widget.search.clear();
-                      setState(() {
-                        _favoritesOnly = false;
-                        _page = 0;
-                      });
-                    }
-                    : null,
-            large: !widget.showControls,
+            message: l10n.musicNoFavoritesYet,
+            icon: DesktopIcons.heart,
+            description: l10n.musicNoFavoritesHint,
+            large: true,
           )
-        else
-          _TrackRows(
-            tracks: visible,
-            currentId: widget.currentId,
-            playing: widget.playing,
-            onPlay: widget.onPlay,
+        else ...[
+          _TrackHead(),
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
+              child: Row(
+                children: [
+                  Text(
+                    l10n.desktopMusicNoTracks,
+                    style: DesktopType.dense(skin.text3),
+                  ),
+                  if (widget.search.text.isNotEmpty || _favoritesOnly) ...[
+                    const SizedBox(width: 12),
+                    DesktopButton(
+                      label: l10n.desktopReaderClearFilters,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed: () {
+                        widget.search.clear();
+                        setState(() {
+                          _favoritesOnly = false;
+                          _page = 0;
+                        });
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            )
+          else
+            for (var i = 0; i < visible.length; i++)
+              if (visible[i].local case final local?)
+                _TrackRow(
+                  index: widget.showControls ? start + i : i,
+                  track: local,
+                  current: 'local:${local.id}' == widget.currentId ||
+                      local.id == widget.currentId,
+                  playing: widget.playing,
+                  onPlay: widget.onPlay,
+                  sourceBadge: showSourceBadges ? l10n.musicDeckSourceLocal : null,
+                )
+              else if (visible[i].online case final online?)
+                _DesktopOnlineTrackRow(
+                  index: widget.showControls ? start + i : i,
+                  track: online,
+                  current: _onlineTrackKey(online) == widget.currentId,
+                  playing: widget.playing,
+                  onPlay: () => widget.onPlayOnline?.call(online),
+                  sourceBadge: _musicPlatformBadgeLabel(l10n, online.platform),
+                ),
+          const SizedBox(height: 8),
+          Divider(height: 1, color: skin.line),
+        ],
+        if (widget.hasMoreOnline && widget.onLoadMoreOnline != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Center(
+              child: DesktopButton(
+                label:
+                    Localizations.localeOf(context).languageCode == 'zh'
+                        ? '加载更多'
+                        : 'Load more',
+                variant: DesktopButtonVariant.soft,
+                busy: widget.loadingMoreOnline,
+                onPressed: widget.loadingMoreOnline ? null : widget.onLoadMoreOnline,
+              ),
+            ),
           ),
-        if (widget.showControls)
+        if (widget.showControls && filtered.isNotEmpty)
           DesktopPager(
             page: page,
             totalItems: filtered.length,

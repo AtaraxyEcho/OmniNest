@@ -31,6 +31,10 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
   void _selectAudioTrack(AudioTrack track) {
     _updateState(() => _activeAudioTrackId = track.id);
     _player.setAudioTrack(track);
+    _showTopOsd(
+      icon: Icons.audiotrack_rounded,
+      label: track.title ?? track.language ?? track.id,
+    );
   }
 
   // ── 画面比例 ──

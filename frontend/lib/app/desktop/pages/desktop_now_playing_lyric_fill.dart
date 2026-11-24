@@ -79,13 +79,27 @@ class _VisualLineWordFillTextState extends State<_VisualLineWordFillText> {
             : null;
 
     if (!widget.wordFill) {
-      return ShaderMask(
+      final masked = ShaderMask(
         blendMode: BlendMode.srcIn,
         shaderCallback: (rect) => widget.fillPaint.createShader(rect),
-        child: Text(
-          widget.text,
-          style: widget.textStyle.copyWith(shadows: glowShadows),
-        ),
+        child: Text(widget.text, style: widget.textStyle),
+      );
+      if (glowShadows == null) {
+        return masked;
+      }
+      return Stack(
+        children: [
+          IgnorePointer(
+            child: Text(
+              widget.text,
+              style: widget.textStyle.copyWith(
+                color: Colors.transparent,
+                shadows: glowShadows,
+              ),
+            ),
+          ),
+          masked,
+        ],
       );
     }
 

@@ -51,12 +51,14 @@ class DesktopBrandLockup extends StatelessWidget {
     this.markHeight = 18,
     this.color,
     this.showLabel = true,
+    this.compact = false,
     super.key,
   });
 
   final double markHeight;
   final Color? color;
   final bool showLabel;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -66,8 +68,14 @@ class DesktopBrandLockup extends StatelessWidget {
       children: [
         DesktopBrandMark(height: markHeight, color: color),
         if (showLabel) ...[
-          const SizedBox(width: 9),
-          Text('OmniNest', style: DesktopType.brand(color ?? skin.text)),
+          const SizedBox(width: 11),
+          Text(
+            'OmniNest',
+            style:
+                compact
+                    ? DesktopType.brandCompact(color ?? skin.text)
+                    : DesktopType.brand(color ?? skin.text),
+          ),
         ],
       ],
     );

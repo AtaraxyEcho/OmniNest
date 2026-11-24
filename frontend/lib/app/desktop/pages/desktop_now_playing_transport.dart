@@ -101,32 +101,49 @@ class _Transport extends StatelessWidget {
         const SizedBox(width: 14),
         Tooltip(
           message: playing ? l10n.desktopPause : l10n.desktopPlay,
-          child: MouseRegion(
+          child: DesktopHover(
             cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              key: const ValueKey('desktop-np-play'),
-              onTap: onToggle,
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.08),
-                ),
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
+            builder:
+                (context, hovered) => GestureDetector(
+                  key: const ValueKey('desktop-np-play'),
+                  onTap: onToggle,
+                  child: AnimatedScale(
+                    scale: hovered ? 1.06 : 1.0,
+                    duration: DesktopMotion.of(
+                      context,
+                      DesktopMotion.springHover,
+                    ),
+                    curve: DesktopMotion.spring,
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              blurRadius: 28,
+                              offset: const Offset(0, 12),
+                              spreadRadius: -6,
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          playing ? DesktopIcons.pause : DesktopIcons.play,
+                          size: 30,
+                          color: const Color(0xFF07090B),
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Icon(
-                    playing ? DesktopIcons.pause : DesktopIcons.play,
-                    size: 30,
-                    color: const Color(0xFF07090B),
-                  ),
                 ),
-              ),
-            ),
           ),
         ),
         const SizedBox(width: 14),
@@ -153,18 +170,18 @@ class _Transport extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               child: AnimatedContainer(
                 duration: DesktopMotion.of(context, DesktopMotion.fast),
-                height: 36,
+                height: 32,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
                   color:
                       queueActive
-                          ? skin.accentWash(0.18)
+                          ? Colors.white
                           : Colors.white.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color:
                         queueActive
-                            ? skin.accent.withValues(alpha: 0.55)
+                            ? Colors.white
                             : Colors.white.withValues(alpha: 0.14),
                   ),
                 ),
@@ -173,10 +190,10 @@ class _Transport extends StatelessWidget {
                   children: [
                     Icon(
                       DesktopIcons.queue,
-                      size: 17,
+                      size: 16,
                       color:
                           queueActive
-                              ? skin.accent
+                              ? const Color(0xFF07090B)
                               : Colors.white.withValues(alpha: 0.86),
                     ),
                     const SizedBox(width: 6),
@@ -184,7 +201,7 @@ class _Transport extends StatelessWidget {
                       '$queueLength',
                       style: DesktopType.numeric(
                         queueActive
-                            ? skin.accent
+                            ? const Color(0xFF07090B)
                             : Colors.white.withValues(alpha: 0.86),
                       ),
                     ),

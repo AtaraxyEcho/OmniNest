@@ -19,6 +19,7 @@ import 'package:omninest/app/desktop/pages/desktop_book_detail_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_splash_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_settings_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_setup_page.dart';
+import 'package:omninest/app/desktop/desktop_now_playing_transition.dart';
 import 'package:omninest/app/desktop/desktop_photo_transition.dart';
 import 'package:omninest/app/desktop/pages/desktop_photo_viewer_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_photos_page.dart';
@@ -475,7 +476,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           videoItemId: state.pathParameters['videoId'] ?? '',
           fromStart: state.uri.queryParameters['fromStart'] == '1',
         ),
-        duration: DesktopMotion.immersiveViewerEnter,
+        duration: DesktopMotion.fade,
+        reverseDuration: DesktopMotion.videoExit,
+        pureFade: true,
         parentNavigatorKey: rootNavigatorKey,
       ),
       _desktopNowPlayingRoute(
@@ -636,6 +639,12 @@ Widget _buildSemanticsSafeBranchContainer(
   List<Widget> children,
 ) {
   final currentIndex = navigationShell.currentIndex;
+  if (_isDesktopRouteContext(context)) {
+    return _DesktopBranchTransitionContainer(
+      currentIndex: currentIndex,
+      children: children,
+    );
+  }
   return Semantics(
     explicitChildNodes: true,
     child: Stack(

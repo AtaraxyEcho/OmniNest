@@ -166,7 +166,6 @@ class _TrashPhotoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
     return DesktopHover(
       builder: (context, hovered) {
         return ClipRRect(
@@ -187,54 +186,10 @@ class _TrashPhotoTile extends StatelessWidget {
                   alwaysIncludeSemantics: true,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.42),
+                      color: Colors.black.withValues(alpha: 0.34),
                     ),
                     child: Stack(
                       children: [
-                        Center(
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: GestureDetector(
-                              onTap: onRestore,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: BackdropFilter.grouped(
-                                  filterConfig: ImageFilterConfig(
-                                    ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 7,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: skin.pop.withValues(alpha: 0.88),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(color: skin.line2),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          DesktopIcons.undo,
-                                          size: 14,
-                                          color: skin.text,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          l10n.photosRestore,
-                                          style: DesktopType.denseStrong(
-                                            skin.text,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
                         Positioned(
                           top: 8,
                           right: 8,
@@ -242,22 +197,59 @@ class _TrashPhotoTile extends StatelessWidget {
                             icon: DesktopIcons.trash,
                             size: 30,
                             iconSize: 15,
+                            color: Colors.white,
                             tooltip: l10n.photosDeleteForever,
                             onPressed: onPurge,
                           ),
                         ),
-                        Positioned(
-                          left: 10,
-                          right: 10,
-                          bottom: 8,
-                          child: Text(
-                            photo.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.caption(Colors.white),
+                      ],
+                    ),
+                  ),
+                ),
+                // 样例回收站左下常驻暗色毛玻璃 Restore 胶囊，不依赖悬停发现。
+                Positioned(
+                  left: 10,
+                  bottom: 10,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: onRestore,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: BackdropFilter.grouped(
+                          filterConfig: ImageFilterConfig(
+                            ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.56),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.20),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  DesktopIcons.undo,
+                                  size: 13,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  l10n.photosRestore,
+                                  style: DesktopType.caption(Colors.white),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -270,18 +262,8 @@ class _TrashPhotoTile extends StatelessWidget {
   }
 }
 
-/// 地点分区（样例 `Photos.tsx` 的 `seg === "Places"`）：左侧点阵地球
-/// （可拖动、选中转向）+ 右侧地点列表，下方是选中地点的完整分页 Justified 照片墙。
-double _placesGlobeStageHeight(double maxWidth) {
-  if (maxWidth >= 1280) {
-    return 560;
-  }
-  if (maxWidth >= 900) {
-    return 520;
-  }
-  return 440;
-}
-
+/// 地点分区（样例 `Photos.tsx` 的 `seg === "Places"`）：顶部沉浸编辑部 Hero
+/// （左侧地名/搜索/地点胶囊 + 右侧可拖拽缩放点阵地球），下方是选中地点的完整分页 Justified 照片墙。
 class _PlacesLoadingSkeleton extends StatelessWidget {
   const _PlacesLoadingSkeleton();
 
@@ -289,72 +271,14 @@ class _PlacesLoadingSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final globeHeight = _placesGlobeStageHeight(constraints.maxWidth);
-        final globe = DesktopSkeletonBox(
-          height: globeHeight,
-          radius: DesktopMetrics.radiusHero,
-        );
-        final locations = Column(
-          children: [
-            for (var index = 0; index < 5; index++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    DesktopSkeletonBox(
-                      width: 48,
-                      height: 48,
-                      radius: 10,
-                      index: index * 3,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FractionallySizedBox(
-                            widthFactor: 0.68,
-                            alignment: Alignment.centerLeft,
-                            child: DesktopSkeletonBox(
-                              height: 13,
-                              index: index * 3 + 1,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          FractionallySizedBox(
-                            widthFactor: 0.40,
-                            alignment: Alignment.centerLeft,
-                            child: DesktopSkeletonBox(
-                              height: 10,
-                              index: index * 3 + 2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 18),
-                  ],
-                ),
-              ),
-          ],
-        );
+        final heroHeight = constraints.maxWidth >= 900 ? 520.0 : 440.0;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (constraints.maxWidth >= 900)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: globe),
-                  const SizedBox(width: 28),
-                  SizedBox(width: 320, child: locations),
-                ],
-              )
-            else ...[
-              globe,
-              const SizedBox(height: 18),
-              locations,
-            ],
+            DesktopSkeletonBox(
+              height: heroHeight,
+              radius: DesktopMetrics.radiusHero,
+            ),
             const SizedBox(height: 28),
             const DesktopSkeletonBox(width: 190, height: 24),
             const SizedBox(height: 8),
@@ -549,18 +473,6 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
             .firstOrNull ??
         widget.groups.first;
 
-    final list = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final group in widget.groups)
-          _PlaceRow(
-            group: group,
-            selected: group.groupKey == selectedName,
-            onTap: () => _selectLocation(group.groupKey),
-          ),
-      ],
-    );
-
     final hasLoadedLocationPage =
         _loadedLocation == selectedName && _loadedPhotos != null;
     // 首地点分页加载期间保持骨架过渡，避免先渲 1~3 张缩略图再突变为完整分页导致二次跳动。
@@ -571,187 +483,134 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
         (_loadedLocation == selectedName && _loadedTotal != null)
             ? math.max(_loadedTotal!, photos.length)
             : selectedGroup.photoCount;
+    final selectedPlace =
+        places.where((p) => p.name == selectedName).firstOrNull;
+    final coords =
+        selectedPlace != null
+            ? (lat: selectedPlace.latitude, lon: selectedPlace.longitude)
+            : _resolvedCoords[selectedName];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 900;
-        final globeHeight = _placesGlobeStageHeight(constraints.maxWidth);
-        final globe = SizedBox(
-          height: globeHeight,
-          child: Center(
-            child: DesktopPlacesGlobe(
-              places: places,
-              selected: selectedName,
-              onSelect: _selectLocation,
-            ),
+    final locale = Localizations.localeOf(context);
+    final isZh = locale.languageCode == 'zh';
+    final tripSummary = _computePlaceTripSummary(photos, locale);
+
+    // 按各地点最早拍摄时间排序生成旅行路线（对齐样例 `Photos.tsx:223` tripOrder）。
+    final datedGroups = widget.groups.map((group) {
+      final groupPhotos =
+          group.groupKey == selectedName && hasLoadedLocationPage
+              ? photos
+              : group.photos;
+      return (
+        name: group.groupKey,
+        earliest: _computePlaceTripSummary(groupPhotos, locale)?.earliest,
+      );
+    }).toList();
+    datedGroups.sort((a, b) {
+      if (a.earliest == null && b.earliest == null) return 0;
+      if (a.earliest == null) return 1;
+      if (b.earliest == null) return -1;
+      return a.earliest!.compareTo(b.earliest!);
+    });
+    final routeOrder = datedGroups.map((e) => e.name).toList(growable: false);
+
+    final sectionEyebrow =
+        tripSummary == null
+            ? l10n.desktopPhotosPlaceCount(displayCount)
+            : '${l10n.desktopPhotosPlaceCount(displayCount)} · '
+                '${tripSummary.rangeText}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _PlacesEditorialHero(
+          groups: widget.groups,
+          places: places,
+          routeOrder: routeOrder,
+          selectedName: selectedName,
+          selectedGroup: selectedGroup,
+          displayCount: displayCount,
+          tripSummary: tripSummary,
+          resolvedCoords: coords,
+          onSelect: _selectLocation,
+        ),
+        const SizedBox(height: 28),
+        Text(
+          sectionEyebrow.toUpperCase(),
+          style: DesktopType.eyebrow(skin.text3),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          selectedName.isEmpty ? l10n.desktopPhotosLocation : selectedName,
+          style: DesktopType.sectionTitle(skin.text),
+        ),
+        const SizedBox(height: 16),
+        DesktopSkeletonSwitcher(
+          regionId: 'photos-places-grid-$selectedName',
+          hasData: hasLoadedLocationPage,
+          loading: locationPageLoading,
+          skeleton: const DesktopSkeletonPhotoGrid(
+            targetHeight: 180,
+            groups: 1,
+            rows: 2,
+            showGroupHeaders: false,
           ),
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: globe),
-                  const SizedBox(width: 28),
-                  SizedBox(width: 320, child: list),
-                ],
-              )
-            else ...[
-              globe,
-              const SizedBox(height: 18),
-              list,
-            ],
-            const SizedBox(height: 28),
-            Text(
-              selectedName.isEmpty ? l10n.desktopPhotosLocation : selectedName,
-              style: DesktopType.sectionTitle(skin.text),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l10n.desktopPhotosPlaceCount(displayCount),
-              style: DesktopType.caption(skin.text3),
-            ),
-            const SizedBox(height: 14),
-            DesktopSkeletonSwitcher(
-              regionId: 'photos-places-grid-$selectedName',
-              hasData: hasLoadedLocationPage,
-              loading: locationPageLoading,
-              skeleton: const DesktopSkeletonPhotoGrid(
-                targetHeight: 180,
-                groups: 1,
-                rows: 2,
-                showGroupHeaders: false,
-              ),
-              child:
-                  photos.isEmpty
-                      ? Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 40),
-                        child: DesktopEmpty(
-                          icon: DesktopIcons.image,
-                          message: l10n.photosNoPlaces,
-                          actionLabel: null,
-                        ),
-                      )
-                      : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _JustifiedPhotos(
-                            photos: photos,
-                            targetHeight: 180,
-                            selection: const <String>{},
-                            onActivate:
-                                (photo, groupPhotos) =>
-                                    widget.onOpen(photo, groupPhotos),
-                            onToggleSelect: (_) {},
-                            showSelectionControls: false,
-                          ),
-                          if (_hasMore)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 16),
-                              child: Center(
-                                child: DesktopButton(
-                                  label: l10n.adminLoadMore(
-                                    photos.length,
-                                    displayCount,
-                                  ),
-                                  variant: DesktopButtonVariant.soft,
-                                  busy: _loading,
-                                  onPressed:
-                                      _loading
-                                          ? null
-                                          : () => unawaited(
-                                            _loadLocationPage(
-                                              selectedName,
-                                              reset: false,
-                                            ),
-                                          ),
-                                ),
-                              ),
-                            ),
-                        ],
+          child:
+              photos.isEmpty
+                  ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    child: DesktopEmpty(
+                      icon: DesktopIcons.image,
+                      message: l10n.photosNoPlaces,
+                      actionLabel: null,
+                    ),
+                  )
+                  : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _JustifiedPhotos(
+                        photos: photos,
+                        targetHeight: 180,
+                        selection: const <String>{},
+                        onActivate:
+                            (photo, groupPhotos) =>
+                                widget.onOpen(photo, groupPhotos),
+                        onToggleSelect: (_) {},
+                        showSelectionControls: false,
                       ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _PlaceRow extends StatelessWidget {
-  const _PlaceRow({
-    required this.group,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final PhotoGroup group;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    return DesktopHover(
-      builder:
-          (context, hovered) => GestureDetector(
-            onTap: onTap,
-            behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: DesktopMotion.of(context, DesktopMotion.fast),
-              margin: const EdgeInsets.only(bottom: 4),
-              padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-              decoration: BoxDecoration(
-                color:
-                    selected
-                        ? skin.raise2
-                        : hovered
-                        ? skin.raise
-                        : Colors.transparent,
-                borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: DesktopImage(
-                      url:
-                          group.photos.isEmpty
-                              ? null
-                              : group.photos.first.coverUrl,
-                      cacheWidth: 192,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          group.groupKey.isEmpty
-                              ? l10n.desktopPhotosLocation
-                              : group.groupKey,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.rowTitle(skin.text),
+                      if (_hasMore)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(0, 22, 0, 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                isZh
+                                    ? '已显示 ${photos.length} / $displayCount'
+                                    : 'Showing ${photos.length} of $displayCount',
+                                style: DesktopType.caption(skin.text3),
+                              ),
+                              const SizedBox(width: 14),
+                              DesktopButton(
+                                label: isZh ? '显示更多' : 'Show more',
+                                variant: DesktopButtonVariant.soft,
+                                busy: _loading,
+                                onPressed:
+                                    _loading
+                                        ? null
+                                        : () => unawaited(
+                                          _loadLocationPage(
+                                            selectedName,
+                                            reset: false,
+                                          ),
+                                        ),
+                              ),
+                            ],
+                          ),
                         ),
-                        Text(
-                          l10n.desktopPhotosPlaceCount(group.photoCount),
-                          style: DesktopType.caption(skin.text3),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
-                  Icon(DesktopIcons.chevron, size: 15, color: skin.text3),
-                ],
-              ),
-            ),
-          ),
+        ),
+      ],
     );
   }
 }

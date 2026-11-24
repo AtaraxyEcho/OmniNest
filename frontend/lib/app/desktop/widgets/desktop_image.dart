@@ -24,8 +24,14 @@ class DesktopImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final placeholder = _ImageShimmer(borderRadius: borderRadius);
     final skin = DesktopSkin.of(context);
-    final fallback = ColoredBox(
-      color: skin.raise2,
+    final fallback = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [skin.raise3, skin.raise],
+        ),
+      ),
       child:
           fallbackIcon == null
               ? null
@@ -41,7 +47,10 @@ class DesktopImage extends StatelessWidget {
         filterQuality: FilterQuality.medium,
         cacheWidth: cacheWidth,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          if (wasSynchronouslyLoaded || frame != null) {
+          if (wasSynchronouslyLoaded) {
+            return child;
+          }
+          if (frame != null) {
             return _ImageFadeIn(child: child);
           }
           return placeholder;

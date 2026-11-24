@@ -13,7 +13,7 @@ class _WideGrid extends StatelessWidget {
       children: [
         for (var i = 0; i < items.length; i++)
           SizedBox(
-            width: 340,
+            width: 380,
             child: DesktopStagger(index: i, child: _WideCard(item: items[i])),
           ),
       ],
@@ -66,17 +66,45 @@ class _HistoryGrid extends StatelessWidget {
   }
 }
 
-class _HistoryPoster extends StatefulWidget {
+class _HistoryPoster extends ConsumerStatefulWidget {
   const _HistoryPoster({required this.entry});
 
   final MovieWatchHistory entry;
 
   @override
-  State<_HistoryPoster> createState() => _HistoryPosterState();
+  ConsumerState<_HistoryPoster> createState() => _HistoryPosterState();
 }
 
-class _HistoryPosterState extends State<_HistoryPoster> {
+class _HistoryPosterState extends ConsumerState<_HistoryPoster> {
   bool _hovered = false;
+
+  void _openContextMenu(BuildContext context, Offset position) {
+    final entry = widget.entry;
+    if (entry.videoItemId.isEmpty) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    ref.read(desktopShellProvider.notifier).openMenu(position, [
+      DesktopMenuItem(
+        label: l10n.desktopPlay,
+        icon: DesktopIcons.play,
+        onPressed:
+            () => desktopPush(
+              context,
+              DesktopRoutes.moviePlay(entry.videoItemId),
+            ),
+      ),
+      DesktopMenuItem(
+        label: l10n.desktopOpenDetails,
+        icon: DesktopIcons.info,
+        onPressed:
+            () => desktopPush(
+              context,
+              DesktopRoutes.movieDetail(entry.videoItemId),
+            ),
+      ),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +123,11 @@ class _HistoryPosterState extends State<_HistoryPoster> {
                   context,
                   DesktopRoutes.movieDetail(entry.videoItemId),
                 ),
+        onSecondaryTapDown:
+            entry.videoItemId.isEmpty
+                ? null
+                : (details) =>
+                    _openContextMenu(context, details.globalPosition),
         child: AspectRatio(
           aspectRatio: 2 / 3,
           child: ClipRRect(
@@ -108,10 +141,14 @@ class _HistoryPosterState extends State<_HistoryPoster> {
                   fallbackIcon: DesktopIcons.film,
                   cacheKey: 'desktop-history-${entry.id}',
                 ),
+                DesktopHoverPreview(
+                  active: _hovered,
+                  imageUrl: entry.posterUrl,
+                ),
                 const _PosterShade(),
                 Positioned(
                   left: 14,
-                  right: 14,
+                  right: 66,
                   bottom: 16,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,7 +157,7 @@ class _HistoryPosterState extends State<_HistoryPoster> {
                         entry.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.rowTitle(Colors.white),
+                        style: DesktopType.posterTitle(Colors.white),
                       ),
                       if (entry.playedAt != null) ...[
                         const SizedBox(height: 3),
@@ -128,7 +165,7 @@ class _HistoryPosterState extends State<_HistoryPoster> {
                           l10n.videoLastPlayed(_shortDateTime(entry.playedAt!)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: DesktopType.caption(
+                          style: DesktopType.secondary(
                             Colors.white.withValues(alpha: 0.78),
                           ),
                         ),
@@ -136,26 +173,18 @@ class _HistoryPosterState extends State<_HistoryPoster> {
                     ],
                   ),
                 ),
-                if (_hovered && entry.videoItemId.isNotEmpty)
-                  Center(
-                    child: AnimatedOpacity(
-                      opacity: _hovered ? 1 : 0,
-                      duration: DesktopMotion.fast,
-                      alwaysIncludeSemantics: true,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: skin.accent,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Icon(
-                            DesktopIcons.play,
-                            size: 18,
-                            color: skin.accentInk,
+                if (entry.videoItemId.isNotEmpty)
+                  Positioned(
+                    right: 14,
+                    bottom: 16,
+                    child: _HoverCardPlay(
+                      visible: _hovered,
+                      label: l10n.desktopPlayTitle(entry.title),
+                      onTap:
+                          () => desktopPush(
+                            context,
+                            DesktopRoutes.moviePlay(entry.videoItemId),
                           ),
-                        ),
-                      ),
                     ),
                   ),
                 Positioned(
@@ -183,6 +212,41 @@ double _historyProgress(MovieWatchHistory entry) {
     return 0;
   }
   return (entry.positionSeconds / entry.durationSeconds).clamp(0.0, 1.0);
+}
+
+class _SortRow extends StatelessWidget {
+  const _SortRow({required this.sort, required this.onSort});
+
+  final _MoviesSort sort;
+  final ValueChanged<_MoviesSort> onSort;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final l10n = AppLocalizations.of(context);
+    final labels = <_MoviesSort, String>{
+      _MoviesSort.recent: l10n.desktopSortRecent,
+      _MoviesSort.rating: l10n.desktopSortRating,
+      _MoviesSort.year: l10n.desktopSortYear,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Row(
+        children: [
+          Icon(DesktopIcons.sort, size: 15, color: skin.text3),
+          const SizedBox(width: 6),
+          for (final value in _MoviesSort.values) ...[
+            DesktopChipButton(
+              label: labels[value] ?? '',
+              selected: sort == value,
+              onTap: () => onSort(value),
+            ),
+            const SizedBox(width: 6),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 String _shortDateTime(DateTime value) {

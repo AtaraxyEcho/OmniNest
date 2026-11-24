@@ -21,6 +21,7 @@ class AdminDesktopStorageDashboard extends ConsumerWidget {
       children: [
         AdminCard(
           title: l10n.adminStorageUsageTitle,
+          action: _DesktopRecalculateStorageButton(enabled: canManageStorage),
           child: summary.when(
             data: (value) => _DesktopStorageUsage(value.storage),
             error:
@@ -45,59 +46,50 @@ class AdminDesktopStorageDashboard extends ConsumerWidget {
         const SizedBox(height: 16),
         storage.when(
           data:
-              (view) => AdminCard(
-                title: l10n.adminLocalStorageLocations,
-                subtitle: l10n.adminLocalStorageLocationsSubtitle,
-                action: DesktopButton(
-                  label: l10n.adminStorageAddAction,
-                  icon: DesktopIcons.plus,
-                  variant: DesktopButtonVariant.soft,
-                  onPressed:
-                      canManageStorage
-                          ? () => showDesktopDrawer<void>(
-                            context,
-                            width: 460,
-                            builder:
-                                (_) => _DesktopStorageLocationDrawer(
-                                  mounts: view.trustedMounts,
-                                ),
-                          )
-                          : null,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (view.locations.isEmpty)
-                      _DesktopStorageEmpty(l10n.adminStorageEmptyList),
-                    for (var i = 0; i < view.locations.length; i++)
-                      _DesktopStorageLocationRow(
-                        location: view.locations[i],
-                        first: i == 0,
-                        canManage: canManageStorage,
-                      ),
-                    if (canManageSources) ...[
-                      const SizedBox(height: 14),
-                      ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        childrenPadding: const EdgeInsets.only(top: 8),
-                        title: Text(
-                          l10n.adminStorageAdvancedLibraries,
-                          style: DesktopType.rowTitle(
-                            DesktopSkin.of(context).text,
-                          ),
-                        ),
-                        children: [
-                          _AdminTrustedMountsSection(
-                            mounts: view.trustedMounts,
-                            canManage: canManageStorage && canManageSources,
-                          ),
-                          const SizedBox(height: 14),
-                          _LibrarySourcesSection(canManage: canManageSources),
-                        ],
-                      ),
-                    ],
+              (view) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (view.trustedMounts.isNotEmpty) ...[
+                    _DesktopTrustedMountsCard(
+                      mounts: view.trustedMounts,
+                      canManage: canManageStorage && canManageSources,
+                    ),
+                    const SizedBox(height: 16),
                   ],
-                ),
+                  AdminCard(
+                    title: l10n.adminLocalStorageLocations,
+                    subtitle: l10n.adminLocalStorageLocationsSubtitle,
+                    action: DesktopButton(
+                      label: l10n.adminStorageAddAction,
+                      icon: DesktopIcons.plus,
+                      variant: DesktopButtonVariant.soft,
+                      onPressed:
+                          canManageStorage
+                              ? () => showDesktopDrawer<void>(
+                                context,
+                                width: 460,
+                                builder:
+                                    (_) => _DesktopStorageLocationDrawer(
+                                      mounts: view.trustedMounts,
+                                    ),
+                              )
+                              : null,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (view.locations.isEmpty)
+                          _DesktopStorageEmpty(l10n.adminStorageEmptyList),
+                        for (var i = 0; i < view.locations.length; i++)
+                          _DesktopStorageLocationRow(
+                            location: view.locations[i],
+                            first: i == 0,
+                            canManage: canManageStorage,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
           error:
               (error, _) => AdminCard(
@@ -382,59 +374,103 @@ class _DesktopStorageLocationRow extends ConsumerWidget {
     final healthy = _storageHealthy(location);
     return DesktopHover(
       builder:
-          (context, hovered) => Container(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-            decoration: BoxDecoration(
-              color: hovered ? skin.raise2 : null,
-              border: first ? null : Border(top: BorderSide(color: skin.line)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.dns_outlined, size: 16, color: skin.text3),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        location.name,
-                        style: DesktopType.rowTitle(skin.text),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${location.mountKey}:${location.relativeRoot}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.mono(skin.text3),
-                      ),
-                    ],
+          (context, hovered) => GestureDetector(
+            onTap:
+                () => _showStorageLocationDetail(
+                  context,
+                  ref,
+                  l10n,
+                  location,
+                  canManage: canManage,
+                ),
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+              decoration: BoxDecoration(
+                color: hovered ? skin.raise2 : null,
+                border:
+                    first ? null : Border(top: BorderSide(color: skin.line)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: skin.raise2,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      DesktopIcons.server,
+                      size: 15,
+                      color: skin.text3,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                _DesktopStorageTag(
-                  label: scopeTypeLabel(l10n, location.scopeType),
-                  tone: skin.text2,
-                ),
-                const SizedBox(width: 6),
-                _DesktopStorageTag(
-                  label: healthStatusLabel(l10n, location.healthStatus),
-                  tone: healthy ? skin.ok : skin.warn,
-                ),
-                const SizedBox(width: 6),
-                DesktopIconButton(
-                  icon: DesktopIcons.info,
-                  tooltip: l10n.adminStorageOpenDetail,
-                  onPressed:
-                      () => _showStorageLocationDetail(
-                        context,
-                        ref,
-                        l10n,
-                        location,
-                        canManage: canManage,
-                      ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          location.name,
+                          style: DesktopType.rowTitle(skin.text),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${location.mountKey}:${location.relativeRoot}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.mono(skin.text3),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  _DesktopStorageTag(
+                    label: scopeTypeLabel(l10n, location.scopeType),
+                    tone: skin.text2,
+                  ),
+                  const SizedBox(width: 6),
+                  _DesktopStorageTag(
+                    label: healthStatusLabel(l10n, location.healthStatus),
+                    tone: healthy ? skin.ok : skin.warn,
+                  ),
+                  if (canManage) ...[
+                    const SizedBox(width: 8),
+                    DesktopButton(
+                      label:
+                          location.enabled
+                              ? l10n.adminStorageDisableAction
+                              : l10n.adminStorageEnableAction,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed:
+                          () => _toggleStorageLocation(
+                            context,
+                            ref,
+                            l10n,
+                            location,
+                            enabled: !location.enabled,
+                          ),
+                    ),
+                    const SizedBox(width: 4),
+                    DesktopIconButton(
+                      icon: DesktopIcons.trash,
+                      size: 28,
+                      iconSize: 14,
+                      color: skin.bad,
+                      tooltip: l10n.adminStorageDeleteAction,
+                      onPressed:
+                          () => _deleteStorageLocation(
+                            context,
+                            ref,
+                            l10n,
+                            location,
+                          ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
     );
@@ -570,54 +606,78 @@ class _DesktopOAuthProviderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      decoration: BoxDecoration(
-        border: first ? null : Border(top: BorderSide(color: skin.line)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.cloud_outlined, size: 16, color: skin.text3),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return DesktopHover(
+      builder:
+          (context, hovered) => Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            decoration: BoxDecoration(
+              color: hovered ? skin.raise2 : null,
+              border: first ? null : Border(top: BorderSide(color: skin.line)),
+            ),
+            child: Row(
               children: [
-                Text(providerName, style: DesktopType.rowTitle(skin.text)),
-                Text(
-                  app?.clientId ?? l10n.adminOAuthNotConfigured,
-                  style:
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: skin.raise2,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    DesktopIcons.cloud,
+                    size: 15,
+                    color: skin.text3,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        providerName,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        app?.clientId ?? l10n.adminOAuthNotConfigured,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            app == null
+                                ? DesktopType.caption(skin.text3)
+                                : DesktopType.mono(skin.text3),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _DesktopStorageTag(
+                  label:
                       app == null
-                          ? DesktopType.caption(skin.text3)
-                          : DesktopType.mono(skin.text3),
+                          ? l10n.adminOAuthNotConfigured
+                          : app?.enabled == true
+                          ? l10n.adminEnabled
+                          : l10n.adminDisabled,
+                  tone: app?.enabled == true ? skin.ok : skin.text3,
+                ),
+                const SizedBox(width: 8),
+                DesktopButton(
+                  label: app == null ? l10n.adminConfigure : l10n.adminEdit,
+                  variant: DesktopButtonVariant.soft,
+                  onPressed:
+                      canManage
+                          ? () => _showOAuthAppDialog(
+                            context,
+                            connectorCode: connectorCode,
+                            existingApp: app,
+                          )
+                          : null,
                 ),
               ],
             ),
           ),
-          _DesktopStorageTag(
-            label:
-                app == null
-                    ? l10n.adminOAuthNotConfigured
-                    : app?.enabled == true
-                    ? l10n.adminEnabled
-                    : l10n.adminDisabled,
-            tone: app?.enabled == true ? skin.ok : skin.text3,
-          ),
-          const SizedBox(width: 8),
-          DesktopButton(
-            label: app == null ? l10n.adminConfigure : l10n.adminEdit,
-            variant: DesktopButtonVariant.soft,
-            onPressed:
-                canManage
-                    ? () => _showOAuthAppDialog(
-                      context,
-                      connectorCode: connectorCode,
-                      existingApp: app,
-                    )
-                    : null,
-          ),
-        ],
-      ),
     );
   }
 }
@@ -638,222 +698,71 @@ class _DesktopExternalStorageRow extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final active = item.status == 'ACTIVE';
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      decoration: BoxDecoration(
-        border: first ? null : Border(top: BorderSide(color: skin.line)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.cloud_queue_outlined, size: 16, color: skin.text3),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.displayName, style: DesktopType.rowTitle(skin.text)),
-                Text(item.provider, style: DesktopType.caption(skin.text3)),
-              ],
-            ),
-          ),
-          _DesktopStorageTag(
-            label: active ? l10n.adminEnabled : l10n.adminDisabled,
-            tone: active ? skin.ok : skin.text3,
-          ),
-          const SizedBox(width: 8),
-          DesktopButton(
-            label: active ? l10n.adminDeactivate : l10n.adminActivate,
-            variant: DesktopButtonVariant.ghost,
-            onPressed:
-                canManage
-                    ? () => ref
-                        .read(adminOperationsActionsProvider)
-                        .updateExternalStorageStatus(
-                          item.id,
-                          active ? 'DISABLED' : 'ACTIVE',
-                        )
-                    : null,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DesktopStorageLocationDrawer extends ConsumerStatefulWidget {
-  const _DesktopStorageLocationDrawer({required this.mounts});
-
-  final List<AdminTrustedMount> mounts;
-
-  @override
-  ConsumerState<_DesktopStorageLocationDrawer> createState() =>
-      _DesktopStorageLocationDrawerState();
-}
-
-class _DesktopStorageLocationDrawerState
-    extends ConsumerState<_DesktopStorageLocationDrawer> {
-  final _nameController = TextEditingController();
-  String? _mountKey;
-  String _scopeType = 'SYSTEM';
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final mountKey = _mountKey;
-    if (mountKey == null || _nameController.text.trim().isEmpty) return;
-    final scopeId =
-        _scopeType == 'USER'
-            ? ref.read(authSessionProvider).value?.user?.id
-            : null;
-    if (_scopeType == 'USER' && scopeId == null) return;
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(adminOperationsActionsProvider)
-          .createStorageLocation(
-            name: _nameController.text.trim(),
-            mountKey: mountKey,
-            relativeRoot: '.',
-            scopeType: _scopeType,
-            scopeId: scopeId,
-          );
-      if (!mounted) return;
-      showOmniFeedback(
-        context,
-        AppLocalizations.of(context).adminStorageCreated,
-        severity: OmniFeedbackSeverity.success,
-      );
-      closeDesktopModal(context, true);
-    } on Object catch (error) {
-      if (!mounted) return;
-      showOmniFeedback(
-        context,
-        errorReason(error, AppLocalizations.of(context)),
-        severity: OmniFeedbackSeverity.error,
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final availableMounts = widget.mounts
-        .where((mount) => mount.available)
-        .toList(growable: false);
-    final mountKey = _mountKey ?? availableMounts.firstOrNull?.mountKey;
-    final userId = ref.watch(authSessionProvider).value?.user?.id;
-    return DesktopDrawerFrame(
-      title: l10n.adminStorageAddLocation,
-      eyebrow: l10n.adminStorageSectionLabel,
-      footer: Wrap(
-        spacing: 8,
-        children: [
-          DesktopButton(
-            label: l10n.coreCancel,
-            onPressed: _saving ? null : () => closeDesktopModal(context),
-          ),
-          DesktopButton(
-            label: l10n.adminStorageMountAction,
-            variant: DesktopButtonVariant.primary,
-            busy: _saving,
-            onPressed:
-                _saving ||
-                        mountKey == null ||
-                        _nameController.text.trim().isEmpty ||
-                        (_scopeType == 'USER' && userId == null)
-                    ? null
-                    : _save,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    return DesktopHover(
+      builder:
+          (context, hovered) => Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             decoration: BoxDecoration(
-              color: skin.raise,
-              border: Border.all(color: skin.line),
-              borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+              color: hovered ? skin.raise2 : null,
+              border: first ? null : Border(top: BorderSide(color: skin.line)),
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(DesktopIcons.info, size: 15, color: skin.accent),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l10n.adminStorageAddLocationHint,
-                    style: DesktopType.caption(skin.text2),
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: skin.raise2,
+                    borderRadius: BorderRadius.circular(8),
                   ),
+                  child: Icon(
+                    DesktopIcons.cloud,
+                    size: 15,
+                    color: active ? skin.ok : skin.text3,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.displayName,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${item.provider} · ${item.updatedAt}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _DesktopStorageTag(
+                  label: active ? l10n.adminEnabled : l10n.adminDisabled,
+                  tone: active ? skin.ok : skin.text3,
+                ),
+                const SizedBox(width: 8),
+                DesktopButton(
+                  label: active ? l10n.adminDeactivate : l10n.adminActivate,
+                  variant: DesktopButtonVariant.ghost,
+                  onPressed:
+                      canManage
+                          ? () => ref
+                              .read(adminOperationsActionsProvider)
+                              .updateExternalStorageStatus(
+                                item.id,
+                                active ? 'DISABLED' : 'ACTIVE',
+                              )
+                          : null,
                 ),
               ],
             ),
           ),
-          DesktopTextField(
-            controller: _nameController,
-            label: l10n.adminStorageDisplayName,
-            hint: l10n.adminStorageNameHint,
-            required: true,
-            autofocus: true,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            l10n.adminStorageColumnMountKey,
-            style: DesktopType.fieldLabel(skin.text2),
-          ),
-          const SizedBox(height: 6),
-          if (availableMounts.isEmpty)
-            Text(
-              l10n.adminTrustedMountsEmpty,
-              style: DesktopType.caption(skin.text3),
-            )
-          else
-            DesktopSelect<String>(
-              value: mountKey!,
-              options: [
-                for (final mount in availableMounts)
-                  DesktopSelectOption(
-                    value: mount.mountKey,
-                    label: mount.displayName,
-                    hint: mount.mountKey,
-                  ),
-              ],
-              onChanged: (value) => setState(() => _mountKey = value),
-            ),
-          const SizedBox(height: 14),
-          Text(
-            l10n.adminStorageVisibleTo,
-            style: DesktopType.fieldLabel(skin.text2),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              DesktopChipButton(
-                label: l10n.adminStorageScopeEveryone,
-                selected: _scopeType == 'SYSTEM',
-                onTap: () => setState(() => _scopeType = 'SYSTEM'),
-              ),
-              DesktopChipButton(
-                label: l10n.adminStorageScopeOneUser,
-                selected: _scopeType == 'USER',
-                onTap: () => setState(() => _scopeType = 'USER'),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

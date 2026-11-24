@@ -308,16 +308,23 @@ class _Workspace extends ConsumerWidget {
                   horizontal: 14,
                   vertical: 6,
                 ),
-                color: Color.lerp(skin.bg, skin.warm, 0.22),
+                decoration: BoxDecoration(
+                  color: Color.lerp(skin.bg, skin.warm, 0.22),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: skin.warm.withValues(alpha: 0.40),
+                    ),
+                  ),
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(DesktopIcons.wifiOff, size: 14, color: skin.text),
+                    Icon(DesktopIcons.wifi, size: 14, color: skin.text),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         l10n.desktopOfflineBar,
-                        style: DesktopType.caption(skin.text),
+                        style: DesktopType.secondary(skin.text),
                       ),
                     ),
                   ],
@@ -344,14 +351,31 @@ class _Workspace extends ConsumerWidget {
         Positioned(
           left: 0,
           right: 0,
-          bottom: DesktopMetrics.playerBarBottom,
+          bottom:
+              MediaQuery.sizeOf(context).width <= 700
+                  ? 9
+                  : DesktopMetrics.playerBarBottom,
           child: const DesktopPlayerBar(),
         ),
         const DesktopPanelLayer(),
         const DesktopToasts(),
         const DesktopContextMenu(),
-        if (commandPaletteOpen) const DesktopCommandPalette(),
-        if (shortcutsOpen) const DesktopShortcutsSheet(),
+        // 保持 DesktopPresence 常驻，关闭时才能完整播放 220ms pres-pop-out 退场动画。
+        Positioned.fill(
+          child: DesktopPresence(
+            show: commandPaletteOpen,
+            pop: true,
+            alignment: Alignment.topCenter,
+            child: const Stack(children: [DesktopCommandPalette()]),
+          ),
+        ),
+        Positioned.fill(
+          child: DesktopPresence(
+            show: shortcutsOpen,
+            pop: true,
+            child: const Stack(children: [DesktopShortcutsSheet()]),
+          ),
+        ),
       ],
     );
   }

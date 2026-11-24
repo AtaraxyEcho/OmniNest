@@ -216,13 +216,15 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final filterStatus in DesktopReaderFilter.values)
                 DesktopChipButton(
+                  soft: true,
                   label: switch (filterStatus) {
                     DesktopReaderFilter.all => l10n.desktopFilterAll,
                     DesktopReaderFilter.inProgress =>
@@ -233,18 +235,12 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
                   selected: status == filterStatus,
                   onTap: () => onStatus(filterStatus),
                 ),
-            ],
-          ),
-          if (genres.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                DesktopChipButton(
-                  label: l10n.desktopFilterAll,
-                  selected: genre == null,
-                  onTap: () => onGenre(null),
+              if (genres.isNotEmpty) ...[
+                Container(
+                  width: 1,
+                  height: 16,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  color: skin.line,
                 ),
                 for (final itemGenre in genres.take(10))
                   DesktopChipButton(
@@ -253,8 +249,8 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
                     onTap: () => onGenre(genre == itemGenre ? null : itemGenre),
                   ),
               ],
-            ),
-          ],
+            ],
+          ),
           const SizedBox(height: 8),
           Row(
             children: [

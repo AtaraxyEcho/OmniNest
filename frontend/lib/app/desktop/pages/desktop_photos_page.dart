@@ -21,6 +21,8 @@ import 'package:intl/intl.dart';
 
 import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_import_filter.dart'
+    show DesktopImportModule, importExtensionsFor;
 import 'package:omninest/app/desktop/desktop_photo_transition.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
@@ -44,6 +46,7 @@ import 'package:omninest/app/desktop/widgets/desktop_places_globe.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -69,6 +72,7 @@ part 'desktop_photos_selection.dart';
 part 'desktop_photos_album_picker.dart';
 part 'desktop_photos_album_detail.dart';
 part 'desktop_photos_sections.dart';
+part 'desktop_photos_places_hero.dart';
 part 'desktop_photos_justified.dart';
 part 'desktop_photos_reorder.dart';
 part 'desktop_photos_import_actions.dart';
@@ -420,6 +424,47 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                               }
                             },
                           ),
+                          if (supportsSelection && selectionActive) ...[
+                            () {
+                              final pool =
+                                  _tab == DesktopPhotosTab.favorites
+                                      ? (favorites?.items ??
+                                          const <PhotoItem>[])
+                                      : (page?.items ?? const <PhotoItem>[]);
+                              final allSelected =
+                                  pool.isNotEmpty &&
+                                  pool.every(
+                                    (item) => _selection.contains(item.id),
+                                  );
+                              return DesktopButton(
+                                label:
+                                    allSelected
+                                        ? l10n.desktopFilesClear
+                                        : l10n.filesSelectAll,
+                                icon:
+                                    allSelected
+                                        ? DesktopIcons.close
+                                        : DesktopIcons.check,
+                                variant: DesktopButtonVariant.ghost,
+                                onPressed:
+                                    pool.isEmpty
+                                        ? null
+                                        : () {
+                                          setState(() {
+                                            if (allSelected) {
+                                              _selection.clear();
+                                            } else {
+                                              _selection
+                                                ..clear()
+                                                ..addAll(
+                                                  pool.map((item) => item.id),
+                                                );
+                                            }
+                                          });
+                                        },
+                              );
+                            }(),
+                          ],
                           if (supportsSelection)
                             DesktopButton(
                               label:

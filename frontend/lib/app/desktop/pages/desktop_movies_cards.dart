@@ -197,7 +197,23 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
     final item = widget.item;
+    final progress = ref.watch(
+      movieDashboardProvider.select((async) {
+        final entries = async.asData?.value.continueWatching;
+        if (entries == null) return 0.0;
+        for (final entry in entries) {
+          if (entry.id == item.id && entry.durationSeconds > 0) {
+            return (entry.positionSeconds / entry.durationSeconds).clamp(
+              0.0,
+              1.0,
+            );
+          }
+        }
+        return 0.0;
+      }),
+    );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -216,15 +232,16 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-poster-${item.id}',
               ),
+              DesktopHoverPreview(
+                active: _hovered,
+                imageUrl: item.backdropUrl ?? item.posterUrl,
+              ),
               const _PosterShade(),
               if (item.rating != null)
                 Positioned(
                   top: 12,
                   left: 12,
-                  child: DesktopChip(
-                    '★ ${item.rating!.toStringAsFixed(1)}',
-                    tone: Colors.white,
-                  ),
+                  child: _DarkFrostedRatingChip(rating: item.rating!),
                 ),
               Positioned(
                 left: 14,
@@ -238,7 +255,7 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
                       item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.cardTitle(Colors.white),
+                      style: DesktopType.posterTitle(Colors.white),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -249,7 +266,7 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.caption(
+                      style: DesktopType.secondary(
                         Colors.white.withValues(alpha: 0.75),
                       ),
                     ),
@@ -269,6 +286,18 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
                       ),
                 ),
               ),
+              if (progress > 0.01)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 3,
+                    backgroundColor: Colors.white.withValues(alpha: 0.22),
+                    color: skin.accent,
+                  ),
+                ),
             ],
           ),
         ),
@@ -299,11 +328,44 @@ class _HoverCardPlay extends StatelessWidget {
         ),
         opacity: visible ? 1 : 0,
         alwaysIncludeSemantics: true,
-        child: AnimatedSlide(
+        child: AnimatedScale(
           duration: MotionToken.reduced(context, DesktopMotion.cardSlide),
           curve: DesktopMotion.spring,
-          offset: visible ? Offset.zero : const Offset(0, 0.18),
-          child: _CardPlay(label: label, onTap: onTap),
+          scale: visible ? 1.0 : 0.8,
+          child: AnimatedSlide(
+            duration: MotionToken.reduced(context, DesktopMotion.cardSlide),
+            curve: DesktopMotion.spring,
+            offset: visible ? Offset.zero : const Offset(0, 0.18),
+            child: _CardPlay(label: label, onTap: onTap),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DarkFrostedRatingChip extends StatelessWidget {
+  const _DarkFrostedRatingChip({required this.rating});
+
+  final double rating;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(DesktopMetrics.radiusPill);
+    return DesktopGlassSurface(
+      borderRadius: radius,
+      blur: 10,
+      saturation: 1.2,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.42),
+          borderRadius: radius,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        ),
+        child: Text(
+          '★ ${rating.toStringAsFixed(1)}',
+          style: DesktopType.chip(Colors.white),
         ),
       ),
     );
@@ -386,8 +448,9 @@ class _PosterRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cardWidth = _railPosterWidth(context);
     return SizedBox(
-      height: 340,
+      height: cardWidth * 1.5 + 16,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -395,7 +458,7 @@ class _PosterRail extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 18),
         itemBuilder:
             (context, index) => SizedBox(
-              width: _railPosterWidth(context),
+              width: cardWidth,
               child: DesktopStagger(
                 index: index,
                 child: _PosterCard(item: items[index]),
@@ -413,8 +476,9 @@ class _SeriesRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cardWidth = _railPosterWidth(context);
     return SizedBox(
-      height: 340,
+      height: cardWidth * 1.5 + 16,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -422,7 +486,7 @@ class _SeriesRail extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 18),
         itemBuilder:
             (context, index) => SizedBox(
-              width: _railPosterWidth(context),
+              width: cardWidth,
               child: DesktopStagger(
                 index: index,
                 child: _SeriesPoster(series: items[index]),
@@ -529,15 +593,16 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-series-${series.id}',
               ),
+              DesktopHoverPreview(
+                active: _hovered,
+                imageUrl: series.backdropUrl ?? series.posterUrl,
+              ),
               const _PosterShade(),
               if (series.rating != null)
                 Positioned(
                   top: 12,
                   left: 12,
-                  child: DesktopChip(
-                    '★ ${series.rating!.toStringAsFixed(1)}',
-                    tone: Colors.white,
-                  ),
+                  child: _DarkFrostedRatingChip(rating: series.rating!),
                 ),
               Positioned(
                 left: 14,
@@ -551,14 +616,14 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
                       series.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.cardTitle(Colors.white),
+                      style: DesktopType.posterTitle(Colors.white),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.caption(
+                      style: DesktopType.secondary(
                         Colors.white.withValues(alpha: 0.75),
                       ),
                     ),
@@ -572,7 +637,8 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
                   visible: _hovered,
                   label: l10n.desktopPlayTitle(series.title),
                   onTap:
-                      () => desktopPush(context, '/video/series/${series.id}'),
+                      () =>
+                          unawaited(runDesktopSeriesPlay(context, ref, series)),
                 ),
               ),
             ],
@@ -700,6 +766,7 @@ class _WideCardState extends ConsumerState<_WideCard> {
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-continue-${item.id}',
               ),
+              DesktopHoverPreview(active: _hovered, imageUrl: item.posterUrl),
               const _PosterShade(),
               if (rating != null)
                 Positioned(

@@ -85,17 +85,42 @@ class _DesktopMovieDetailPageState
     final detail = ref.watch(movieDetailProvider(widget.videoItemId));
     final item = detail.asData?.value;
     if (item == null) {
-      return Center(
-        child:
-            detail.hasError
-                ? Text(
-                  failureToast(l10n, l10n.videoRedesignDetail, detail.error!),
-                  style: DesktopType.body(skin.text3),
-                )
-                : const SizedBox(
-                  width: 320,
-                  child: DesktopSkeletonRows(count: 6, avatar: false),
-                ),
+      if (detail.hasError) {
+        return Center(
+          child: Text(
+            failureToast(l10n, l10n.videoRedesignDetail, detail.error!),
+            style: DesktopType.body(skin.text3),
+          ),
+        );
+      }
+      final heroHeight = (MediaQuery.sizeOf(context).height * 0.48).clamp(
+        360.0,
+        500.0,
+      );
+      return SingleChildScrollView(
+        child: DesktopPage(
+          topPadding: DesktopMetrics.pageTopPaddingCompact,
+          staggerChildren: false,
+          children: [
+            const SizedBox(height: 6),
+            DesktopSkeletonBox(
+              height: heroHeight,
+              radius: DesktopMetrics.radiusHero,
+              index: 0,
+            ),
+            const SizedBox(height: 22),
+            const DesktopSkeletonBox(height: 82, radius: 16, index: 1),
+            const SizedBox(height: 22),
+            const DesktopSkeletonBox(
+              width: 260,
+              height: 38,
+              radius: 10,
+              index: 2,
+            ),
+            const SizedBox(height: 20),
+            const DesktopSkeletonRows(count: 4, avatar: false),
+          ],
+        ),
       );
     }
     _syncAmbientCover(item.backdropImageUrl ?? item.posterImageUrl);
@@ -166,7 +191,6 @@ class _DesktopMovieDetailPageState
                     _MovieDetailTab.files => l10n.videoDetailTabFiles,
                     _MovieDetailTab.subtitles => l10n.desktopSeriesSubtitles,
                   },
-              small: true,
             ),
           ),
           const SizedBox(height: 20),
@@ -374,7 +398,11 @@ class _MetaStrip extends StatelessWidget {
     final skin = DesktopSkin.of(context);
     final year = item.releaseDate?.year.toString() ?? '—';
     final cells = <(String, String, String)>[
-      (l10n.videoRating, item.rating?.toStringAsFixed(1) ?? '—', 'TMDB'),
+      (
+        l10n.videoRating,
+        item.rating != null ? '★ ${item.rating!.toStringAsFixed(1)}' : '—',
+        'TMDB',
+      ),
       (l10n.videoYear, year, _kindLabel(item, l10n)),
       (
         l10n.videoDuration,

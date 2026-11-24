@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/motion_token.dart';
@@ -67,23 +69,35 @@ class DesktopCover extends StatelessWidget {
             child: Icon(fallbackIcon, size: iconSize, color: skin.text3),
           ),
         );
+    Widget image;
     if (kind == DesktopCoverKind.reader && readerItemId != null) {
-      return AuthCoverImage(
+      image = AuthCoverImage(
         itemId: readerItemId!,
         coverUrl: url,
         fit: fit,
         borderRadius: borderRadius,
         fallback: fallback,
       );
+    } else {
+      image = PortalMediaThumbnail(
+        imageUrl: url,
+        fallback: fallback,
+        fit: fit,
+        borderRadius: borderRadius,
+        cacheKey: cacheKey,
+        cacheWidth: cacheWidth,
+        cacheHeight: cacheHeight,
+      );
     }
-    return PortalMediaThumbnail(
-      imageUrl: url,
-      fallback: fallback,
-      fit: fit,
-      borderRadius: borderRadius,
-      cacheKey: cacheKey,
-      cacheWidth: cacheWidth,
-      cacheHeight: cacheHeight,
+    final tiltHovered = DesktopTiltHoverScope.of(context);
+    if (!tiltHovered) {
+      return image;
+    }
+    return AnimatedScale(
+      scale: 1.04,
+      duration: DesktopMotion.of(context, DesktopMotion.slow),
+      curve: DesktopMotion.ease,
+      child: image,
     );
   }
 }
@@ -224,12 +238,20 @@ class DesktopReaderBookCover extends StatelessWidget {
     bottomRight: Radius.circular(10),
     bottomLeft: Radius.circular(4),
   );
+  static const _compactRadius = BorderRadius.only(
+    topLeft: Radius.circular(3),
+    topRight: Radius.circular(6),
+    bottomRight: Radius.circular(6),
+    bottomLeft: Radius.circular(3),
+  );
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final hasArt = coverUrl?.isNotEmpty == true;
+    final paper = DesktopPalette.bookToneFor(itemId);
+    final effectiveRadius = compact ? _compactRadius : _radius;
     final subtitle =
         volumeNumber == null
             ? author
@@ -244,10 +266,7 @@ class DesktopReaderBookCover extends StatelessWidget {
           offset: hovered ? const Offset(0.6, 0) : const Offset(-0.6, 0),
           // 原型 `.book-cover .gloss` 使用 1s 过渡；过短会让光带像
           // hover 闪烁，并且在父卡片抬升时露出不连续的边缘。
-          duration: MotionToken.reduced(
-            context,
-            const Duration(milliseconds: 1000),
-          ),
+          duration: MotionToken.reduced(context, DesktopMotion.colorFade),
           curve: DesktopMotion.ease,
           child: SizedBox.expand(
             child: DecoratedBox(
@@ -268,13 +287,20 @@ class DesktopReaderBookCover extends StatelessWidget {
             ),
           ),
         );
-        // 外层仅画阴影；底色、图片、暗色遮罩统一收口至单一 ClipRRect(Clip.antiAlias)，
-        // 彻底移除 antiAliasWithSaveLayer 消除旋转与 3D 倾斜时的斜边像素锯齿。
         return DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: _radius,
+            borderRadius: effectiveRadius,
             boxShadow:
-                hovered
+                compact
+                    ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                        spreadRadius: -6,
+                      ),
+                    ]
+                    : hovered
                     ? [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.7),
@@ -298,10 +324,8 @@ class DesktopReaderBookCover extends StatelessWidget {
                     ],
           ),
           child: ClipRRect(
-            borderRadius: _radius,
+            borderRadius: effectiveRadius,
             clipBehavior: Clip.antiAlias,
-            // Container 才同时支持 decoration 与 foregroundDecoration，
-            // 前景细描边必须与底色/图片同一裁切，避免悬停旋转时出锯齿。
             child: Container(
               decoration: BoxDecoration(
                 color: hasArt ? skin.panelSolid : null,
@@ -312,17 +336,10 @@ class DesktopReaderBookCover extends StatelessWidget {
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            skin.accent.withValues(alpha: large ? 0.38 : 0.32),
-                            Color.lerp(skin.accent, Colors.black, 0.55)!,
+                            paper.tone,
+                            Color.lerp(paper.tone, Colors.black, 0.30)!,
                           ],
                         ),
-              ),
-              foregroundDecoration: BoxDecoration(
-                borderRadius: _radius,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  width: 0.75,
-                ),
               ),
               child: Stack(
                 fit: StackFit.expand,
@@ -335,6 +352,20 @@ class DesktopReaderBookCover extends StatelessWidget {
                       fallbackIcon: DesktopIcons.book,
                       cacheKey: 'desktop-reader-cover-$itemId',
                       iconSize: large ? 28 : 20,
+                    ),
+                  if (hasArt && !compact)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.05),
+                            Colors.black.withValues(alpha: 0.78),
+                          ],
+                          stops: const [0.35, 1.0],
+                        ),
+                      ),
                     ),
                   Positioned(
                     left: 0,
@@ -354,19 +385,16 @@ class DesktopReaderBookCover extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // 有封面图时不再覆满高对比暗色遮罩（书名作者已在卡片下方展示），
-                  // 既彻底消除暗色边缘对比锯齿，又完整呈现原版封面色彩质感。                  if (!compact && !hasArt)
-                  Positioned(
-                    left: 24,
-                    right: 16,
-                    top: 22,
-                    child: ColoredBox(
-                      color: (hasArt ? Colors.white : skin.text).withValues(
-                        alpha: 0.4,
+                  if (!compact && !hasArt)
+                    Positioned(
+                      left: 24,
+                      right: 16,
+                      top: 22,
+                      child: ColoredBox(
+                        color: paper.ink.withValues(alpha: 0.4),
+                        child: const SizedBox(height: 1),
                       ),
-                      child: const SizedBox(height: 1),
                     ),
-                  ),
                   if (isComic && !compact && hasArt)
                     Positioned(
                       top: 12,
@@ -398,7 +426,7 @@ class DesktopReaderBookCover extends StatelessWidget {
                       child: Text(
                         l10n.readerTypeComic,
                         style: DesktopType.micro(
-                          skin.text.withValues(alpha: 0.7),
+                          paper.ink.withValues(alpha: 0.7),
                         ).copyWith(letterSpacing: 1.8),
                       ),
                     ),
@@ -416,9 +444,10 @@ class DesktopReaderBookCover extends StatelessWidget {
                             maxLines: large ? 4 : 3,
                             overflow: TextOverflow.ellipsis,
                             style: DesktopType.coverTitle(
-                              hasArt ? Colors.white : skin.text,
+                              hasArt ? Colors.white : paper.ink,
                               large: large,
                             ).copyWith(
+                              fontWeight: FontWeight.w500,
                               shadows:
                                   hasArt
                                       ? [
@@ -437,8 +466,8 @@ class DesktopReaderBookCover extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: DesktopType.micro(
-                              (hasArt ? Colors.white : skin.text).withValues(
-                                alpha: 0.75,
+                              (hasArt ? Colors.white : paper.ink).withValues(
+                                alpha: hasArt ? 0.85 : 0.75,
                               ),
                             ).copyWith(
                               shadows:

@@ -1,5 +1,393 @@
 part of 'admin_operations_pages.dart';
 
+/// 行内文本框：外部值变化且未聚焦时回灌，避免覆盖正在输入的内容。
+/// 敏感项提供明文/掩码切换眼睛按钮，数值项提供格式校验与单位后缀提示。
+class _ConfigField extends StatefulWidget {
+  const _ConfigField({
+    required this.value,
+    required this.obscure,
+    required this.onChanged,
+    this.numeric = false,
+    this.unitSuffix,
+  });
+
+  final String value;
+  final bool obscure;
+  final ValueChanged<String> onChanged;
+  final bool numeric;
+  final String? unitSuffix;
+
+  @override
+  State<_ConfigField> createState() => _ConfigFieldState();
+}
+
+class _ConfigFieldState extends State<_ConfigField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+  final FocusNode _focus = FocusNode();
+  bool _revealed = false;
+
+  @override
+  void didUpdateWidget(_ConfigField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focus.hasFocus && widget.value != _controller.text) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  bool get _hasInvalidNumber {
+    if (!widget.numeric) return false;
+    final trimmed = _controller.text.trim();
+    if (trimmed.isEmpty) return false;
+    final parsed = num.tryParse(trimmed);
+    return parsed == null || parsed < 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final invalid = _hasInvalidNumber;
+    final field = DesktopTextField(
+      controller: _controller,
+      focusNode: _focus,
+      height: 32,
+      obscure: widget.obscure && !_revealed,
+      onChanged: (next) {
+        if (widget.numeric) setState(() {});
+        widget.onChanged(next);
+      },
+    );
+    return Row(
+      children: [
+        Expanded(
+          child: DecoratedBox(
+            decoration:
+                invalid
+                    ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(
+                        DesktopMetrics.radiusSmall,
+                      ),
+                      border: Border.all(color: skin.bad),
+                    )
+                    : const BoxDecoration(),
+            child: field,
+          ),
+        ),
+        if (widget.unitSuffix != null && widget.unitSuffix!.isNotEmpty) ...[
+          const SizedBox(width: 6),
+          Text(widget.unitSuffix!, style: DesktopType.micro(skin.text3)),
+        ],
+        if (widget.obscure) ...[
+          const SizedBox(width: 4),
+          DesktopIconButton(
+            icon: _revealed ? Icons.visibility_off_outlined : DesktopIcons.eye,
+            size: 28,
+            iconSize: 14,
+            tooltip:
+                _revealed
+                    ? AppLocalizations.of(context).coreHidePassword
+                    : AppLocalizations.of(context).coreShowPassword,
+            onPressed: () => setState(() => _revealed = !_revealed),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 字节数配置专用编辑器（样例 `AdminConfig.tsx` bytes editor）：
+/// 数值输入 + B/KB/MB/GB/TB 单位下拉，实时折算为字节整数字符串提交。
+class _ConfigBytesField extends StatefulWidget {
+  const _ConfigBytesField({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_ConfigBytesField> createState() => _ConfigBytesFieldState();
+}
+
+class _ConfigBytesFieldState extends State<_ConfigBytesField> {
+  static const _units = <({String label, int factor})>[
+    (label: 'B', factor: 1),
+    (label: 'KB', factor: 1024),
+    (label: 'MB', factor: 1024 * 1024),
+    (label: 'GB', factor: 1024 * 1024 * 1024),
+    (label: 'TB', factor: 1024 * 1024 * 1024 * 1024),
+  ];
+
+  late final TextEditingController _controller = TextEditingController();
+  final FocusNode _focus = FocusNode();
+  int _unitIndex = 2;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromBytes(widget.value);
+  }
+
+  @override
+  void didUpdateWidget(_ConfigBytesField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focus.hasFocus && oldWidget.value != widget.value) {
+      _syncFromBytes(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _syncFromBytes(String raw) {
+    final bytes = int.tryParse(raw.trim());
+    if (bytes == null || bytes <= 0) {
+      _unitIndex = 2;
+      _controller.text = raw.trim();
+      return;
+    }
+    var chosen = 0;
+    for (var i = _units.length - 1; i >= 0; i--) {
+      if (bytes >= _units[i].factor && bytes % _units[i].factor == 0) {
+        chosen = i;
+        break;
+      }
+    }
+    _unitIndex = chosen;
+    final scaled = bytes / _units[chosen].factor;
+    _controller.text =
+        scaled == scaled.roundToDouble()
+            ? '${scaled.round()}'
+            : scaled.toStringAsFixed(2);
+  }
+
+  void _emit(String text, int unitIndex) {
+    final numValue = double.tryParse(text.trim());
+    if (numValue == null || numValue < 0) {
+      widget.onChanged(text.trim());
+      return;
+    }
+    final bytes = (numValue * _units[unitIndex].factor).round();
+    widget.onChanged('$bytes');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final parsed = double.tryParse(_controller.text.trim());
+    final invalid =
+        _controller.text.trim().isNotEmpty && (parsed == null || parsed < 0);
+    return Row(
+      children: [
+        Expanded(
+          child: DecoratedBox(
+            decoration:
+                invalid
+                    ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(
+                        DesktopMetrics.radiusSmall,
+                      ),
+                      border: Border.all(color: skin.bad),
+                    )
+                    : const BoxDecoration(),
+            child: DesktopTextField(
+              controller: _controller,
+              focusNode: _focus,
+              height: 32,
+              onChanged: (next) {
+                setState(() {});
+                _emit(next, _unitIndex);
+              },
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        SizedBox(
+          width: 72,
+          child: DesktopSelect<int>(
+            value: _unitIndex,
+            variant: DesktopSelectVariant.small,
+            options: [
+              for (var i = 0; i < _units.length; i++)
+                DesktopSelectOption(value: i, label: _units[i].label),
+            ],
+            onChanged: (next) {
+              setState(() => _unitIndex = next);
+              _emit(_controller.text, next);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 角色多选配置专用编辑器（如 `auth.two-factor.required-roles`）。
+class _ConfigRolesField extends StatelessWidget {
+  const _ConfigRolesField({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected =
+        value
+            .split(',')
+            .map((e) => e.trim().toUpperCase())
+            .where((e) => e.isNotEmpty)
+            .toSet();
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        alignment: WrapAlignment.end,
+        children: [
+          for (final role in AdminRoles.allRoles)
+            DesktopChipButton(
+              label: role,
+              selected: selected.contains(role),
+              onTap: () {
+                final next = Set<String>.from(selected);
+                if (!next.remove(role)) {
+                  next.add(role);
+                }
+                final ordered = AdminRoles.allRoles
+                    .where(next.contains)
+                    .join(',');
+                onChanged(ordered);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+bool _isBytesConfigEntry(AdminConfigEntry entry) {
+  final key = entry.key.toLowerCase();
+  final type = entry.valueType.toUpperCase();
+  return type == 'BYTES' ||
+      key.endsWith('-bytes') ||
+      key.endsWith('.bytes') ||
+      key.contains('max-bytes') ||
+      key.contains('size-bytes');
+}
+
+bool _isRolesConfigEntry(AdminConfigEntry entry) {
+  final key = entry.key.toLowerCase();
+  return key.endsWith('.required-roles') || key.endsWith('-roles');
+}
+
+bool _isNumericConfigEntry(AdminConfigEntry entry) {
+  final type = entry.valueType.toUpperCase();
+  return type == 'INTEGER' ||
+      type == 'INT' ||
+      type == 'LONG' ||
+      type == 'DOUBLE' ||
+      type == 'NUMBER';
+}
+
+String? _configNumericUnit(AdminConfigEntry entry) {
+  final key = entry.key.toLowerCase();
+  if (key.endsWith('-ms') || key.endsWith('-millis')) return 'ms';
+  if (key.endsWith('-seconds') || key.endsWith('.timeout')) return 's';
+  if (key.endsWith('-minutes')) return 'min';
+  if (key.endsWith('-hours')) return 'h';
+  if (key.endsWith('-days')) return 'd';
+  if (key.endsWith('-mb')) return 'MB';
+  return null;
+}
+
+bool _isConfigParentDisabled(
+  AdminConfigEntry entry,
+  List<AdminConfigEntry> all,
+  String Function(AdminConfigEntry) valueOf,
+) {
+  if (entry.key.endsWith('.enabled')) return false;
+  final lastDot = entry.key.lastIndexOf('.');
+  if (lastDot <= 0) return false;
+  final parentKey = '${entry.key.substring(0, lastDot)}.enabled';
+  for (final candidate in all) {
+    if (candidate.key == parentKey) {
+      return valueOf(candidate) == 'false';
+    }
+  }
+  return false;
+}
+
+Widget _buildConfigValueEditor({
+  required AppLocalizations l10n,
+  required DesktopSkin skin,
+  required AdminConfigEntry entry,
+  required String value,
+  required ValueChanged<String> onChanged,
+}) {
+  final isBool = entry.valueType.toUpperCase() == 'BOOLEAN';
+  final choices = entry.allowedValues;
+  if (!entry.editable) {
+    return Text(
+      isBool
+          ? (value == 'true' ? l10n.adminConfigOn : l10n.adminConfigOff)
+          : _configValueSummary(l10n, entry),
+      textAlign: TextAlign.right,
+      style: DesktopType.dense(skin.text2),
+    );
+  }
+  if (isBool) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: DesktopToggle(
+        value: value == 'true',
+        label: entry.key,
+        onChanged: (next) => onChanged(next ? 'true' : 'false'),
+      ),
+    );
+  }
+  if (_isRolesConfigEntry(entry)) {
+    return _ConfigRolesField(value: value, onChanged: onChanged);
+  }
+  if (choices.isNotEmpty && choices.length <= 6) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        alignment: WrapAlignment.end,
+        children: [
+          for (final choice in choices)
+            DesktopChipButton(
+              label: choice,
+              selected: value == choice,
+              onTap: () => onChanged(choice),
+            ),
+        ],
+      ),
+    );
+  }
+  if (_isBytesConfigEntry(entry)) {
+    return _ConfigBytesField(value: value, onChanged: onChanged);
+  }
+  return _ConfigField(
+    value: value,
+    obscure: _isSensitiveConfigEntry(entry),
+    numeric: _isNumericConfigEntry(entry),
+    unitSuffix: _configNumericUnit(entry),
+    onChanged: onChanged,
+  );
+}
+
 /// 配置控制台的历史与复核：从主面板拆出，避免单文件越过 800 行闸门。
 extension _DesktopConfigPanels on _DesktopConfigPanelState {
   Widget _historyCard(AppLocalizations l10n, DesktopSkin skin) {

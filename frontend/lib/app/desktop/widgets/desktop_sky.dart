@@ -27,6 +27,10 @@ DesktopSkyCondition desktopSkyConditionOf({
 }) {
   final code = int.tryParse(iconCode.trim()) ?? 0;
   if (code >= 300 && code <= 399) {
+    // 和风天气 302/303/304 分别为雷阵雨、强雷阵雨与雷阵雨伴有冰雹，需先于小雨分支判定。
+    if (code == 302 || code == 303 || code == 304) {
+      return DesktopSkyCondition.storm;
+    }
     if (code >= 313 || code == 312 || code == 311) {
       return DesktopSkyCondition.rain;
     }

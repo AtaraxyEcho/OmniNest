@@ -42,9 +42,9 @@ class FlutterWindow : public Win32Window {
   // Align the Flutter child view to the current client rect after frameless
   // or fullscreen chrome switches, so no black bands remain.
   void SyncFlutterViewChild();
-  // Fill the client area the Flutter child has not covered yet while the
-  // native modal sizing loop runs, so live resize never exposes white.
-  void PaintSizingGap(HWND hwnd);
+  // Fill the client area the Flutter child has not covered yet while resizing
+  // or maximizing, so live resize / maximize never exposes black or white gaps.
+  void PaintSizingGap(HWND hwnd, bool force = false);
   COLORREF ResolveSizingGapColor() const;
   HBRUSH EnsureSizingGapBrush();
   void ResetSizingBrush();

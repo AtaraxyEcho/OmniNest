@@ -114,6 +114,72 @@ void main() {
     expect(hiddenInStage, isFalse);
   });
 
+  testWidgets('飞行期间查看器子树零逐帧重建，背景与控件通过动画引用驱动', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = AnimationController(
+      vsync: tester,
+      duration: const Duration(milliseconds: 520),
+    );
+    addTearDown(controller.dispose);
+
+    final photo = _photo('p-1');
+    var viewerBuildCount = 0;
+
+    await tester.pumpWidget(
+      _wrapScoped(
+        Stack(
+          children: [
+            Positioned(
+              left: 120,
+              top: 180,
+              width: 240,
+              height: 150,
+              child: DesktopPhotoAnchor(
+                photo: photo,
+                borderRadius: 10,
+                child: const SizedBox.expand(),
+              ),
+            ),
+            Positioned.fill(
+              child: DesktopPhotoViewerTransition(
+                initialPhotoId: 'p-1',
+                animation: controller,
+                child: Builder(
+                  builder: (context) {
+                    viewerBuildCount++;
+                    DesktopPhotoTransitionFlightScope.backdropOpacityOf(
+                      context,
+                    );
+                    DesktopPhotoTransitionFlightScope.chromeOpacityOf(context);
+                    DesktopPhotoTransitionFlightScope.isInFlightOf(context);
+                    return const SizedBox.expand();
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    controller.forward();
+    await tester.pump();
+    final buildsAfterStart = viewerBuildCount;
+
+    // 连续推进 10 帧飞行过程，查看器子树不得因动画进度而逐帧重建。
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    expect(viewerBuildCount, equals(buildsAfterStart));
+
+    await tester.pumpAndSettle();
+    expect(viewerBuildCount, equals(buildsAfterStart + 1));
+  });
+
   testWidgets('查看器翻页后退出时，按当前照片缩回对应卡片位置', (tester) async {
     tester.view.physicalSize = kDesktopViewport;
     tester.view.devicePixelRatio = 1;

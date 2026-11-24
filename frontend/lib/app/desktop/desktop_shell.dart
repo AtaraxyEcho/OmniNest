@@ -5,15 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:go_router/go_router.dart';
 
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
-import 'package:omninest/app/desktop/desktop_ambient.dart';
-import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
-import 'package:omninest/app/desktop/desktop_ambient_mesh.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_layer.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
@@ -30,7 +26,9 @@ import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_boundary.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
+import 'package:omninest/app/desktop/widgets/desktop_track_hue.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_frame.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_popovers.dart';
@@ -47,9 +45,6 @@ import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/music/music_portal.dart';
-import 'package:omninest/features/photos/photo_dashboard.dart';
-import 'package:omninest/features/reader/reader_dashboard.dart';
-import 'package:omninest/features/video/video_dashboard.dart';
 
 part 'desktop_shell_immersive.dart';
 part 'desktop_shell_body.dart';
@@ -519,40 +514,57 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
     final accent = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.accent),
     );
+    final reduceMotion = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.reduceMotion),
+    );
+    final media = MediaQuery.of(context);
+    final effectiveDisableAnimations = reduceMotion || media.disableAnimations;
     final isDark =
         themeMode == ThemeMode.dark ||
         (themeMode == ThemeMode.system &&
-            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+            media.platformBrightness == Brightness.dark);
     final theme = DesktopTheme.resolve(isDark: isDark, accent: accent);
     final bodyTextStyle = DesktopType.body(
       theme.extension<DesktopSkin>()!.text,
     );
 
-    return Theme(
-      data: theme,
-      // 壳层挂在 Router 之上，拿不到路由页的 Material 与 Overlay：
-      // 缺 DefaultTextStyle 时 Text 会继承 WidgetsApp 的兜底样式（黄色
-      // 双下划线），缺 Overlay 时 Tooltip 直接建不起来。两者都在这里补齐。
-      child: DefaultTextStyle(
-        style: bodyTextStyle,
-        child: DesktopSkeletonShimmerScope(
-          child: DesktopToastScope(
-            child: DesktopRouterScope(
-              router: widget.router,
-              child: _DesktopWorkspacePathScope(
-                notifier: _workspacePathNotifier,
-                child: ValueListenableBuilder<String>(
-                  valueListenable: _pathNotifier,
-                  child: widget.child,
-                  builder: (context, path, child) {
-                    return _DesktopShellBody(
-                      path: path,
-                      scaffoldBackgroundColor: theme.scaffoldBackgroundColor,
-                      bodyTextStyle: bodyTextStyle,
-                      workspaceManagedByRouter: widget.workspaceManagedByRouter,
-                      child: child!,
-                    );
-                  },
+    return MediaQuery(
+      data:
+          effectiveDisableAnimations == media.disableAnimations
+              ? media
+              : media.copyWith(disableAnimations: effectiveDisableAnimations),
+      child: AnimatedTheme(
+        data: theme,
+        duration:
+            effectiveDisableAnimations
+                ? Duration.zero
+                : DesktopMotion.themeFade,
+        curve: Curves.ease,
+        // 壳层挂在 Router 之上，拿不到路由页的 Material 与 Overlay：
+        // 缺 DefaultTextStyle 时 Text 会继承 WidgetsApp 的兜底样式（黄色
+        // 双下划线），缺 Overlay 时 Tooltip 直接建不起来。两者都在这里补齐。
+        child: DefaultTextStyle(
+          style: bodyTextStyle,
+          child: DesktopSkeletonShimmerScope(
+            child: DesktopToastScope(
+              child: DesktopRouterScope(
+                router: widget.router,
+                child: _DesktopWorkspacePathScope(
+                  notifier: _workspacePathNotifier,
+                  child: ValueListenableBuilder<String>(
+                    valueListenable: _pathNotifier,
+                    child: widget.child,
+                    builder: (context, path, child) {
+                      return _DesktopShellBody(
+                        path: path,
+                        scaffoldBackgroundColor: theme.scaffoldBackgroundColor,
+                        bodyTextStyle: bodyTextStyle,
+                        workspaceManagedByRouter:
+                            widget.workspaceManagedByRouter,
+                        child: child!,
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -597,21 +609,37 @@ class _DesktopThemeScopeState extends ConsumerState<DesktopThemeScope> {
     final accent = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.accent),
     );
+    final reduceMotion = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.reduceMotion),
+    );
+    final media = MediaQuery.of(context);
+    final effectiveDisableAnimations = reduceMotion || media.disableAnimations;
     final isDark =
         themeMode == ThemeMode.dark ||
         (themeMode == ThemeMode.system &&
-            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+            media.platformBrightness == Brightness.dark);
     final theme = DesktopTheme.resolve(isDark: isDark, accent: accent);
-    return Theme(
-      data: theme,
-      child: DefaultTextStyle(
-        style: DesktopType.body(theme.extension<DesktopSkin>()!.text),
-        child: DesktopSkeletonShimmerScope(
-          child: Material(
-            type: MaterialType.transparency,
-            child: ColoredBox(
-              color: theme.scaffoldBackgroundColor,
-              child: DesktopWindowChrome(child: widget.child),
+    return MediaQuery(
+      data:
+          effectiveDisableAnimations == media.disableAnimations
+              ? media
+              : media.copyWith(disableAnimations: effectiveDisableAnimations),
+      child: AnimatedTheme(
+        data: theme,
+        duration:
+            effectiveDisableAnimations
+                ? Duration.zero
+                : DesktopMotion.themeFade,
+        curve: Curves.ease,
+        child: DefaultTextStyle(
+          style: DesktopType.body(theme.extension<DesktopSkin>()!.text),
+          child: DesktopSkeletonShimmerScope(
+            child: Material(
+              type: MaterialType.transparency,
+              child: ColoredBox(
+                color: theme.scaffoldBackgroundColor,
+                child: DesktopWindowChrome(child: widget.child),
+              ),
             ),
           ),
         ),

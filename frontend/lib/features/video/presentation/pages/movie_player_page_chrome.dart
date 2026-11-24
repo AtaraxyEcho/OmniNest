@@ -13,7 +13,12 @@ extension _MoviePlayerChrome on _MoviePlayerPageState {
         _isMuted = true;
       }
     });
+    _volumeListenable.value = _volume;
     unawaited(_player.setVolume(_volume));
+    _showTopOsd(
+      icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+      label: '${_volume.round()}%',
+    );
   }
 
   void _toggleFullscreen() {
@@ -28,18 +33,19 @@ extension _MoviePlayerChrome on _MoviePlayerPageState {
   }
 
   void _cycleAspectRatio() {
-    final currentIndex = AspectRatioOption.options(context).indexWhere((o) {
+    final options = AspectRatioOption.options(context);
+    final currentIndex = options.indexWhere((o) {
       if (o.isFill) return _isFill;
       if (_isFill) return false;
       if (o.ratio == null) return _aspectRatio == null;
       return _aspectRatio == o.ratio;
     });
-    final nextIndex =
-        (currentIndex + 1) % AspectRatioOption.options(context).length;
-    final next = AspectRatioOption.options(context)[nextIndex];
+    final nextIndex = (currentIndex + 1) % options.length;
+    final next = options[nextIndex];
     _updateState(() {
       _aspectRatio = next.ratio;
       _isFill = next.isFill;
     });
+    _showTopOsd(icon: next.icon, label: next.label);
   }
 }

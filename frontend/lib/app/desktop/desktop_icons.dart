@@ -114,4 +114,6 @@ abstract final class DesktopIcons {
   static const IconData language = Icons.language_rounded;
   static const IconData palette = Icons.palette_outlined;
   static const IconData undo = Icons.undo_rounded;
+  static const IconData east = Icons.east_rounded;
+  static const IconData eyedropper = Icons.colorize_outlined;
 }

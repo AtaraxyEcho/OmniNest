@@ -13,6 +13,7 @@ import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
+import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -42,21 +43,41 @@ class DesktopContinueRail extends ConsumerWidget {
         minHeightFactor: 0.22,
       );
     }
-    final skeleton = SizedBox(
-      height: 340 * 9 / 16 + 16,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(bottom: 12, top: 4),
-        itemCount: 4,
-        separatorBuilder:
-            (context, index) => const SizedBox(width: DesktopMetrics.railGap),
-        itemBuilder:
-            (context, index) => SizedBox(
-              width: 340,
-              child: DesktopSkeletonBox(height: 191, radius: 16, index: index),
-            ),
-      ),
-    );
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final narrow = viewportWidth <= 700;
+    final skeleton =
+        narrow
+            ? SizedBox(
+              height: 260 * 9 / 16 + 16,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(bottom: 12, top: 4),
+                itemCount: 3,
+                separatorBuilder: (context, index) => const SizedBox(width: 19),
+                itemBuilder:
+                    (context, index) => SizedBox(
+                      width: 260,
+                      child: DesktopSkeletonBox(
+                        height: 146,
+                        radius: 8,
+                        index: index,
+                      ),
+                    ),
+              ),
+            )
+            : Row(
+              children: [
+                for (var index = 0; index < 3; index++) ...[
+                  if (index > 0) const SizedBox(width: 19),
+                  Expanded(
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: DesktopSkeletonBox(radius: 8, index: index),
+                    ),
+                  ),
+                ],
+              ],
+            );
     final seenResume = <String>{};
     final resumeIds = <String>{};
     final resumeSeries = <String>{};
@@ -113,32 +134,45 @@ class DesktopContinueRail extends ConsumerWidget {
         onAction: () => context.go(DesktopRoutes.movies),
       );
     } else {
+      final resumeItems = resume.take(3).toList(growable: false);
       final freshItems = fresh
-          .take(math.max(0, 4 - resume.length))
+          .take(math.max(0, 3 - resumeItems.length))
           .toList(growable: false);
-      // 样例 `.rail > *`：每张卡按 `--i * 55ms` 各自入场，不是整条轨道一起淡入。
+      // 样例 `.home .rail`：宽屏三列网格（gap 19），700px 以下切横向滑动。
       final entries = <Widget>[
-        for (var i = 0; i < resume.length; i++)
-          DesktopStagger(index: i, child: _ResumeCard(item: resume[i])),
+        for (var i = 0; i < resumeItems.length; i++)
+          DesktopStagger(index: i, child: _ResumeCard(item: resumeItems[i])),
         for (var i = 0; i < freshItems.length; i++)
           DesktopStagger(
-            index: resume.length + i,
+            index: resumeItems.length + i,
             child: _FreshCard(item: freshItems[i]),
           ),
       ];
-      // 样例 `.wide-card`：`width:340 + aspect-ratio:16/9` → 191.25 高，
-      // 加上下留白 16 就是轨道高度。写死 214 会让卡片比设计稿高 22.75。
-      content = SizedBox(
-        height: 340 * 9 / 16 + 16,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.only(bottom: 12, top: 4),
-          itemCount: entries.length,
-          separatorBuilder:
-              (context, index) => const SizedBox(width: DesktopMetrics.railGap),
-          itemBuilder: (context, index) => entries[index],
-        ),
-      );
+      if (narrow) {
+        content = SizedBox(
+          height: 260 * 9 / 16 + 16,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(bottom: 12, top: 4),
+            itemCount: entries.length,
+            separatorBuilder: (context, index) => const SizedBox(width: 19),
+            itemBuilder:
+                (context, index) => SizedBox(width: 260, child: entries[index]),
+          ),
+        );
+      } else {
+        content = Row(
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) const SizedBox(width: 19),
+              Expanded(
+                child:
+                    i < entries.length ? entries[i] : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        );
+      }
     }
     return DesktopSkeletonSwitcher(
       regionId: 'home-continue-rail',
@@ -347,155 +381,159 @@ class _WideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(16);
-    return SizedBox(
-      width: 340,
-      child: AspectRatio(
-        aspectRatio: 16 / 9,
+    final radius = BorderRadius.circular(8);
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: DesktopTilt(
         child: DesktopHover(
           builder:
               (context, hovered) => GestureDetector(
                 onTap: onTap,
                 onSecondaryTapDown: onSecondaryTapDown,
                 behavior: HitTestBehavior.opaque,
-                child: AnimatedScale(
-                  duration: MotionToken.reduced(context, MotionToken.normal),
-                  curve: MotionToken.curve,
-                  scale: hovered ? 1.015 : 1,
-                  child: Container(
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      boxShadow: hovered ? surface.shadow : null,
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        DesktopCover(
-                          url: imageUrl,
-                          fallbackIcon: DesktopIcons.film,
-                          iconSize: 32,
-                        ),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, Colors.black87],
-                              stops: [0.4, 1.0],
-                            ),
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(borderRadius: radius),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      DesktopCover(
+                        url: imageUrl,
+                        fallbackIcon: DesktopIcons.film,
+                        iconSize: 32,
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.transparent, Colors.black87],
+                            stops: [0.4, 1.0],
                           ),
                         ),
-                        if (badge != null && badge!.isNotEmpty)
-                          Positioned(
-                            left: 12,
-                            top: 12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.56),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.16),
-                                ),
-                              ),
-                              child: Text(
-                                badge!,
-                                style: DesktopType.nano(DesktopPalette.onStage),
-                              ),
-                            ),
-                          ),
+                      ),
+                      if (badge != null && badge!.isNotEmpty)
                         Positioned(
-                          left: 16,
-                          right: 70,
-                          bottom: 16,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.displaySm(
-                                  DesktopPalette.onStage,
-                                ),
+                          left: 12,
+                          top: 12,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.56),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.16),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                caption,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.caption(
-                                  DesktopPalette.onStage.withValues(
-                                    alpha: 0.75,
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
+                            child: Text(
+                              badge!,
+                              style: DesktopType.nano(DesktopPalette.onStage),
+                            ),
                           ),
                         ),
-                        Positioned(
-                          right: 14,
-                          bottom: 14,
-                          child: AnimatedOpacity(
-                            duration: MotionToken.reduced(
-                              context,
-                              MotionToken.fast,
+                      Positioned(
+                        left: 17,
+                        right: 68,
+                        bottom: 18,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.posterTitle(
+                                DesktopPalette.onStage,
+                              ),
                             ),
-                            curve: MotionToken.curve,
-                            opacity: hovered ? 1 : 0,
-                            alwaysIncludeSemantics: true,
-                            child: DesktopHover(
-                              builder:
-                                  (context, playHovered) => GestureDetector(
-                                    onTap: onPlay,
-                                    behavior: HitTestBehavior.opaque,
-                                    child: Tooltip(
-                                      message: playLabel,
-                                      child: Container(
-                                        width: 44,
-                                        height: 44,
-                                        decoration: BoxDecoration(
-                                          color: surface.accent,
-                                          shape: BoxShape.circle,
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black.withValues(
-                                                alpha: 0.5,
-                                              ),
-                                              blurRadius: 24,
-                                              offset: const Offset(0, 10),
-                                              spreadRadius: -6,
+                            const SizedBox(height: 2),
+                            Text(
+                              caption,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.quietMicro(
+                                DesktopPalette.onStage.withValues(alpha: 0.75),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        right: 14,
+                        bottom: 16,
+                        child: AnimatedOpacity(
+                          duration: MotionToken.reduced(
+                            context,
+                            MotionToken.fast,
+                          ),
+                          curve: MotionToken.curve,
+                          opacity: hovered ? 1 : 0,
+                          alwaysIncludeSemantics: true,
+                          child: DesktopHover(
+                            builder:
+                                (context, playHovered) => GestureDetector(
+                                  onTap: onPlay,
+                                  behavior: HitTestBehavior.opaque,
+                                  child: Tooltip(
+                                    message: playLabel,
+                                    child: Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: surface.accent,
+                                        shape: BoxShape.circle,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.5,
                                             ),
-                                          ],
-                                        ),
-                                        child: Icon(
-                                          DesktopIcons.play,
-                                          size: playHovered ? 22 : 20,
-                                          color: surface.accentInk,
-                                        ),
+                                            blurRadius: 24,
+                                            offset: const Offset(0, 10),
+                                            spreadRadius: -6,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Icon(
+                                        DesktopIcons.play,
+                                        size: playHovered ? 20 : 18,
+                                        color: surface.accentInk,
                                       ),
                                     ),
                                   ),
+                                ),
+                          ),
+                        ),
+                      ),
+                      if (progress != null)
+                        Positioned(
+                          left: 17,
+                          right: 17,
+                          bottom: 10,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: SizedBox(
+                              height: 2,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ColoredBox(
+                                    color: Colors.white.withValues(alpha: 0.22),
+                                  ),
+                                  FractionallySizedBox(
+                                    alignment: Alignment.centerLeft,
+                                    widthFactor: progress!.clamp(0.0, 1.0),
+                                    child: ColoredBox(color: surface.accent),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                        if (progress != null)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: DesktopProgress(
-                              fraction: progress!,
-                              color: surface.accent,
-                            ),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),
@@ -577,7 +615,7 @@ class DesktopListeningRow extends ConsumerWidget {
             )
             : LayoutBuilder(
               builder: (context, constraints) {
-                const gap = 16.0;
+                const gap = 14.0;
                 final count = constraints.maxWidth < 420 ? 3 : 4;
                 final side = (constraints.maxWidth - gap * (count - 1)) / count;
                 return Wrap(
@@ -587,78 +625,147 @@ class DesktopListeningRow extends ConsumerWidget {
                     for (final track in tracks.take(count))
                       SizedBox(
                         width: side,
-                        child: DesktopHoverLift(
-                          onTap:
-                              () => ref
-                                  .read(musicPortalActionsProvider)
-                                  .playTrackById(track.id),
-                          onSecondaryTap:
-                              () => ref
-                                  .read(desktopShellProvider.notifier)
-                                  .showDetail(
-                                    DesktopDetailData(
-                                      id: 'track:${track.id}',
-                                      kind: 'track',
-                                      title: track.title,
-                                      subtitle:
-                                          '${track.artistName} · ${track.albumTitle}',
-                                      imageUrl: track.coverUrl,
-                                      squareArt: true,
-                                      factsLabel: l10n.desktopNavMusic,
-                                      primary: DesktopDetailAction(
-                                        label: l10n.desktopPlay,
-                                        icon: DesktopIcons.play,
-                                        onPressed:
-                                            (ctx, r) => r
-                                                .read(
-                                                  musicPortalActionsProvider,
-                                                )
-                                                .playTrackById(track.id),
-                                      ),
-                                    ),
+                        child: DesktopHover(
+                          builder:
+                              (context, hovered) => GestureDetector(
+                                onTap:
+                                    () => ref
+                                        .read(musicPortalActionsProvider)
+                                        .playTrackById(track.id),
+                                onSecondaryTap:
+                                    () => ref
+                                        .read(desktopShellProvider.notifier)
+                                        .showDetail(
+                                          DesktopDetailData(
+                                            id: 'track:${track.id}',
+                                            kind: 'track',
+                                            title: track.title,
+                                            subtitle:
+                                                '${track.artistName} · ${track.albumTitle}',
+                                            imageUrl: track.coverUrl,
+                                            squareArt: true,
+                                            factsLabel: l10n.desktopNavMusic,
+                                            primary: DesktopDetailAction(
+                                              label: l10n.desktopPlay,
+                                              icon: DesktopIcons.play,
+                                              onPressed:
+                                                  (ctx, r) => r
+                                                      .read(
+                                                        musicPortalActionsProvider,
+                                                      )
+                                                      .playTrackById(track.id),
+                                            ),
+                                          ),
+                                        ),
+                                child: AnimatedContainer(
+                                  duration: DesktopMotion.of(
+                                    context,
+                                    DesktopMotion.soft,
                                   ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AspectRatio(
-                                aspectRatio: 1,
-                                child: Container(
-                                  clipBehavior: Clip.antiAlias,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: skin.shadow.first.color,
-                                        blurRadius: 30,
-                                        offset: const Offset(0, 14),
-                                        spreadRadius: -12,
+                                  curve: DesktopMotion.ease,
+                                  transform: Matrix4.translationValues(
+                                    0,
+                                    hovered ? -3 : 0,
+                                    0,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AspectRatio(
+                                        aspectRatio: 1,
+                                        child: AnimatedContainer(
+                                          duration: DesktopMotion.of(
+                                            context,
+                                            DesktopMotion.soft,
+                                          ),
+                                          curve: DesktopMotion.ease,
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              7,
+                                            ),
+                                            boxShadow:
+                                                hovered
+                                                    ? [
+                                                      BoxShadow(
+                                                        color: Colors.black.withValues(
+                                                          alpha: skin.isDark ? 0.45 : 0.18,
+                                                        ),
+                                                        blurRadius: 24,
+                                                        offset: const Offset(0, 10),
+                                                        spreadRadius: -8,
+                                                      ),
+                                                    ]
+                                                    : null,
+                                          ),
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(7),
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                AnimatedScale(
+                                                  scale: hovered ? 1.04 : 1.0,
+                                                  duration: DesktopMotion.of(context, DesktopMotion.dock),
+                                                  curve: DesktopMotion.ease,
+                                                  child: DesktopCover(
+                                                    url: track.listCoverUrl ?? track.coverUrl,
+                                                    kind: DesktopCoverKind.music,
+                                                    fallbackIcon: DesktopIcons.music,
+                                                    cacheKey: 'desktop-home-${track.id}',
+                                                  ),
+                                                ),
+                                                Positioned(
+                                                  right: 8,
+                                                  bottom: 8,
+                                                  child: AnimatedOpacity(
+                                                    duration: DesktopMotion.of(context, DesktopMotion.fast),
+                                                    opacity: hovered ? 1 : 0,
+                                                    alwaysIncludeSemantics: true,
+                                                    child: AnimatedScale(
+                                                      duration: DesktopMotion.of(context, DesktopMotion.soft),
+                                                      curve: DesktopMotion.spring,
+                                                      scale: hovered ? 1.0 : 0.8,
+                                                      child: Container(
+                                                        width: 34,
+                                                        height: 34,
+                                                        decoration: BoxDecoration(
+                                                          color: skin.accent,
+                                                          shape: BoxShape.circle,
+                                                        ),
+                                                        child: Icon(
+                                                          DesktopIcons.play,
+                                                          size: 15,
+                                                          color: skin.accentInk,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        track.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.quietLink(
+                                          hovered ? skin.accent : skin.text,
+                                        ).copyWith(fontWeight: FontWeight.w500),
+                                      ),
+                                      Text(
+                                        track.artistName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.quietMicro(skin.text3),
                                       ),
                                     ],
                                   ),
-                                  child: DesktopCover(
-                                    url: track.listCoverUrl ?? track.coverUrl,
-                                    kind: DesktopCoverKind.music,
-                                    fallbackIcon: DesktopIcons.music,
-                                    cacheKey: 'desktop-home-${track.id}',
-                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              Text(
-                                track.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.denseStrong(skin.text),
-                              ),
-                              Text(
-                                track.artistName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.caption(skin.text3),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                   ],

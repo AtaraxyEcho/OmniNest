@@ -16,6 +16,8 @@ import 'package:omninest/app/desktop/pages/desktop_series_detail_actions.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_hover_preview.dart';
 import 'package:omninest/app/desktop/widgets/desktop_media_import_dialog.dart'
     show
         DesktopMediaImportKind,
@@ -174,6 +176,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
     required List<MovieSeries> series,
     required List<MovieSeries> anime,
     required List<MovieVideoItem> favorites,
+    required List<MovieSeries> favoriteSeries,
     required List<MovieWatchHistory> history,
     required List<MovieContinueWatching> continueWatching,
     required List<MovieVideoItem> watchlistItems,
@@ -188,7 +191,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       DesktopMoviesTab.movies => movies.isEmpty,
       DesktopMoviesTab.series => series.isEmpty,
       DesktopMoviesTab.anime => anime.isEmpty,
-      DesktopMoviesTab.favorites => favorites.isEmpty,
+      DesktopMoviesTab.favorites => favorites.isEmpty && favoriteSeries.isEmpty,
       DesktopMoviesTab.watchlist => watchlistItems.isEmpty,
       DesktopMoviesTab.history => history.isEmpty,
     };
@@ -425,6 +428,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
             ? center.movies
             : recentMovies;
     final favorites = center?.favoriteItems ?? const <MovieVideoItem>[];
+    final favoriteSeries = center?.favoriteSeries ?? const <MovieSeries>[];
     final history = center?.watchHistory ?? const <MovieWatchHistory>[];
     final anime = center?.animeSeries ?? const <MovieSeries>[];
     final watchlistItems = ref.watch(movieWatchlistProvider);
@@ -439,7 +443,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       DesktopMoviesTab.movies => movies.length,
       DesktopMoviesTab.series => series.length,
       DesktopMoviesTab.anime => anime.length,
-      DesktopMoviesTab.favorites => favorites.length,
+      DesktopMoviesTab.favorites => favorites.length + favoriteSeries.length,
       DesktopMoviesTab.watchlist => watchlistItems.length,
       DesktopMoviesTab.history => history.length,
       DesktopMoviesTab.forYou => movies.length,
@@ -618,8 +622,14 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
         ),
         if (!initialLoading && _tab == DesktopMoviesTab.movies)
           _PosterSliverGrid(items: _sorted(movies)),
-        if (!initialLoading && _tab == DesktopMoviesTab.favorites)
+        if (!initialLoading &&
+            _tab == DesktopMoviesTab.favorites &&
+            favorites.isNotEmpty)
           _PosterSliverGrid(items: _sorted(favorites)),
+        if (!initialLoading &&
+            _tab == DesktopMoviesTab.favorites &&
+            favoriteSeries.isNotEmpty)
+          _SeriesSliverGrid(items: _sortedSeries(favoriteSeries)),
         if (!initialLoading && _tab == DesktopMoviesTab.watchlist)
           _PosterSliverGrid(items: _sorted(watchlistItems)),
         if (!initialLoading && _tab == DesktopMoviesTab.series)
@@ -634,6 +644,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
               series: series,
               anime: anime,
               favorites: favorites,
+              favoriteSeries: favoriteSeries,
               history: history,
               continueWatching: continueWatching,
               watchlistItems: watchlistItems,
@@ -757,41 +768,6 @@ class _Head extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _SortRow extends StatelessWidget {
-  const _SortRow({required this.sort, required this.onSort});
-
-  final _MoviesSort sort;
-  final ValueChanged<_MoviesSort> onSort;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final l10n = AppLocalizations.of(context);
-    final labels = <_MoviesSort, String>{
-      _MoviesSort.recent: l10n.desktopSortRecent,
-      _MoviesSort.rating: l10n.desktopSortRating,
-      _MoviesSort.year: l10n.desktopSortYear,
-    };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Row(
-        children: [
-          Icon(DesktopIcons.sort, size: 15, color: skin.text3),
-          const SizedBox(width: 6),
-          for (final value in _MoviesSort.values) ...[
-            DesktopChipButton(
-              label: labels[value] ?? '',
-              selected: sort == value,
-              onTap: () => onSort(value),
-            ),
-            const SizedBox(width: 6),
-          ],
-        ],
-      ),
     );
   }
 }

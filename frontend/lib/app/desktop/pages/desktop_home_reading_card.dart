@@ -24,36 +24,36 @@ class DesktopReadingCard extends ConsumerWidget {
       );
     }
     final skeleton = Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: skin.panel,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: skin.line),
       ),
       child: const Row(
         children: [
           SizedBox(
-            width: 116,
+            width: 79,
             child: AspectRatio(
               aspectRatio: 2 / 3,
-              child: DesktopSkeletonBox(radius: 8),
+              child: DesktopSkeletonBox(radius: 5),
             ),
           ),
-          SizedBox(width: 22),
+          SizedBox(width: 20),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                DesktopSkeletonBox(width: 120, height: 10),
-                SizedBox(height: 10),
-                DesktopSkeletonBox(width: 210, height: 22),
+                DesktopSkeletonBox(width: 100, height: 9),
                 SizedBox(height: 8),
-                DesktopSkeletonBox(width: 130, height: 12),
-                SizedBox(height: 16),
-                DesktopSkeletonBox(height: 5, radius: 3),
-                SizedBox(height: 18),
-                DesktopSkeletonBox(width: 104, height: 34),
+                DesktopSkeletonBox(width: 190, height: 22),
+                SizedBox(height: 6),
+                DesktopSkeletonBox(width: 110, height: 11),
+                SizedBox(height: 12),
+                DesktopSkeletonBox(height: 4, radius: 2),
+                SizedBox(height: 14),
+                DesktopSkeletonBox(width: 96, height: 28),
               ],
             ),
           ),
@@ -72,6 +72,7 @@ class DesktopReadingCard extends ConsumerWidget {
       final progress = (book.progressPercent ?? 0) / 100;
       final tone = DesktopPalette.bookToneFor(book.id);
       content = DesktopHover(
+        cursor: SystemMouseCursors.click,
         builder:
             (context, hovered) => GestureDetector(
               onTap: () => context.push(DesktopRoutes.bookDetail(book.id)),
@@ -79,17 +80,43 @@ class DesktopReadingCard extends ConsumerWidget {
               child: AnimatedContainer(
                 duration: MotionToken.reduced(context, MotionToken.normal),
                 curve: MotionToken.curve,
-                padding: const EdgeInsets.all(20),
+                transform: Matrix4.translationValues(0, hovered ? -3 : 0, 0),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: skin.panel,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: hovered ? skin.line2 : skin.line),
+                  color:
+                      hovered
+                          ? Color.lerp(skin.panel, skin.accent, 0.03)!
+                          : skin.panel,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: hovered ? skin.line2 : skin.line,
+                  ),
+                  boxShadow:
+                      hovered
+                          ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: skin.isDark ? 0.35 : 0.10,
+                              ),
+                              blurRadius: 24,
+                              offset: const Offset(0, 12),
+                              spreadRadius: -10,
+                            ),
+                          ]
+                          : null,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    SizedBox(
-                      width: 116,
+                    AnimatedContainer(
+                      duration: DesktopMotion.of(context, DesktopMotion.soft),
+                      curve: DesktopMotion.spring,
+                      transform: Matrix4.translationValues(
+                        0,
+                        hovered ? -2 : 0,
+                        0,
+                      ),
+                      width: 92,
                       child: AspectRatio(
                         aspectRatio: 2 / 3,
                         child:
@@ -100,8 +127,8 @@ class DesktopReadingCard extends ConsumerWidget {
                                   readerItemId: book.id,
                                   fallbackIcon: DesktopIcons.book,
                                   borderRadius: const BorderRadius.horizontal(
-                                    left: Radius.circular(4),
-                                    right: Radius.circular(10),
+                                    left: Radius.circular(2),
+                                    right: Radius.circular(5),
                                   ),
                                 )
                                 : DesktopPaperCover(
@@ -113,25 +140,30 @@ class DesktopReadingCard extends ConsumerWidget {
                                 ),
                       ),
                     ),
-                    const SizedBox(width: 22),
+                    const SizedBox(width: 20),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if ((book.currentChapterTitle ?? '').isNotEmpty)
-                            DesktopEyebrow(
-                              l10n.desktopChapterLabel(
-                                book.currentChapterTitle!,
-                              ),
+                            Text(
+                              l10n
+                                  .desktopChapterLabel(
+                                    book.currentChapterTitle!,
+                                  )
+                                  .toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.quietMicro(skin.text3),
                             ),
                           Padding(
-                            padding: const EdgeInsets.only(top: 6),
+                            padding: const EdgeInsets.only(top: 5),
                             child: Text(
                               book.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: DesktopType.displaySm(skin.text),
+                              style: DesktopType.quietCardTitle(skin.text),
                             ),
                           ),
                           if ((book.authorName ?? '').isNotEmpty)
@@ -141,11 +173,11 @@ class DesktopReadingCard extends ConsumerWidget {
                                 book.authorName!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: DesktopType.dense(skin.text2),
+                                style: DesktopType.quietLink(skin.text2),
                               ),
                             ),
                           Padding(
-                            padding: const EdgeInsets.only(top: 14, bottom: 16),
+                            padding: const EdgeInsets.only(top: 12, bottom: 14),
                             child: DesktopProgress(
                               fraction: progress,
                               label: l10n.desktopProgressPercent(

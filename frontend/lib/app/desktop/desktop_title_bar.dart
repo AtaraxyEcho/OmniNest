@@ -10,6 +10,7 @@ import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
@@ -18,6 +19,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/files/application/media_import_queue_controller.dart';
@@ -58,16 +60,26 @@ class DesktopTitleBar extends ConsumerWidget {
         (themeMode == ThemeMode.system &&
             MediaQuery.platformBrightnessOf(context) == Brightness.dark);
 
-    // 无边框窗口没有系统标题栏可拖：整条标题栏自己当拖拽区，
-    // 双击按 Windows 惯例切换最大化。子按钮仍拿到自己的点击（手势竞技场里
-    // 按钮的 tap 优先，拖动只在空白处成立）。
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final veryNarrow = viewportWidth <= 700;
+    final mediumNarrow = viewportWidth <= 950;
+    final barHeight =
+        veryNarrow
+            ? DesktopMetrics.titleBarNarrowHeight
+            : DesktopMetrics.titleBarHeight;
+    final leftPad =
+        isMacOS ? (isFullscreen ? 16.0 : 76.0) : (veryNarrow ? 16.0 : 26.0);
+
+    // 样例 `quiet.css:18-24, 185`：静谧 62px 顶栏（窄屏 55px），哑光底色；
+    // 仅壁纸开启时叠加半透明磨砂，避免常态糊化与厚重感。
     final bar = Container(
-      height: DesktopMetrics.titleBarHeight,
+      height: barHeight,
       decoration: BoxDecoration(
-        color: skin.bg.withValues(alpha: 0.38),
+        color: backdropActive ? skin.bg.withValues(alpha: 0.38) : skin.chrome,
         border: Border(bottom: BorderSide(color: skin.line)),
       ),
-      padding: EdgeInsets.only(left: isMacOS ? (isFullscreen ? 0 : 76) : 14),
+      padding: EdgeInsets.only(left: leftPad),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact =
@@ -75,6 +87,9 @@ class DesktopTitleBar extends ConsumerWidget {
           final left = _TitleBarLeft(
             l10n: l10n,
             history: history,
+            compactBrand: veryNarrow,
+            compactMargin: compact,
+            hideNavButtons: mediumNarrow,
             onToggleSidebar: shellController.toggleSidebar,
             onBack: () {
               final target = historyController.back();
@@ -92,6 +107,7 @@ class DesktopTitleBar extends ConsumerWidget {
           final search = _SearchPill(
             key: const ValueKey<String>('desktop-titlebar-search'),
             label: l10n.desktopSearchPill,
+            hideKbd: veryNarrow,
             onTap: shellController.toggleCommandPalette,
           );
           final right = _TitleBarRight(
@@ -101,6 +117,8 @@ class DesktopTitleBar extends ConsumerWidget {
             isDark: isDark,
             running: running,
             unread: unread,
+            hideTasks: mediumNarrow,
+            hideSecondaryButtons: veryNarrow,
             onToggleTheme:
                 () => ref
                     .read(appearanceControllerProvider.notifier)
@@ -114,16 +132,21 @@ class DesktopTitleBar extends ConsumerWidget {
                 () => shellController.togglePanel(DesktopPanel.account),
           );
 
-          // `desktop.css:174` 的宽屏网格是 1fr / 280–520px / 1fr。
-          // 左右内容宽度不同也必须保持搜索中心在窗口中心；窄窗则按
-          // `desktop.css:500` 收成 auto / 1fr / auto，避免按钮挤压搜索。
+          // 样例 `quiet.css:18, 98`：1fr / minmax(240, 420) / 1fr (gap 18)；
+          // <=1180px 切换为 auto / minmax(160, 1fr) / auto (gap 15)。
+          final gap = veryNarrow ? 10.0 : (compact ? 15.0 : 18.0);
           return compact
               ? Row(
                 children: [
                   left,
-                  const SizedBox(width: 10),
-                  Expanded(child: search),
-                  const SizedBox(width: 10),
+                  SizedBox(width: gap),
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 160),
+                      child: search,
+                    ),
+                  ),
+                  SizedBox(width: gap),
                   right,
                 ],
               )
@@ -132,17 +155,15 @@ class DesktopTitleBar extends ConsumerWidget {
                   Expanded(
                     child: Align(alignment: Alignment.centerLeft, child: left),
                   ),
-                  Expanded(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minWidth: 280,
-                          maxWidth: 520,
-                        ),
-                        child: search,
-                      ),
+                  SizedBox(width: gap),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 240,
+                      maxWidth: 420,
                     ),
+                    child: search,
                   ),
+                  SizedBox(width: gap),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerRight,
@@ -171,12 +192,15 @@ class DesktopTitleBar extends ConsumerWidget {
                       .read(windowChromeControllerProvider.notifier)
                       .toggleMaximize()
               : null,
-      child: DesktopGlassSurface(
-        borderRadius: BorderRadius.zero,
-        blur: 26,
-        saturation: 1.4,
-        child: bar,
-      ),
+      child:
+          backdropActive
+              ? DesktopGlassSurface(
+                borderRadius: BorderRadius.zero,
+                blur: 26,
+                saturation: 1.4,
+                child: bar,
+              )
+              : bar,
     );
   }
 }
@@ -185,6 +209,9 @@ class _TitleBarLeft extends StatelessWidget {
   const _TitleBarLeft({
     required this.l10n,
     required this.history,
+    required this.compactBrand,
+    required this.compactMargin,
+    required this.hideNavButtons,
     required this.onToggleSidebar,
     required this.onBack,
     required this.onForward,
@@ -192,6 +219,9 @@ class _TitleBarLeft extends StatelessWidget {
 
   final AppLocalizations l10n;
   final DesktopHistory history;
+  final bool compactBrand;
+  final bool compactMargin;
+  final bool hideNavButtons;
   final VoidCallback onToggleSidebar;
   final VoidCallback onBack;
   final VoidCallback onForward;
@@ -201,27 +231,35 @@ class _TitleBarLeft extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(right: 8),
-          child: DesktopBrandLockup(),
+        Padding(
+          padding: EdgeInsets.only(right: compactMargin ? 10 : 28),
+          child: DesktopBrandLockup(compact: compactBrand),
         ),
-        DesktopIconButton(
-          icon: DesktopIcons.sidebar,
-          tooltip: '${l10n.desktopToggleSidebar} (Ctrl+B)',
-          onPressed: onToggleSidebar,
-        ),
-        const SizedBox(width: 3),
-        DesktopIconButton(
-          icon: DesktopIcons.left,
-          tooltip: '${l10n.desktopBack} (Alt+←)',
-          onPressed: history.canGoBack ? onBack : null,
-        ),
-        const SizedBox(width: 3),
-        DesktopIconButton(
-          icon: DesktopIcons.chevron,
-          tooltip: '${l10n.desktopForward} (Alt+→)',
-          onPressed: history.canGoForward ? onForward : null,
-        ),
+        if (!hideNavButtons) ...[
+          DesktopIconButton(
+            icon: DesktopIcons.sidebar,
+            size: 25,
+            iconSize: 17,
+            tooltip: '${l10n.desktopToggleSidebar} (Ctrl+B)',
+            onPressed: onToggleSidebar,
+          ),
+          const SizedBox(width: 3),
+          DesktopIconButton(
+            icon: DesktopIcons.left,
+            size: 25,
+            iconSize: 17,
+            tooltip: '${l10n.desktopBack} (Alt+←)',
+            onPressed: history.canGoBack ? onBack : null,
+          ),
+          const SizedBox(width: 3),
+          DesktopIconButton(
+            icon: DesktopIcons.chevron,
+            size: 25,
+            iconSize: 17,
+            tooltip: '${l10n.desktopForward} (Alt+→)',
+            onPressed: history.canGoForward ? onForward : null,
+          ),
+        ],
       ],
     );
   }
@@ -235,6 +273,8 @@ class _TitleBarRight extends StatelessWidget {
     required this.isDark,
     required this.running,
     required this.unread,
+    required this.hideTasks,
+    required this.hideSecondaryButtons,
     required this.onToggleTheme,
     required this.onToggleTasks,
     required this.onToggleNotifications,
@@ -248,6 +288,8 @@ class _TitleBarRight extends StatelessWidget {
   final bool isDark;
   final int running;
   final int unread;
+  final bool hideTasks;
+  final bool hideSecondaryButtons;
   final VoidCallback onToggleTheme;
   final VoidCallback onToggleTasks;
   final VoidCallback onToggleNotifications;
@@ -257,59 +299,74 @@ class _TitleBarRight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        DesktopIconButton(
-          icon: DesktopIcons.moon,
-          glyph: _ThemeGlyph(isDark: isDark),
-          tooltip: l10n.desktopToggleTheme,
-          onPressed: onToggleTheme,
-        ),
-        const SizedBox(width: 3),
-        DesktopIconButton(
-          icon: DesktopIcons.tasks,
-          tooltip: l10n.desktopBackgroundTasks,
-          active: activePanel == DesktopPanel.tasks,
-          badge: running,
-          badgeColor: running > 0 ? skin.warm : null,
-          onPressed: onToggleTasks,
-        ),
-        const SizedBox(width: 3),
-        DesktopIconButton(
-          icon: DesktopIcons.bell,
-          tooltip: l10n.desktopNotifications,
-          active: activePanel == DesktopPanel.notifications,
-          badge: unread,
-          onPressed: onToggleNotifications,
-        ),
-        const SizedBox(width: 3),
-        DesktopIconButton(
-          icon: DesktopIcons.panel,
-          tooltip: '${l10n.desktopDetailsPanel} (Ctrl+.)',
-          active: dockOpen,
-          onPressed: onToggleDock,
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: _AvatarButton(
-            key: const ValueKey<String>('desktop-account-button'),
-            active: activePanel == DesktopPanel.account,
-            onTap: onToggleAccount,
+    final showWinControls =
+        isDesktopPlatform && defaultTargetPlatform != TargetPlatform.macOS;
+    final gap = hideSecondaryButtons ? 0.0 : 7.0;
+    return Padding(
+      padding: EdgeInsets.only(
+        right: showWinControls ? 0 : (hideSecondaryButtons ? 8 : 22),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DesktopIconButton(
+            icon: DesktopIcons.moon,
+            iconSize: 17,
+            glyph: _ThemeGlyph(isDark: isDark),
+            tooltip: l10n.desktopToggleTheme,
+            onPressed: onToggleTheme,
           ),
-        ),
-        if (isDesktopPlatform &&
-            defaultTargetPlatform != TargetPlatform.macOS) ...[
-          const SizedBox(width: 4),
-          const DesktopWindowControls(),
+          if (!hideSecondaryButtons) ...[
+            if (!hideTasks) ...[
+              SizedBox(width: gap),
+              DesktopIconButton(
+                icon: DesktopIcons.tasks,
+                iconSize: 17,
+                tooltip: l10n.desktopBackgroundTasks,
+                active: activePanel == DesktopPanel.tasks,
+                badge: running,
+                badgeColor: running > 0 ? skin.warm : null,
+                onPressed: onToggleTasks,
+              ),
+            ],
+            SizedBox(width: gap),
+            DesktopIconButton(
+              icon: DesktopIcons.bell,
+              iconSize: 17,
+              tooltip: l10n.desktopNotifications,
+              active: activePanel == DesktopPanel.notifications,
+              badge: unread,
+              onPressed: onToggleNotifications,
+            ),
+            SizedBox(width: gap),
+            DesktopIconButton(
+              icon: DesktopIcons.panel,
+              iconSize: 17,
+              tooltip: '${l10n.desktopDetailsPanel} (Ctrl+.)',
+              active: dockOpen,
+              onPressed: onToggleDock,
+            ),
+          ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: _AvatarButton(
+              key: const ValueKey<String>('desktop-account-button'),
+              active: activePanel == DesktopPanel.account,
+              onTap: onToggleAccount,
+            ),
+          ),
+          if (showWinControls) ...[
+            const SizedBox(width: 4),
+            const DesktopWindowControls(),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
 
 /// 主题图标交接（样例 `.theme-ico`）：日月同栈，一个转 90° 缩到 0.3 退场，
-/// 另一个从反方向转回来，600ms 弹簧。
+/// 另一个从反方向转回来，600ms 弹簧 + 350ms 透明过渡。
 class _ThemeGlyph extends StatelessWidget {
   const _ThemeGlyph({required this.isDark});
 
@@ -318,33 +375,33 @@ class _ThemeGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final duration = DesktopMotion.of(context, DesktopMotion.soft);
+    final spinDuration = DesktopMotion.of(context, DesktopMotion.themeGlyph);
+    final fadeDuration = DesktopMotion.of(
+      context,
+      DesktopMotion.themeGlyphOpacity,
+    );
     Widget layer(IconData icon, bool visible, double hiddenTurns) {
       return AnimatedOpacity(
-        duration: duration,
+        duration: fadeDuration,
         opacity: visible ? 1 : 0,
         alwaysIncludeSemantics: true,
         child: AnimatedRotation(
-          duration: duration,
+          duration: spinDuration,
           curve: DesktopMotion.spring,
           turns: visible ? 0 : hiddenTurns,
           child: AnimatedScale(
-            duration: duration,
+            duration: spinDuration,
             curve: DesktopMotion.spring,
             scale: visible ? 1 : 0.3,
-            child: Icon(
-              icon,
-              size: DesktopMetrics.iconSmall + 1,
-              color: skin.text2,
-            ),
+            child: Icon(icon, size: 17, color: skin.text2),
           ),
         ),
       );
     }
 
     return SizedBox(
-      width: DesktopMetrics.iconSmall + 1,
-      height: DesktopMetrics.iconSmall + 1,
+      width: 17,
+      height: 17,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -357,21 +414,28 @@ class _ThemeGlyph extends StatelessWidget {
 }
 
 class _SearchPill extends StatelessWidget {
-  const _SearchPill({required this.label, required this.onTap, super.key});
+  const _SearchPill({
+    required this.label,
+    required this.onTap,
+    this.hideKbd = false,
+    super.key,
+  });
 
   final String label;
   final VoidCallback onTap;
+  final bool hideKbd;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final radius = BorderRadius.circular(DesktopMetrics.radiusSearchPill);
     return DesktopHover(
       builder:
           (context, hovered) => GestureDetector(
             onTap: onTap,
             behavior: HitTestBehavior.opaque,
             child: DesktopOutsetShadow(
-              borderRadius: BorderRadius.circular(DesktopMetrics.radiusButton),
+              borderRadius: radius,
               shadows:
                   hovered
                       ? [
@@ -385,13 +449,11 @@ class _SearchPill extends StatelessWidget {
               child: AnimatedContainer(
                 duration: MotionToken.reduced(context, MotionToken.fast),
                 curve: MotionToken.curve,
-                height: 32,
+                height: 33,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
                   color: hovered ? skin.raise2 : skin.raise,
-                  borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusButton,
-                  ),
+                  borderRadius: radius,
                   border: Border.all(color: hovered ? skin.line2 : skin.line),
                 ),
                 child: Row(
@@ -407,45 +469,22 @@ class _SearchPill extends StatelessWidget {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.dense(
+                        style: DesktopType.searchPill(
                           hovered ? skin.text2 : skin.text3,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    _Kbd(label: 'Ctrl'),
-                    const SizedBox(width: 3),
-                    _Kbd(label: 'K'),
+                    if (!hideKbd) ...[
+                      const SizedBox(width: 8),
+                      const DesktopKbd('Ctrl'),
+                      const SizedBox(width: 3),
+                      const DesktopKbd('K'),
+                    ],
                   ],
                 ),
               ),
             ),
           ),
-    );
-  }
-}
-
-class _Kbd extends StatelessWidget {
-  const _Kbd({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: skin.raise,
-        borderRadius: BorderRadius.circular(5),
-        border: Border(
-          top: BorderSide(color: skin.line2),
-          left: BorderSide(color: skin.line2),
-          right: BorderSide(color: skin.line2),
-          bottom: BorderSide(color: skin.line2, width: 2),
-        ),
-      ),
-      child: Text(label, style: DesktopType.kbd(skin.text2)),
     );
   }
 }

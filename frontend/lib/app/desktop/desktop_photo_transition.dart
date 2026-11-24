@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -5,7 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
-import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 
 /// 照片卡片在窗口坐标系中的实时锚点快照，供查看器进出过渡展开/收起。
@@ -16,12 +18,16 @@ class DesktopPhotoAnchorSnapshot {
     required this.coverUrl,
     required this.aspectRatio,
     required this.borderRadius,
+    this.tileCacheWidth,
   });
 
   final Rect rect;
   final String? coverUrl;
   final double aspectRatio;
   final double borderRadius;
+
+  /// 与照片墙网格缩略图一致的量化解码宽度，保证进场首帧 100% 命中 ImageCache 零解码卡顿。
+  final int? tileCacheWidth;
 }
 
 /// 照片查看器当前舞台状态快照，供退出过渡时定位当前图片并缩回对应卡片。
@@ -34,6 +40,7 @@ class DesktopPhotoViewerStageSnapshot {
     required this.infoOpen,
     required this.canFlyBack,
     this.imageKey,
+    this.stageHighResReady = false,
   });
 
   final String photoId;
@@ -42,6 +49,7 @@ class DesktopPhotoViewerStageSnapshot {
   final bool infoOpen;
   final bool canFlyBack;
   final GlobalKey? imageKey;
+  final bool stageHighResReady;
 }
 
 class _PhotoAnchorEntry {
@@ -128,11 +136,21 @@ class DesktopPhotoTransitionRegistry {
           (entry.aspectRatio != null && entry.aspectRatio! > 0)
               ? entry.aspectRatio!
               : (rect.width / rect.height);
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(entry.context) ?? 1.0;
+      final tileCacheWidth = quantizedDecodeWidth(
+        logicalWidth: rect.width,
+        devicePixelRatio: dpr,
+        step: 128,
+        min: 128,
+        max: 1200,
+        scale: 2,
+      );
       return DesktopPhotoAnchorSnapshot(
         rect: rect,
         coverUrl: entry.coverUrl,
         aspectRatio: ratio,
         borderRadius: entry.borderRadius,
+        tileCacheWidth: tileCacheWidth,
       );
     }
     return null;
@@ -290,28 +308,221 @@ class _DesktopPhotoAnchorState extends State<DesktopPhotoAnchor> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// 过渡飞行状态作用域：飞行期间临时隐藏查看器舞台中的静止照片，避免重影。
+/// 过渡飞行状态作用域：通过稳定的 [Animation] 引用传递背景与控件透明度，
+/// 整个 520ms 进场 / 440ms 退场期间仅在起止状态切换时触发两次重建，
+/// 彻底消除每帧重建整棵 `DesktopPhotoViewerPage` 与全屏 `Opacity` 离屏合成的卡顿。
 class DesktopPhotoTransitionFlightScope extends InheritedWidget {
   const DesktopPhotoTransitionFlightScope({
     required this.hideStageImage,
+    required this.isInFlight,
+    this.backdropOpacity = kAlwaysCompleteAnimation,
+    this.chromeOpacity = kAlwaysCompleteAnimation,
+    this.tileCachePhotoId,
+    this.tileCacheWidth,
     required super.child,
     super.key,
   });
 
   final bool hideStageImage;
+  final bool isInFlight;
+  final Animation<double> backdropOpacity;
+  final Animation<double> chromeOpacity;
+  final String? tileCachePhotoId;
+  final int? tileCacheWidth;
 
-  static bool shouldHideStageImage(BuildContext context) {
-    return context
-            .dependOnInheritedWidgetOfExactType<
-              DesktopPhotoTransitionFlightScope
-            >()
-            ?.hideStageImage ??
-        false;
+  static DesktopPhotoTransitionFlightScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<
+      DesktopPhotoTransitionFlightScope
+    >();
+  }
+
+  static bool shouldHideStageImage(BuildContext context) =>
+      maybeOf(context)?.hideStageImage ?? false;
+
+  static bool isInFlightOf(BuildContext context) =>
+      maybeOf(context)?.isInFlight ?? false;
+
+  static Animation<double> backdropOpacityOf(BuildContext context) =>
+      maybeOf(context)?.backdropOpacity ?? kAlwaysCompleteAnimation;
+
+  static Animation<double> chromeOpacityOf(BuildContext context) =>
+      maybeOf(context)?.chromeOpacity ?? kAlwaysCompleteAnimation;
+
+  static int? warmTileCacheWidthFor(BuildContext context, String photoId) {
+    final scope = maybeOf(context);
+    if (scope == null || scope.tileCachePhotoId != photoId) {
+      return null;
+    }
+    return scope.tileCacheWidth;
   }
 
   @override
   bool updateShouldNotify(DesktopPhotoTransitionFlightScope oldWidget) =>
-      oldWidget.hideStageImage != hideStageImage;
+      oldWidget.hideStageImage != hideStageImage ||
+      oldWidget.isInFlight != isInFlight ||
+      oldWidget.backdropOpacity != backdropOpacity ||
+      oldWidget.chromeOpacity != chromeOpacity ||
+      oldWidget.tileCachePhotoId != tileCachePhotoId ||
+      oldWidget.tileCacheWidth != tileCacheWidth;
+}
+
+/// 由路由主进度派生的轻量透明度动画，不持有独立 Ticker，仅在渲染层驱动淡入淡出。
+class _DerivedOpacityAnimation extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _DerivedOpacityAnimation({
+    required this.parent,
+    required this.evaluate,
+  });
+
+  @override
+  final Animation<double> parent;
+  final double Function(double rawT, bool isReverse) evaluate;
+
+  @override
+  double get value {
+    final rawT = parent.value.clamp(0.0, 1.0);
+    final status = parent.status;
+    if (status == AnimationStatus.completed) return 1.0;
+    if (status == AnimationStatus.dismissed) return 0.0;
+    final isReverse = status == AnimationStatus.reverse;
+    return evaluate(rawT, isReverse).clamp(0.0, 1.0);
+  }
+}
+
+/// 样例 `Photos.tsx:278` `clipPath: inset(vy vx round r)` 的硬件加速圆角矩形裁剪器：
+/// 使用 `CustomClipper<RRect>` + `ClipRRect` 走 Skia/Impeller 快速路径，
+/// 飞行图固定按目标尺寸布局一次，逐帧仅更新 GPU 矩阵与圆角裁剪，零重排零路径光栅化。
+class _FlipInsetClipper extends CustomClipper<RRect> {
+  const _FlipInsetClipper({
+    required this.vx,
+    required this.vy,
+    required this.radius,
+  });
+
+  final double vx;
+  final double vy;
+  final double radius;
+
+  @override
+  RRect getClip(Size size) {
+    final left = vx.clamp(0.0, size.width / 2);
+    final top = vy.clamp(0.0, size.height / 2);
+    final rect = Rect.fromLTRB(
+      left,
+      top,
+      math.max(left, size.width - left),
+      math.max(top, size.height - top),
+    );
+    return RRect.fromRectAndRadius(rect, Radius.circular(radius));
+  }
+
+  @override
+  bool shouldReclip(_FlipInsetClipper oldClipper) =>
+      oldClipper.vx != vx ||
+      oldClipper.vy != vy ||
+      oldClipper.radius != radius;
+}
+
+/// 独立飞行层：仅包裹单张照片的 GPU `Transform` + `ClipRRect`，
+/// `RepaintBoundary(child: DesktopCover)` 经 `AnimatedBuilder.child` 缓存，
+/// 全程零子树重建、零二次解码、零离屏全屏合成。
+class _PhotoFlightCard extends StatelessWidget {
+  const _PhotoFlightCard({
+    required this.animation,
+    required this.isReverse,
+    required this.source,
+    required this.target,
+    required this.photoId,
+    required this.coverUrl,
+    required this.cacheWidth,
+  });
+
+  final Animation<double> animation;
+  final bool isReverse;
+  final DesktopPhotoAnchorSnapshot source;
+  final Rect target;
+  final String photoId;
+  final String coverUrl;
+  final int? cacheWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    // 样例 Photos.tsx:273-286 精确 FLIP 参数（只需在起飞前算一次）。
+    final coverScale = math.max(
+      source.rect.width / math.max(1.0, target.width),
+      source.rect.height / math.max(1.0, target.height),
+    );
+    final startVx = math.max(
+      0.0,
+      (target.width - source.rect.width / coverScale) / 2.0,
+    );
+    final startVy = math.max(
+      0.0,
+      (target.height - source.rect.height / coverScale) / 2.0,
+    );
+    final startTx = source.rect.center.dx - target.center.dx;
+    final startTy = source.rect.center.dy - target.center.dy;
+    final startRadius = source.borderRadius / math.max(0.05, coverScale);
+    const double endRadius = 4.0;
+
+    final staticPhoto = RepaintBoundary(
+      key: const ValueKey<String>('desktop-photo-flight-card'),
+      child: DesktopCover(
+        url: coverUrl,
+        kind: DesktopCoverKind.network,
+        fit: BoxFit.cover,
+        fallback: const ColoredBox(color: DesktopPalette.stageBlack),
+        fallbackIcon: DesktopIcons.image,
+        cacheKey: 'desktop-photo-$photoId',
+        cacheWidth: cacheWidth,
+      ),
+    );
+
+    return Positioned.fromRect(
+      rect: target,
+      child: ExcludeSemantics(
+        child: IgnorePointer(
+          child: AnimatedBuilder(
+            animation: animation,
+            child: staticPhoto,
+            builder: (context, child) {
+              final rawT = animation.value.clamp(0.0, 1.0);
+              // 样例 Photos.tsx:286,301：入场 cubic-bezier(.22,.8,.24,1)，
+              // 退场 cubic-bezier(.4,0,.2,1) 柔和收束回网格卡片。
+              final curvedT =
+                  isReverse
+                      ? (1.0 - DesktopMotion.skeletonCurve.transform(1.0 - rawT))
+                          .clamp(0.0, 1.0)
+                      : DesktopMotion.ease.transform(rawT).clamp(0.0, 1.0);
+              final curTx = ui.lerpDouble(startTx, 0.0, curvedT)!;
+              final curTy = ui.lerpDouble(startTy, 0.0, curvedT)!;
+              final curScale = ui.lerpDouble(coverScale, 1.0, curvedT)!;
+              final curVx = ui.lerpDouble(startVx, 0.0, curvedT)!;
+              final curVy = ui.lerpDouble(startVy, 0.0, curvedT)!;
+              final curRadius =
+                  ui.lerpDouble(startRadius, endRadius, curvedT)!;
+              final matrix = Matrix4.translationValues(curTx, curTy, 0.0)
+                ..scaleByDouble(curScale, curScale, 1.0, 1.0);
+
+              return Transform(
+                alignment: Alignment.center,
+                filterQuality: FilterQuality.medium,
+                transform: matrix,
+                child: ClipRRect(
+                  clipper: _FlipInsetClipper(
+                    vx: curVx,
+                    vy: curVy,
+                    radius: curRadius,
+                  ),
+                  child: child,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 桌面照片查看器进出过渡包装：有源卡片锚点时从源矩形放大展开、退出缩回原卡片；
@@ -342,8 +553,82 @@ class _DesktopPhotoViewerTransitionState
   Rect? _flightTarget;
   String? _flightPhotoId;
   String? _flightCoverUrl;
+  int? _flightCacheWidth;
+  String? _lastTileCachePhotoId;
+  int? _lastTileCacheWidth;
 
-  void _syncFlightPlan(Size viewportSize) {
+  late Animation<double> _backdropAnimation;
+  late Animation<double> _chromeAnimation;
+  late Animation<double> _fallbackOpacityAnimation;
+  late Animation<double> _fallbackScaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindAnimations(widget.animation);
+    widget.animation.addStatusListener(_handleAnimationStatus);
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopPhotoViewerTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeStatusListener(_handleAnimationStatus);
+      _bindAnimations(widget.animation);
+      widget.animation.addStatusListener(_handleAnimationStatus);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeStatusListener(_handleAnimationStatus);
+    super.dispose();
+  }
+
+  void _bindAnimations(Animation<double> parent) {
+    // 样例 desktop.css:347 + motion.css:79-81：
+    // - 入场：背景 350ms（前 67%）平稳暗下，顶栏/箭头在 22%..94% 柔顺浮现；
+    // - 退场：顶栏/胶片条/模糊底在 300ms（rawT 1.0 → 0.32）先行散去，背景 440ms 随图收束。
+    _backdropAnimation = _DerivedOpacityAnimation(
+      parent: parent,
+      evaluate:
+          (rawT, isReverse) =>
+              isReverse
+                  ? Curves.easeOut.transform(rawT)
+                  : Curves.easeOut.transform((rawT / 0.67).clamp(0.0, 1.0)),
+    );
+    _chromeAnimation = _DerivedOpacityAnimation(
+      parent: parent,
+      evaluate:
+          (rawT, isReverse) =>
+              isReverse
+                  ? Curves.easeOut.transform(
+                    ((rawT - 0.32) / 0.68).clamp(0.0, 1.0),
+                  )
+                  : Curves.easeOut.transform(
+                    ((rawT - 0.22) / 0.72).clamp(0.0, 1.0),
+                  ),
+    );
+    _fallbackOpacityAnimation = _DerivedOpacityAnimation(
+      parent: parent,
+      evaluate:
+          (rawT, isReverse) =>
+              isReverse
+                  ? (1.0 - DesktopMotion.skeletonCurve.transform(1.0 - rawT))
+                  : DesktopMotion.ease.transform(rawT),
+    );
+    _fallbackScaleAnimation = Tween<double>(
+      begin: _fallbackMinScale,
+      end: 1.0,
+    ).animate(_fallbackOpacityAnimation);
+  }
+
+  void _handleAnimationStatus(AnimationStatus status) {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  void _syncFlightPlan(Size viewportSize, double devicePixelRatio) {
     final status = widget.animation.status;
     if (status == AnimationStatus.completed ||
         status == AnimationStatus.dismissed) {
@@ -352,6 +637,7 @@ class _DesktopPhotoViewerTransitionState
       _flightTarget = null;
       _flightPhotoId = null;
       _flightCoverUrl = null;
+      _flightCacheWidth = null;
       return;
     }
     if (_latchedStatus == status) {
@@ -371,16 +657,16 @@ class _DesktopPhotoViewerTransitionState
         _flightSource = anchor;
         _flightPhotoId = widget.initialPhotoId;
         _flightCoverUrl = coverUrl;
+        _flightCacheWidth = anchor.tileCacheWidth;
+        _lastTileCachePhotoId = widget.initialPhotoId;
+        _lastTileCacheWidth = anchor.tileCacheWidth;
         _flightTarget = DesktopPhotoTransitionRegistry.computeViewerTargetRect(
           viewportSize,
           aspectRatio: anchor.aspectRatio,
           infoOpen: false,
         );
       } else {
-        _flightSource = null;
-        _flightTarget = null;
-        _flightPhotoId = null;
-        _flightCoverUrl = null;
+        _clearFlightPlan();
       }
       return;
     }
@@ -388,33 +674,49 @@ class _DesktopPhotoViewerTransitionState
     if (status == AnimationStatus.reverse) {
       final stage = registry.viewerStage;
       if (stage != null && !stage.canFlyBack) {
-        _flightSource = null;
-        _flightTarget = null;
-        _flightPhotoId = null;
-        _flightCoverUrl = null;
+        _clearFlightPlan();
         return;
       }
       final targetPhotoId = stage?.photoId ?? widget.initialPhotoId;
       final anchor = registry.resolveAnchor(targetPhotoId, viewport: viewport);
       final coverUrl = stage?.coverUrl ?? anchor?.coverUrl;
       if (anchor != null && coverUrl != null && coverUrl.isNotEmpty) {
-        _flightSource = anchor;
-        _flightPhotoId = targetPhotoId;
-        _flightCoverUrl = coverUrl;
-        _flightTarget =
+        final targetRect =
             registry.resolveViewerImageRect() ??
             DesktopPhotoTransitionRegistry.computeViewerTargetRect(
               viewportSize,
               aspectRatio: stage?.aspectRatio ?? anchor.aspectRatio,
               infoOpen: stage?.infoOpen ?? false,
             );
+        _flightSource = anchor;
+        _flightPhotoId = targetPhotoId;
+        _flightCoverUrl = coverUrl;
+        _flightTarget = targetRect;
+        // 若舞台已完成高清解码则复用舞台的量化宽度，否则复用卡片已缓存的位图，
+        // 确保退场首帧同样 100% 命中 ImageCache 零解码顿挫。
+        _flightCacheWidth =
+            (stage?.stageHighResReady ?? false)
+                ? quantizedDecodeWidth(
+                  logicalWidth: targetRect.width,
+                  devicePixelRatio: devicePixelRatio,
+                  step: 128,
+                  min: 128,
+                  max: 1200,
+                  scale: 2,
+                )
+                : anchor.tileCacheWidth;
       } else {
-        _flightSource = null;
-        _flightTarget = null;
-        _flightPhotoId = null;
-        _flightCoverUrl = null;
+        _clearFlightPlan();
       }
     }
+  }
+
+  void _clearFlightPlan() {
+    _flightSource = null;
+    _flightTarget = null;
+    _flightPhotoId = null;
+    _flightCoverUrl = null;
+    _flightCacheWidth = null;
   }
 
   @override
@@ -423,96 +725,71 @@ class _DesktopPhotoViewerTransitionState
       return widget.child;
     }
     final viewportSize = MediaQuery.sizeOf(context);
-    return AnimatedBuilder(
-      animation: widget.animation,
-      child: widget.child,
-      builder: (context, child) {
-        final rawT = widget.animation.value.clamp(0.0, 1.0);
-        final status = widget.animation.status;
-        if (status == AnimationStatus.completed) {
-          _syncFlightPlan(viewportSize);
-          return DesktopPhotoTransitionFlightScope(
-            hideStageImage: false,
-            child: child!,
-          );
-        }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    _syncFlightPlan(viewportSize, dpr);
 
-        _syncFlightPlan(viewportSize);
-        final isReverse =
-            status == AnimationStatus.reverse ||
-            status == AnimationStatus.dismissed;
-        final curvedT =
-            isReverse
-                ? (1.0 - DesktopMotion.ease.transform(1.0 - rawT)).clamp(
-                  0.0,
-                  1.0,
-                )
-                : DesktopMotion.ease.transform(rawT).clamp(0.0, 1.0);
+    final status = widget.animation.status;
+    final isInFlight =
+        status == AnimationStatus.forward || status == AnimationStatus.reverse;
+    if (!isInFlight) {
+      return DesktopPhotoTransitionFlightScope(
+        hideStageImage: false,
+        isInFlight: false,
+        backdropOpacity: kAlwaysCompleteAnimation,
+        chromeOpacity: kAlwaysCompleteAnimation,
+        tileCachePhotoId: _lastTileCachePhotoId,
+        tileCacheWidth: _lastTileCacheWidth,
+        child: widget.child,
+      );
+    }
 
-        final source = _flightSource;
-        final target = _flightTarget;
-        final coverUrl = _flightCoverUrl;
-        if (source == null || target == null || coverUrl == null) {
-          final scale = ui.lerpDouble(_fallbackMinScale, 1.0, curvedT)!;
-          return DesktopPhotoTransitionFlightScope(
-            hideStageImage: false,
-            child: Opacity(
-              opacity: curvedT,
-              alwaysIncludeSemantics: true,
-              child: Transform.scale(
-                scale: scale,
-                alignment: Alignment.center,
-                child: child!,
-              ),
-            ),
-          );
-        }
+    final source = _flightSource;
+    final target = _flightTarget;
+    final coverUrl = _flightCoverUrl;
+    final photoId = _flightPhotoId;
+    if (source == null ||
+        target == null ||
+        coverUrl == null ||
+        photoId == null) {
+      return DesktopPhotoTransitionFlightScope(
+        hideStageImage: false,
+        isInFlight: true,
+        backdropOpacity: kAlwaysCompleteAnimation,
+        chromeOpacity: kAlwaysCompleteAnimation,
+        child: FadeTransition(
+          opacity: _fallbackOpacityAnimation,
+          alwaysIncludeSemantics: true,
+          child: ScaleTransition(
+            scale: _fallbackScaleAnimation,
+            alignment: Alignment.center,
+            child: widget.child,
+          ),
+        ),
+      );
+    }
 
-        final viewerOpacity =
-            isReverse
-                ? Curves.easeIn.transform(rawT).clamp(0.0, 1.0)
-                : Curves.easeOut.transform(rawT).clamp(0.0, 1.0);
-        final flightRect = Rect.lerp(source.rect, target, curvedT)!;
-        final flightRadius =
-            ui.lerpDouble(
-              source.borderRadius,
-              DesktopMetrics.radiusSmall,
-              curvedT,
-            )!;
-
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            DesktopPhotoTransitionFlightScope(
-              hideStageImage: true,
-              child: Opacity(
-                opacity: viewerOpacity,
-                alwaysIncludeSemantics: true,
-                child: child!,
-              ),
-            ),
-            Positioned.fromRect(
-              rect: flightRect,
-              child: ExcludeSemantics(
-                child: IgnorePointer(
-                  child: RepaintBoundary(
-                    key: const ValueKey<String>('desktop-photo-flight-card'),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(flightRadius),
-                      child: DesktopCover(
-                        url: coverUrl,
-                        kind: DesktopCoverKind.network,
-                        fallbackIcon: DesktopIcons.image,
-                        cacheKey: 'desktop-photo-${_flightPhotoId ?? ''}',
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DesktopPhotoTransitionFlightScope(
+          hideStageImage: true,
+          isInFlight: true,
+          backdropOpacity: _backdropAnimation,
+          chromeOpacity: _chromeAnimation,
+          tileCachePhotoId: _lastTileCachePhotoId,
+          tileCacheWidth: _lastTileCacheWidth,
+          child: widget.child,
+        ),
+        _PhotoFlightCard(
+          animation: widget.animation,
+          isReverse: status == AnimationStatus.reverse,
+          source: source,
+          target: target,
+          photoId: photoId,
+          coverUrl: coverUrl,
+          cacheWidth: _flightCacheWidth,
+        ),
+      ],
     );
   }
 }

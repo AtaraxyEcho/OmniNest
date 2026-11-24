@@ -145,39 +145,41 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         all
             .where((item) => _modifiedFromDefault(item) || _isDirty(item))
             .length;
-    final parameterList = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (visible.isEmpty)
-          _emptyState(l10n, skin)
-        else
-          for (final entry in groups.entries)
-            if ((_group == 'ALL' || entry.key == _group) &&
-                entry.value.any(_passesFilter)) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      _configGroupIcon(entry.value.first.category),
-                      size: 14,
-                      color: skin.text3,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      entry.key.toUpperCase(),
-                      style: DesktopType.eyebrow(skin.text3),
-                    ),
-                  ],
-                ),
-              ),
-              for (final item in entry.value)
-                if (_passesFilter(item)) _row(context, l10n, skin, item),
-            ],
-        const SizedBox(height: 12),
-        _historyCard(l10n, skin),
-      ],
-    );
+    final parameterList =
+        _group == '_HISTORY'
+            ? _historyCard(l10n, skin)
+            : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (visible.isEmpty)
+                  _emptyState(l10n, skin)
+                else
+                  for (final entry in groups.entries)
+                    if ((_group == 'ALL' || entry.key == _group) &&
+                        entry.value.any(_passesFilter)) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+                        child: Row(
+                          children: [
+                            Icon(
+                              _configGroupIcon(entry.value.first.category),
+                              size: 14,
+                              color: skin.text3,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              entry.key.toUpperCase(),
+                              style: DesktopType.eyebrow(skin.text3),
+                            ),
+                          ],
+                        ),
+                      ),
+                      for (final item in entry.value)
+                        if (_passesFilter(item))
+                          _row(context, l10n, skin, item, all),
+                    ],
+              ],
+            );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -215,11 +217,12 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   SizedBox(
-                    width: 300,
+                    width: 280,
                     child: DesktopTextField(
                       controller: _search,
                       hint: l10n.desktopConfigSearchHint,
                       prefixIcon: DesktopIcons.search,
+                      height: DesktopMetrics.searchBoxHeight,
                       keyName: 'desktopConfigSearch',
                       onChanged: (_) => setState(() {}),
                     ),
@@ -254,61 +257,8 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
           ),
         ),
         const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 900;
-            if (!wide) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _railButton(l10n.desktopFilterAll, 'ALL', all.length),
-                        for (final name in names) ...[
-                          const SizedBox(width: 6),
-                          _chipButton(
-                            name,
-                            groups[name]!.length,
-                            dirty: groups[name]!.any(_isDirty),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  parameterList,
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 210,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _railButton(l10n.desktopFilterAll, 'ALL', all.length),
-                      for (final name in names)
-                        _railButton(
-                          name,
-                          name,
-                          groups[name]!.length,
-                          dirty: groups[name]!.any(_isDirty),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 22),
-                Expanded(child: parameterList),
-              ],
-            );
-          },
-        ),
+        // 保存操作栏固定在参数滚动区顶部，修改任意参数后立即可见，避免沉底被忽略。
         if (_dirtyCount > 0) ...[
-          const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
             decoration: BoxDecoration(
@@ -336,9 +286,22 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    l10n.desktopConfigUnsaved(_dirtyCount),
-                    style: DesktopType.denseStrong(skin.text),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        l10n.desktopConfigUnsaved(_dirtyCount),
+                        style: DesktopType.denseStrong(skin.text),
+                      ),
+                      if (all.any(
+                        (item) =>
+                            _isDirty(item) &&
+                            item.refreshScope == 'RESTART_REQUIRED',
+                      ))
+                        DesktopChip(l10n.adminRestartRequired, tone: skin.warm),
+                    ],
                   ),
                 ),
                 DesktopButton(
@@ -362,7 +325,77 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
               ],
             ),
           ),
+          const SizedBox(height: 12),
         ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 900;
+            if (!wide) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _railButton(l10n.desktopFilterAll, 'ALL', all.length),
+                        for (final name in names) ...[
+                          const SizedBox(width: 6),
+                          _chipButton(
+                            name,
+                            groups[name]!.length,
+                            dirty: groups[name]!.any(_isDirty),
+                          ),
+                        ],
+                        const SizedBox(width: 6),
+                        _railButton(
+                          l10n.desktopConfigHistory,
+                          '_HISTORY',
+                          _history.length,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  parameterList,
+                ],
+              );
+            }
+            // 取消内容区内层独立滚动，由外层页面统一滚动，避免双滚动区域冲突。
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 210,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _railButton(l10n.desktopFilterAll, 'ALL', all.length),
+                      for (final name in names)
+                        _railButton(
+                          name,
+                          name,
+                          groups[name]!.length,
+                          dirty: groups[name]!.any(_isDirty),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Divider(height: 1, color: skin.line),
+                      ),
+                      _railButton(
+                        l10n.desktopConfigHistory,
+                        '_HISTORY',
+                        _history.length,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 22),
+                Expanded(child: parameterList),
+              ],
+            );
+          },
+        ),
       ],
     );
   }
@@ -402,7 +435,7 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
       decoration: BoxDecoration(
-        color: skin.panel,
+        color: skin.card,
         borderRadius: BorderRadius.circular(DesktopMetrics.radius),
         border: Border.all(color: skin.line),
       ),
@@ -492,14 +525,19 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     AppLocalizations l10n,
     DesktopSkin skin,
     AdminConfigEntry entry,
+    List<AdminConfigEntry> all,
   ) {
     final dirty = _isDirty(entry);
     final canEdit = entry.editable;
     final value = _valueOf(entry);
-    final isBool = entry.valueType.toUpperCase() == 'BOOLEAN';
-    final choices = entry.allowedValues;
     final restart = entry.refreshScope == 'RESTART_REQUIRED';
-    return Container(
+    final parentDisabled = _isConfigParentDisabled(entry, all, _valueOf);
+    final canResetToDefault =
+        !dirty &&
+        canEdit &&
+        entry.modifiedFromDefault &&
+        !_isSensitiveConfigEntry(entry);
+    final rowWidget = Container(
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       decoration: BoxDecoration(
@@ -554,68 +592,40 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
           ),
           const SizedBox(width: 18),
           SizedBox(
-            width: 250,
-            child:
-                !canEdit
-                    ? Text(
-                      isBool
-                          ? (value == 'true'
-                              ? l10n.adminConfigOn
-                              : l10n.adminConfigOff)
-                          : _configValueSummary(l10n, entry),
-                      textAlign: TextAlign.right,
-                      style: DesktopType.dense(skin.text2),
-                    )
-                    : isBool
-                    ? Align(
-                      alignment: Alignment.centerRight,
-                      child: DesktopToggle(
-                        value: value == 'true',
-                        label: entry.key,
-                        onChanged:
-                            (next) => setState(
-                              () => _draft[entry.key] = next ? 'true' : 'false',
-                            ),
-                      ),
-                    )
-                    : choices.isNotEmpty && choices.length <= 6
-                    ? Align(
-                      alignment: Alignment.centerRight,
-                      child: Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        alignment: WrapAlignment.end,
-                        children: [
-                          for (final choice in choices)
-                            DesktopChipButton(
-                              label: choice,
-                              selected: value == choice,
-                              onTap:
-                                  () => setState(
-                                    () => _draft[entry.key] = choice,
-                                  ),
-                            ),
-                        ],
-                      ),
-                    )
-                    : _ConfigField(
-                      value: value,
-                      obscure: _isSensitiveConfigEntry(entry),
-                      onChanged:
-                          (next) => setState(() => _draft[entry.key] = next),
-                    ),
+            width: 260,
+            child: _buildConfigValueEditor(
+              l10n: l10n,
+              skin: skin,
+              entry: entry,
+              value: value,
+              onChanged: (next) => setState(() => _draft[entry.key] = next),
+            ),
           ),
           const SizedBox(width: 4),
           DesktopIconButton(
-            icon: Icons.undo_rounded,
+            icon: canResetToDefault ? DesktopIcons.restore : Icons.undo_rounded,
             size: 30,
             iconSize: 15,
-            tooltip: l10n.desktopConfigResetRow,
+            tooltip:
+                canResetToDefault
+                    ? l10n.desktopConfigRestoreDefaults
+                    : l10n.desktopConfigResetRow,
             onPressed:
-                dirty ? () => setState(() => _draft.remove(entry.key)) : null,
+                dirty
+                    ? () => setState(() => _draft.remove(entry.key))
+                    : canResetToDefault
+                    ? () =>
+                        setState(() => _draft[entry.key] = entry.defaultValue)
+                    : null,
           ),
         ],
       ),
+    );
+    if (!parentDisabled) return rowWidget;
+    return Opacity(
+      opacity: 0.52,
+      alwaysIncludeSemantics: true,
+      child: rowWidget,
     );
   }
 
@@ -743,53 +753,5 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         );
       }
     }
-  }
-}
-
-/// 行内文本框：外部值变化且未聚焦时回灌，避免覆盖正在输入的内容。
-class _ConfigField extends StatefulWidget {
-  const _ConfigField({
-    required this.value,
-    required this.obscure,
-    required this.onChanged,
-  });
-
-  final String value;
-  final bool obscure;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<_ConfigField> createState() => _ConfigFieldState();
-}
-
-class _ConfigFieldState extends State<_ConfigField> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.value,
-  );
-  final FocusNode _focus = FocusNode();
-
-  @override
-  void didUpdateWidget(_ConfigField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_focus.hasFocus && widget.value != _controller.text) {
-      _controller.text = widget.value;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return DesktopTextField(
-      controller: _controller,
-      height: 32,
-      obscure: widget.obscure,
-      onChanged: widget.onChanged,
-    );
   }
 }

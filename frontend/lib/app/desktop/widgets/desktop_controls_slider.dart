@@ -70,6 +70,7 @@ class _DesktopSliderState extends State<DesktopSlider> {
     final next = (widget.value + delta).clamp(widget.min, widget.max);
     if (next != widget.value) {
       widget.onChanged(next);
+      widget.onCommit?.call(next);
     }
   }
 
@@ -193,7 +194,7 @@ class _DesktopSliderState extends State<DesktopSlider> {
                             context,
                             DesktopMotion.fast,
                           ),
-                          curve: MotionToken.curve,
+                          curve: DesktopMotion.spring,
                           scale: thumbScale,
                           child: Container(
                             width: thumbSize,
@@ -214,7 +215,7 @@ class _DesktopSliderState extends State<DesktopSlider> {
                                     spreadRadius: 2.5,
                                   ),
                                 BoxShadow(
-                                  color: skin.shadow.last.color,
+                                  color: Colors.black.withValues(alpha: 0.40),
                                   blurRadius: 6,
                                   offset: const Offset(0, 1),
                                 ),
@@ -233,4 +234,38 @@ class _DesktopSliderState extends State<DesktopSlider> {
       ),
     );
   }
+}
+
+class _DashedPillBorderPainter extends CustomPainter {
+  const _DashedPillBorderPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(size.height / 2),
+    );
+    final path = Path()..addRRect(rrect.deflate(0.5));
+    final paint =
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1;
+    const dash = 4.0;
+    const gap = 3.0;
+    for (final PathMetric metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = (distance + dash).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedPillBorderPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

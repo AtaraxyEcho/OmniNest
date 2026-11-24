@@ -35,8 +35,11 @@ abstract final class DesktopType {
   /// 主族仍是随包分发的 JetBrains Mono（`ui-monospace` 在 Flutter 里无对应）。
   static const List<String> monoFallback = <String>['SF Mono', 'Consolas'];
 
-  // ── 字号阶梯（样例实测值）──────────────────────────────────────────
+  // ── 字号阶梯（样例实测值 + quiet.css 静谧排版档）───────────────────
+  static const double sizeQuietMicro = 7.5;
+  static const double sizeQuietLabel = 8.5;
   static const double sizeNano = 9;
+  static const double sizeQuietSmall = 9.5;
   static const double sizeMicro = 10;
   static const double sizeEyebrow = 10.5;
   static const double sizeCaption = 11;
@@ -49,27 +52,58 @@ abstract final class DesktopType {
   static const double sizeMedium = 15;
   static const double sizeLarge = 16;
   static const double sizePanelTitle = 17;
+  static const double sizeSubDisplay = 18;
   static const double sizeTitle = 20;
+  static const double sizePosterTitle = 21;
+  static const double sizeBrand = 21;
   static const double sizeDisplaySm = 22;
+  static const double sizeQuietCardTitle = 23;
   static const double sizeSection = 24;
+  static const double sizeQuietSection = 25;
 
   /// `.fx-crumb b`：文件页面包屑标题 26 衬线（`desktop.css:453`）。
   static const double sizeCrumb = 26;
+  static const double sizeOtpDigit = 28;
   static const double sizeStat = 34;
   // `desktop.css:417` 的阅读 insight 与 `extra.css:220` 的管理台统计各有
   // 自己的字号，不能一律沿用首页 statValue。
   static const double sizeStatReader = 28;
   static const double sizeStatAdmin = 30;
+  static const double sizeAboutHero = 30;
   static const double sizeDisplay = 34;
   static const double sizeAuthTitle = 40;
   static const double sizeSplash = 44;
   static const double sizeBigNum = 56;
   static const double sizeDisplayXlMin = 38;
   static const double sizeDisplayXlMax = 64;
+  static const double sizeQuietHeroMin = 38;
+  static const double sizeQuietHeroMax = 68;
+  static const double sizeQuietWindowMin = 25;
+  static const double sizeQuietWindowMax = 38;
+  static const double sizePlacesHeroMin = 40;
+  static const double sizePlacesHeroMax = 72;
 
   /// `.display.xl` 的 `clamp(38px, 4.2vw, 64px)`。
   static double displayXlSize(double viewportWidth) {
     return (viewportWidth * 0.042).clamp(sizeDisplayXlMin, sizeDisplayXlMax);
+  }
+
+  /// `.quiet-intro h1` 的 `clamp(38px, 4.6vw, 68px)`（`quiet.css:49`）。
+  static double quietHeroSize(double viewportWidth) {
+    return (viewportWidth * 0.046).clamp(sizeQuietHeroMin, sizeQuietHeroMax);
+  }
+
+  /// `.quiet-window-caption strong` 的 `clamp(25px, 2.6vw, 38px)`（`quiet.css:60`）。
+  static double quietWindowTitleSize(double viewportWidth) {
+    return (viewportWidth * 0.026).clamp(
+      sizeQuietWindowMin,
+      sizeQuietWindowMax,
+    );
+  }
+
+  /// `.pl-copy h1` 的 `clamp(40px, 5vw, 72px)`（`polish.css:768`）。
+  static double placesHeroSize(double viewportWidth) {
+    return (viewportWidth * 0.05).clamp(sizePlacesHeroMin, sizePlacesHeroMax);
   }
 
   static double _em(double size, double em) => size * em;
@@ -100,6 +134,7 @@ abstract final class DesktopType {
     double height = 1.05,
     double tracking = -0.02,
     FontStyle style = FontStyle.normal,
+    bool opticalDisplay = false,
   }) {
     return TextStyle(
       fontFamily: serifFamily,
@@ -110,6 +145,10 @@ abstract final class DesktopType {
       color: color,
       height: height,
       letterSpacing: _em(size, tracking),
+      fontVariations:
+          opticalDisplay
+              ? const <FontVariation>[FontVariation('opsz', 48)]
+              : null,
     );
   }
 
@@ -144,17 +183,56 @@ abstract final class DesktopType {
   static TextStyle buttonLarge(Color color) =>
       _ui(sizeBase, color, weight: FontWeight.w500, height: 1.2);
 
-  /// `.tag`：11 / 550 的只读标签胶囊。
+  /// `.tag` / `.chip`：11.5 / 500 胶囊（`desktop.css:62`）。
   static TextStyle chip(Color color) =>
-      _ui(sizeCaption, color, weight: FontWeight.w500, height: 1.2);
+      _ui(sizeCaptionPlus, color, weight: FontWeight.w500, height: 1.2);
 
-  /// `.chip-btn`：12.5 / 500 的可点筛选胶囊。
+  /// `.chip-btn`：12.5 / 400 的可点筛选胶囊（选中时由控件加粗至 w600）。
   static TextStyle chipButton(Color color) =>
-      _ui(sizeSmallPlus, color, weight: FontWeight.w500, height: 1.2);
+      _ui(sizeSmallPlus, color, weight: FontWeight.w400, height: 1.2);
+
+  /// `.sidebar .nav-item`：`quiet.css:30` 为 12px w500。
   static TextStyle navItem(Color color) =>
-      _ui(sizeBase, color, weight: FontWeight.w500, height: 1.2);
+      _ui(sizeSmall, color, weight: FontWeight.w500, height: 1.2);
+
+  /// `.sidebar .nav-item.sub`：`quiet.css:32` 为 11px w400。
   static TextStyle navSub(Color color) =>
-      _ui(sizeBody, color, weight: FontWeight.w400, height: 1.2);
+      _ui(sizeCaption, color, weight: FontWeight.w400, height: 1.2);
+
+  /// `.sidebar .eyebrow` / `.nav-group::before`：`quiet.css:27, 34` 9px 宽字距。
+  static TextStyle sidebarEyebrow(Color color) => _ui(
+    sizeNano,
+    color,
+    weight: FontWeight.w400,
+    height: 1.3,
+    tracking: 0.16,
+  );
+
+  /// `.search-pill`：`quiet.css:21` 11px。
+  static TextStyle searchPill(Color color) =>
+      _ui(sizeCaption, color, weight: FontWeight.w400, height: 1.2);
+
+  /// Quiet Home 眉标 / 链接 / 标签字号档（`quiet.css:48, 56-69, 162-177`）。
+  static TextStyle quietEyebrow(Color color) => _ui(
+    sizeQuietLabel,
+    color,
+    weight: FontWeight.w400,
+    height: 1.3,
+    tracking: 0.16,
+  );
+
+  static TextStyle quietLink(Color color) =>
+      _ui(sizeMicro, color, weight: FontWeight.w500, height: 1.2);
+
+  static TextStyle quietMicro(Color color) =>
+      _ui(sizeMicro, color, weight: FontWeight.w400, height: 1.35);
+
+  static TextStyle quietSmall(Color color) =>
+      _ui(sizeQuietSmall, color, weight: FontWeight.w400, height: 1.35);
+
+  static TextStyle quietCaption(Color color) =>
+      _ui(sizeCaption, color, weight: FontWeight.w500, height: 1.3);
+
   static TextStyle link(Color color) =>
       _ui(sizeSmallPlus, color, weight: FontWeight.w500, height: 1.2);
   static TextStyle field(Color color) => _ui(sizeBase, color);
@@ -197,11 +275,93 @@ abstract final class DesktopType {
   ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
   // ── 衬线展示档 ──────────────────────────────────────────────────────
-  static TextStyle display(Color color) => _serif(sizeDisplay, color);
+  static TextStyle display(Color color) =>
+      _serif(sizeDisplay, color, opticalDisplay: true);
+
+  /// `.page-head h1`：`quiet.css:90` 字距收紧至 -.035em。
+  static TextStyle pageTitle(Color color) =>
+      _serif(sizeDisplay, color, tracking: -0.035, opticalDisplay: true);
+
   static TextStyle displaySm(Color color) =>
-      _serif(sizeDisplaySm, color, tracking: -0.012);
-  static TextStyle displayXl(Color color, double viewportWidth) =>
-      _serif(displayXlSize(viewportWidth), color, tracking: -0.028);
+      _serif(sizeDisplaySm, color, tracking: -0.012, opticalDisplay: true);
+  static TextStyle displayXl(Color color, double viewportWidth) => _serif(
+    displayXlSize(viewportWidth),
+    color,
+    tracking: -0.028,
+    opticalDisplay: true,
+  );
+
+  /// `.quiet-intro h1`：`quiet.css:49-50` 细衬线大问候（支持斜体强调名）。
+  static TextStyle quietHeroTitle(
+    Color color,
+    double viewportWidth, {
+    FontStyle style = FontStyle.normal,
+  }) => _serif(
+    quietHeroSize(viewportWidth),
+    color,
+    weight: FontWeight.w300,
+    height: 1.04,
+    tracking: -0.045,
+    style: style,
+    opticalDisplay: true,
+  );
+
+  /// `.quiet-window-caption strong`：`quiet.css:60`。
+  static TextStyle quietWindowTitle(Color color, double viewportWidth) =>
+      _serif(
+        quietWindowTitleSize(viewportWidth),
+        color,
+        height: 1.08,
+        tracking: -0.03,
+        opticalDisplay: true,
+      );
+
+  /// `.pl-copy h1`：`polish.css:768` 地点大标题。
+  static TextStyle placesHeroTitle(Color color, double viewportWidth) => _serif(
+    placesHeroSize(viewportWidth),
+    color,
+    height: 1.02,
+    tracking: -0.03,
+    opticalDisplay: true,
+  );
+
+  /// `.p-copy strong` / `.wc-copy strong`：21px 衬线海报标题（`desktop.css:261`）。
+  static TextStyle posterTitle(Color color) =>
+      _serif(sizePosterTitle, color, height: 1.15, tracking: -0.01);
+
+  /// `.home .sect-head h2`：25px 衬线（`quiet.css:67`）。
+  static TextStyle quietSectionTitle(Color color) =>
+      _serif(sizeQuietSection, color, height: 1.35, tracking: -0.018);
+
+  /// `.home .rc-copy h3`：23px 衬线（`quiet.css:83`）。
+  static TextStyle quietCardTitle(Color color) =>
+      _serif(sizeQuietCardTitle, color, height: 1.15, tracking: -0.015);
+
+  /// `.qs-num` / `.qw-main b`：34px 轻衬线等宽数字（`quiet.css:172, 253`）。
+  static TextStyle quietFigure(Color color, {bool compact = false}) => _serif(
+    compact ? sizeStatAdmin : sizeStat,
+    color,
+    weight: FontWeight.w300,
+    height: 1.0,
+    tracking: -0.04,
+    opticalDisplay: true,
+  ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+  /// `.np-top strong`：17px 衬线专辑标题（`desktop.css:376`）。
+  static TextStyle npTopTitle(Color color) =>
+      _serif(sizePanelTitle, color, height: 1.2, tracking: -0.01);
+
+  /// `.bp-chapters` 章节标题：18px 衬线。
+  static TextStyle chapterRowTitle(Color color) =>
+      _serif(sizeSubDisplay, color, height: 1.25, tracking: -0.01);
+
+  /// `.otp input`：28px 衬线验证码格（`desktop.css:488`）。
+  static TextStyle otpDigit(Color color) =>
+      _serif(sizeOtpDigit, color, height: 1.1, tracking: 0);
+
+  /// `.about-card h2`：30px 衬线品牌大标题（`Settings.tsx`）。
+  static TextStyle aboutHeroTitle(Color color) =>
+      _serif(sizeAboutHero, color, height: 1.1, tracking: -0.02);
 
   /// `.sect-head h2`：24 衬线 /-.015em。
   ///
@@ -226,16 +386,43 @@ abstract final class DesktopType {
     color,
     height: 1.15,
   ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-  static TextStyle bigNum(Color color) =>
-      _serif(sizeBigNum, color, height: 1, tracking: -0.03);
-  static TextStyle brand(Color color) =>
-      _serif(sizePanelTitle, color, weight: FontWeight.w500, tracking: -0.01);
+  static TextStyle bigNum(Color color) => _serif(
+    sizeBigNum,
+    color,
+    height: 1,
+    tracking: -0.03,
+    opticalDisplay: true,
+  );
+
+  /// `.brand b`：`quiet.css:20` 提升至 21px 衬线。
+  static TextStyle brand(Color color) => _serif(
+    sizeBrand,
+    color,
+    weight: FontWeight.w500,
+    height: 1.1,
+    tracking: -0.015,
+  );
+
+  /// 窄屏（<=700px）`.titlebar .brand b` 18px。
+  static TextStyle brandCompact(Color color) => _serif(
+    sizeSubDisplay,
+    color,
+    weight: FontWeight.w500,
+    height: 1.1,
+    tracking: -0.015,
+  );
 
   /// `.auth-card h2` / `.sp-mark h1` 都带 `.display` 类：衬线 + `line-height:1.05`。
-  static TextStyle authTitle(Color color) => _serif(sizeAuthTitle, color);
-  static TextStyle splashTitle(Color color) => _serif(sizeSplash, color);
+  static TextStyle authTitle(Color color) =>
+      _serif(sizeAuthTitle, color, opticalDisplay: true);
+  static TextStyle splashTitle(Color color) =>
+      _serif(sizeSplash, color, opticalDisplay: true);
   static TextStyle quote(Color color) =>
       _serif(sizeLarge, color, height: 1.55, style: FontStyle.italic);
   static TextStyle chapter(Color color) =>
       _serif(sizeTitle, color, height: 1.2);
+
+  /// `.bp-about` 正文说明：15px / 行高 1.65（`extra.css:200`）。
+  static TextStyle detailProse(Color color) =>
+      _ui(sizeMedium, color, height: 1.65);
 }

@@ -195,19 +195,17 @@ class _FilesRailState extends State<_FilesRail> {
       ];
     }
 
-    return DesktopGlassSurface(
-      borderRadius: BorderRadius.circular(_FilesRailGeometry.radius),
-      blur: _FilesRailGeometry.blur,
-      saturation: _FilesRailGeometry.saturation,
-      child: Container(
-        padding: _FilesRailGeometry.padding,
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: BorderRadius.circular(_FilesRailGeometry.radius),
-          border: Border.all(color: skin.line),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final panel = Container(
+      padding: _FilesRailGeometry.padding,
+      decoration: BoxDecoration(
+        color:
+            backdropActive ? skin.panel.withValues(alpha: 0.80) : skin.panel,
+        borderRadius: BorderRadius.circular(_FilesRailGeometry.radius),
+        border: Border.all(color: skin.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _RailSpaceSwitch(shared: shared, onChanged: widget.onSpaceChanged),
             const SizedBox(height: 10),
@@ -234,11 +232,18 @@ class _FilesRailState extends State<_FilesRail> {
             else if (widget.stats != null)
               _RailStorageCard(stats: widget.stats!)
             else if (state == null)
-              const _RailStorageSkeleton(),
-          ],
-        ),
+            const _RailStorageSkeleton(),
+        ],
       ),
     );
+    return backdropActive
+        ? DesktopGlassSurface(
+          borderRadius: BorderRadius.circular(_FilesRailGeometry.radius),
+          blur: _FilesRailGeometry.blur,
+          saturation: _FilesRailGeometry.saturation,
+          child: panel,
+        )
+        : panel;
   }
 }
 
@@ -611,59 +616,4 @@ class _VisibleTreeNode {
   final FileNode folder;
   final int depth;
   final List<FileNode> path;
-}
-
-class _TreeMiniAction extends StatelessWidget {
-  const _TreeMiniAction({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.active = false,
-    this.enabled = true,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-  final bool active;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    return Tooltip(
-      message: tooltip,
-      child: DesktopHover(
-        builder:
-            (context, hovered) => GestureDetector(
-              onTap: enabled ? onTap : null,
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                width: 24,
-                height: 24,
-                margin: const EdgeInsets.only(left: 2),
-                decoration: BoxDecoration(
-                  color:
-                      active
-                          ? skin.accentWash(0.16)
-                          : (enabled && hovered)
-                          ? skin.raise
-                          : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(
-                  icon,
-                  size: 13,
-                  color:
-                      !enabled
-                          ? skin.text3.withValues(alpha: 0.4)
-                          : active
-                          ? skin.accent
-                          : skin.text2,
-                ),
-              ),
-            ),
-      ),
-    );
-  }
 }

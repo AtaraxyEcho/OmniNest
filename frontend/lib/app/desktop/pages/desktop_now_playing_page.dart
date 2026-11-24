@@ -20,6 +20,7 @@ import 'package:omninest/app/desktop/pages/desktop_music_metadata_drawer.dart';
 import 'package:omninest/app/desktop/pages/desktop_now_playing_lyrics.dart';
 import 'package:omninest/app/desktop/pages/desktop_now_playing_spectrum.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_np_style_panel.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
@@ -47,11 +48,6 @@ part 'desktop_now_playing_panels.dart';
 part 'desktop_now_playing_transport.dart';
 
 /// 桌面「正在播放」覆盖层（样例 `Music.tsx` 的 NowPlaying）。
-///
-/// 顶栏全宽贴顶 64px（空白区与居中专辑标题支持拖拽窗口与双击最大化，
-/// 左右按钮与右上角 `DesktopWindowControls` 同级放置避免手势冲突）；
-/// 左半是黑胶唱机，右半是曲名+收藏红心与歌词/队列/关于三页，
-/// 右侧全高外观抽屉，底部是波形走带 + 播放模式/队列胶囊 + 实时音量控制。
 class DesktopNowPlayingPage extends ConsumerStatefulWidget {
   const DesktopNowPlayingPage({super.key});
 
@@ -385,22 +381,25 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Expanded(
-                                    flex: 105,
-                                    child: _Deck(
-                                      spin: _spin,
-                                      cover: cover,
-                                      playing: playing,
-                                      hueColor: hueColor,
-                                      index: queueIndex,
-                                      total: queue.length,
+                                  if (MediaQuery.sizeOf(context).width >
+                                      1000) ...[
+                                    Expanded(
+                                      flex: 105,
+                                      child: _Deck(
+                                        spin: _spin,
+                                        cover: cover,
+                                        playing: playing,
+                                        hueColor: hueColor,
+                                        index: queueIndex,
+                                        total: queue.length,
+                                      ),
                                     ),
-                                  ),
-                                  SizedBox(
-                                    width: (MediaQuery.sizeOf(context).width *
-                                            0.04)
-                                        .clamp(24.0, 72.0),
-                                  ),
+                                    SizedBox(
+                                      width: (MediaQuery.sizeOf(context).width *
+                                              0.04)
+                                          .clamp(24.0, 72.0),
+                                    ),
+                                  ],
                                   Expanded(
                                     flex: 100,
                                     child: Consumer(
@@ -677,7 +676,7 @@ class _NowPlayingTopBar extends StatelessWidget {
               DesktopIconButton(
                 key: const ValueKey('desktop-np-close'),
                 icon: DesktopIcons.chevDown,
-                size: 36,
+                size: 40,
                 iconSize: 20,
                 color: Colors.white.withValues(alpha: 0.88),
                 tooltip: closeTooltip,
@@ -698,13 +697,12 @@ class _NowPlayingTopBar extends StatelessWidget {
                           Colors.white.withValues(alpha: 0.6),
                         ),
                       ),
-                      const SizedBox(height: 2),
                       Text(
                         albumTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.caption(
-                          Colors.white.withValues(alpha: 0.78),
+                        style: DesktopType.npTopTitle(
+                          Colors.white.withValues(alpha: 0.92),
                         ),
                       ),
                     ],

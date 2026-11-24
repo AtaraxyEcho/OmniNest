@@ -157,36 +157,9 @@ class _DesktopTasksPanel extends StatelessWidget {
         .toList(growable: false);
 
     final content = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (embedded)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Wrap(
-              spacing: 6,
-              children: [
-                if (tabIndex == 0)
-                  DesktopButton(
-                    label: l10n.adminListExportCsv,
-                    icon: DesktopIcons.download,
-                    variant: DesktopButtonVariant.ghost,
-                    onPressed: onExport,
-                  )
-                else
-                  DesktopButton(
-                    label: l10n.adminDlqDiscardAll,
-                    icon: DesktopIcons.trash,
-                    variant: DesktopButtonVariant.ghost,
-                    onPressed: allDlqItems.isEmpty ? null : onDiscardAllDlq,
-                  ),
-                DesktopIconButton(
-                  icon: DesktopIcons.restore,
-                  tooltip: l10n.adminRefresh,
-                  onPressed: busy ? null : onRefresh,
-                ),
-              ],
-            ),
-          ),
         if (showTabs)
           Align(
             alignment: Alignment.centerLeft,
@@ -201,75 +174,97 @@ class _DesktopTasksPanel extends StatelessWidget {
           ),
         if (tabIndex == 0) ...[
           if (showTabs) const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          // 样例 Admin.tsx `.toolbar`：左搜索+状态芯片+类型下拉，右导出与刷新。
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              SizedBox(
-                width: 320,
-                child: DesktopTextField(
-                  controller: searchController,
-                  hint:
-                      tabIndex == 0
-                          ? l10n.adminTaskSearchHint
-                          : l10n.adminDlqSearchHint,
-                  prefixIcon: DesktopIcons.search,
-                  height: 36,
-                  onChanged: onSearch,
-                ),
-              ),
-              for (final value in const [
-                'ALL',
-                'ACTIVE',
-                'SUCCEEDED',
-                'FAILED',
-                'CANCELLED',
-              ])
-                DesktopChipButton(
-                  label: switch (value) {
-                    'ALL' => l10n.adminAll,
-                    'ACTIVE' => l10n.adminActive,
-                    'SUCCEEDED' => l10n.adminTaskFilterSucceeded,
-                    'FAILED' => l10n.adminFailedTasks,
-                    _ => l10n.filesStatusCancelled,
-                  },
-                  selected: status == value,
-                  onTap: () => onFilters(value, taskType),
-                ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    l10n.adminFilterTaskType,
-                    style: DesktopType.caption(skin.text3),
-                  ),
-                  const SizedBox(width: 8),
-                  DesktopSelect<String>(
-                    value: taskType,
-                    variant: DesktopSelectVariant.small,
-                    options: [
-                      for (final value in taskTypes)
-                        DesktopSelectOption(
-                          value: value,
-                          label: value == 'ALL' ? l10n.adminAll : value,
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 260,
+                      child: DesktopTextField(
+                        controller: searchController,
+                        hint: l10n.adminTaskSearchHint,
+                        prefixIcon: DesktopIcons.search,
+                        height: 34,
+                        onChanged: onSearch,
+                      ),
+                    ),
+                    for (final value in const [
+                      'ALL',
+                      'ACTIVE',
+                      'SUCCEEDED',
+                      'FAILED',
+                      'CANCELLED',
+                    ])
+                      DesktopChipButton(
+                        label: switch (value) {
+                          'ALL' => l10n.adminAll,
+                          'ACTIVE' => l10n.adminActive,
+                          'SUCCEEDED' => l10n.adminTaskFilterSucceeded,
+                          'FAILED' => l10n.adminFailedTasks,
+                          _ => l10n.filesStatusCancelled,
+                        },
+                        selected: status == value,
+                        onTap: () => onFilters(value, taskType),
+                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          l10n.adminFilterTaskType,
+                          style: DesktopType.caption(skin.text3),
                         ),
-                    ],
-                    onChanged: (value) => onFilters(status, value),
-                  ),
-                ],
+                        const SizedBox(width: 8),
+                        DesktopSelect<String>(
+                          value: taskType,
+                          variant: DesktopSelectVariant.small,
+                          options: [
+                            for (final value in taskTypes)
+                              DesktopSelectOption(
+                                value: value,
+                                label: value == 'ALL' ? l10n.adminAll : value,
+                              ),
+                          ],
+                          onChanged: (value) => onFilters(status, value),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
+              if (embedded) ...[
+                const SizedBox(width: 12),
+                DesktopButton(
+                  label: l10n.adminListExportCsv,
+                  icon: DesktopIcons.download,
+                  variant: DesktopButtonVariant.ghost,
+                  onPressed: onExport,
+                ),
+                const SizedBox(width: 4),
+                DesktopIconButton(
+                  icon: DesktopIcons.restore,
+                  tooltip: l10n.adminRefresh,
+                  onPressed: busy ? null : onRefresh,
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
           if (page.items.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: Text(
-                  l10n.adminNoMatch,
-                  style: DesktopType.caption(skin.text3),
-                ),
+              padding: const EdgeInsets.symmetric(vertical: 36),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(DesktopIcons.search, size: 20, color: skin.text3),
+                  const SizedBox(height: 8),
+                  Text(l10n.adminNoMatch, style: DesktopType.caption(skin.text3)),
+                ],
               ),
             )
           else
@@ -289,26 +284,78 @@ class _DesktopTasksPanel extends StatelessWidget {
           ),
         ] else ...[
           if (showTabs) const SizedBox(height: 12),
-          if (dlqItems.isEmpty)
+          if (allDlqItems.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: Text(
-                  allDlqItems.isEmpty
-                      ? l10n.adminDlqEmptyHealthy
-                      : l10n.adminNoMatch,
-                  style: DesktopType.caption(skin.text3),
-                ),
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(DesktopIcons.check, size: 22, color: skin.ok),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.adminDlqEmptyHealthy,
+                    style: DesktopType.caption(skin.text3),
+                  ),
+                ],
               ),
             )
-          else
-            for (var i = 0; i < dlqItems.length; i++)
-              _DesktopDlqRow(
-                task: dlqItems[i],
-                first: i == 0,
-                onRetry: () => onRetryDlq(dlqItems[i].id),
-                onDiscard: () => onDiscardDlq(dlqItems[i]),
-              ),
+          else ...[
+            // 样例 Admin.tsx `Dead`：左搜索框，右全部丢弃与刷新按钮。
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 280,
+                  child: DesktopTextField(
+                    controller: searchController,
+                    hint: l10n.adminDlqSearchHint,
+                    prefixIcon: DesktopIcons.search,
+                    height: 34,
+                    onChanged: onSearch,
+                  ),
+                ),
+                const Spacer(),
+                if (embedded) ...[
+                  DesktopButton(
+                    label: l10n.adminDlqDiscardAll,
+                    icon: DesktopIcons.trash,
+                    variant: DesktopButtonVariant.ghost,
+                    onPressed: onDiscardAllDlq,
+                  ),
+                  const SizedBox(width: 4),
+                  DesktopIconButton(
+                    icon: DesktopIcons.restore,
+                    tooltip: l10n.adminRefresh,
+                    onPressed: busy ? null : onRefresh,
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (dlqItems.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 36),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(DesktopIcons.search, size: 20, color: skin.text3),
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.adminNoMatch,
+                      style: DesktopType.caption(skin.text3),
+                    ),
+                  ],
+                ),
+              )
+            else
+              for (var i = 0; i < dlqItems.length; i++)
+                _DesktopDlqRow(
+                  task: dlqItems[i],
+                  first: i == 0,
+                  onRetry: () => onRetryDlq(dlqItems[i].id),
+                  onDiscard: () => onDiscardDlq(dlqItems[i]),
+                ),
+          ],
         ],
       ],
     );
@@ -375,84 +422,96 @@ class _DesktopTaskRow extends StatelessWidget {
       _shortDateTime(task.updatedAt),
     ].join(' · ');
 
-    return GestureDetector(
-      onTap: onDetail,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          border: first ? null : Border(top: BorderSide(color: skin.line)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
+    return DesktopHover(
+      builder:
+          (context, hovered) => GestureDetector(
+            onTap: onDetail,
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
               decoration: BoxDecoration(
-                color: tone.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(8),
+                color: hovered ? skin.raise2 : null,
+                border:
+                    first ? null : Border(top: BorderSide(color: skin.line)),
               ),
-              child: Icon(
-                status == 'COMPLETED'
-                    ? DesktopIcons.check
-                    : status == 'FAILED' || status == 'DLQ'
-                    ? DesktopIcons.info
-                    : status == 'RUNNING'
-                    ? DesktopIcons.retry
-                    : DesktopIcons.clock,
-                size: 14,
-                color: tone,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(
-                    task.description.isEmpty ? task.taskType : task.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.rowTitle(skin.text),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    task.errorSummary ?? meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.caption(
-                      task.errorSummary == null ? skin.text3 : skin.bad,
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: tone.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      status == 'COMPLETED'
+                          ? DesktopIcons.check
+                          : status == 'FAILED' || status == 'DLQ'
+                          ? DesktopIcons.info
+                          : status == 'RUNNING'
+                          ? DesktopIcons.retry
+                          : DesktopIcons.clock,
+                      size: 15,
+                      color: tone,
                     ),
                   ),
-                  if (status == 'RUNNING') ...[
-                    const SizedBox(height: 6),
-                    _DesktopProgress(value: task.progress / 100),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          task.description.isEmpty
+                              ? task.taskType
+                              : task.description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.rowTitle(skin.text),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          task.errorSummary ?? meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.caption(
+                            task.errorSummary == null ? skin.text3 : skin.bad,
+                          ),
+                        ),
+                        if (status == 'RUNNING') ...[
+                          const SizedBox(height: 6),
+                          _DesktopProgress(value: task.progress / 100),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  _DesktopPill(label: statusLabel, tone: tone),
+                  const SizedBox(width: 12),
+                  Text(
+                    _shortDateTime(task.updatedAt),
+                    style: DesktopType.numeric(skin.text3),
+                  ),
+                  if (task.canRetry) ...[
+                    const SizedBox(width: 10),
+                    DesktopButton(
+                      label: l10n.adminRetry,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed: onRetry,
+                    ),
+                  ],
+                  if (task.canCancel) ...[
+                    const SizedBox(width: 6),
+                    DesktopButton(
+                      label: l10n.adminTaskCancel,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed: onCancel,
+                    ),
                   ],
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            _DesktopPill(label: statusLabel, tone: tone),
-            const SizedBox(width: 8),
-            if (task.canRetry)
-              DesktopButton(
-                label: l10n.adminRetry,
-                variant: DesktopButtonVariant.soft,
-                onPressed: onRetry,
-              ),
-            if (task.canCancel) ...[
-              if (task.canRetry) const SizedBox(width: 6),
-              DesktopButton(
-                label: l10n.adminTaskCancel,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: onCancel,
-              ),
-            ],
-            const SizedBox(width: 4),
-          ],
-        ),
-      ),
+          ),
     );
   }
 }
@@ -474,46 +533,62 @@ class _DesktopDlqRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: first ? null : Border(top: BorderSide(color: skin.line)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return DesktopHover(
+      builder:
+          (context, hovered) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            decoration: BoxDecoration(
+              color: hovered ? skin.raise2 : null,
+              border: first ? null : Border(top: BorderSide(color: skin.line)),
+            ),
+            child: Row(
               children: [
-                Text(
-                  task.taskType,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.rowTitle(skin.text),
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: skin.bad.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(DesktopIcons.info, size: 15, color: skin.bad),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '${task.errorSummary ?? ''} · ${_shortDateTime(task.updatedAt)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.caption(skin.bad),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        task.taskType,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${task.errorSummary ?? ''} · ${_shortDateTime(task.updatedAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                DesktopButton(
+                  label: l10n.adminRetry,
+                  variant: DesktopButtonVariant.soft,
+                  onPressed: onRetry,
+                ),
+                const SizedBox(width: 6),
+                DesktopButton(
+                  label: l10n.adminTaskDiscard,
+                  variant: DesktopButtonVariant.ghost,
+                  onPressed: onDiscard,
                 ),
               ],
             ),
           ),
-          DesktopButton(
-            label: l10n.adminRetry,
-            variant: DesktopButtonVariant.soft,
-            onPressed: onRetry,
-          ),
-          const SizedBox(width: 6),
-          DesktopButton(
-            label: l10n.adminTaskDiscard,
-            variant: DesktopButtonVariant.ghost,
-            onPressed: onDiscard,
-          ),
-        ],
-      ),
     );
   }
 }

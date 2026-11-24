@@ -1,17 +1,44 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 
-/// 样例 `.tilt`：卡片跟随指针做透视倾斜（350ms 缓动过渡与平滑复位），
-/// 悬停时对内部子图施加 1.06× 缩放，不叠加多余强调色外框（对齐 desktop.css:260-261）。
+/// 向下透传 `DesktopTilt` 悬停态，使内部封面图独立执行 `scale(1.04)` 缓推
+/// 而不放大叠加在卡片上的文字、徽标与播放按钮（对齐 `polish.css:495`）。
+class DesktopTiltHoverScope extends InheritedWidget {
+  const DesktopTiltHoverScope({
+    required this.hovered,
+    required super.child,
+    super.key,
+  });
+
+  final bool hovered;
+
+  static bool of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<DesktopTiltHoverScope>()
+            ?.hovered ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(DesktopTiltHoverScope oldWidget) =>
+      oldWidget.hovered != hovered;
+}
+
+/// 样例 `.tilt`（`polish.css:489-496` + `ui.tsx:96-110`）：
+/// 指针透视倾斜（`±maxDegrees/2`，900px 视距）、悬停上移 4px、1.5px 强调色内环与主题自适应投影。
 class DesktopTilt extends StatefulWidget {
   const DesktopTilt({
     required this.child,
     this.onTap,
     this.onSecondaryTap,
     this.onSecondaryTapDown,
-    this.maxDegrees = 7,
+    this.onHoverChanged,
+    this.maxDegrees = 6,
     this.radius = 16,
+    this.lift = 4,
+    this.showAccentRing = true,
     super.key,
   });
 
@@ -19,8 +46,11 @@ class DesktopTilt extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onSecondaryTap;
   final GestureTapDownCallback? onSecondaryTapDown;
+  final ValueChanged<bool>? onHoverChanged;
   final double maxDegrees;
   final double radius;
+  final double lift;
+  final bool showAccentRing;
 
   @override
   State<DesktopTilt> createState() => _DesktopTiltState();
@@ -42,29 +72,38 @@ class _DesktopTiltState extends State<DesktopTilt> {
     });
   }
 
+  void _setHovered(bool value) {
+    if (_hovered == value) {
+      return;
+    }
+    setState(() {
+      _hovered = value;
+      if (!value) {
+        _fraction = const Offset(0.5, 0.5);
+      }
+    });
+    widget.onHoverChanged?.call(value);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
     final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final nx = (_fraction.dx - 0.5) * 2;
-    final ny = (_fraction.dy - 0.5) * 2;
+    // 样例 `ui.tsx:102-103`：`px = (x / w) - 0.5`（[-0.5, +0.5]），乘以 maxDegrees 即 ±max/2。
+    final px = _fraction.dx - 0.5;
+    final py = _fraction.dy - 0.5;
     final maxRadians = widget.maxDegrees * 3.1415926535 / 180;
     final targetTilt =
         _hovered && !reduced
-            ? Offset(-ny * maxRadians, nx * maxRadians)
+            ? Offset(-py * maxRadians, px * maxRadians)
             : Offset.zero;
-    final duration = DesktopMotion.of(
-      context,
-      const Duration(milliseconds: 350),
-    );
+    final duration = DesktopMotion.of(context, DesktopMotion.lift);
+    final radius = BorderRadius.circular(widget.radius);
 
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) {
-        setState(() {
-          _hovered = false;
-          _fraction = const Offset(0.5, 0.5);
-        });
-      },
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => _setHovered(true),
+      onExit: (_) => _setHovered(false),
       onHover: (event) {
         final box = context.findRenderObject();
         if (box is RenderBox) {
@@ -83,7 +122,7 @@ class _DesktopTiltState extends State<DesktopTilt> {
             builder: (context, tilt, child) {
               final matrix =
                   Matrix4.identity()
-                    ..setEntry(3, 2, 0.0014)
+                    ..setEntry(3, 2, 1 / 900)
                     ..rotateX(tilt.dx)
                     ..rotateY(tilt.dy);
               return Transform(
@@ -95,27 +134,60 @@ class _DesktopTiltState extends State<DesktopTilt> {
             child: AnimatedContainer(
               duration: duration,
               curve: DesktopMotion.ease,
+              transform: Matrix4.translationValues(
+                0,
+                _hovered && !reduced ? -widget.lift : 0,
+                0,
+              ),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(widget.radius),
+                borderRadius: radius,
                 boxShadow:
                     _hovered
                         ? [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.55),
-                            blurRadius: 34,
-                            offset: const Offset(0, 18),
-                            spreadRadius: -18,
+                            color:
+                                skin.isDark
+                                    ? Colors.black.withValues(alpha: 0.55)
+                                    : const Color(0x66283730),
+                            blurRadius: skin.isDark ? 34 : 30,
+                            offset: Offset(0, skin.isDark ? 18 : 16),
+                            spreadRadius: skin.isDark ? -18 : -16,
                           ),
                         ]
                         : null,
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(widget.radius),
-                child: AnimatedScale(
-                  scale: _hovered && !reduced ? 1.06 : 1.0,
-                  duration: duration,
-                  curve: DesktopMotion.ease,
-                  child: widget.child,
+                borderRadius: radius,
+                child: Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    DesktopTiltHoverScope(
+                      hovered: _hovered && !reduced,
+                      child: widget.child,
+                    ),
+                    if (widget.showAccentRing)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: AnimatedContainer(
+                            duration: DesktopMotion.of(
+                              context,
+                              DesktopMotion.soft,
+                            ),
+                            curve: DesktopMotion.ease,
+                            decoration: BoxDecoration(
+                              borderRadius: radius,
+                              border: Border.all(
+                                color:
+                                    _hovered
+                                        ? skin.accentWash(0.70)
+                                        : Colors.transparent,
+                                width: DesktopMetrics.hairlineStrong,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

@@ -29,6 +29,7 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
     } else {
       unawaited(_player.setSubtitleTrack(SubtitleTrack.auto()));
     }
+    _showTopOsd(icon: Icons.subtitles_rounded, label: sub.label);
   }
 
   void _selectEmbeddedSubtitle(SubtitleTrack track) {
@@ -41,11 +42,25 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
       } else {
         unawaited(_player.setSubtitleTrack(track));
       }
+      _showTopOsd(
+        icon: Icons.subtitles_rounded,
+        label:
+            track.title ??
+            track.language ??
+            AppLocalizations.of(context).videoSubtitleTrack,
+      );
       return;
     }
     if (!isWebPlatform) {
       unawaited(_player.setSubtitleTrack(track));
     }
+    _showTopOsd(
+      icon: Icons.subtitles_rounded,
+      label:
+          track.title ??
+          track.language ??
+          AppLocalizations.of(context).videoSubtitleTrack,
+    );
   }
 
   Future<void> _importSubtitle() async {
@@ -136,6 +151,10 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
     if (!isWebPlatform) {
       unawaited(_player.setSubtitleTrack(SubtitleTrack.no()));
     }
+    _showTopOsd(
+      icon: Icons.subtitles_off_rounded,
+      label: AppLocalizations.of(context).videoDisableSubtitles,
+    );
   }
 
   /// 获取 WebVTT 字幕并以自定义覆盖层显示（Web 端专用）

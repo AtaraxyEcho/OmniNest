@@ -1,0 +1,210 @@
+part of 'desktop_reader_page.dart';
+
+/// 继续阅读大卡（样例 `.continue`）：135° 强调色渐变 + 右上暖色柔光球 +
+/// 3D 倾斜纸面封面 + 章节眉标 + 衬线书名 + 引文 + 进度条。
+class _ContinueCard extends StatelessWidget {
+  const _ContinueCard({
+    required this.item,
+    required this.onContinue,
+    required this.onOpen,
+  });
+
+  final ReaderItem item;
+  final ValueChanged<ReaderItem> onContinue;
+  final ValueChanged<ReaderItem> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final progress = (item.progressPercent ?? 0).clamp(0, 100);
+    final radius = BorderRadius.circular(DesktopMetrics.radiusHero);
+    final startTone = Color.lerp(skin.panelSolid, skin.accent, 0.14)!;
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: radius, boxShadow: skin.shadow),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Container(
+          decoration: BoxDecoration(
+            // 对齐样例 desktop.css:401 `.continue`：135° 强调色混入 panel-solid 到 panel。
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [startTone, skin.panel],
+            ),
+            borderRadius: radius,
+            border: Border.all(color: skin.line2),
+          ),
+          child: Stack(
+            children: [
+              // 样例 desktop.css:402 `.continue::before` 右上暖色柔光球。
+              Positioned(
+                right: -60,
+                top: -60,
+                width: 300,
+                height: 300,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          skin.warm.withValues(alpha: 0.25),
+                          skin.warm.withValues(alpha: 0.0),
+                        ],
+                        stops: const [0.0, 0.65],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(44, 36, 44, 36),
+                child: DesktopHover(
+                  builder:
+                      (context, hovered) => Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 220,
+                            child: Center(
+                              child: SizedBox(
+                                width: 200,
+                                height: 300,
+                                child: DesktopBookTilt(
+                                  restY: -18,
+                                  restX: 3,
+                                  hoverY: -6,
+                                  hoverX: 0,
+                                  hoverLift: -6,
+                                  hoveredOverride: hovered,
+                                  child: _BookCover(
+                                    item: item,
+                                    large: true,
+                                    hoveredOverride: hovered,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 44),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  item.currentChapterTitle == null
+                                      ? l10n.desktopReaderContinue
+                                      : '${l10n.desktopReaderContinue} · ${item.currentChapterTitle}',
+                                  style: DesktopType.eyebrow(skin.text3),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  item.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.displayXl(
+                                    skin.text,
+                                    MediaQuery.sizeOf(context).width,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  item.authorName ?? '',
+                                  style: DesktopType.dense(skin.text2),
+                                ),
+                                if ((item.description ?? '').isNotEmpty) ...[
+                                  const SizedBox(height: 20),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 520,
+                                    ),
+                                    child: Text(
+                                      item.description!,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: DesktopType.quote(skin.text),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 18),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 320,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Container(
+                                          height: 4,
+                                          decoration: BoxDecoration(
+                                            color: skin.raise3,
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
+                                          alignment: Alignment.centerLeft,
+                                          child: FractionallySizedBox(
+                                            widthFactor: (progress / 100).clamp(
+                                              0.0,
+                                              1.0,
+                                            ),
+                                            child: Container(
+                                              decoration: BoxDecoration(
+                                                color: skin.accent,
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        '${progress.round()}%',
+                                        style: DesktopType.numeric(skin.text3),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 22),
+                                Row(
+                                  children: [
+                                    DesktopButton(
+                                      key: const ValueKey<String>(
+                                        'desktop-reader-continue',
+                                      ),
+                                      label: l10n.desktopReaderContinueAction,
+                                      icon: DesktopIcons.book,
+                                      variant: DesktopButtonVariant.primary,
+                                      large: true,
+                                      onPressed: () => onContinue(item),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    DesktopButton(
+                                      key: const ValueKey<String>(
+                                        'desktop-reader-book-page',
+                                      ),
+                                      label: l10n.desktopReaderBookPage,
+                                      icon: DesktopIcons.info,
+                                      variant: DesktopButtonVariant.soft,
+                                      large: true,
+                                      onPressed: () => onOpen(item),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

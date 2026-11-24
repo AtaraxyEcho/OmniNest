@@ -1,9 +1,12 @@
+import 'dart:ui' show PathMetric;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 
 import 'package:omninest/app/desktop/widgets/desktop_focus_outline.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_press.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
@@ -122,10 +125,10 @@ class DesktopButton extends StatelessWidget {
         null,
       ),
       DesktopButtonVariant.glass => (
-        skin.onStageWash(0.14),
-        skin.onStageWash(0.24),
-        skin.onStage,
-        skin.onStageWash(0.22),
+        active ? skin.onStageWash(0.28) : skin.onStageWash(0.14),
+        active ? skin.onStageWash(0.34) : skin.onStageWash(0.24),
+        active ? skin.accent : skin.onStage,
+        active ? skin.accentWash(0.55) : skin.onStageWash(0.22),
       ),
       DesktopButtonVariant.danger => (
         DesktopPalette.danger,
@@ -187,10 +190,18 @@ class DesktopButton extends StatelessWidget {
                   ),
                 )
               else if (icon != null)
-                Icon(
-                  icon,
-                  size: DesktopMetrics.iconSmall,
-                  color: effectiveForeground,
+                DesktopConfirmPop(
+                  active: active,
+                  child: Icon(
+                    icon,
+                    size:
+                        label == null && large
+                            ? 17
+                            : large
+                            ? 16
+                            : DesktopMetrics.iconSmall,
+                    color: effectiveForeground,
+                  ),
                 ),
               if (label != null) ...[
                 if (icon != null || busy) const SizedBox(width: 8),
@@ -286,6 +297,10 @@ class DesktopIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final side = size ?? DesktopMetrics.iconButtonSize;
+    final radius =
+        side >= DesktopMetrics.iconButtonBigSize
+            ? DesktopMetrics.radiusIconButtonBig
+            : DesktopMetrics.radiusIconButton;
     final enabled = onPressed != null;
     final foreground = color ?? (active ? skin.accent : skin.text2);
     Widget button = DesktopHover(
@@ -303,16 +318,17 @@ class DesktopIconButton extends StatelessWidget {
                       : hovered
                       ? skin.raise2
                       : Colors.transparent,
-              borderRadius: BorderRadius.circular(
-                DesktopMetrics.radiusIconButton,
-              ),
+              borderRadius: BorderRadius.circular(radius),
             ),
             child:
                 glyph ??
-                Icon(
-                  icon,
-                  size: iconSize ?? DesktopMetrics.iconSmall + 1,
-                  color: hovered && !active ? skin.text : foreground,
+                DesktopConfirmPop(
+                  active: active,
+                  child: Icon(
+                    icon,
+                    size: iconSize ?? DesktopMetrics.iconSmall + 1,
+                    color: hovered && !active ? skin.text : foreground,
+                  ),
                 ),
           ),
     );
@@ -339,9 +355,9 @@ class DesktopIconButton extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Text(
                   badge! > 99 ? '99+' : '$badge',
-                  style: DesktopType.nano(
-                    badgeColor == null ? skin.accentInk : skin.onStage,
-                  ).copyWith(fontWeight: FontWeight.w700),
+                  style: DesktopType.quietSmall(
+                    skin.accentInk,
+                  ).copyWith(fontWeight: FontWeight.w700, height: 1.0),
                 ),
               ),
             ),
@@ -403,7 +419,9 @@ class DesktopChip extends StatelessWidget {
             : seed.withValues(alpha: 0.16);
     final foreground =
         solid
-            ? (tone == null ? skin.accentInk : skin.onStage)
+            ? (tone == null || tone == skin.accent
+                ? skin.accentInk
+                : skin.onStage)
             : tone == null
             ? skin.text2
             : seed;
@@ -459,62 +477,74 @@ class DesktopChipButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    return DesktopHover(
-      builder:
-          (context, hovered) => GestureDetector(
-            onTap: onTap,
-            behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: MotionToken.reduced(context, MotionToken.fast),
-              curve: MotionToken.curve,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color:
+    final borderColor =
+        selected ? (soft ? skin.accentWash(0.45) : skin.accent) : skin.line;
+    return DesktopPressScale(
+      enabled: true,
+      scale: 0.975,
+      child: DesktopHover(
+        builder: (context, hovered) {
+          Widget body = AnimatedContainer(
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            curve: MotionToken.curve,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color:
+                  selected
+                      ? (soft
+                          ? skin.accentWash(dashed ? 0.14 : 0.18)
+                          : skin.accent)
+                      : hovered
+                      ? skin.raise2
+                      : Colors.transparent,
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
+              border:
+                  dashed && !selected ? null : Border.all(color: borderColor),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: DesktopType.chipButton(
                     selected
-                        ? (soft
-                            ? skin.accentWash(dashed ? 0.14 : 0.18)
-                            : skin.accent)
+                        ? (soft ? skin.text : skin.accentInk)
                         : hovered
-                        ? skin.raise2
-                        : Colors.transparent,
-                borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
-                border: Border.all(
-                  color:
-                      selected
-                          ? (soft ? skin.accentWash(0.45) : skin.accent)
-                          : skin.line,
+                        ? skin.text
+                        : skin.text2,
+                  ).copyWith(
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+                if (count != null) ...[
+                  const SizedBox(width: 6),
                   Text(
-                    label,
-                    style: DesktopType.chipButton(
-                      selected
-                          ? (soft ? skin.text : skin.accentInk)
-                          : hovered
-                          ? skin.text
-                          : skin.text2,
-                    ).copyWith(
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    '$count',
+                    style: DesktopType.micro(
+                      selected && !soft
+                          ? skin.accentInk.withValues(alpha: 0.78)
+                          : skin.text3,
                     ),
                   ),
-                  if (count != null) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      '$count',
-                      style: DesktopType.micro(
-                        selected && !soft
-                            ? skin.accentInk.withValues(alpha: 0.78)
-                            : skin.text3,
-                      ),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
-          ),
+          );
+          if (dashed && !selected) {
+            body = CustomPaint(
+              painter: _DashedPillBorderPainter(
+                color: hovered ? skin.line2 : skin.line,
+              ),
+              child: body,
+            );
+          }
+          return GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: body,
+          );
+        },
+      ),
     );
   }
 }
@@ -638,34 +668,42 @@ class _DesktopSegState<T> extends State<DesktopSeg<T>> {
                   button: true,
                   selected: option == widget.value,
                   inMutuallyExclusiveGroup: true,
-                  child: DesktopHover(
-                    builder:
-                        (context, hovered) => GestureDetector(
-                          key: _keyFor(option),
-                          onTap: () => widget.onChanged(option),
-                          behavior: HitTestBehavior.opaque,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: horizontal,
-                              vertical: vertical,
+                  child: DesktopFocusOutline(
+                    radius: DesktopMetrics.radiusSmall,
+                    onActivate: () => widget.onChanged(option),
+                    child: DesktopPressScale(
+                      enabled: true,
+                      scale: 0.975,
+                      child: DesktopHover(
+                        builder:
+                            (context, hovered) => GestureDetector(
+                              key: _keyFor(option),
+                              onTap: () => widget.onChanged(option),
+                              behavior: HitTestBehavior.opaque,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: horizontal,
+                                  vertical: vertical,
+                                ),
+                                child: Text(
+                                  widget.labelOf(option),
+                                  style: (widget.small
+                                          ? DesktopType.caption(
+                                            option == widget.value
+                                                ? skin.text
+                                                : skin.text2,
+                                          )
+                                          : DesktopType.dense(
+                                            option == widget.value
+                                                ? skin.text
+                                                : skin.text2,
+                                          ))
+                                      .copyWith(fontWeight: FontWeight.w500),
+                                ),
+                              ),
                             ),
-                            child: Text(
-                              widget.labelOf(option),
-                              style: (widget.small
-                                      ? DesktopType.caption(
-                                        option == widget.value
-                                            ? skin.text
-                                            : skin.text2,
-                                      )
-                                      : DesktopType.dense(
-                                        option == widget.value
-                                            ? skin.text
-                                            : skin.text2,
-                                      ))
-                                  .copyWith(fontWeight: FontWeight.w500),
-                            ),
-                          ),
-                        ),
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -696,42 +734,55 @@ class DesktopToggle extends StatelessWidget {
       // 样例 `ui.tsx:36`：开关是 `role=switch aria-checked`，不是按钮。
       toggled: value,
       label: label,
-      child: GestureDetector(
-        onTap: () => onChanged(!value),
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
-          // 样例 `.toggle { transition: background .25s }`。
-          duration: MotionToken.reduced(context, DesktopMotion.springHover),
-          curve: MotionToken.curve,
-          width: 38,
-          height: 22,
-          decoration: BoxDecoration(
-            color: value ? skin.accent : skin.raise3,
-            borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
-          ),
-          child: AnimatedAlign(
-            // 样例 `.toggle i { transition: transform .35s var(--spring) }`；
-            // 位移 16px 由 38 - 16 - 3×2 自然推出。
-            duration: MotionToken.reduced(context, DesktopMotion.lift),
-            curve: DesktopMotion.spring,
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 16,
-              height: 16,
-              margin: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: DesktopSkin.of(context).onStage,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: skin.shadow.last.color,
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
+      child: DesktopFocusOutline(
+        radius: DesktopMetrics.radiusPill,
+        onActivate: () => onChanged(!value),
+        child: DesktopHover(
+          builder:
+              (context, _) => GestureDetector(
+                onTap: () => onChanged(!value),
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  // 样例 `.toggle { transition: background .25s }`。
+                  duration: MotionToken.reduced(
+                    context,
+                    DesktopMotion.springHover,
                   ),
-                ],
+                  curve: MotionToken.curve,
+                  width: 38,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: value ? skin.accent : skin.raise3,
+                    borderRadius: BorderRadius.circular(
+                      DesktopMetrics.radiusPill,
+                    ),
+                  ),
+                  child: AnimatedAlign(
+                    // 样例 `.toggle i { transition: transform .35s var(--spring) }`；
+                    // 位移 16px 由 38 - 16 - 3×2 自然推出。
+                    duration: MotionToken.reduced(context, DesktopMotion.lift),
+                    curve: DesktopMotion.spring,
+                    alignment:
+                        value ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      width: 16,
+                      height: 16,
+                      margin: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: DesktopSkin.of(context).onStage,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
         ),
       ),
     );

@@ -110,15 +110,43 @@ class _SharesSection extends StatelessWidget {
   }
 }
 
-/// 别人分享给我的文件（只读列表，打开即预览）。
-class _WithMeSection extends StatelessWidget {
-  const _WithMeSection({required this.state, required this.controller});
+/// 别人分享给我的文件（支持预览、下载与右键菜单）。
+class _WithMeSection extends ConsumerWidget {
+  const _WithMeSection({
+    required this.state,
+    required this.controller,
+    required this.onDownload,
+  });
 
   final FileBrowserState? state;
   final FileBrowserController controller;
+  final ValueChanged<FileNode> onDownload;
+
+  void _openMenu(
+    BuildContext context,
+    WidgetRef ref,
+    SharedFileItem item,
+    Offset position,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    ref.read(desktopShellProvider.notifier).openMenu(position, [
+      DesktopMenuItem(
+        label: l10n.desktopFilesOpen,
+        icon: DesktopIcons.eye,
+        onPressed:
+            () => desktopPush(context, DesktopRoutes.filePreview(item.file.id)),
+      ),
+      if (!item.file.isFolder)
+        DesktopMenuItem(
+          label: l10n.filesDownload,
+          icon: DesktopIcons.download,
+          onPressed: () => onDownload(item.file),
+        ),
+    ]);
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final items = state?.sharedWithMe ?? const <SharedFileItem>[];
@@ -145,6 +173,13 @@ class _WithMeSection extends StatelessWidget {
                         () => desktopPush(
                           context,
                           DesktopRoutes.filePreview(items[i].file.id),
+                        ),
+                    onSecondaryTapDown:
+                        (details) => _openMenu(
+                          context,
+                          ref,
+                          items[i],
+                          details.globalPosition,
                         ),
                     behavior: HitTestBehavior.opaque,
                     child: Container(
@@ -192,6 +227,29 @@ class _WithMeSection extends StatelessWidget {
                               textAlign: TextAlign.right,
                               style: DesktopType.numeric(skin.text3),
                             ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 32,
+                            child:
+                                !items[i].file.isFolder
+                                    ? AnimatedOpacity(
+                                      duration: DesktopMotion.of(
+                                        context,
+                                        DesktopMotion.fast,
+                                      ),
+                                      opacity: hovered ? 1 : 0,
+                                      alwaysIncludeSemantics: true,
+                                      child: DesktopIconButton(
+                                        icon: DesktopIcons.download,
+                                        size: 26,
+                                        iconSize: 14,
+                                        tooltip: l10n.filesDownload,
+                                        onPressed:
+                                            () => onDownload(items[i].file),
+                                      ),
+                                    )
+                                    : null,
                           ),
                         ],
                       ),

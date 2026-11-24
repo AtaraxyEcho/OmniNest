@@ -26,6 +26,7 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
   late final TextEditingController _email = TextEditingController(
     text: widget.email,
   );
+  final TextEditingController _server = TextEditingController();
   late String _savedName = widget.name;
   late String _savedEmail = widget.email;
   bool _dirty = false;
@@ -48,6 +49,7 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
   void dispose() {
     _name.dispose();
     _email.dispose();
+    _server.dispose();
     super.dispose();
   }
 
@@ -55,54 +57,81 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = widget.skin;
-    final host =
-        Uri.tryParse(ref.read(appEnvironmentProvider)?.apiBaseUrl ?? '')?.host;
+    final apiBaseUrl = ref.watch(appEnvironmentProvider)?.apiBaseUrl ?? '';
+    final serverText = apiBaseUrl.trim().isEmpty ? '—' : apiBaseUrl.trim();
+    if (_server.text != serverText) {
+      _server.text = serverText;
+    }
     final name = _name.text.trim();
     final email = _email.text.trim();
     final invalidName = name.isEmpty || name.length > 40;
     final invalidEmail = !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
-    return _Card(
-      title: l10n.desktopAccount,
-      subtitle: l10n.profileAccountSubtitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    final subtitleParts = <String>[
+      if (email.isNotEmpty) email,
+      if (widget.role.isNotEmpty) widget.role,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Card(
+          child: Row(
             children: [
-              CircleAvatar(
-                radius: 34,
-                backgroundColor: widget.skin.accent,
-                backgroundImage:
-                    widget.avatarUrl == null || widget.avatarUrl!.isEmpty
-                        ? null
-                        : NetworkImage(widget.avatarUrl!),
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      skin.accent,
+                      Color.lerp(skin.accent, skin.bg, 0.35)!,
+                    ],
+                  ),
+                  image:
+                      widget.avatarUrl == null || widget.avatarUrl!.isEmpty
+                          ? null
+                          : DecorationImage(
+                            image: NetworkImage(widget.avatarUrl!),
+                            fit: BoxFit.cover,
+                          ),
+                ),
+                alignment: Alignment.center,
                 child:
                     widget.avatarUrl == null || widget.avatarUrl!.isEmpty
                         ? Text(
                           name.isEmpty
                               ? '·'
                               : name.characters.first.toUpperCase(),
-                          style: DesktopType.panelTitle(widget.skin.accentInk),
+                          style: DesktopType.displaySm(skin.accentInk),
                         )
                         : null,
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 18),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(name, style: DesktopType.panelTitle(widget.skin.text)),
-                    const SizedBox(height: 2),
                     Text(
-                      email.isEmpty ? '—' : email,
-                      style: DesktopType.dense(widget.skin.text3),
+                      name.isEmpty ? l10n.desktopAccount : name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.displaySm(skin.text),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitleParts.isEmpty ? '—' : subtitleParts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.dense(skin.text3),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 12),
               DesktopButton(
                 label: l10n.profileChangeAvatar,
-                icon: DesktopIcons.upload,
                 variant: DesktopButtonVariant.soft,
                 busy: _avatarBusy,
                 onPressed: _avatarBusy ? null : _pickAvatar,
@@ -111,7 +140,6 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
                 const SizedBox(width: 8),
                 DesktopButton(
                   label: l10n.profileRemoveAvatar,
-                  icon: DesktopIcons.trash,
                   variant: DesktopButtonVariant.ghost,
                   busy: _avatarBusy,
                   onPressed: _avatarBusy ? null : _removeAvatar,
@@ -119,57 +147,60 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
               ],
             ],
           ),
-          const SizedBox(height: 18),
-          Divider(height: 1, color: skin.line),
-          const SizedBox(height: 14),
-          DesktopTextField(
-            keyName: 'desktop-profile-display-name',
-            controller: _name,
-            label: l10n.profileDisplayNameField,
-            maxLength: 40,
-            error: invalidName ? l10n.desktopProfileDisplayNameInvalid : null,
-            onChanged: (_) => setState(() => _dirty = true),
-          ),
-          const SizedBox(height: 14),
-          DesktopTextField(
-            keyName: 'desktop-profile-email',
-            controller: _email,
-            label: l10n.profileEmailField,
-            error: invalidEmail ? l10n.profileEmailInvalid : null,
-            onChanged: (_) => setState(() => _dirty = true),
-          ),
-          const SizedBox(height: 8),
-          _KvRow(
-            label: l10n.desktopRole,
-            value: widget.role.isEmpty ? '—' : widget.role,
-          ),
-          _KvRow(
-            label: l10n.desktopServer,
-            value: (host == null || host.isEmpty) ? '—' : host,
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+        ),
+        _Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DesktopButton(
-                label: l10n.profileResetChanges,
-                onPressed: _dirty ? _reset : null,
+              DesktopTextField(
+                keyName: 'desktop-profile-display-name',
+                controller: _name,
+                label: l10n.profileDisplayNameField,
+                maxLength: 40,
+                error:
+                    invalidName ? l10n.desktopProfileDisplayNameInvalid : null,
+                onChanged: (_) => setState(() => _dirty = true),
               ),
-              const SizedBox(width: 8),
-              DesktopButton(
-                label: l10n.profileSaveChanges,
-                icon: DesktopIcons.check,
-                variant: DesktopButtonVariant.primary,
-                busy: _saving,
-                onPressed:
-                    !_dirty || _saving || invalidName || invalidEmail
-                        ? null
-                        : _save,
+              const SizedBox(height: 16),
+              DesktopTextField(
+                keyName: 'desktop-profile-email',
+                controller: _email,
+                label: l10n.profileEmailField,
+                error: invalidEmail ? l10n.profileEmailInvalid : null,
+                onChanged: (_) => setState(() => _dirty = true),
+              ),
+              const SizedBox(height: 16),
+              DesktopTextField(
+                keyName: 'desktop-profile-server',
+                controller: _server,
+                label: l10n.desktopServer,
+                enabled: false,
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  DesktopButton(
+                    label: l10n.profileResetChanges,
+                    variant: DesktopButtonVariant.ghost,
+                    onPressed: _dirty ? _reset : null,
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopButton(
+                    label: l10n.profileSaveChanges,
+                    variant: DesktopButtonVariant.primary,
+                    busy: _saving,
+                    onPressed:
+                        !_dirty || _saving || invalidName || invalidEmail
+                            ? null
+                            : _save,
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -367,57 +398,74 @@ class _KvRow extends StatelessWidget {
   }
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.title, required this.child, this.subtitle});
+class _Card extends ConsumerWidget {
+  const _Card({required this.child, this.title, this.subtitle});
 
-  final String title;
+  final String? title;
   final String? subtitle;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final compact = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.compact),
+    );
+    final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
+    final box = AnimatedContainer(
+      duration: DesktopMotion.of(context, DesktopMotion.soft),
+      curve: DesktopMotion.ease,
+      padding:
+          compact
+              ? const EdgeInsets.fromLTRB(20, 16, 20, 16)
+              : const EdgeInsets.fromLTRB(24, 22, 24, 22),
+      decoration: BoxDecoration(
+        // 对齐 polish.css:660-661 `.main .card`：深色深黑 58%，浅色 55% --bg。
+        color: skin.card,
+        borderRadius: radius,
+        border: Border.all(color: skin.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (title != null && title!.isNotEmpty) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title!, style: DesktopType.panelTitle(skin.text)),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle!,
+                          style: DesktopType.caption(skin.text3),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          child,
+        ],
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: DesktopGlassSurface(
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-        blur: 24,
-        saturation: 1.3,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 22),
-          decoration: BoxDecoration(
-            color: skin.panel,
-            borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-            border: Border.all(color: skin.line),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: DesktopType.panelTitle(skin.text)),
-                        if (subtitle != null) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle!,
-                            style: DesktopType.caption(skin.text3),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              child,
-            ],
-          ),
-        ),
-      ),
+      child:
+          backdropActive
+              ? DesktopGlassSurface(
+                borderRadius: radius,
+                blur: 24,
+                saturation: 1.3,
+                child: box,
+              )
+              : box,
     );
   }
 }

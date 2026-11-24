@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,11 +11,13 @@ import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_sidebar.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
-import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
@@ -22,6 +26,8 @@ import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/features/photos/photo_dashboard.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
+import 'package:omninest/features/search/application/search_controller.dart';
+import 'package:omninest/features/search/domain/search_result.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 
 // 范围筛选行（样例 `Shell.tsx:381` 的 tablist）单开一份 part，主库压回 800 行内。
@@ -76,10 +82,12 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
     super.initState();
     _query.addListener(() {
       if (_query.text != _text) {
+        final next = _query.text;
         setState(() {
-          _text = _query.text;
+          _text = next;
           _selected = 0;
         });
+        ref.read(searchQueryProvider.notifier).updateQuery(next.trim());
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -228,6 +236,16 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
                       ),
         ),
       );
+    }
+
+    if (_text.trim().isNotEmpty) {
+      final remote = ref.watch(searchResultsProvider).asData?.value;
+      if (remote != null && remote.isNotEmpty) {
+        final existingIds = {for (final c in commands) c.id};
+        commands.addAll(
+          _remoteSearchCommands(context, ref, l10n, existingIds, remote),
+        );
+      }
     }
 
     final playing =
@@ -391,12 +409,15 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
           duration: MotionToken.reduced(context, DesktopMotion.scrim),
           curve: DesktopMotion.ease,
           builder: (context, scrimT, child) {
-            final baseAlpha = skin.isDark ? 0.50 : 0.24;
-            return ColoredBox(
-              color: Colors.black.withValues(
-                alpha: baseAlpha * scrimT.clamp(0.0, 1.0),
+            final factor = scrimT.clamp(0.0, 1.0);
+            return BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 4 * factor, sigmaY: 4 * factor),
+              child: ColoredBox(
+                color: DesktopPalette.scrim.withValues(
+                  alpha: DesktopPalette.scrim.a * factor,
+                ),
+                child: child,
               ),
-              child: child,
             );
           },
           child: Align(
@@ -622,10 +643,13 @@ class _SearchField extends StatelessWidget {
               ),
             ),
           ),
-          DesktopIconButton(
-            icon: DesktopIcons.close,
-            tooltip: l10n.desktopPaletteClose,
-            onPressed: onClose,
+          GestureDetector(
+            onTap: onClose,
+            behavior: HitTestBehavior.opaque,
+            child: const MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: DesktopKbd('Esc'),
+            ),
           ),
         ],
       ),
@@ -693,7 +717,7 @@ class _PaletteRow extends StatelessWidget {
                   command.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: DesktopType.denseStrong(skin.text),
+                  style: DesktopType.bodyStrong(skin.text),
                 ),
               ),
               if (command.hint != null && command.hint!.isNotEmpty) ...[
@@ -709,10 +733,20 @@ class _PaletteRow extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: 8),
-              Icon(
-                DesktopIcons.moveRight,
-                size: 14,
-                color: selected ? skin.accent : Colors.transparent,
+              AnimatedOpacity(
+                duration: DesktopMotion.of(context, DesktopMotion.fast),
+                opacity: selected ? 1 : 0,
+                alwaysIncludeSemantics: true,
+                child: AnimatedSlide(
+                  duration: DesktopMotion.of(context, DesktopMotion.fast),
+                  curve: DesktopMotion.ease,
+                  offset: selected ? Offset.zero : const Offset(-0.28, 0),
+                  child: Icon(
+                    DesktopIcons.moveRight,
+                    size: 14,
+                    color: skin.accent,
+                  ),
+                ),
               ),
             ],
           ),
@@ -727,11 +761,14 @@ class _PaletteFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
-    Widget hint(String key, String label) => Row(
+    Widget hint(List<String> keys, String label) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(key, style: DesktopType.kbd(skin.text2)),
-        const SizedBox(width: 4),
+        for (var i = 0; i < keys.length; i++) ...[
+          if (i > 0) const SizedBox(width: 3),
+          DesktopKbd(keys[i]),
+        ],
+        const SizedBox(width: 6),
         Text(label, style: DesktopType.caption(skin.text3)),
       ],
     );
@@ -742,11 +779,11 @@ class _PaletteFooter extends StatelessWidget {
       ),
       child: Row(
         children: [
-          hint('↑↓', l10n.desktopPaletteNavigate),
+          hint(const ['↑', '↓'], l10n.desktopPaletteNavigate),
           const SizedBox(width: 18),
-          hint('↵', l10n.desktopPaletteOpen),
+          hint(const ['↵'], l10n.desktopPaletteOpen),
           const SizedBox(width: 18),
-          hint('Esc', l10n.desktopPaletteClose),
+          hint(const ['Esc'], l10n.desktopPaletteClose),
         ],
       ),
     );

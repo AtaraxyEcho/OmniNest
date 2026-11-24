@@ -16,6 +16,7 @@ class _Filmstrip extends StatefulWidget {
     required this.onPick,
     required this.onToggleSlideshow,
     required this.onToggleThumbnails,
+    this.deferThumbnails = false,
   });
 
   final List<PhotoItem> photos;
@@ -23,6 +24,7 @@ class _Filmstrip extends StatefulWidget {
   final int currentIndex;
   final bool slideshow;
   final bool thumbnailsVisible;
+  final bool deferThumbnails;
   final ValueListenable<double> slideProgress;
   final ValueChanged<String> onPick;
   final VoidCallback onToggleSlideshow;
@@ -33,8 +35,8 @@ class _Filmstrip extends StatefulWidget {
 }
 
 class _FilmstripState extends State<_Filmstrip> {
-  static const double _thumbWidth = 72;
-  static const double _thumbHeight = 48;
+  static const double _thumbWidth = 56;
+  static const double _thumbHeight = 44;
   static const double _thumbGap = 8;
   static const double _itemExtent = _thumbWidth + _thumbGap;
 
@@ -55,9 +57,10 @@ class _FilmstripState extends State<_Filmstrip> {
         oldWidget.currentIndex != widget.currentIndex ||
         oldWidget.currentPhoto.id != widget.currentPhoto.id;
     final reopened = !oldWidget.thumbnailsVisible && widget.thumbnailsVisible;
-    if (currentChanged || reopened) {
+    final thumbnailsReady = oldWidget.deferThumbnails && !widget.deferThumbnails;
+    if (currentChanged || reopened || thumbnailsReady) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _centerCurrent(animate: !reopened);
+        _centerCurrent(animate: !reopened && !thumbnailsReady);
       });
     }
   }
@@ -243,7 +246,7 @@ class _FilmstripState extends State<_Filmstrip> {
               ],
             ),
           ],
-          if (hasMultiple)
+          if (hasMultiple && !widget.slideshow)
             AnimatedSize(
               duration: DesktopMotion.of(
                 context,
@@ -256,46 +259,79 @@ class _FilmstripState extends State<_Filmstrip> {
                       ? Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: SizedBox(
-                          height: _thumbHeight,
-                          child: ListView.separated(
+                          height: _thumbHeight + 12,
+                          child:
+                              widget.deferThumbnails
+                                  ? const SizedBox.shrink()
+                                  : ListView.separated(
                             controller: _scrollController,
                             scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 6,
+                            ),
                             itemCount: widget.photos.length,
                             separatorBuilder:
                                 (_, _) => const SizedBox(width: _thumbGap),
                             itemBuilder: (context, i) {
                               final item = widget.photos[i];
                               final active = item.id == widget.currentPhoto.id;
+                              final accent = DesktopSkin.of(context).accent;
                               return Opacity(
-                                opacity: active ? 1 : 0.45,
+                                opacity: active ? 1 : 0.48,
                                 alwaysIncludeSemantics: true,
-                                child: GestureDetector(
-                                  key: ValueKey<String>(
-                                    'viewer-thumb-${item.id}',
-                                  ),
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => widget.onPick(item.id),
-                                  child: Container(
-                                    width: _thumbWidth,
-                                    height: _thumbHeight,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(4),
-                                      border: Border.all(
-                                        color:
-                                            active
-                                                ? Colors.white.withValues(
-                                                  alpha: 0.90,
-                                                )
-                                                : Colors.transparent,
-                                        width: 2,
-                                      ),
+                                child: MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: GestureDetector(
+                                    key: ValueKey<String>(
+                                      'viewer-thumb-${item.id}',
                                     ),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(2),
-                                      child: DesktopImage(
-                                        url: item.coverUrl,
-                                        cacheWidth: 256,
-                                        fallbackIcon: DesktopIcons.image,
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => widget.onPick(item.id),
+                                    child: AnimatedContainer(
+                                      duration: DesktopMotion.of(
+                                        context,
+                                        DesktopMotion.fast,
+                                      ),
+                                      curve: DesktopMotion.spring,
+                                      transform: Matrix4.translationValues(
+                                        0,
+                                        active ? -4 : 0,
+                                        0,
+                                      ),
+                                      child: AnimatedScale(
+                                        scale: active ? 1.1 : 1.0,
+                                        duration: DesktopMotion.of(
+                                          context,
+                                          DesktopMotion.fast,
+                                        ),
+                                        curve: DesktopMotion.spring,
+                                        child: Container(
+                                          width: _thumbWidth,
+                                          height: _thumbHeight,
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                            border: Border.all(
+                                              color:
+                                                  active
+                                                      ? accent
+                                                      : Colors.transparent,
+                                              width: 2,
+                                            ),
+                                          ),
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                            child: DesktopImage(
+                                              url: item.coverUrl,
+                                              cacheWidth: 256,
+                                              fallbackIcon: DesktopIcons.image,
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),

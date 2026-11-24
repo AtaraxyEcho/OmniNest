@@ -3,22 +3,26 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_pager.dart';
+import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
-import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/theme/motion_token.dart';
-import 'package:omninest/core/widgets/responsive_search_field.dart';
 import 'package:omninest/features/admin/application/admin_log_csv.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
 import 'package:omninest/features/admin/domain/admin_operations.dart';
 import 'package:omninest/features/admin/domain/admin_paging.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_list_components.dart';
 
-/// 原型 Operations/System logs：级别与来源筛选、搜索、展开、导出和分页。
+/// 原型 Operations/System logs（`Admin.tsx:157-175` + `more.css:39-44`）：
+/// 单行工具栏（搜索 + 级别筛选胶囊 + 来源下拉 + 右侧导出 CSV）+
+/// 自适应高度圆角边框日志表（时间 / 级别 / 来源等宽码 / 日志摘要 / 点击展开详情）+ 翻页条。
 class AdminSystemLogsPage extends ConsumerStatefulWidget {
   const AdminSystemLogsPage({super.key});
 
@@ -124,6 +128,7 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
     final pageAsync = ref.watch(adminSystemLogPageProvider(_pageQuery));
     final page = pageAsync.asData?.value;
     final sources = <String>{
@@ -131,153 +136,173 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
       ...?page?.sources,
       if (_source != 'ALL') _source,
     }.toList(growable: false);
+    final totalAll = page?.totalElements ?? 0;
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 14,
-          runSpacing: 12,
+        // 样例 Toolbar：搜索 + 级别胶囊 + 来源下拉，右侧对齐 Export CSV。
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ResponsiveSearchField(
-              controller: _searchController,
-              hintText: l10n.adminSearchHint,
-              maxWidth: 340,
-              onChanged: _onSearchChanged,
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (page != null)
-                  AppDropdown<String>(
-                    width: 240,
-                    dense: true,
-                    label: l10n.adminSystemLogSource,
-                    value: sources.contains(_source) ? _source : 'ALL',
-                    items: [
-                      for (final source in sources)
-                        AppDropdownItem<String>(
-                          value: source,
-                          label: source == 'ALL' ? l10n.adminAll : source,
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() {
-                        _source = value;
-                        _page = 0;
-                        _expandedId = null;
-                      });
-                    },
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 260,
+                    child: DesktopTextField(
+                      controller: _searchController,
+                      hint: l10n.adminSearchHint,
+                      prefixIcon: DesktopIcons.search,
+                      height: DesktopMetrics.searchBoxHeight,
+                      onChanged: _onSearchChanged,
+                    ),
                   ),
-                DesktopButton(
-                  label: l10n.adminListExportCsv,
-                  icon: Icons.file_download_outlined,
-                  variant: DesktopButtonVariant.ghost,
-                  onPressed: page == null ? null : () => _export(page),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final level in _levels)
-              DesktopChipButton(
-                label:
-                    level == 'ALL'
-                        ? l10n.adminAll
-                        : '$level${level == 'ALL' ? '' : ' · ${page?.levelCounts[level] ?? 0}'}',
-                selected: _level == level,
-                onTap: () {
-                  setState(() {
-                    _level = level;
-                    _page = 0;
-                    _expandedId = null;
-                  });
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Expanded(
-          child: pageAsync.when(
-            loading: () => const AdminListSkeleton(rows: 8),
-            error:
-                (error, _) => Row(
-                  children: [
-                    Expanded(
-                      child: Text(l10n.adminLoadFailed(error.toString())),
+                  for (final level in _levels)
+                    DesktopChipButton(
+                      label:
+                          level == 'ALL'
+                              ? '${l10n.adminAll} · $totalAll'
+                              : '$level · ${page?.levelCounts[level] ?? 0}',
+                      selected: _level == level,
+                      onTap: () {
+                        setState(() {
+                          _level = level;
+                          _page = 0;
+                          _expandedId = null;
+                        });
+                      },
                     ),
-                    DesktopButton(
-                      label: l10n.coreRetry,
-                      onPressed:
-                          () => ref.invalidate(
-                            adminSystemLogPageProvider(_pageQuery),
-                          ),
-                    ),
-                  ],
-                ),
-            data:
-                (result) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (result.items.isEmpty)
-                      Expanded(
-                        child: Center(
-                          child: AdminListEmptyState(
-                            message: l10n.adminNoMatch,
-                          ),
-                        ),
-                      )
-                    else
-                      Expanded(
-                        child: ListView.builder(
-                          itemCount: result.items.length,
-                          itemBuilder: (context, index) {
-                            final entry = result.items[index];
-                            return _SystemLogRow(
-                              entry: entry,
-                              expanded: _expandedId == entry.id,
-                              onTap:
-                                  () => setState(
-                                    () =>
-                                        _expandedId =
-                                            _expandedId == entry.id
-                                                ? null
-                                                : entry.id,
-                                  ),
-                            );
-                          },
-                        ),
-                      ),
-                    DesktopPager(
-                      page: result.page,
-                      pageSize: _size,
-                      totalItems: result.totalElements,
-                      pageSizeOptions: _pageSizes,
-                      onPageChanged:
-                          (value) => setState(() {
-                            _page = value;
-                            _expandedId = null;
-                          }),
-                      onPageSizeChanged:
-                          (value) => setState(() {
-                            _size = value;
+                  if (page != null)
+                    SizedBox(
+                      width: 170,
+                      child: DesktopSelect<String>(
+                        value: sources.contains(_source) ? _source : 'ALL',
+                        variant: DesktopSelectVariant.small,
+                        options: [
+                          for (final source in sources)
+                            DesktopSelectOption<String>(
+                              value: source,
+                              label: source == 'ALL' ? l10n.adminAll : source,
+                            ),
+                        ],
+                        onChanged: (value) {
+                          setState(() {
+                            _source = value;
                             _page = 0;
                             _expandedId = null;
-                          }),
+                          });
+                        },
+                      ),
                     ),
-                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            DesktopButton(
+              label: l10n.adminListExportCsv,
+              icon: DesktopIcons.download,
+              variant: DesktopButtonVariant.ghost,
+              onPressed: page == null ? null : () => _export(page),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        pageAsync.when(
+          loading: () => const AdminListSkeleton(rows: 8),
+          error:
+              (error, _) => Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.adminLoadFailed(error.toString()),
+                      style: DesktopType.caption(skin.bad),
+                    ),
+                  ),
+                  DesktopButton(
+                    label: l10n.coreRetry,
+                    variant: DesktopButtonVariant.soft,
+                    onPressed:
+                        () => ref.invalidate(
+                          adminSystemLogPageProvider(_pageQuery),
+                        ),
+                  ),
+                ],
+              ),
+          data: (result) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (result.items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 36),
+                    child: Column(
+                      children: [
+                        Icon(DesktopIcons.search, size: 20, color: skin.text3),
+                        const SizedBox(height: 8),
+                        Text(
+                          l10n.adminNoMatch,
+                          style: DesktopType.caption(skin.text3),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  // 对齐 more.css:39 `.logs`：圆角细线边框包裹所有日志行，自适应高度。
+                  Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(
+                        DesktopMetrics.radiusMd,
+                      ),
+                      border: Border.all(color: skin.line),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < result.items.length; i++)
+                          _SystemLogRow(
+                            entry: result.items[i],
+                            first: i == 0,
+                            expanded: _expandedId == result.items[i].id,
+                            onTap:
+                                () => setState(
+                                  () =>
+                                      _expandedId =
+                                          _expandedId == result.items[i].id
+                                              ? null
+                                              : result.items[i].id,
+                                ),
+                          ),
+                      ],
+                    ),
+                  ),
+                DesktopPager(
+                  page: result.page,
+                  pageSize: _size,
+                  totalItems: result.totalElements,
+                  pageSizeOptions: _pageSizes,
+                  onPageChanged:
+                      (value) => setState(() {
+                        _page = value;
+                        _expandedId = null;
+                      }),
+                  onPageSizeChanged:
+                      (value) => setState(() {
+                        _size = value;
+                        _page = 0;
+                        _expandedId = null;
+                      }),
                 ),
-          ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -287,102 +312,135 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
 class _SystemLogRow extends StatelessWidget {
   const _SystemLogRow({
     required this.entry,
+    required this.first,
     required this.expanded,
     required this.onTap,
   });
 
   final AdminSystemLogItem entry;
+  final bool first;
   final bool expanded;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final tone = switch (entry.level.toUpperCase()) {
-      'ERROR' => DesktopPalette.bad,
-      'WARN' => DesktopPalette.warn,
+    final upper = entry.level.toUpperCase();
+    final levelTone = switch (upper) {
+      'ERROR' => skin.bad,
+      'WARN' => skin.warn,
       'INFO' => skin.accent,
       _ => skin.text3,
+    };
+    final msgColor = switch (upper) {
+      'ERROR' => skin.bad,
+      'WARN' => skin.warn,
+      _ => skin.text,
     };
     return DesktopHover(
       builder:
           (context, hovered) => Container(
             decoration: BoxDecoration(
-              color: hovered ? skin.raise2 : Colors.transparent,
-              border: Border(bottom: BorderSide(color: skin.line)),
+              color:
+                  expanded
+                      ? skin.raise
+                      : hovered
+                      ? skin.raise2
+                      : Colors.transparent,
+              border:
+                  first ? null : Border(top: BorderSide(color: skin.line)),
             ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                InkWell(
-                  onTap: onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 10,
-                      horizontal: 4,
-                    ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 150,
-                          child: Text(
-                            _systemLogTimestamp(entry.timestamp),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.numeric(skin.text3),
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: onTap,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 9,
+                        horizontal: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 142,
+                            child: Text(
+                              _systemLogTimestamp(entry.timestamp),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.numeric(skin.text3),
+                            ),
                           ),
-                        ),
-                        SizedBox(
-                          width: 92,
-                          child: AdminStatusTag(
-                            label: entry.level,
-                            tone: switch (entry.level.toUpperCase()) {
-                              'ERROR' => AdminTagTone.error,
-                              'WARN' => AdminTagTone.warning,
-                              'INFO' => AdminTagTone.info,
-                              _ => AdminTagTone.neutral,
-                            },
+                          SizedBox(
+                            width: 68,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: DesktopChip(
+                                upper,
+                                tone: levelTone,
+                              ),
+                            ),
                           ),
-                        ),
-                        SizedBox(
-                          width: 190,
-                          child: Text(
-                            entry.source,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.caption(skin.text3),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 120,
+                            child: Text(
+                              entry.source,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.mono(skin.text3),
+                            ),
                           ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            entry.message,
-                            maxLines: expanded ? 4 : 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.body(skin.text),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              entry.message,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.dense(msgColor),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          expanded ? Icons.expand_less : Icons.expand_more,
-                          size: 17,
-                          color: tone,
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          AnimatedRotation(
+                            turns: expanded ? 0.5 : 0.0,
+                            duration: DesktopMotion.of(
+                              context,
+                              DesktopMotion.fast,
+                            ),
+                            child: Icon(
+                              DesktopIcons.chevDown,
+                              size: 14,
+                              color: skin.text3,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 AnimatedSize(
-                  duration: MotionToken.reduced(context, MotionToken.fast),
-                  curve: MotionToken.curve,
+                  duration: DesktopMotion.of(context, DesktopMotion.fast),
+                  curve: DesktopMotion.ease,
                   alignment: Alignment.topCenter,
                   child:
                       expanded
                           ? Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                            margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: skin.bg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: skin.line),
+                            ),
                             child: SelectableText(
-                              entry.message,
-                              style: DesktopType.caption(skin.text2),
+                              '#${entry.id}  ${entry.timestamp}\n'
+                              '[$upper] ${entry.source}: ${entry.message}',
+                              style: DesktopType.mono(skin.text2),
                             ),
                           )
                           : const SizedBox(width: double.infinity, height: 0),

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/feature/admin_colors.dart';
 import 'package:omninest/core/theme/workstation_skin.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
 /// Admin 模块“建筑极简主义工位”皮肤。
 ///
@@ -67,6 +69,53 @@ class AdminWorkstationScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context);
+    if (DesktopShellScope.isHosted(context)) {
+      final skin = DesktopSkin.of(context);
+      final admin = AdminColors(
+        surface: skin.bg,
+        surfaceContainerLowest: skin.bg,
+        surfaceContainerLow: skin.card,
+        surfaceContainer: skin.card,
+        surfaceContainerHigh: skin.raise,
+        surfaceContainerHighest: skin.raise2,
+        onSurface: skin.text,
+        onSurfaceVariant: skin.text2,
+        primary: skin.accent,
+        primaryContainer: skin.accentWash(0.14),
+        secondary: skin.text2,
+        tertiary: skin.accent,
+        error: skin.bad,
+        outlineVariant: skin.line,
+        success: skin.ok,
+        warning: skin.warm,
+        info: skin.accent,
+      );
+      final extensions =
+          base.extensions.values
+              .where((ext) => ext is! AdminColors)
+              .toList(growable: true)
+            ..add(admin);
+      return Theme(
+        data: base.copyWith(
+          colorScheme: base.colorScheme.copyWith(
+            surface: skin.card,
+            surfaceContainerLowest: skin.bg,
+            surfaceContainerLow: skin.card,
+            surfaceContainer: skin.card,
+            surfaceContainerHigh: skin.raise,
+            surfaceContainerHighest: skin.raise2,
+            onSurface: skin.text,
+            onSurfaceVariant: skin.text2,
+            primary: skin.accent,
+            onPrimary: skin.accentInk,
+            outlineVariant: skin.line,
+            error: skin.bad,
+          ),
+          extensions: extensions,
+        ),
+        child: child,
+      );
+    }
     final brightness = base.brightness;
     final scheme = WorkstationPalette.schemeOf(brightness);
     final admin = AdminWorkstationPalette.colorsOf(brightness);

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,24 +89,55 @@ void main() {
     expect(find.text('Evening Drift'), findsWidgets);
     expect(find.text('Field notes.pdf'), findsOneWidget);
     expect(find.text('Import finished'), findsOneWidget);
-    // 样例 `.stat` 的说明行是“今天新增”；数值位是 1100ms 递增动画，
-    // 固定 600ms 帧上断言会落在中间值，所以核标签与说明。
-    expect(find.text('Library'), findsOneWidget);
-    expect(find.text('+42 today'), findsOneWidget);
+    // Quiet Space 四格模块台账：按模块汇总真实数据。
+    expect(find.text('MOVIES'), findsOneWidget);
+    expect(find.text('MUSIC'), findsOneWidget);
+    expect(find.text('PHOTOS'), findsOneWidget);
+    expect(find.text('READER'), findsOneWidget);
+    expect(find.textContaining('today'), findsOneWidget);
+  });
+
+  testWidgets('首页四模块入口悬停时仅高亮当前格文字图标与箭头，无顶部横条且其余格退暗', (tester) async {
+    await pumpHome(tester);
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+
+    final moviesCenter = tester.getCenter(find.text('MOVIES'));
+    await gesture.moveTo(moviesCenter);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 无顶部 2px 主题色横条（对齐样例 quiet.css:195 实际渲染结果）。
+    expect(find.byType(AnimatedFractionallySizedBox), findsNothing);
+
+    // 悬停 Movies 时图标与箭头已切到模块主题色。
+    final moviesArrow = tester.widget<Icon>(find.byIcon(DesktopIcons.east).at(2));
+    expect(moviesArrow.color, DesktopPalette.shortcutMovies);
+
+    // 其余三格柔和退暗至 50% 不透明度。
+    final musicOpacity = tester.widget<AnimatedOpacity>(
+      find.ancestor(
+        of: find.text('MUSIC'),
+        matching: find.byType(AnimatedOpacity),
+      ).first,
+    );
+    expect(musicOpacity.opacity, 0.5);
   });
 
   testWidgets('hero 用当前时段问候与天气实况，不是写死文案', (tester) async {
     await pumpHome(tester);
 
-    expect(find.textContaining('Hangzhou · Partly cloudy'), findsOneWidget);
-    expect(find.text('18°'), findsOneWidget);
-    expect(find.text('H 21° · L 12°'), findsOneWidget);
-    expect(find.textContaining('Mira Han'), findsOneWidget);
-    // 样例 `.hero-tile`：小字给进度/艺人，粗体给片名/专辑名。
+    expect(find.text('Hangzhou'), findsOneWidget);
+    expect(find.text('Partly cloudy'), findsOneWidget);
+    expect(find.text('18'), findsOneWidget);
+    expect(find.text('21° / 12°'), findsOneWidget);
+    expect(find.textContaining('Mira.'), findsOneWidget);
+    // Quiet Space 主续播胶囊与右侧电影视窗卡。
+    expect(find.text('Pick up where you left off'), findsOneWidget);
     expect(find.text('Aperture'), findsWidgets);
-    expect(find.text('Resume · 64% left'), findsOneWidget);
-    expect(find.text('Play · Aoi Trio'), findsOneWidget);
-    expect(find.text('Evening Drift'), findsWidgets);
+    expect(find.text('Aperture · 36%'), findsOneWidget);
   });
 
   testWidgets('浅色主题与强调色档位都真的换色', (tester) async {

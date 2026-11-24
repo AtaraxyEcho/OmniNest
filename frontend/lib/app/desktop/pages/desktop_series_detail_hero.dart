@@ -13,6 +13,8 @@ class _SeriesHero extends StatefulWidget {
     required this.onBack,
     required this.onPlay,
     required this.onToggleFavorite,
+    this.resumeProgress = 0,
+    this.onFromStart,
   });
 
   final MovieSeries series;
@@ -22,6 +24,8 @@ class _SeriesHero extends StatefulWidget {
   final VoidCallback onBack;
   final VoidCallback onPlay;
   final VoidCallback onToggleFavorite;
+  final double resumeProgress;
+  final VoidCallback? onFromStart;
 
   @override
   State<_SeriesHero> createState() => _SeriesHeroState();
@@ -47,19 +51,11 @@ class _SeriesHeroState extends State<_SeriesHero> {
       onExit: (_) => setState(() => _hovered = false),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: skin.line2),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x66000000),
-              blurRadius: 40,
-              offset: Offset(0, 18),
-              spreadRadius: -12,
-            ),
-          ],
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
+          boxShadow: skin.shadow,
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
           child: SizedBox(
             height: heroHeight,
             child: LayoutBuilder(
@@ -148,6 +144,11 @@ class _SeriesHeroState extends State<_SeriesHero> {
                                     '★ ${series.rating!.toStringAsFixed(1)}',
                                     tone: skin.warm,
                                   ),
+                                if (_seriesNotScraped(series))
+                                  DesktopChip(
+                                    l10n.desktopMoviesNotScraped,
+                                    tone: skin.warn,
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 12),
@@ -187,6 +188,19 @@ class _SeriesHeroState extends State<_SeriesHero> {
                                 Colors.white.withValues(alpha: 0.8),
                               ),
                             ),
+                            if (widget.resumeProgress > 0.02) ...[
+                              const SizedBox(height: 14),
+                              SizedBox(
+                                width: 360,
+                                child: DesktopProgress(
+                                  fraction: widget.resumeProgress,
+                                  large: true,
+                                  label:
+                                      '${(widget.resumeProgress * 100).round()}%',
+                                  color: skin.accent,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 18),
                             Wrap(
                               spacing: 10,
@@ -194,13 +208,25 @@ class _SeriesHeroState extends State<_SeriesHero> {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 DesktopButton(
-                                  label: l10n.videoPlay,
+                                  label:
+                                      widget.resumeProgress > 0.02
+                                          ? l10n.videoHeroResume
+                                          : l10n.videoPlay,
                                   icon: DesktopIcons.play,
                                   variant: DesktopButtonVariant.primary,
                                   large: true,
                                   busy: widget.busy,
                                   onPressed: widget.busy ? null : widget.onPlay,
                                 ),
+                                if (widget.resumeProgress > 0.02 &&
+                                    widget.onFromStart != null)
+                                  DesktopButton(
+                                    label: l10n.desktopMoviesFromStart,
+                                    variant: DesktopButtonVariant.glass,
+                                    large: true,
+                                    onPressed:
+                                        widget.busy ? null : widget.onFromStart,
+                                  ),
                                 DesktopButton.iconOnly(
                                   icon:
                                       widget.favorite
@@ -230,6 +256,7 @@ class _SeriesHeroState extends State<_SeriesHero> {
                         child: AnimatedContainer(
                           duration: DesktopMotion.imageFade,
                           curve: DesktopMotion.spring,
+                          transformAlignment: Alignment.center,
                           transform:
                               _hovered
                                   ? Matrix4.translationValues(0, -4, 0)
@@ -288,4 +315,9 @@ class _SeriesHeroState extends State<_SeriesHero> {
       ),
     );
   }
+}
+
+bool _seriesNotScraped(MovieSeries series) {
+  final status = series.metadataStatus.toUpperCase();
+  return status.isEmpty || status == 'PENDING' || status == 'FAILED';
 }

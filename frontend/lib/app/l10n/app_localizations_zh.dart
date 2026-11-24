@@ -6456,6 +6456,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerThemeEyeCare => '护眼';
 
   @override
+  String get readerThemeDusk => '暮色';
+
+  @override
   String get readerThemeDark => '深色';
 
   @override
@@ -11912,6 +11915,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filesVersionUploadIncomplete => '新版本上传未完成';
 
   @override
+  String get filesUploadNewVersion => '上传新版本';
+
+  @override
+  String get filesUploadNewVersionSuccess => '新版本已上传';
+
+  @override
   String get errorSecurityScanFailed => '安全扫描未完成，文件已保留；请稍后在书库查看，或重新导入';
 
   @override
@@ -15501,4 +15510,140 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopMediaImportSharedTaskSuffix => ' → 共享空间';
+
+  @override
+  String get desktopSidebarWorkspace => '我的空间';
+
+  @override
+  String get desktopHomeQuietSubtitle => '给所有热爱，留一方天地。\n放慢脚步，回到自己的节奏。';
+
+  @override
+  String get desktopHomeQuietResumeTitle => '从上次停下的地方继续';
+
+  @override
+  String get desktopHomeQuietFromMovies => '来自你的电影库';
+
+  @override
+  String get desktopHomeQuietMoment => '此刻宁静';
+
+  @override
+  String get desktopHomeQuietUnitTitles => '部影视';
+
+  @override
+  String get desktopHomeQuietUnitTracks => '首曲目';
+
+  @override
+  String get desktopHomeQuietUnitPhotos => '张照片';
+
+  @override
+  String get desktopHomeQuietUnitBooks => '本书';
+
+  @override
+  String desktopHomeQuietMoviesDetail(int count) {
+    return '$count 部在看 · 值得为之停留的故事';
+  }
+
+  @override
+  String desktopHomeQuietMusicDetail(String hours) {
+    return '本周 $hours 小时 · 找到属于你的频率';
+  }
+
+  @override
+  String desktopHomeQuietPhotosDetail(int count) {
+    return '今日 +$count · 收藏转瞬即逝的美好';
+  }
+
+  @override
+  String desktopHomeQuietReaderDetail(int days) {
+    return '连续阅读 $days 天 · 字里行间，自有天地';
+  }
+
+  @override
+  String get desktopHomeQuietInProgress => '继续观看';
+
+  @override
+  String get desktopHomeQuietMadeForMoment => '此刻聆听';
+
+  @override
+  String get desktopWeatherFeelsLabel => '体感';
+
+  @override
+  String get desktopWeatherHighLowLabel => '最高 / 最低';
+
+  @override
+  String get desktopWeatherHumidityLabel => '湿度';
+
+  @override
+  String get desktopWeatherWindLabel => '风速';
+
+  @override
+  String get desktopHoverPreviewTag => '预览';
+
+  @override
+  String get desktopSlideshowStarted => '幻灯片已开始 · 空格暂停 · Esc 退出';
+
+  @override
+  String get desktopSlideshowPaused => '已暂停';
+
+  @override
+  String get desktopPhotosMoveToFront => '移至最前';
+
+  @override
+  String get desktopPhotosRemoveFromAlbum => '从此相册移除';
+
+  @override
+  String get desktopPhotosShareLink => '分享链接';
+
+  @override
+  String get desktopPhotosNoMatchingPlaces => '没有匹配的地点';
+
+  @override
+  String get desktopPhotosSearchPlaces => '搜索地点…';
+
+  @override
+  String get desktopGlobeAutoRotate => '自动旋转';
+
+  @override
+  String get desktopGlobeRoute => '路线';
+
+  @override
+  String get desktopGlobeFlyRoute => '巡航路线';
+
+  @override
+  String get desktopGlobeStopFlight => '停止';
+
+  @override
+  String desktopReaderSessionSaved(int minutes) {
+    return '已保存阅读记录 · $minutes 分钟';
+  }
+
+  @override
+  String get desktopSettingsAdaptiveContrast => '自适应文字对比度';
+
+  @override
+  String get desktopSettingsAdaptiveContrastDesc => '根据壁纸亮度自动调节压暗遮罩，确保文字清晰可读。';
+
+  @override
+  String get desktopSettingsUnits => '温度单位';
+
+  @override
+  String get desktopSettingsAboutDesktopTitle => 'OmniNest 桌面端';
+
+  @override
+  String get desktopMusicAddToPlaylist => '添加到歌单…';
+
+  @override
+  String get desktopMusicRemoveFromPlaylist => '从歌单移除';
+
+  @override
+  String get desktopMusicBrowseTracks => '浏览曲目';
+
+  @override
+  String get desktopMusicPlaylistEmptyTitle => '该歌单为空';
+
+  @override
+  String get desktopFilesSaveToMyFiles => '保存到我的文件';
+
+  @override
+  String get desktopMetaLocalOnlyNote => '修改仅作用于当前媒体库，原始文件不会被改动。';
 }

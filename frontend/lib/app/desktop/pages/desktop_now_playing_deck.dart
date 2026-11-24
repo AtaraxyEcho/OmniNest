@@ -1,8 +1,6 @@
 part of 'desktop_now_playing_page.dart';
 
-/// 唱机（样例 `.plinth`）：560 上限、1.05 比例的外壳，内部 80% 转盘、
-/// 右侧唱臂、底部 LED 与曲序号。播放时唱臂落下并微摆、唱片 33⅓ RPM 旋转、
-/// 封面氛围光晕缓慢呼吸。
+/// 唱机（样例 `.plinth`）：560 上限、1.05 比例外壳，含转盘、唱臂、LED 与氛围光晕。
 class _Deck extends StatefulWidget {
   const _Deck({
     required this.spin,
@@ -89,7 +87,7 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
             .clamp(0.0, 560.0);
         final height = size / 1.05;
         final platter = size * 0.8;
-        final platterTop = size * 0.12;
+        final platterTop = size * 0.14;
         final glareInset = platter * 0.008;
         return Center(
           child: SizedBox(
@@ -177,7 +175,7 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
                     ),
                   ),
                 ),
-                // 黑胶转盘（对齐 top: size * 0.12）。
+                // 黑胶转盘（对齐 top: size * 0.14）。
                 Positioned(
                   left: size * 0.04,
                   top: platterTop,
@@ -188,6 +186,7 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
                     cover: widget.cover,
                     playing: playing,
                     size: platter,
+                    plinthSize: size,
                   ),
                 ),
                 // 静态反光 `.glare`：内缩对齐黑胶盘面，双瓣 SweepGradient + BlendMode.screen。

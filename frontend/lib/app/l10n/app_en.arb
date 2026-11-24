@@ -2945,6 +2945,7 @@
   "readerSearch": "Search",
   "readerThemeLight": "Light",
   "readerThemeEyeCare": "Eye Care",
+  "readerThemeDusk": "Dusk",
   "readerThemeDark": "Dark",
   "readerThemeGreen": "Green",
   "readerSettingsTitle": "Reading Settings",
@@ -5760,6 +5761,8 @@
   "errorUnnamedResource": "Unnamed resource",
   "errorUploadUrlMissing": "Invalid upload URL",
   "filesVersionUploadIncomplete": "The new version was not uploaded",
+  "filesUploadNewVersion": "Upload new version",
+  "filesUploadNewVersionSuccess": "New version uploaded",
   "errorSecurityScanFailed": "Security scan did not finish. The file is kept; check the library later or import again.",
   "errorOtherCategory": "Other",
   "musicBatchFailedTitles": "Failed: {titles}",
@@ -7678,5 +7681,82 @@
   "desktopMediaImportClearSelection": "Clear selection",
   "desktopMediaImportFilter": "Filter files",
   "desktopMediaImportNoMatches": "No matching files.",
-  "desktopMediaImportSharedTaskSuffix": " → Shared space"
+  "desktopMediaImportSharedTaskSuffix": " → Shared space",
+  "desktopSidebarWorkspace": "WORKSPACE",
+  "desktopHomeQuietSubtitle": "A little space for everything you love.\nSettle in. Make yourself at home.",
+  "desktopHomeQuietResumeTitle": "Pick up where you left off",
+  "desktopHomeQuietFromMovies": "FROM YOUR MOVIES",
+  "desktopHomeQuietMoment": "A quiet moment",
+  "desktopHomeQuietUnitTitles": "titles",
+  "desktopHomeQuietUnitTracks": "tracks",
+  "desktopHomeQuietUnitPhotos": "photos",
+  "desktopHomeQuietUnitBooks": "books",
+  "desktopHomeQuietMoviesDetail": "{count} in progress · stories worth staying in for",
+  "@desktopHomeQuietMoviesDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopHomeQuietMusicDetail": "{hours} h this week · find your frequency",
+  "@desktopHomeQuietMusicDetail": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopHomeQuietPhotosDetail": "+{count} today · keep the fleeting moments",
+  "@desktopHomeQuietPhotosDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopHomeQuietReaderDetail": "{days}-day streak · a world between the lines",
+  "@desktopHomeQuietReaderDetail": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopHomeQuietInProgress": "IN PROGRESS",
+  "desktopHomeQuietMadeForMoment": "MADE FOR THIS MOMENT",
+  "desktopWeatherFeelsLabel": "Feels like",
+  "desktopWeatherHighLowLabel": "High / Low",
+  "desktopWeatherHumidityLabel": "Humidity",
+  "desktopWeatherWindLabel": "Wind",
+  "desktopHoverPreviewTag": "PREVIEW",
+  "desktopSlideshowStarted": "Slideshow started · Space to pause · Esc to exit",
+  "desktopSlideshowPaused": "Paused",
+  "desktopPhotosMoveToFront": "Move to front",
+  "desktopPhotosRemoveFromAlbum": "Remove from this album",
+  "desktopPhotosShareLink": "Share link",
+  "desktopPhotosNoMatchingPlaces": "No matching places",
+  "desktopPhotosSearchPlaces": "Search places…",
+  "desktopGlobeAutoRotate": "Auto-rotate",
+  "desktopGlobeRoute": "Route",
+  "desktopGlobeFlyRoute": "Fly route",
+  "desktopGlobeStopFlight": "Stop",
+  "desktopReaderSessionSaved": "Reading session saved · {minutes} min",
+  "@desktopReaderSessionSaved": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopSettingsAdaptiveContrast": "Adaptive text contrast",
+  "desktopSettingsAdaptiveContrastDesc": "Automatically adjust dim veil over bright wallpapers to keep text crisp.",
+  "desktopSettingsUnits": "Temperature units",
+  "desktopSettingsAboutDesktopTitle": "OmniNest Desktop",
+  "desktopMusicAddToPlaylist": "Add to playlist…",
+  "desktopMusicRemoveFromPlaylist": "Remove from playlist",
+  "desktopMusicBrowseTracks": "Browse tracks",
+  "desktopMusicPlaylistEmptyTitle": "This playlist is empty",
+  "desktopFilesSaveToMyFiles": "Save to My files",
+  "desktopMetaLocalOnlyNote": "Changes apply to this library only. The original file is never modified."
 }

@@ -38,10 +38,6 @@ class _FocusHero extends StatelessWidget {
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
         boxShadow: skin.shadow,
       ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
-        border: Border.all(color: skin.line2),
-      ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
@@ -77,9 +73,9 @@ class _FocusHero extends StatelessWidget {
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: [
-                    tint.withValues(alpha: 0.55),
-                    skin.bg.withValues(alpha: 0.42),
-                    skin.bg.withValues(alpha: 0.72),
+                    tint.withValues(alpha: 0.78),
+                    const Color(0xFF05080A).withValues(alpha: 0.62),
+                    const Color(0xFF05080A).withValues(alpha: 0.84),
                   ],
                 ),
               ),
@@ -278,67 +274,75 @@ class _SpinningCoverState extends State<_SpinningCover>
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    // 样例 `.f-art`：暂停时是 18 圆角封面，播放时收成圆形唱片并加中心轴孔。
-    final radius =
-        widget.playing ? widget.size / 2 : DesktopMetrics.radiusLarge;
-    return GestureDetector(
-      onTap: widget.onTap,
-      child: AnimatedContainer(
-        duration: DesktopMotion.of(context, DesktopMotion.soft),
-        curve: DesktopMotion.ease,
-        width: widget.size,
-        height: widget.size,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.45),
-              blurRadius: 40,
-              offset: const Offset(0, 18),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            RotationTransition(
-              turns: _spin,
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius),
-                  child: DesktopCover(
-                    url: widget.url,
-                    kind: DesktopCoverKind.music,
-                    fallbackIcon: DesktopIcons.music,
-                    cacheKey: widget.cacheKey,
-                    fit: BoxFit.cover,
-                    cacheWidth: (widget.size * 2).round(),
-                    cacheHeight: (widget.size * 2).round(),
-                    iconSize: 32,
+    // 样例 `.f-art`：始终为圆形唱片、常驻 36px 中心轴孔与 5px 外环，悬停微放大 1.03×。
+    final radius = widget.size / 2;
+    return DesktopHover(
+      cursor: SystemMouseCursors.click,
+      builder:
+          (context, hovered) => GestureDetector(
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: hovered ? 1.03 : 1.0,
+              duration: DesktopMotion.of(context, DesktopMotion.soft),
+              curve: DesktopMotion.ease,
+              child: Container(
+                width: widget.size,
+                height: widget.size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.20),
+                    width: 5,
                   ),
-                ),
-              ),
-            ),
-            if (widget.playing)
-              Center(
-                child: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: skin.bg,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 40,
+                      offset: const Offset(0, 18),
                     ),
-                  ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RotationTransition(
+                      turns: _spin,
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(radius),
+                          child: DesktopCover(
+                            url: widget.url,
+                            kind: DesktopCoverKind.music,
+                            fallbackIcon: DesktopIcons.music,
+                            cacheKey: widget.cacheKey,
+                            fit: BoxFit.cover,
+                            cacheWidth: (widget.size * 2).round(),
+                            cacheHeight: (widget.size * 2).round(),
+                            iconSize: 32,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0C0F12),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.22),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-          ],
-        ),
-      ),
+            ),
+          ),
     );
   }
 }

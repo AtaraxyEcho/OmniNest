@@ -14,11 +14,11 @@ class _IdleBar extends StatelessWidget {
       children: [
         const SizedBox(width: 6),
         Container(
-          width: 46,
-          height: 46,
+          width: 52,
+          height: 52,
           decoration: BoxDecoration(
             color: skin.raise2,
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(DesktopMetrics.radiusSm),
           ),
           child: Icon(DesktopIcons.music, size: 20, color: skin.text3),
         ),
@@ -79,19 +79,19 @@ class _PlayButton extends StatelessWidget {
                   enabled: true,
                   scale: 0.92,
                   child: AnimatedScale(
-                    duration: MotionToken.reduced(context, MotionToken.fast),
-                    curve: MotionToken.curve,
+                    duration: DesktopMotion.of(context, DesktopMotion.soft),
+                    curve: DesktopMotion.spring,
                     scale: hovered ? 1.1 : 1,
                     child: Container(
-                      width: 34,
-                      height: 34,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: skin.text,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: skin.accentWash(0.35),
-                            blurRadius: 20,
+                            color: skin.accentWash(0.40),
+                            blurRadius: 18,
                             offset: const Offset(0, 6),
                             spreadRadius: -6,
                           ),

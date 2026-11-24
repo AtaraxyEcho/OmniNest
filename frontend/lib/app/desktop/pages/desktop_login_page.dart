@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +40,7 @@ class _DesktopLoginPageState extends ConsumerState<DesktopLoginPage> {
   final TextEditingController _username = TextEditingController();
   final TextEditingController _password = TextEditingController();
   bool _obscure = true;
+  String? _localError;
 
   @override
   void dispose() {
@@ -59,9 +61,23 @@ class _DesktopLoginPageState extends ConsumerState<DesktopLoginPage> {
   }
 
   Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context);
+    final username = _username.text.trim();
+    final password = _password.text;
+    if (username.isEmpty) {
+      setState(() => _localError = l10n.loginUsernameHint);
+      return;
+    }
+    if (password.isEmpty) {
+      setState(() => _localError = l10n.loginPasswordHint);
+      return;
+    }
+    if (_localError != null) {
+      setState(() => _localError = null);
+    }
     final ok = await ref
         .read(loginPageControllerProvider.notifier)
-        .submit(username: _username.text.trim(), password: _password.text);
+        .submit(username: username, password: password);
     if (!mounted) {
       return;
     }
@@ -91,7 +107,7 @@ class _DesktopLoginPageState extends ConsumerState<DesktopLoginPage> {
                 password: _password,
                 obscure: _obscure,
                 submitting: state.submitting,
-                error: _errorText(state.error, l10n),
+                error: _localError ?? _errorText(state.error, l10n),
                 onToggleObscure: () => setState(() => _obscure = !_obscure),
                 onSubmit: _submit,
               )
@@ -353,14 +369,18 @@ class _CredentialsCard extends ConsumerWidget {
           busy: submitting,
           onPressed: submitting ? null : onSubmit,
         ),
-        const SizedBox(height: 18),
-        Center(
-          child: DesktopLink(
-            label: l10n.desktopSetUpNewServer,
-            trailing: false,
-            onPressed: () => context.go(DesktopRoutes.serverSetup),
+        if (!kIsWeb) ...[
+          const SizedBox(height: 18),
+          Center(
+            child: DesktopLink(
+              label: l10n.desktopSetUpNewServer,
+              trailing: false,
+              // 已配置端需显式携带 switch=1，避免被 auth_gate 立即弹回 /login。
+              onPressed:
+                  () => context.go('${DesktopRoutes.serverSetup}?switch=1'),
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

@@ -13,6 +13,8 @@ import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/pages/desktop_music_metadata_drawer.dart';
+import 'package:omninest/app/desktop/pages/desktop_music_playlist_picker.dart';
+import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
@@ -600,6 +602,16 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
     }
   }
 
+  Future<void> _playPlaylistDirect(MusicPlaylist playlist) async {
+    await ref
+        .read(musicCenterControllerProvider.notifier)
+        .openPlaylist(playlist);
+    if (!mounted) {
+      return;
+    }
+    await _playSelectedPlaylist();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -707,6 +719,21 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                 onDelete: () => _deletePlaylist(selectedPlaylist),
                 onTrackPlay:
                     (track) => _playSelectedPlaylist(startTrack: track),
+                onRemoveTrack:
+                    (track) => unawaited(
+                      removeDesktopTrackFromSelectedPlaylist(
+                        context: context,
+                        ref: ref,
+                        playlist: selectedPlaylist,
+                        track: track,
+                      ),
+                    ),
+                onBrowseTracks: () {
+                  ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .closePlaylist();
+                  setState(() => _tab = DesktopMusicTab.tracks);
+                },
               ),
             )
           else ...[
@@ -739,47 +766,30 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
             SliverToBoxAdapter(
               child: switch (_tab) {
                 DesktopMusicTab.home when state == null => initialContent(),
-                DesktopMusicTab.home => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Home(
-                      state: state,
-                      playlists: state?.playlists ?? const <MusicPlaylist>[],
-                      onlinePlaylists: onlinePlaylists,
-                      onlineTracks: knownPlatformTracks,
-                      onlineLibrary: platform,
-                      currentId: state?.currentItem?.playableKey,
-                      playing: state?.isPlaying ?? false,
-                      onSeeAlbums:
-                          () => setState(() => _tab = DesktopMusicTab.albums),
-                      onOpenAlbum: (album) => _openAlbum(album).ignore(),
-                      onPlayPlaylist: _openPlaylist,
-                      onPlayOnlinePlaylist:
-                          (playlist) => _playOnlinePlaylist(playlist).ignore(),
-                      onPlayOnlineTracks: _playOnlineTracks,
-                      onSeePlaylists:
-                          () =>
-                              setState(() => _tab = DesktopMusicTab.playlists),
-                      onTogglePlayback: () => actions.togglePlayback(),
-                      onOpenQueue:
-                          () => ref
-                              .read(desktopShellProvider.notifier)
-                              .setDockTab(DesktopDockTab.queue),
-                      onPlayQueueItem:
-                          (index) => actions.playQueueAt(index).ignore(),
-                    ),
-                    if (likedTracks.isNotEmpty)
-                      _DesktopOnlineTrackSection(
-                        tracks: likedTracks,
-                        currentId: state?.currentItem?.playableKey,
-                        playing: state?.isPlaying ?? false,
-                        hasMore: likedHasMore,
-                        loadingMore: likedLoadingMore,
-                        onLoadMore: loadMoreLikedTracks,
-                        onPlay:
-                            (track) => _playOnlineLikedTrack(track).ignore(),
-                      ),
-                  ],
+                DesktopMusicTab.home => _Home(
+                  state: state,
+                  playlists: state?.playlists ?? const <MusicPlaylist>[],
+                  onlinePlaylists: onlinePlaylists,
+                  onlineTracks: knownPlatformTracks,
+                  onlineLibrary: platform,
+                  currentId: state?.currentItem?.playableKey,
+                  playing: state?.isPlaying ?? false,
+                  onSeeAlbums:
+                      () => setState(() => _tab = DesktopMusicTab.albums),
+                  onOpenAlbum: (album) => _openAlbum(album).ignore(),
+                  onPlayPlaylist: _openPlaylist,
+                  onPlayOnlinePlaylist:
+                      (playlist) => _playOnlinePlaylist(playlist).ignore(),
+                  onPlayOnlineTracks: _playOnlineTracks,
+                  onSeePlaylists:
+                      () => setState(() => _tab = DesktopMusicTab.playlists),
+                  onTogglePlayback: () => actions.togglePlayback(),
+                  onOpenQueue:
+                      () => ref
+                          .read(desktopShellProvider.notifier)
+                          .setDockTab(DesktopDockTab.queue),
+                  onPlayQueueItem:
+                      (index) => actions.playQueueAt(index).ignore(),
                 ),
                 DesktopMusicTab.playlists when state == null =>
                   initialContent(),
@@ -791,6 +801,11 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                       onlinePlaylists: onlinePlaylists,
                       onlineLibrary: platform,
                       onOpen: _openPlaylist,
+                      onPlay:
+                          (playlist) =>
+                              unawaited(_playPlaylistDirect(playlist)),
+                      onEdit: (playlist) => _editPlaylist(playlist: playlist),
+                      onDelete: (playlist) => _deletePlaylist(playlist),
                       onOpenOnline:
                           (playlist) => _playOnlinePlaylist(playlist).ignore(),
                       onCreate: () => _editPlaylist(),
@@ -798,62 +813,39 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                   ],
                 ),
                 DesktopMusicTab.tracks when state == null => initialContent(),
-                DesktopMusicTab.tracks => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _TracksView(
-                      tracks: state?.tracks ?? const [],
-                      search: _search,
-                      onPlay: (track) => actions.playTrackById(track.id),
-                      currentId: state?.currentItem?.playableKey,
-                      playing: state?.isPlaying ?? false,
-                    ),
-                    if (likedTracks.isNotEmpty)
-                      _DesktopOnlineTrackSection(
-                        tracks: likedTracks,
-                        currentId: state?.currentItem?.playableKey,
-                        playing: state?.isPlaying ?? false,
-                        hasMore: likedHasMore,
-                        loadingMore: likedLoadingMore,
-                        onLoadMore: loadMoreLikedTracks,
-                        onPlay:
-                            (track) => _playOnlineLikedTrack(track).ignore(),
-                      ),
-                  ],
+                DesktopMusicTab.tracks => _TracksView(
+                  tracks: state?.tracks ?? const [],
+                  onlineTracks: likedTracks,
+                  search: _search,
+                  onPlay: (track) => actions.playTrackById(track.id),
+                  onPlayOnline:
+                      (track) => _playOnlineLikedTrack(track).ignore(),
+                  hasMoreOnline: likedHasMore,
+                  loadingMoreOnline: likedLoadingMore,
+                  onLoadMoreOnline: loadMoreLikedTracks,
+                  currentId: state?.currentItem?.playableKey,
+                  playing: state?.isPlaying ?? false,
                 ),
                 DesktopMusicTab.favorites when state == null =>
                   initialContent(),
-                DesktopMusicTab.favorites => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _TracksView(
-                      tracks:
-                          ref
-                              .watch(musicFavoriteTracksProvider)
-                              .asData
-                              ?.value ??
-                          state?.tracks
-                              .where((track) => track.favorite)
-                              .toList(growable: false) ??
-                          const <MusicTrack>[],
-                      search: _search,
-                      onPlay: _playFavoriteTrack,
-                      currentId: state?.currentItem?.playableKey,
-                      playing: state?.isPlaying ?? false,
-                      showControls: false,
-                    ),
-                    if (likedTracks.isNotEmpty)
-                      _DesktopOnlineTrackSection(
-                        tracks: likedTracks,
-                        currentId: state?.currentItem?.playableKey,
-                        playing: state?.isPlaying ?? false,
-                        hasMore: likedHasMore,
-                        loadingMore: likedLoadingMore,
-                        onLoadMore: loadMoreLikedTracks,
-                        onPlay:
-                            (track) => _playOnlineLikedTrack(track).ignore(),
-                      ),
-                  ],
+                DesktopMusicTab.favorites => _TracksView(
+                  tracks:
+                      ref.watch(musicFavoriteTracksProvider).asData?.value ??
+                      state?.tracks
+                          .where((track) => track.favorite)
+                          .toList(growable: false) ??
+                      const <MusicTrack>[],
+                  onlineTracks: likedTracks,
+                  search: _search,
+                  onPlay: _playFavoriteTrack,
+                  onPlayOnline:
+                      (track) => _playOnlineLikedTrack(track).ignore(),
+                  hasMoreOnline: likedHasMore,
+                  loadingMoreOnline: likedLoadingMore,
+                  onLoadMoreOnline: loadMoreLikedTracks,
+                  currentId: state?.currentItem?.playableKey,
+                  playing: state?.isPlaying ?? false,
+                  showControls: false,
                 ),
                 DesktopMusicTab.albums when state == null => initialContent(),
                 DesktopMusicTab.albums => Column(

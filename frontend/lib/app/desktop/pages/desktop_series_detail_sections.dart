@@ -18,7 +18,11 @@ class _SeriesMetaStrip extends StatelessWidget {
       (season) => season.episodeCount != null,
     );
     final cells = <(String, String, String)>[
-      (l10n.videoRating, series.rating?.toStringAsFixed(1) ?? '—', 'TMDB'),
+      (
+        l10n.videoRating,
+        series.rating != null ? '★ ${series.rating!.toStringAsFixed(1)}' : '—',
+        'TMDB',
+      ),
       (
         l10n.videoYear,
         series.firstAirDate?.year.toString() ?? '—',
@@ -144,8 +148,8 @@ class _OverviewTab extends StatelessWidget {
         if (credits.isNotEmpty) ...[
           const SizedBox(height: 24),
           Text(
-            l10n.desktopMoviesCastCrew,
-            style: DesktopType.sectionTitle(skin.text),
+            l10n.desktopMoviesCastCrew.toUpperCase(),
+            style: DesktopType.eyebrow(skin.text3),
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 12, runSpacing: 12, children: credits),
@@ -219,7 +223,7 @@ class _SeriesSynopsisState extends State<_SeriesSynopsis> {
       constraints: const BoxConstraints(maxWidth: 560),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final style = DesktopType.body(skin.text2).copyWith(height: 1.65);
+          final style = DesktopType.detailProse(skin.text2);
           final painter = TextPainter(
             text: TextSpan(text: widget.text, style: style),
             maxLines: 3,

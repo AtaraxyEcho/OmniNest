@@ -119,17 +119,86 @@ abstract final class DesktopMotion {
   /// `--spring` 的悬停缩放。
   static const Duration springHover = Duration(milliseconds: 250);
 
-  /// `.sidebar` 的宽度收展。
+  /// `.sidebar` 的宽度收展（`quiet.css:223`）。
   static const Duration sidebar = Duration(milliseconds: 500);
 
-  /// `.dock` 的宽度收展。
-  static const Duration dock = Duration(milliseconds: 550);
+  /// `.sidebar` 标签收展延迟与时长（`quiet.css:228-235`）。
+  static const Duration sidebarLabelIn = Duration(milliseconds: 220);
+  static const Duration sidebarLabelDelay = Duration(milliseconds: 160);
+  static const Duration sidebarLabelOut = Duration(milliseconds: 140);
 
-  /// `.route` 的入场（opacity + 12px 位移 + 0.992 缩放收束）。
-  static const Duration route = Duration(milliseconds: 420);
+  /// `.dock` 的宽度收展与内部内容滑入（`motion.css:60-62`）。
+  static const Duration dock = Duration(milliseconds: 500);
+  static const Duration dockContentFade = Duration(milliseconds: 350);
+  static const Duration dockContentSlide = Duration(milliseconds: 500);
+  static const Duration dockContentDelay = Duration(milliseconds: 80);
+
+  /// `.route` 的纯淡入转场（`motion.css:5-6`）。
+  static const Duration routeFade = Duration(milliseconds: 300);
+
+  /// `.route` 兼容旧引用别名。
+  static const Duration route = routeFade;
+
+  /// `.route .page > *` 区块级联入场（`motion.css:7-13`）。
+  static const Duration stage = Duration(milliseconds: 600);
+  static const Duration stageDelayBase = Duration(milliseconds: 40);
+  static const Duration stageDelayStep = Duration(milliseconds: 70);
 
   /// 路由退场淡出时长。
   static const Duration routeExit = Duration(milliseconds: 200);
+
+  /// 主题切换全表面同步淡变（`motion.css:2, 47`）。
+  static const Duration themeFade = Duration(milliseconds: 450);
+
+  /// 顶栏日月图标交接（`desktop.css:172`）。
+  static const Duration themeGlyph = Duration(milliseconds: 600);
+  static const Duration themeGlyphOpacity = Duration(milliseconds: 350);
+
+  /// 浮层/面板/命令面板/弹窗退场（`motion.css:70-75`）。
+  static const Duration presenceOut = Duration(milliseconds: 220);
+
+  /// 收藏/想看图标确认弹跳（`motion.css:21-22`）。
+  static const Duration confirmPop = Duration(milliseconds: 500);
+
+  /// 海报卡片离场（`motion.css:26-27`）。
+  static const Duration cardLeave = Duration(milliseconds: 320);
+
+  /// 队列行滑出离场（`motion.css:28-29`）。
+  static const Duration queueRowLeave = Duration(milliseconds: 260);
+
+  /// 悬停预览延迟、淡入与缓推时长（`HoverPreview.tsx` + `motion.css:32-38`）。
+  static const Duration hoverPreviewDelay = Duration(milliseconds: 800);
+  static const Duration hoverPreviewFade = Duration(milliseconds: 500);
+  static const Duration hoverPreviewPan = Duration(seconds: 8);
+
+  /// 图片解码清晰化模糊收束（`motion.css:16`）。
+  static const Duration imageBlur = Duration(milliseconds: 900);
+
+  /// 播放条到沉浸页的封面共享元素过渡（`motion.css:43`）。
+  static const Duration npArtTransition = Duration(milliseconds: 600);
+
+  /// 播放条封面呼吸光晕周期（`polish.css:709`）。
+  static const Duration playerBreathe = Duration(milliseconds: 2800);
+
+  /// Quiet Space 光池切路由换色（`quiet.css:16`）。
+  static const Duration quietLight = Duration(milliseconds: 650);
+
+  /// Quiet Hero 视窗悬停缩放（`quiet.css:53`）。
+  static const Duration quietWindowHover = Duration(seconds: 1);
+
+  /// 视频全屏退场（`motion.css:65`）。
+  static const Duration videoExit = Duration(milliseconds: 280);
+
+  /// 照片查看器共享元素展开 / 收起（`Photos.tsx:286, 301` + `motion.css:79-81`）。
+  static const Duration photoViewerOpen = Duration(milliseconds: 520);
+  static const Duration photoViewerClose = Duration(milliseconds: 440);
+  static const Duration photoViewerChromeFade = Duration(milliseconds: 300);
+
+  /// 照片查看器幻灯片入场光晕绽放（`polish.css:701`）。
+  static const Duration slideshowBloom = Duration(milliseconds: 1400);
+
+  /// 照片查看器幻灯片静置隐藏 chrome 的超时（`Photos.tsx:235`）。
+  static const Duration slideshowIdle = Duration(milliseconds: 2600);
 
   /// 骨架切换到真实内容的淡入时长（样例 `.sk-done` 350ms）。
   static const Duration skeletonReveal = Duration(milliseconds: 350);
@@ -226,15 +295,15 @@ abstract final class DesktopMotion {
   /// `.amb-img` 的淡入淡出。
   static const Duration ambientFade = Duration(milliseconds: 1600);
 
-  /// `.np` 的入场与退场。
-  static const Duration nowPlayingIn = Duration(milliseconds: 500);
-  static const Duration nowPlayingOut = Duration(milliseconds: 320);
+  /// `.np` 的入场与退场（`desktop.css:374`, `polish.css:128`）。
+  static const Duration nowPlayingIn = Duration(milliseconds: 700);
+  static const Duration nowPlayingOut = Duration(milliseconds: 400);
 
   /// 歌词换句时滚到视口中央的跟随时长。
   static const Duration lyricsFollow = Duration(milliseconds: 480);
 
-  /// 当前行歌词 1.06× 放大的收束时长。
-  static const Duration lyricLineScale = Duration(milliseconds: 320);
+  /// 当前行歌词放大与清晰度收束时长（`npstyle.css:11-13`）。
+  static const Duration lyricLineScale = Duration(milliseconds: 600);
 
   /// 书页翻页。
   static const Duration pageFlip = Duration(milliseconds: 820);
@@ -298,6 +367,12 @@ abstract final class DesktopMotion {
   static Duration menuStagger(BuildContext context, int index) {
     return of(context, menuStaggerStep * index);
   }
+
+  /// 页面顶层块第 [index] 个的级联延迟（`motion.css:8-12`: 40/110/180/250/320ms）。
+  static Duration stageDelay(BuildContext context, int index) {
+    final capped = index.clamp(0, 4);
+    return of(context, stageDelayBase + stageDelayStep * capped);
+  }
 }
 
 /// 样例 `rise`：淡入 + 上移 14px，是页面上几乎所有块级元素的入场。
@@ -328,6 +403,29 @@ class DesktopRise extends StatefulWidget {
   State<DesktopRise> createState() => _DesktopRiseState();
 }
 
+/// 桌面工作区路由代次作用域：每次切回某分支或切换页面时递增 `epoch`，
+/// 通知内部常驻的 [DesktopRise] / [DesktopStage] 重播样例 `motion.css:5-13`
+/// 区块级联入场，同时保留分支滚动位置与内存数据不卸载。
+class DesktopRouteEpochScope extends InheritedWidget {
+  const DesktopRouteEpochScope({
+    required this.epoch,
+    required super.child,
+    super.key,
+  });
+
+  final int epoch;
+
+  static int? maybeEpochOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<DesktopRouteEpochScope>()
+        ?.epoch;
+  }
+
+  @override
+  bool updateShouldNotify(DesktopRouteEpochScope oldWidget) =>
+      oldWidget.epoch != epoch;
+}
+
 class _DesktopRiseState extends State<DesktopRise>
     with SingleTickerProviderStateMixin {
   // 延迟并入控制器时长，而不是起一个 Future.delayed：定时器在测试里会
@@ -338,17 +436,26 @@ class _DesktopRiseState extends State<DesktopRise>
     duration: widget.delay + _run,
   );
   bool _started = false;
+  int? _lastEpoch;
 
-  // 减弱动效要读 MediaQuery，而它在 initState 阶段还不可依赖：
-  // 放到 didChangeDependencies，只启动一次。
+  // 减弱动效与路由代次均需读 InheritedWidget，放到 didChangeDependencies：
+  // 首次挂载播放一次，后续仅当所在路由代次递增（用户切回本页）时重播。
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) {
+    final epoch = DesktopRouteEpochScope.maybeEpochOf(context);
+    if (!_started) {
+      _started = true;
+      _lastEpoch = epoch;
+      _start();
       return;
     }
-    _started = true;
-    _start();
+    if (epoch != null && _lastEpoch != null && epoch != _lastEpoch) {
+      _lastEpoch = epoch;
+      _replay();
+    } else if (_lastEpoch == null && epoch != null) {
+      _lastEpoch = epoch;
+    }
   }
 
   void _start() {
@@ -360,6 +467,17 @@ class _DesktopRiseState extends State<DesktopRise>
       return;
     }
     _controller.forward();
+  }
+
+  void _replay() {
+    if (!mounted) {
+      return;
+    }
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.value = 1;
+      return;
+    }
+    _controller.forward(from: 0);
   }
 
   @override
@@ -417,6 +535,23 @@ class DesktopStagger extends StatelessWidget {
   Widget build(BuildContext context) {
     return DesktopRise(
       delay: DesktopMotion.stagger(context, index),
+      child: child,
+    );
+  }
+}
+
+/// 路由页面顶层区块级联入场（`motion.css:7-13`：`stage .6s var(--ease)`）。
+class DesktopStage extends StatelessWidget {
+  const DesktopStage({required this.index, required this.child, super.key});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DesktopRise(
+      delay: DesktopMotion.stageDelay(context, index),
+      duration: DesktopMotion.stage,
       child: child,
     );
   }

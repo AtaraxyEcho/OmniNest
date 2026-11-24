@@ -719,9 +719,13 @@ class _PageWithFolio extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // labelSmall 在 Material 3 即稿子的 11px，不另写裸字号。
+    // labelSmall 在 Material 3 即稿子的 11px，不另写裸字号；颜色从纸面墨色（DefaultTextStyle）继承，
+    // 避免系统暗色主题下浅色纸张上页码发白看不清。
+    final inkColor =
+        DefaultTextStyle.of(context).style.color ??
+        Theme.of(context).colorScheme.onSurface;
     final style = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+      color: inkColor.withValues(alpha: 0.45),
       letterSpacing: 0.06,
     );
     return Stack(

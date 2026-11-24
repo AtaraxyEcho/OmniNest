@@ -50,43 +50,63 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
                   padding: EdgeInsets.only(
                     right: i == DesktopNpPreset.all.length - 1 ? 0 : 8,
                   ),
-                  child: GestureDetector(
-                    onTap: () {
-                      final preset = DesktopNpPreset.all[i];
-                      unawaited(controller.apply(preset.applyTo(style)));
-                    },
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AspectRatio(
-                          aspectRatio: 1,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(10),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: <Color>[
-                                  i == 0 ? hue : DesktopNpPreset.all[i].top,
-                                  DesktopNpPreset.all[i].bottom,
-                                ],
+                  child: DesktopHover(
+                    cursor: SystemMouseCursors.click,
+                    builder:
+                        (context, hovered) => GestureDetector(
+                          onTap: () {
+                            final preset = DesktopNpPreset.all[i];
+                            unawaited(controller.apply(preset.applyTo(style)));
+                          },
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              AnimatedScale(
+                                scale: hovered ? 1.05 : 1.0,
+                                duration: DesktopMotion.of(
+                                  context,
+                                  DesktopMotion.fast,
+                                ),
+                                curve: DesktopMotion.spring,
+                                child: AspectRatio(
+                                  aspectRatio: 1,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(10),
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: <Color>[
+                                          i == 0
+                                              ? hue
+                                              : DesktopNpPreset.all[i].top,
+                                          DesktopNpPreset.all[i].bottom,
+                                        ],
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: hovered ? 0.36 : 0.18,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.18),
+                              const SizedBox(height: 5),
+                              Text(
+                                _presetLabel(l10n, i),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: DesktopType.nano(
+                                  hovered
+                                      ? DesktopNpStylePanel._text
+                                      : DesktopNpStylePanel._muted,
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 5),
-                        Text(
-                          _presetLabel(l10n, i),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: DesktopType.nano(DesktopNpStylePanel._muted),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ),
