@@ -63,6 +63,28 @@ class MeApi {
     return TwoFactorStatusData.fromJson(await _getData('/me/2fa/status'));
   }
 
+  /// 查询备份码剩余数量；响应只包含计数，不包含明文。
+  Future<TwoFactorBackupCodesData> twoFactorBackupCodesStatus() async {
+    return TwoFactorBackupCodesData.fromJson(
+      await _getData('/me/2fa/backup-codes'),
+    );
+  }
+
+  /// 凭密码与动态口令或备份码重生备份码；明文仅在本次响应中返回。
+  Future<List<String>> regenerateTwoFactorBackupCodes({
+    required String password,
+    required String code,
+  }) async {
+    final data = await _postData('/me/2fa/backup-codes/regenerate', {
+      'password': password,
+      'code': code,
+    });
+    final codes = data['backupCodes'];
+    return codes is List
+        ? codes.map((item) => item.toString()).toList()
+        : const <String>[];
+  }
+
   /// 自助生成两步验证秘钥（密码复核）。
   Future<TwoFactorSetupData> twoFactorSetup({required String password}) async {
     return TwoFactorSetupData.fromJson(

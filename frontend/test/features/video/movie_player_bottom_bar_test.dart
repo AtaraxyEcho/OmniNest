@@ -6,7 +6,12 @@ import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/features/video/domain/movie_models.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_bottom_bar.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
+
+Finder _findGlyph(MoviePlayerGlyphKind kind) => find.byWidgetPredicate(
+  (widget) => widget is MoviePlayerGlyph && widget.kind == kind,
+);
 
 void main() {
   testWidgets('compact controls fit a narrow mobile viewport', (tester) async {
@@ -20,10 +25,10 @@ void main() {
     expect(find.byKey(const Key('moviePlayerControlsCompact')), findsOneWidget);
     // 样例紧凑形态：字幕/设置在场，音轨与倍速收进设置面板，
     // 播放交给中央键组（底部不再有传输行）。
-    expect(find.byIcon(Icons.subtitles_off_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.settings_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.language_rounded), findsNothing);
-    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+    expect(_findGlyph(MoviePlayerGlyphKind.subtitlesOff), findsOneWidget);
+    expect(_findGlyph(MoviePlayerGlyphKind.settings), findsOneWidget);
+    expect(_findGlyph(MoviePlayerGlyphKind.audioTrack), findsNothing);
+    expect(_findGlyph(MoviePlayerGlyphKind.play), findsNothing);
     // 进度条下挂双端时间（样例 scrubber 的两个 small）。
     expect(find.byKey(const Key('moviePlayerEdgeTimes')), findsOneWidget);
     expect(find.text('00:12'), findsOneWidget);
@@ -52,10 +57,10 @@ void main() {
     expect(find.byKey(const Key('moviePlayerControlsExpanded')), findsNothing);
     expect(find.byKey(const Key('moviePlayerControlsCompact')), findsOneWidget);
     expect(find.byKey(const Key('moviePlayerTransportControls')), findsNothing);
-    expect(find.byIcon(Icons.skip_previous_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
-    expect(find.byIcon(Icons.volume_up_rounded), findsNothing);
+    expect(_findGlyph(MoviePlayerGlyphKind.skipPrev), findsOneWidget);
+    expect(_findGlyph(MoviePlayerGlyphKind.skipNext), findsOneWidget);
+    expect(_findGlyph(MoviePlayerGlyphKind.play), findsNothing);
+    expect(_findGlyph(MoviePlayerGlyphKind.volumeHigh), findsNothing);
     expect(find.byKey(const Key('moviePlayerEdgeTimes')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -91,22 +96,24 @@ void main() {
       find.byKey(const Key('moviePlayerRightControls')),
     );
     final previousCenter = tester.getCenter(
-      find.byIcon(Icons.skip_previous_rounded),
+      _findGlyph(MoviePlayerGlyphKind.skipPrev),
     );
-    final playCenter = tester.getCenter(find.byIcon(Icons.play_arrow_rounded));
-    final nextCenter = tester.getCenter(find.byIcon(Icons.skip_next_rounded));
+    final playCenter = tester.getCenter(_findGlyph(MoviePlayerGlyphKind.play));
+    final nextCenter = tester.getCenter(
+      _findGlyph(MoviePlayerGlyphKind.skipNext),
+    );
     final languageCenter = tester.getCenter(
-      find.byIcon(Icons.language_rounded),
+      _findGlyph(MoviePlayerGlyphKind.audioTrack),
     );
     final subtitleCenter = tester.getCenter(
-      find.byIcon(Icons.subtitles_off_rounded),
+      _findGlyph(MoviePlayerGlyphKind.subtitlesOff),
     );
     final speedCenter = tester.getCenter(find.byType(SpeedButton));
     final settingsCenter = tester.getCenter(
-      find.byIcon(Icons.settings_rounded),
+      _findGlyph(MoviePlayerGlyphKind.settings),
     );
     final fullscreenCenter = tester.getCenter(
-      find.byIcon(Icons.fullscreen_rounded),
+      _findGlyph(MoviePlayerGlyphKind.fullscreenEnter),
     );
 
     expect(
@@ -140,14 +147,16 @@ void main() {
       find.byKey(const Key('moviePlayerControlViewport')),
     );
     final previousCenter = tester.getCenter(
-      find.byIcon(Icons.skip_previous_rounded),
+      _findGlyph(MoviePlayerGlyphKind.skipPrev),
     );
-    final nextCenter = tester.getCenter(find.byIcon(Icons.skip_next_rounded));
+    final nextCenter = tester.getCenter(
+      _findGlyph(MoviePlayerGlyphKind.skipNext),
+    );
     final subtitleCenter = tester.getCenter(
-      find.byIcon(Icons.subtitles_off_rounded),
+      _findGlyph(MoviePlayerGlyphKind.subtitlesOff),
     );
     final settingsCenter = tester.getCenter(
-      find.byIcon(Icons.settings_rounded),
+      _findGlyph(MoviePlayerGlyphKind.settings),
     );
 
     // 单行工具行：前后集贴左缘，字幕/设置贴右缘，无传输行。
@@ -194,7 +203,7 @@ void main() {
       find.byKey(const Key('moviePlayerControlViewport')),
     );
     final fullscreenButtonRect = tester.getRect(
-      find.byIcon(Icons.fullscreen_exit_rounded),
+      _findGlyph(MoviePlayerGlyphKind.fullscreenExit),
     );
     final fullscreenTransportRect = tester.getRect(
       find.byKey(const Key('moviePlayerTransportControls')),
@@ -226,7 +235,7 @@ void main() {
       find.byKey(const Key('moviePlayerControlViewport')),
     );
     final fullscreenButtonRect = tester.getRect(
-      find.byIcon(Icons.fullscreen_exit_rounded),
+      _findGlyph(MoviePlayerGlyphKind.fullscreenExit),
     );
     expect(viewport.width, 3840);
     expect(3840 - fullscreenButtonRect.right, lessThan(80));

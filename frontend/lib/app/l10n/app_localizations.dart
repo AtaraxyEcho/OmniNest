@@ -2014,6 +2014,24 @@ abstract class AppLocalizations {
   /// **'Disable it'**
   String get profileTwoFactorDisableConfirm;
 
+  /// No description provided for @profileTwoFactorBackupRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{remaining} of {total} remaining'**
+  String profileTwoFactorBackupRemaining(Object remaining, Object total);
+
+  /// No description provided for @profileTwoFactorRegenerateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate backup codes'**
+  String get profileTwoFactorRegenerateAction;
+
+  /// No description provided for @profileTwoFactorRegenerateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerating invalidates old codes immediately. New codes are shown only once; save them now.'**
+  String get profileTwoFactorRegenerateHint;
+
   /// No description provided for @profileTwoFactorLoadFailed.
   ///
   /// In en, this message translates to:
@@ -7436,6 +7454,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear {name}\'s authenticator secret and backup codes, then end all of their sessions. Use this after a lost authenticator or a credential-key rotation; the user can enrol again with their password.'**
   String adminResetTwoFactorConfirmMessage(Object name);
+
+  /// No description provided for @adminResetPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password'**
+  String get adminResetPassword;
+
+  /// No description provided for @adminResetPasswordConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Resetting {name}\'s password immediately revokes all their sessions. Share the new password privately.'**
+  String adminResetPasswordConfirmMessage(Object name);
+
+  /// No description provided for @adminResetPasswordSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s password was reset and all their sessions were revoked.'**
+  String adminResetPasswordSuccess(Object name);
 
   /// No description provided for @adminRequirePasswordChangeLabel.
   ///
@@ -27318,6 +27354,12 @@ abstract class AppLocalizations {
   /// **'No episodes available'**
   String get desktopSeriesEpisodesEmpty;
 
+  /// No description provided for @desktopSeriesSpecials.
+  ///
+  /// In en, this message translates to:
+  /// **'Specials'**
+  String get desktopSeriesSpecials;
+
   /// No description provided for @desktopSeriesSeasonTitle.
   ///
   /// In en, this message translates to:
@@ -29375,6 +29417,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Changes apply to this library only. The original file is never modified.'**
   String get desktopMetaLocalOnlyNote;
+
+  /// No description provided for @desktopSeriesSeasonWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'{watched}/{total} watched'**
+  String desktopSeriesSeasonWatched(int watched, int total);
+
+  /// No description provided for @desktopSeriesEpisodesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} episodes'**
+  String desktopSeriesEpisodesCount(int count);
+
+  /// No description provided for @adminLibraryAdjustReviewMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust review mode'**
+  String get adminLibraryAdjustReviewMode;
+
+  /// No description provided for @adminLibraryReviewManualTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual review'**
+  String get adminLibraryReviewManualTitle;
+
+  /// No description provided for @adminLibraryReviewManualHint.
+  ///
+  /// In en, this message translates to:
+  /// **'New scans enter a pending queue so an admin can review metadata matches first.'**
+  String get adminLibraryReviewManualHint;
+
+  /// No description provided for @adminLibraryReviewAutoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-match & publish'**
+  String get adminLibraryReviewAutoTitle;
+
+  /// No description provided for @adminLibraryReviewAutoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically accept confident matches and publish directly to the library.'**
+  String get adminLibraryReviewAutoHint;
+
+  /// No description provided for @adminLibraryReviewMetadataOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-add all matches'**
+  String get adminLibraryReviewMetadataOnlyTitle;
+
+  /// No description provided for @adminLibraryReviewMetadataOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish all matched candidates directly to the library without manual review.'**
+  String get adminLibraryReviewMetadataOnlyHint;
+
+  /// No description provided for @desktopMusicEmptyAlbums.
+  ///
+  /// In en, this message translates to:
+  /// **'No albums yet'**
+  String get desktopMusicEmptyAlbums;
+
+  /// No description provided for @desktopMusicEmptyAlbumsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Albums will appear here once tracks with album metadata are scanned or imported.'**
+  String get desktopMusicEmptyAlbumsHint;
+
+  /// No description provided for @desktopMusicEmptyPlaylists.
+  ///
+  /// In en, this message translates to:
+  /// **'No playlists yet'**
+  String get desktopMusicEmptyPlaylists;
+
+  /// No description provided for @desktopMusicEmptyPlaylistsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a playlist to collect your favorite tracks in one place.'**
+  String get desktopMusicEmptyPlaylistsHint;
+
+  /// No description provided for @desktopMusicEmptyQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Up next is empty'**
+  String get desktopMusicEmptyQueue;
+
+  /// No description provided for @desktopMusicEmptyQueueHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Double-click any track or start an album to line up upcoming songs here.'**
+  String get desktopMusicEmptyQueueHint;
 }
 
 class _AppLocalizationsDelegate

@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/pages/desktop_movies_page.dart';
+import 'package:omninest/features/video/domain/movie_models.dart'
+    show MovieStats;
 import 'package:omninest/features/video/video_dashboard.dart';
 
 import 'desktop_test_harness.dart';
@@ -56,11 +58,12 @@ void main() {
     expect(find.text('HD'), findsWidgets);
 
     // 页头计数来自 stats/continueWatching，而不是写死。
-    // 「128」同时出现在页头眉标与「专题影片」区块眉标，两处都必须来自 stats。
-    expect(find.textContaining('128 TITLES'), findsWidgets);
+    // 影视主页页头合计电影（128）与系列（24）总数（152），确保纯剧集库不误报 0 titles。
+    expect(find.textContaining('152 TITLES'), findsWidgets);
 
     // 分页与排序。
     expect(find.text('For you'), findsWidgets);
+    expect(find.text('Collections'), findsWidgets);
     expect(find.text('Continue watching'), findsWidgets);
     expect(find.text('Recent'), findsOneWidget);
     expect(find.text('Rating'), findsOneWidget);
@@ -179,6 +182,124 @@ void main() {
 
     expect(find.text('Watchlist'), findsWidgets);
     expect(find.text('Your watchlist is empty'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('纯剧集库在电影分页不平铺分集卡片，Hero 与系列分页正常展示', (tester) async {
+    final seriesOnlyCenter = MovieCenterState(
+      dashboard: const MovieDashboard(
+        stats: MovieStats(
+          movieCount: 0,
+          episodeCount: 3,
+          seriesCount: 1,
+          scrapeFailedCount: 0,
+          continueWatchingCount: 0,
+        ),
+        recentlyAdded: [],
+        continueWatching: [],
+        series: [],
+        itemsAddedToday: 0,
+      ),
+      movies: [
+        for (var i = 1; i <= 3; i++)
+          MovieVideoItem(
+            id: 'ep-$i',
+            fileNodeId: 'f-$i',
+            mediaType: 'EPISODE',
+            title: '仙剑奇侠传',
+            seriesId: 's-1',
+            seasonNumber: 1,
+            episodeNumber: i,
+            metadataStatus: 'PENDING',
+            nfoStatus: 'MISSING',
+            updatedAt: null,
+            metadata: const {},
+          ),
+      ],
+      tvSeries: const [
+        MovieSeries(
+          id: 's-1',
+          title: '仙剑奇侠传',
+          metadataStatus: 'PENDING',
+          metadata: {},
+        ),
+      ],
+      recentItems: const [],
+      continueWatching: const [],
+      favoriteItems: const [],
+      watchHistory: const [],
+      collections: const [],
+      tasks: const [],
+      loadedSections: const {MovieSection.tvShows, MovieSection.collections},
+    );
+    final overrides = <Override>[
+      movieCenterControllerProvider.overrideWith(
+        () => _SeededMovieCenter(seriesOnlyCenter),
+      ),
+    ];
+
+    await pumpMovies(
+      tester,
+      empty: true,
+      tab: DesktopMoviesTab.movies,
+      extra: overrides,
+    );
+    expect(find.textContaining('1 TITLES'), findsOneWidget);
+    expect(find.text('Nothing to watch yet'), findsOneWidget);
+    expect(find.text('Your library is empty'), findsNothing);
+    expect(find.text('仙剑奇侠传'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    await pumpMovies(
+      tester,
+      empty: true,
+      tab: DesktopMoviesTab.series,
+      extra: overrides,
+    );
+    expect(find.text('仙剑奇侠传'), findsWidgets);
+    expect(find.text('No TV shows yet'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('历史分页展示分集季集标签', (tester) async {
+    await pumpMovies(
+      tester,
+      tab: DesktopMoviesTab.history,
+      extra: [
+        movieCenterControllerProvider.overrideWith(
+          () => _SeededMovieCenter(
+            MovieCenterState(
+              dashboard: seededMovieDashboard,
+              movies: const [],
+              recentItems: const [],
+              continueWatching: const [],
+              favoriteItems: const [],
+              watchHistory: [
+                MovieWatchHistory(
+                  id: 'h-ep',
+                  videoItemId: 'v-ep-3',
+                  title: '仙剑奇侠传',
+                  mediaType: 'EPISODE',
+                  seriesId: 's-1',
+                  seasonNumber: 1,
+                  episodeNumber: 3,
+                  positionSeconds: 600,
+                  durationSeconds: 2400,
+                  completed: false,
+                  playedAt: DateTime(2026, 11, 20, 21, 0),
+                ),
+              ],
+              collections: const [],
+              tasks: const [],
+              loadedSections: const {MovieSection.history},
+            ),
+          ),
+        ),
+      ],
+    );
+
+    expect(find.text('仙剑奇侠传'), findsWidgets);
+    expect(find.textContaining('S1E3'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

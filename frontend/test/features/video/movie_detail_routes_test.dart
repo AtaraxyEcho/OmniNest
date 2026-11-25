@@ -57,5 +57,23 @@ void main() {
       movieDetailRouteFromIds(videoItemId: 'mv-1', seriesId: ''),
       '/video/mv-1',
     );
+    expect(
+      movieSeriesDetailRoute(
+        's-2',
+        tab: 'episodes',
+        seasonNumber: 2,
+        episodeId: 'ep-9',
+      ),
+      '/video/series/s-2?tab=episodes&season=2&episode=ep-9',
+    );
+    expect(
+      movieDetailRouteFromIds(
+        videoItemId: 'ep-9',
+        seriesId: 's-2',
+        seasonNumber: 2,
+        focusEpisode: true,
+      ),
+      '/video/series/s-2?tab=episodes&season=2&episode=ep-9',
+    );
   });
 }

@@ -88,9 +88,7 @@ class DesktopReadingCard extends ConsumerWidget {
                           ? Color.lerp(skin.panel, skin.accent, 0.03)!
                           : skin.panel,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: hovered ? skin.line2 : skin.line,
-                  ),
+                  border: Border.all(color: hovered ? skin.line2 : skin.line),
                   boxShadow:
                       hovered
                           ? [

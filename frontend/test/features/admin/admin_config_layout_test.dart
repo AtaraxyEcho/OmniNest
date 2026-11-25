@@ -178,9 +178,9 @@ void main() {
       findsNothing,
     );
 
-    // 关闭态下拉不渲染菜单项：'MusicBrainz' 仅出现在分组单元格；
+    // 关闭态下拉不渲染菜单项：'音乐' 仅出现在分组单元格；
     // '存储与共享空间' 出现在两行分组单元格。
-    expect(find.text('MusicBrainz'), findsOneWidget);
+    expect(find.text('音乐'), findsOneWidget);
     expect(find.text('存储与共享空间'), findsNWidgets(2));
     expect(find.text('分组'), findsWidgets);
     // 每页条数选择器：分页条内紧凑下拉（MenuAnchor 触发钮），默认 10。
@@ -309,7 +309,7 @@ void main() {
 
     // 无任何交互：首帧计数直接来自 view.items 全量数据。
     expect(find.text('全部 (4)'), findsOneWidget);
-    expect(find.text('TMDB (2)'), findsOneWidget);
+    expect(find.text('媒体导入 (2)'), findsOneWidget);
     expect(find.text('存储与共享空间 (2)'), findsOneWidget);
     expect(find.textContaining('(0)'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -318,15 +318,15 @@ void main() {
   testWidgets('选中分组后其余分组与全部计数保持真实值', (tester) async {
     await _pumpConfigPage(tester);
 
-    await tester.tap(find.text('TMDB (2)'));
+    await tester.tap(find.text('媒体导入 (2)'));
     await tester.pumpAndSettle();
 
     // 计数是全量纯函数：不随选中分组变为 0 或缩水。
     expect(find.text('全部 (4)'), findsOneWidget);
-    expect(find.text('TMDB (2)'), findsOneWidget);
+    expect(find.text('媒体导入 (2)'), findsOneWidget);
     expect(find.text('存储与共享空间 (2)'), findsOneWidget);
     expect(find.textContaining('(0)'), findsNothing);
-    // 筛选语义不变：仅 TMDB 行可见。
+    // 筛选语义不变：仅媒体导入组行可见。
     expect(find.text('TMDB 服务地址'), findsOneWidget);
     expect(find.text('新用户默认配额'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -343,7 +343,7 @@ void main() {
 
     // 搜索只收敛表格：chips 计数保持全量真实值。
     expect(find.text('全部 (4)'), findsOneWidget);
-    expect(find.text('TMDB (2)'), findsOneWidget);
+    expect(find.text('媒体导入 (2)'), findsOneWidget);
     expect(find.text('存储与共享空间 (2)'), findsOneWidget);
     expect(find.textContaining('(0)'), findsNothing);
     expect(find.text('TMDB 服务地址'), findsNothing);

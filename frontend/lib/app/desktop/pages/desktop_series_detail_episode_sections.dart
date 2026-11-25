@@ -1,9 +1,58 @@
 part of 'desktop_series_detail_page.dart';
 
+class _SeriesOverviewSeasonJumpBar extends StatelessWidget {
+  const _SeriesOverviewSeasonJumpBar({
+    required this.seasons,
+    required this.onSelectSeason,
+  });
+
+  final List<MovieSeason> seasons;
+  final ValueChanged<int> onSelectSeason;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.desktopSeriesSeasonCountLabel.toUpperCase(),
+          style: DesktopType.eyebrow(skin.text3),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final season in seasons)
+              DesktopChipButton(
+                label: seriesSeasonDisplayLabel(l10n, season),
+                count: season.episodeCount,
+                selected: false,
+                soft: true,
+                onTap: () => onSelectSeason(season.seasonNumber),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _EpisodesTab extends ConsumerStatefulWidget {
-  const _EpisodesTab({required this.detail, required this.onPlay});
+  const _EpisodesTab({
+    required this.detail,
+    required this.selectedSeasonNumber,
+    required this.onSelectSeason,
+    required this.onPlay,
+    this.focusEpisodeId,
+  });
 
   final MovieSeriesDetail detail;
+  final int? selectedSeasonNumber;
+  final String? focusEpisodeId;
+  final ValueChanged<int> onSelectSeason;
   final ValueChanged<MovieVideoItem> onPlay;
 
   @override
@@ -11,14 +60,99 @@ class _EpisodesTab extends ConsumerStatefulWidget {
 }
 
 class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
-  int? _selectedSeasonNumber;
+  final GlobalKey _anchorRowKey = GlobalKey(debugLabel: 'series-anchor-ep');
+  final Set<int> _expandedSeasons = <int>{};
+  bool _initializedExpanded = false;
   String? _busyEpisodeId;
+  String? _scrolledAnchorSignature;
+
+  @override
+  void didUpdateWidget(covariant _EpisodesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.detail.series.id != widget.detail.series.id) {
+      _expandedSeasons.clear();
+      _initializedExpanded = false;
+      _scrolledAnchorSignature = null;
+      return;
+    }
+    if (widget.selectedSeasonNumber != null &&
+        widget.selectedSeasonNumber != oldWidget.selectedSeasonNumber) {
+      _expandedSeasons.add(widget.selectedSeasonNumber!);
+    }
+  }
+
+  int? _resolveResumeSeasonNumber({
+    required SeriesPlayIntent? playIntent,
+    required List<MovieWatchHistory> historyList,
+    required List<MovieContinueWatching> continueWatching,
+    required List<MovieVideoItem> allEpisodes,
+  }) {
+    if (playIntent == null) {
+      return null;
+    }
+    if (playIntent.kind == SeriesPlayIntentKind.nextEpisode &&
+        playIntent.afterVideoItemId != null &&
+        allEpisodes.isNotEmpty) {
+      final nextId = pickSeriesPlayEpisodeId(
+        orderedEpisodes: sortEpisodesForPlay(allEpisodes),
+        afterVideoItemId: playIntent.afterVideoItemId,
+      );
+      if (nextId != null) {
+        final nextSeason =
+            allEpisodes.where((e) => e.id == nextId).firstOrNull?.seasonNumber;
+        if (nextSeason != null) {
+          return nextSeason;
+        }
+      }
+    }
+    if (playIntent.seasonNumber != null) {
+      return playIntent.seasonNumber;
+    }
+    final targetId = playIntent.videoItemId ?? playIntent.afterVideoItemId;
+    if (targetId == null) {
+      return null;
+    }
+    return continueWatching
+            .where((entry) => entry.id == targetId)
+            .firstOrNull
+            ?.seasonNumber ??
+        historyList
+            .where((entry) => entry.videoItemId == targetId)
+            .firstOrNull
+            ?.seasonNumber ??
+        allEpisodes
+            .where((entry) => entry.id == targetId)
+            .firstOrNull
+            ?.seasonNumber;
+  }
+
+  void _scheduleAnchorScroll(String anchorSignature) {
+    if (_scrolledAnchorSignature == anchorSignature) {
+      return;
+    }
+    _scrolledAnchorSignature = anchorSignature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final anchorContext = _anchorRowKey.currentContext;
+      if (anchorContext == null || Scrollable.maybeOf(anchorContext) == null) {
+        return;
+      }
+      unawaited(
+        Scrollable.ensureVisible(
+          anchorContext,
+          alignment: 0.25,
+          duration: DesktopMotion.of(anchorContext, DesktopMotion.fast),
+          curve: DesktopMotion.easeOut,
+        ),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final seasons = widget.detail.seasons;
     if (seasons.isEmpty) {
       return DesktopEmpty(
@@ -28,44 +162,45 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
       );
     }
 
-    final activeSeason =
-        seasons
-            .where((s) => s.seasonNumber == _selectedSeasonNumber)
-            .firstOrNull ??
-        seasons.first;
-    final seasonAsync = ref.watch(
-      movieSeasonDetailProvider(
-        SeasonKey(
-          seriesId: widget.detail.series.id,
-          seasonNumber: activeSeason.seasonNumber,
-        ),
-      ),
-    );
     final historyList =
         ref
             .watch(movieSeriesHistoryProvider(widget.detail.series.id))
             .asData
             ?.value ??
         const <MovieWatchHistory>[];
-    final historyByItem = <String, MovieWatchHistory>{
-      for (final h in historyList) h.videoItemId: h,
-    };
+    final continueWatching =
+        ref.watch(movieDashboardProvider).asData?.value.continueWatching ??
+        const <MovieContinueWatching>[];
+    final allEpisodes =
+        ref
+            .watch(movieSeriesEpisodesProvider(widget.detail.series.id))
+            .asData
+            ?.value ??
+        const <MovieVideoItem>[];
     final playIntent =
         ref
             .watch(seriesPlayIntentProvider(widget.detail.series.id))
             .asData
             ?.value;
 
-    final episodes =
-        seasonAsync.asData?.value.episodes ?? const <MovieVideoItem>[];
-    final totalCount =
-        episodes.isNotEmpty
-            ? episodes.length
-            : (activeSeason.episodeCount ?? 0);
-    final watchedCount =
-        episodes.where((ep) => historyByItem[ep.id]?.completed == true).length;
-    final seasonRatio =
-        totalCount > 0 ? (watchedCount / totalCount).clamp(0.0, 1.0) : 0.0;
+    final resumeSeasonNumber = _resolveResumeSeasonNumber(
+      playIntent: playIntent,
+      historyList: historyList,
+      continueWatching: continueWatching,
+      allEpisodes: allEpisodes,
+    );
+    final initialSeasonNumber = resolveInitialSeriesSeasonNumber(
+      seasons: seasons,
+      preferredSeasonNumber: widget.selectedSeasonNumber,
+      resumeSeasonNumber: resumeSeasonNumber,
+    );
+    if (!_initializedExpanded) {
+      _initializedExpanded = true;
+      _expandedSeasons.add(initialSeasonNumber);
+    }
+    final historyByItem = <String, MovieWatchHistory>{
+      for (final h in historyList) h.videoItemId: h,
+    };
 
     return Align(
       alignment: Alignment.topLeft,
@@ -74,117 +209,45 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                if (seasons.length > 1)
-                  SizedBox(
-                    width: 240,
-                    child: DesktopSelect<int>(
-                      value: activeSeason.seasonNumber,
-                      variant: DesktopSelectVariant.field,
-                      options: [
-                        for (final s in seasons)
-                          DesktopSelectOption(
-                            value: s.seasonNumber,
-                            label:
-                                s.title?.trim().isNotEmpty == true
-                                    ? '${l10n.desktopSeriesSeasonTitle(s.seasonNumber)} · ${s.title}'
-                                    : l10n.desktopSeriesSeasonTitle(
-                                      s.seasonNumber,
-                                    ),
-                            hint:
-                                s.episodeCount != null
-                                    ? l10n.videoSeriesEpisodeCount(
-                                      s.episodeCount!,
-                                    )
-                                    : null,
-                          ),
-                      ],
-                      onChanged:
-                          (value) =>
-                              setState(() => _selectedSeasonNumber = value),
-                    ),
-                  )
-                else
-                  Text(
-                    activeSeason.title?.trim().isNotEmpty == true
-                        ? '${l10n.desktopSeriesSeasonTitle(activeSeason.seasonNumber)} · ${activeSeason.title}'
-                        : l10n.desktopSeriesSeasonTitle(
-                          activeSeason.seasonNumber,
-                        ),
-                    style: DesktopType.sectionTitle(skin.text),
-                  ),
-                const Spacer(),
-                Text(
-                  isZh
-                      ? '已看 $watchedCount / $totalCount 集'
-                      : 'Watched $watchedCount / $totalCount',
-                  style: DesktopType.numeric(skin.text3),
+            for (var index = 0; index < seasons.length; index++)
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == seasons.length - 1 ? 0 : 12,
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: Container(
-                height: 3,
-                color: skin.raise2,
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: seasonRatio,
-                  child: Container(color: skin.accent),
+                child: _SeasonAccordionCard(
+                  seriesId: widget.detail.series.id,
+                  season: seasons[index],
+                  expanded: _expandedSeasons.contains(
+                    seasons[index].seasonNumber,
+                  ),
+                  isDefaultFocus:
+                      seasons[index].seasonNumber == initialSeasonNumber,
+                  focusEpisodeId: widget.focusEpisodeId,
+                  playIntent: playIntent,
+                  historyByItem: historyByItem,
+                  allEpisodes: allEpisodes,
+                  anchorRowKey: _anchorRowKey,
+                  busyEpisodeId: _busyEpisodeId,
+                  onToggle: () {
+                    final seasonNumber = seasons[index].seasonNumber;
+                    final willExpand = !_expandedSeasons.contains(seasonNumber);
+                    setState(() {
+                      if (willExpand) {
+                        _expandedSeasons.add(seasonNumber);
+                      } else {
+                        _expandedSeasons.remove(seasonNumber);
+                      }
+                    });
+                    if (willExpand) {
+                      widget.onSelectSeason(seasonNumber);
+                    }
+                  },
+                  onScheduleScroll: _scheduleAnchorScroll,
+                  onPlay: widget.onPlay,
+                  onProbe: (ep) => unawaited(_probeEpisode(ep)),
+                  onExportNfo: (ep) => unawaited(_exportEpisodeNfo(ep)),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            seasonAsync.when(
-              loading: () => const DesktopSkeletonRows(count: 4, avatar: false),
-              error:
-                  (error, _) => Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      failureToast(l10n, l10n.desktopSeriesEpisodes, error),
-                      style: DesktopType.caption(skin.bad),
-                    ),
-                  ),
-              data: (season) {
-                if (season.episodes.isEmpty) {
-                  return DesktopEmpty(
-                    icon: DesktopIcons.film,
-                    message: l10n.desktopSeriesEpisodesEmpty,
-                    actionLabel: null,
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < season.episodes.length; i++)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          bottom: i == season.episodes.length - 1 ? 0 : 8,
-                        ),
-                        child: _EpisodeRow(
-                          episode: season.episodes[i],
-                          history: historyByItem[season.episodes[i].id],
-                          isResumeTarget:
-                              playIntent?.kind == SeriesPlayIntentKind.resume &&
-                              playIntent?.videoItemId == season.episodes[i].id,
-                          busy: _busyEpisodeId == season.episodes[i].id,
-                          anyBusy: _busyEpisodeId != null,
-                          onPlay: () => widget.onPlay(season.episodes[i]),
-                          onProbe:
-                              () =>
-                                  unawaited(_probeEpisode(season.episodes[i])),
-                          onExportNfo:
-                              () => unawaited(
-                                _exportEpisodeNfo(season.episodes[i]),
-                              ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
           ],
         ),
       ),
@@ -257,6 +320,7 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
 
 class _EpisodeRow extends StatelessWidget {
   const _EpisodeRow({
+    super.key,
     required this.episode,
     required this.history,
     required this.isResumeTarget,
@@ -304,12 +368,17 @@ class _EpisodeRow extends StatelessWidget {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
+                // 与实底混合后再做 Color.lerp，避免透明混色穿过中间亮度段造成闪烁。
                 color:
                     isResumeTarget
-                        ? skin.accent.withValues(alpha: hovered ? 0.14 : 0.09)
-                        : hovered
-                        ? skin.raise
-                        : skin.panel,
+                        ? Color.alphaBlend(
+                          skin.accent.withValues(alpha: hovered ? 0.14 : 0.09),
+                          skin.panel,
+                        )
+                        : Color.alphaBlend(
+                          hovered ? skin.raise2 : Colors.transparent,
+                          skin.panel,
+                        ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color:
@@ -348,29 +417,30 @@ class _EpisodeRow extends StatelessWidget {
                                 episode.posterImageUrl,
                             fallbackIcon: DesktopIcons.film,
                             cacheKey: 'desktop-episode:${episode.id}',
-                            borderRadius: BorderRadius.circular(9),
                           ),
-                          AnimatedOpacity(
-                            opacity: hovered && episode.available ? 1 : 0,
-                            duration: DesktopMotion.of(
-                              context,
-                              const Duration(milliseconds: 140),
-                            ),
-                            alwaysIncludeSemantics: true,
-                            child: ColoredBox(
-                              color: const Color(0x7A000000),
-                              child: Center(
-                                child: Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xE6FFFFFF),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    DesktopIcons.play,
-                                    size: 18,
-                                    color: Color(0xFF141414),
+                          IgnorePointer(
+                            child: AnimatedOpacity(
+                              opacity: hovered && episode.available ? 1 : 0,
+                              duration: DesktopMotion.of(
+                                context,
+                                const Duration(milliseconds: 140),
+                              ),
+                              alwaysIncludeSemantics: true,
+                              child: ColoredBox(
+                                color: const Color(0x7A000000),
+                                child: Center(
+                                  child: Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xE6FFFFFF),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      DesktopIcons.play,
+                                      size: 18,
+                                      color: Color(0xFF141414),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -404,7 +474,12 @@ class _EpisodeRow extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                episode.title,
+                                episode.cleanEpisodeTitle ??
+                                    (episode.episodeNumber != null
+                                        ? l10n.videoEpisodeLabel(
+                                          episode.episodeNumber!,
+                                        )
+                                        : episode.title),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: DesktopType.rowTitle(skin.text),
@@ -539,125 +614,6 @@ class _EpisodeRow extends StatelessWidget {
               ),
             ),
           ),
-    );
-  }
-}
-
-class _FilesTab extends ConsumerStatefulWidget {
-  const _FilesTab({required this.seriesId});
-
-  final String seriesId;
-
-  @override
-  ConsumerState<_FilesTab> createState() => _FilesTabState();
-}
-
-class _FilesTabState extends ConsumerState<_FilesTab> {
-  String? _busyEpisodeId;
-
-  Future<void> _probeEpisode(MovieVideoItem episode) async {
-    final l10n = AppLocalizations.of(context);
-    setState(() => _busyEpisodeId = episode.id);
-    try {
-      await ref.read(movieApiProvider).probeItem(episode.id);
-      if (!mounted) return;
-      ref.invalidate(movieSeriesEpisodesProvider(widget.seriesId));
-      showDesktopToast(
-        context,
-        l10n.desktopMoviesProbeDone,
-        kind: DesktopToastKind.success,
-        icon: DesktopIcons.check,
-      );
-    } on Object catch (error) {
-      if (mounted) {
-        showDesktopToast(
-          context,
-          failureToast(l10n, l10n.desktopMoviesReprobe, error),
-          kind: DesktopToastKind.error,
-          icon: DesktopIcons.info,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busyEpisodeId = null);
-    }
-  }
-
-  Future<void> _exportEpisodeNfo(MovieVideoItem episode) async {
-    final l10n = AppLocalizations.of(context);
-    setState(() => _busyEpisodeId = episode.id);
-    try {
-      final result = await ref.read(movieApiProvider).exportNfo(episode.id);
-      if (!mounted) return;
-      showDesktopToast(
-        context,
-        result.exportPath.isNotEmpty
-            ? '${l10n.desktopMoviesExportNfo}: ${result.exportPath}'
-            : l10n.desktopMoviesExportNfo,
-        kind: DesktopToastKind.success,
-        icon: DesktopIcons.check,
-      );
-    } on Object catch (error) {
-      if (mounted) {
-        showDesktopToast(
-          context,
-          failureToast(l10n, l10n.desktopMoviesExportNfo, error),
-          kind: DesktopToastKind.error,
-          icon: DesktopIcons.info,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busyEpisodeId = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final state = ref.watch(movieSeriesEpisodesProvider(widget.seriesId));
-    return state.when(
-      loading: () => const DesktopSkeletonRows(count: 4, avatar: false),
-      error:
-          (error, _) => Text(
-            failureToast(l10n, l10n.desktopSeriesFiles, error),
-            style: DesktopType.caption(skin.bad),
-          ),
-      data: (episodes) {
-        if (episodes.isEmpty) {
-          return DesktopEmpty(
-            icon: DesktopIcons.folder,
-            message: l10n.desktopSeriesFilesEmpty,
-            actionLabel: null,
-          );
-        }
-        return Align(
-          alignment: Alignment.topLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 860),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < episodes.length; i++)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      bottom: i == episodes.length - 1 ? 0 : 8,
-                    ),
-                    child: _SeriesFileRow(
-                      episode: episodes[i],
-                      busy: _busyEpisodeId == episodes[i].id,
-                      anyBusy: _busyEpisodeId != null,
-                      isZh: isZh,
-                      onProbe: () => unawaited(_probeEpisode(episodes[i])),
-                      onExportNfo:
-                          () => unawaited(_exportEpisodeNfo(episodes[i])),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

@@ -77,23 +77,27 @@ class DesktopPage extends StatelessWidget {
       DesktopMetrics.pageHorizontalMin,
       DesktopMetrics.pageHorizontalMax,
     );
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            horizontal,
-            topPadding ?? DesktopMetrics.pageTopPadding,
-            horizontal,
-            DesktopMetrics.playerBarClearance,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < children.length; i++)
-                _wrapStageChild(i, children[i]),
-            ],
+    // 页面壳层在非滚动宿主页（如文件管理）下也需吸收外边距点击，防止穿透到 ModalBarrier。
+    return MetaData(
+      behavior: HitTestBehavior.opaque,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontal,
+              topPadding ?? DesktopMetrics.pageTopPadding,
+              horizontal,
+              DesktopMetrics.playerBarClearance,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < children.length; i++)
+                  _wrapStageChild(i, children[i]),
+              ],
+            ),
           ),
         ),
       ),

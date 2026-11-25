@@ -126,9 +126,11 @@ void main() {
       if (!source.contains(marker)) {
         continue;
       }
-      for (var found = source.indexOf(marker);
-          found >= 0;
-          found = source.indexOf(marker, found + marker.length)) {
+      for (
+        var found = source.indexOf(marker);
+        found >= 0;
+        found = source.indexOf(marker, found + marker.length)
+      ) {
         final end = _matchingParen(source, found + marker.length - 1);
         final after = source.substring(
           end + 1,

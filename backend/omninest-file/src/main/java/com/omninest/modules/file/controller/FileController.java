@@ -11,7 +11,6 @@ import com.omninest.common.security.Permissions;
 import com.omninest.common.security.RequestPrincipal;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.AcceptShareRequest;
-import com.omninest.modules.file.dto.AdminFileShareLinkDto;
 import com.omninest.modules.file.dto.ShareAccessSessionDto;
 import com.omninest.modules.file.dto.ShareAuthorizationRequest;
 import com.omninest.modules.file.dto.BatchDownloadRequest;
@@ -24,22 +23,18 @@ import com.omninest.modules.file.dto.CopyFileRequest;
 import com.omninest.modules.file.dto.CreateExternalStorageRequest;
 import com.omninest.modules.file.dto.CreateFileUploadSessionRequest;
 import com.omninest.modules.file.dto.CreateFolderRequest;
-import com.omninest.modules.file.dto.CreateShareLinkRequest;
 import com.omninest.modules.file.dto.ExternalStorageAccountDto;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.dto.FileDuplicateSummaryDto;
 import com.omninest.modules.file.dto.FileMediaInfoDto;
 import com.omninest.modules.file.dto.BatchItemResult;
 import com.omninest.modules.file.dto.FileNodeDto;
-import com.omninest.modules.file.dto.FilePermissionDto;
 import com.omninest.modules.file.dto.FilePurgeImpactDto;
 import com.omninest.modules.file.dto.FilePurgeTaskDto;
 import com.omninest.modules.file.dto.FileShareAccessDto;
 import com.omninest.modules.file.dto.FileShareChildDto;
-import com.omninest.modules.file.dto.FileShareLinkDto;
 import com.omninest.modules.file.dto.FileSharePreviewDto;
 import com.omninest.modules.file.dto.FileVersionDto;
-import com.omninest.modules.file.dto.FileSharedItemDto;
 import com.omninest.modules.file.dto.FileStorageStatsDto;
 import com.omninest.modules.file.dto.FileUploadPartDto;
 import com.omninest.modules.file.dto.FileUploadCompleteResultDto;
@@ -51,10 +46,7 @@ import com.omninest.modules.file.dto.MediaImportTaskDto;
 import com.omninest.modules.file.dto.RequestMediaImportDto;
 import com.omninest.modules.file.dto.MoveFileNodeRequest;
 import com.omninest.modules.file.dto.SaveFileVersionRequest;
-import com.omninest.modules.file.dto.PermissionRequest;
 import com.omninest.modules.file.dto.RenameFileNodeRequest;
-import com.omninest.modules.file.dto.SharedFileDto;
-import com.omninest.modules.file.dto.UpdateShareLinkRequest;
 import com.omninest.modules.file.dto.UpdateExternalStorageRequest;
 import com.omninest.modules.file.service.ExternalStorageAccountService;
 import com.omninest.modules.file.service.FileFavoriteService;
@@ -63,7 +55,6 @@ import com.omninest.modules.file.service.FileMediaImportRequestService;
 import com.omninest.modules.file.service.FileDeletionService;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.file.service.FileShareAccessService;
-import com.omninest.modules.file.service.FileShareService;
 import com.omninest.modules.file.service.FileStorageMetricsService;
 import com.omninest.modules.file.service.FileUploadQueueService;
 import com.omninest.modules.file.service.FileUploadSessionService;
@@ -105,7 +96,6 @@ public class FileController {
     private final FileManagerService fileManagerService;
     private final FileFavoriteService fileFavoriteService;
     private final FileVersionService fileVersionService;
-    private final FileShareService fileShareService;
     private final FileShareAccessService fileShareAccessService;
     private final FileUploadQueueService fileUploadQueueService;
     private final ExternalStorageAccountService externalStorageAccountService;
@@ -240,7 +230,8 @@ public class FileController {
         return ApiResponse.success(fileManagerService.copyNode(
                 ownerUserId,
                 fileId,
-                body != null ? body.targetParentId() : null
+                body != null ? body.targetParentId() : null,
+                body != null ? body.spaceType() : null
         ));
     }
 
@@ -490,103 +481,6 @@ public class FileController {
         RequestPrincipal requester = currentUserContext.requirePrincipal();
         return ApiResponse.success(
                 List.copyOf(fileQueryService.createDownloadUrls(requester, request.fileIds()).values()));
-    }
-
-    @Operation(summary = "列出共享给我的文件", description = "列出其他用户共享给当前用户的文件")
-    @GetMapping("/api/v1/files/shared-with-me")
-    @PreAuthorize("hasAuthority('" + Permissions.FILE_READ + "')")
-    ApiResponse<PageResponse<FileSharedItemDto>> listSharedWithMe(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "200") int size
-    ) {
-        size = PageClamps.safeSize(size, PageClamps.MAX_SIZE, 200);
-        UUID ownerUserId = currentUserContext.requireCurrentUserId();
-        var items = fileShareService.listSharedWithMePage(ownerUserId, page, size);
-        return ApiResponse.success(PageResponse.of(
-                items.getContent(),
-                items.getNumber(),
-                items.getSize(),
-                items.getTotalElements()));
-    }
-
-    @Operation(summary = "浏览定向分享给我的文件夹", description = "接收人逐级查看被定向分享给自己的文件夹内容")
-    @GetMapping("/api/v1/files/shared-with-me/{shareId}/children")
-    @PreAuthorize("hasAuthority('" + Permissions.FILE_READ + "')")
-    ApiResponse<PageResponse<FileShareChildDto>> sharedWithMeChildren(
-            @PathVariable UUID shareId,
-            @RequestParam(required = false) UUID parentId,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size
-    ) {
-        size = PageClamps.safeSize(size, PageClamps.MAX_SIZE, 50);
-        UUID userId = currentUserContext.requireCurrentUserId();
-        Page<FileShareChildDto> items = fileShareAccessService.shareChildrenForRecipient(
-                userId, shareId, parentId, page, size);
-        return ApiResponse.success(PageResponse.of(
-                items.getContent(), items.getNumber(), items.getSize(), items.getTotalElements()));
-    }
-
-    @Operation(summary = "列出我的分享链接", description = "列出当前用户创建的所有分享链接")
-    @GetMapping("/api/v1/files/shares")
-    @PreAuthorize("hasAuthority('" + Permissions.FILE_READ + "')")
-    ApiResponse<PageResponse<FileShareLinkDto>> listShareLinks(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "200") int size
-    ) {
-        size = PageClamps.safeSize(size, PageClamps.MAX_SIZE, 200);
-        UUID ownerUserId = currentUserContext.requireCurrentUserId();
-        var items = fileShareService.listMySharesPage(ownerUserId, page, size);
-        return ApiResponse.success(PageResponse.of(
-                items.getContent(),
-                items.getNumber(),
-                items.getSize(),
-                items.getTotalElements()));
-    }
-
-    @Operation(summary = "创建分享链接", description = "为指定文件创建分享链接，可设置密码和过期时间")
-    @PostMapping("/api/v1/files/shares")
-    @PreAuthorize("hasAuthority('" + Permissions.FILE_WRITE + "')")
-    ApiResponse<FileShareLinkDto> createShare(
-            @Valid @RequestBody CreateShareLinkRequest body
-    ) {
-        UUID ownerUserId = currentUserContext.requireCurrentUserId();
-        return ApiResponse.success(fileShareService.createShare(ownerUserId, body));
-    }
-
-    @Operation(summary = "修改分享链接设置", description = "改密码、有效期与访问次数上限；令牌与资源不变，已发出的地址继续可用")
-    @PatchMapping("/api/v1/files/shares/{shareId}")
-    @PreAuthorize("hasAuthority('" + Permissions.FILE_WRITE + "')")
-    ApiResponse<FileShareLinkDto> updateShare(
-            @PathVariable UUID shareId,
-            @Valid @RequestBody UpdateShareLinkRequest body
-    ) {
-        UUID ownerUserId = currentUserContext.requireCurrentUserId();
-        return ApiResponse.success(fileShareService.updateShare(ownerUserId, shareId, body));
-    }
-
-    @Operation(summary = "撤销分享链接", description = "撤销指定的分享链接")
-    @DeleteMapping("/api/v1/files/shares/{shareId}")
-    @PreAuthorize("hasAuthority('" + Permissions.FILE_WRITE + "')")
-    ApiResponse<Void> revokeShare(@PathVariable UUID shareId) {
-        UUID ownerUserId = currentUserContext.requireCurrentUserId();
-        fileShareService.revokeShare(ownerUserId, shareId);
-        return ApiResponse.success();
-    }
-
-    @Operation(summary = "全站分享链接列表", description = "管理员分页查看全部未撤销的分享链接，含所有者身份")
-    @GetMapping("/api/v1/admin/files/shares")
-    @PreAuthorize("hasAuthority('" + Permissions.SYSTEM_USER_MANAGE + "')")
-    ApiResponse<PageResponse<AdminFileShareLinkDto>> listAllShareLinks(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size
-    ) {
-        size = PageClamps.safeSize(size, PageClamps.MAX_SIZE, 50);
-        var items = fileShareService.listAllSharesPage(currentUserContext.requireCurrentUserId(), page, size);
-        return ApiResponse.success(PageResponse.of(
-                items.getContent(),
-                items.getNumber(),
-                items.getSize(),
-                items.getTotalElements()));
     }
 
     @Operation(summary = "访问分享链接", description = "通过分享令牌访问共享文件，可选密码验证")

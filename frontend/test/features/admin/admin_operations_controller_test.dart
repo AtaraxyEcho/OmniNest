@@ -88,6 +88,160 @@ AdminTaskRecord _taskRecord({required String status}) {
 }
 
 void main() {
+  test('媒体扫描动作通过应用层转发任务回执', () async {
+    final api = _MockAdminOperationsApi();
+    when(
+      () => api.startMediaScan('/admin/music/scan'),
+    ).thenAnswer((_) async => (status: 'QUEUED', jobId: 'scan-1'));
+    final container = ProviderContainer(
+      overrides: [adminOperationsApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+
+    final result = await container
+        .read(adminOperationsActionsProvider)
+        .startMediaScan('/admin/music/scan');
+
+    expect(result, (status: 'QUEUED', jobId: 'scan-1'));
+    verify(() => api.startMediaScan('/admin/music/scan')).called(1);
+  });
+
+  test('系统日志导出按筛选条件汇总全部分页', () async {
+    final api = _MockAdminOperationsApi();
+    const entry = AdminSystemLogItem(
+      id: 'log-1',
+      timestamp: '2026-11-26T10:00:00Z',
+      level: 'ERROR',
+      source: 'api',
+      message: 'failure',
+    );
+    when(
+      () => api.systemLogPage(
+        page: 0,
+        size: 100,
+        level: 'ERROR',
+        source: 'api',
+        query: 'failure',
+      ),
+    ).thenAnswer(
+      (_) async => AdminSystemLogPage(
+        items: List.filled(100, entry),
+        page: 0,
+        size: 100,
+        totalElements: 101,
+        totalPages: 2,
+        levelCounts: {'ERROR': 101},
+        sources: ['api'],
+      ),
+    );
+    when(
+      () => api.systemLogPage(
+        page: 1,
+        size: 100,
+        level: 'ERROR',
+        source: 'api',
+        query: 'failure',
+      ),
+    ).thenAnswer(
+      (_) async => const AdminSystemLogPage(
+        items: [entry],
+        page: 1,
+        size: 100,
+        totalElements: 101,
+        totalPages: 2,
+        levelCounts: {'ERROR': 101},
+        sources: ['api'],
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [adminOperationsApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+
+    final entries = await container
+        .read(adminOperationsActionsProvider)
+        .exportSystemLogs(level: 'ERROR', source: 'api', query: 'failure');
+
+    expect(entries, orderedEquals(List.filled(101, entry)));
+    verify(
+      () => api.systemLogPage(
+        page: 1,
+        size: 100,
+        level: 'ERROR',
+        source: 'api',
+        query: 'failure',
+      ),
+    ).called(1);
+  });
+
+  test('系统日志导出在 totalPages 到顶或空页时停止翻页，不因总条数增长死循环', () async {
+    final api = _MockAdminOperationsApi();
+    const entry = AdminSystemLogItem(
+      id: 'log-1',
+      timestamp: '2026-11-26T10:00:00Z',
+      level: 'ERROR',
+      source: 'api',
+      message: 'failure',
+    );
+    when(
+      () => api.systemLogPage(
+        page: 0,
+        size: 100,
+        level: '',
+        source: '',
+        query: '',
+      ),
+    ).thenAnswer(
+      (_) async => AdminSystemLogPage(
+        items: List.filled(100, entry),
+        page: 0,
+        size: 100,
+        totalElements: 105,
+        totalPages: 2,
+        levelCounts: {'ERROR': 105},
+        sources: ['api'],
+      ),
+    );
+    when(
+      () => api.systemLogPage(
+        page: 1,
+        size: 100,
+        level: '',
+        source: '',
+        query: '',
+      ),
+    ).thenAnswer(
+      (_) async => AdminSystemLogPage(
+        items: List.filled(100, entry),
+        page: 1,
+        size: 100,
+        totalElements: 999,
+        totalPages: 2,
+        levelCounts: {'ERROR': 999},
+        sources: ['api'],
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [adminOperationsApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+
+    final entries = await container
+        .read(adminOperationsActionsProvider)
+        .exportSystemLogs(level: '', source: '', query: '');
+
+    expect(entries, hasLength(200));
+    verifyNever(
+      () => api.systemLogPage(
+        page: 2,
+        size: 100,
+        level: '',
+        source: '',
+        query: '',
+      ),
+    );
+  });
+
   test('配置历史 Provider 通过应用层加载指定配置', () async {
     final api = _MockAdminOperationsApi();
     const history = AdminConfigHistory(

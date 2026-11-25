@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_import_filter.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/files_colors.dart';
+import 'package:omninest/platform/browser_file_drop_target.dart';
 import 'package:omninest/platform/file_pick.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
@@ -30,7 +32,10 @@ class _FileDropUploadSurfaceState extends State<FileDropUploadSurface> {
   bool _dragging = false;
 
   Future<void> _handleDrop(List<DropItem> droppedItems) async {
-    final files = await expandDroppedItems(droppedItems);
+    await _handleFiles(await expandDroppedItems(droppedItems));
+  }
+
+  Future<void> _handleFiles(List<XFile> files) async {
     if (!mounted || files.isEmpty) {
       return;
     }
@@ -39,8 +44,59 @@ class _FileDropUploadSurfaceState extends State<FileDropUploadSurface> {
 
   @override
   Widget build(BuildContext context) {
+    final content = Stack(
+      children: [
+        widget.child,
+        if (_dragging)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.filesColors.surfaceContainerHigh.withValues(
+                    alpha: 0.94,
+                  ),
+                  borderRadius: BorderRadius.zero,
+                  border: Border.all(
+                    color: context.filesColors.primary,
+                    width: 2,
+                  ),
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.cloud_upload_outlined,
+                        size: 42,
+                        color: context.filesColors.primary,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        AppLocalizations.of(context).filesDropToUpload,
+                        style: TextStyle(
+                          color: context.filesColors.onSurface,
+                          fontSize: AppTypography.titleMedium,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    if (kIsWeb) {
+      return BrowserFileDropTarget(
+        enabled: widget.enabled,
+        onFilesDropped: _handleFiles,
+        onDragChanged: _setDragging,
+        child: content,
+      );
+    }
     if (!PlatformCapabilities.current().supportsDragAndDropUpload) {
-      return widget.child;
+      return content;
     }
     return DropTarget(
       enable: widget.enabled,
@@ -50,49 +106,7 @@ class _FileDropUploadSurfaceState extends State<FileDropUploadSurface> {
         _setDragging(false);
         unawaited(_handleDrop(details.files));
       },
-      child: Stack(
-        children: [
-          widget.child,
-          if (_dragging)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: context.filesColors.surfaceContainerHigh.withValues(
-                      alpha: 0.94,
-                    ),
-                    borderRadius: BorderRadius.zero,
-                    border: Border.all(
-                      color: context.filesColors.primary,
-                      width: 2,
-                    ),
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.cloud_upload_outlined,
-                          size: 42,
-                          color: context.filesColors.primary,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          AppLocalizations.of(context).filesDropToUpload,
-                          style: TextStyle(
-                            color: context.filesColors.onSurface,
-                            fontSize: AppTypography.titleMedium,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+      child: content,
     );
   }
 

@@ -713,9 +713,7 @@ class _BackdropTile extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: Stack(
               children: [
-                Positioned.fill(
-                  child: BackdropTilePreview(backdrop: backdrop),
-                ),
+                Positioned.fill(child: BackdropTilePreview(backdrop: backdrop)),
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(

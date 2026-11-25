@@ -46,6 +46,7 @@ class _EditUserDrawerState extends ConsumerState<_EditUserDrawer> {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final rolesAsync = ref.watch(adminRolesProvider);
+    final currentUserId = ref.watch(adminCurrentUserIdProvider);
     final labels = <String, String>{
       for (final role in rolesAsync.asData?.value.roles ?? const [])
         role.code: role.name,
@@ -187,6 +188,33 @@ class _EditUserDrawerState extends ConsumerState<_EditUserDrawer> {
               ],
             ),
           ),
+          if (currentUserId != null && currentUserId != widget.user.id) ...[
+            const SizedBox(height: 22),
+            Text(
+              l10n.adminResetPassword,
+              style: DesktopType.bodyStrong(skin.text),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.adminResetPasswordConfirmMessage(widget.user.title),
+              style: DesktopType.caption(skin.text3),
+            ),
+            const SizedBox(height: 10),
+            DesktopButton(
+              key: const Key('adminResetPasswordAction'),
+              label: l10n.adminResetPassword,
+              icon: DesktopIcons.key,
+              variant: DesktopButtonVariant.soft,
+              onPressed:
+                  _saving
+                      ? null
+                      : () => showResponsiveDialog<void>(
+                        context: context,
+                        builder:
+                            (_) => _ResetUserPasswordDialog(user: widget.user),
+                      ),
+            ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 14),
             Text(_error!, style: DesktopType.caption(skin.bad)),

@@ -1,10 +1,13 @@
-import 'dart:ui' show PointerDeviceKind, Tristate;
+import 'dart:ui' show ImageByteFormat, PointerDeviceKind, Tristate;
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/appearance/application/appearance_controller.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_player_bar.dart';
@@ -13,6 +16,9 @@ import 'package:omninest/app/desktop/desktop_title_bar.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_boundary.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -92,6 +98,7 @@ void main() {
     Size viewport = kDesktopViewport,
     GoRouter? customRouter,
     MusicPortalActions? musicActions,
+    List<Override> extraOverrides = const [],
   }) async {
     tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1;
@@ -104,7 +111,10 @@ void main() {
     late ProviderContainer container;
     await tester.pumpWidget(
       ProviderScope(
-        overrides: desktopSeedOverrides(musicActions: musicActions),
+        overrides: [
+          ...desktopSeedOverrides(musicActions: musicActions),
+          ...extraOverrides,
+        ],
         child: Builder(
           builder: (context) {
             return MaterialApp.router(
@@ -158,6 +168,52 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Aoi Trio'), findsOneWidget);
+  });
+
+  testWidgets('矮窗口与大字体下侧栏内容可滚动且不溢出', (tester) async {
+    const viewport = Size(737, 647);
+    tester.view.physicalSize = viewport;
+    tester.view.devicePixelRatio = 1.5;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: wrapDesktop(
+          MediaQuery(
+            data: MediaQueryData(
+              size: viewport,
+              devicePixelRatio: 1.5,
+              textScaler: TextScaler.linear(2),
+            ),
+            child: const Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 232,
+                height: 647,
+                child: DesktopSidebar(path: '/portal'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final scrollable = find.descendant(
+      of: find.byType(DesktopSidebar),
+      matching: find.byType(Scrollable),
+    );
+    expect(scrollable, findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.drag(scrollable, const Offset(0, -600));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Settings'), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('Settings')).dy, lessThan(647));
   });
 
   testWidgets('账户菜单按样例提供背景库入口，不显示额外 Appearance 项', (tester) async {
@@ -697,4 +753,223 @@ void main() {
     expect(history.back(), '/portal');
     expect(history.back(), isNull);
   });
+
+  testWidgets('Quiet 双椭圆光池不溢出画布中央并避免深浅双圆环色带', (tester) async {
+    final container = await pumpShell(
+      tester,
+      extraOverrides: [
+        appBackdropControllerProvider.overrideWith(
+          () => _StubShellBackdropController(const AppBackdropState()),
+        ),
+      ],
+    );
+    await container
+        .read(appearanceControllerProvider.notifier)
+        .setThemeMode(ThemeMode.dark);
+    await tester.pump();
+    await tester.pump(
+      DesktopMotion.themeFade + const Duration(milliseconds: 80),
+    );
+
+    final ambientFinder = find.byKey(const ValueKey('quiet-ambient'));
+    expect(ambientFinder, findsOneWidget);
+    expect(
+      find.descendant(of: ambientFinder, matching: find.byType(CustomPaint)),
+      findsOneWidget,
+    );
+
+    Future<int> sampleAlpha(int x, int y) async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        ambientFinder,
+      );
+      final image = await boundary.toImage(pixelRatio: 1.0);
+      try {
+        final bytes =
+            (await image.toByteData(format: ImageByteFormat.rawRgba))!;
+        return bytes.getUint8(((y * image.width) + x) * 4 + 3);
+      } finally {
+        image.dispose();
+      }
+    }
+
+    final darkCenterA = await tester.runAsync(() => sampleAlpha(600, 400));
+    final darkTopRightA = await tester.runAsync(() => sampleAlpha(1550, 20));
+    final darkBottomLeftA = await tester.runAsync(() => sampleAlpha(20, 980));
+    expect(darkCenterA, 0);
+    expect(darkTopRightA, inInclusiveRange(1, 64));
+    expect(darkBottomLeftA, inInclusiveRange(1, 64));
+
+    await container
+        .read(appearanceControllerProvider.notifier)
+        .setThemeMode(ThemeMode.light);
+    await tester.pump();
+    await tester.pump(
+      DesktopMotion.themeFade + const Duration(milliseconds: 80),
+    );
+
+    final lightCenterA = await tester.runAsync(() => sampleAlpha(600, 400));
+    expect(lightCenterA, 0);
+  });
+
+  BoxDecoration findShellChromeBox(
+    WidgetTester tester,
+    Type hostType, {
+    required bool isTitleBar,
+  }) {
+    return tester
+        .widgetList<Container>(
+          find.descendant(
+            of: find.byType(hostType),
+            matching: find.byType(Container),
+          ),
+        )
+        .map((widget) => widget.decoration)
+        .whereType<BoxDecoration>()
+        .firstWhere((decoration) {
+          final border = decoration.border;
+          if (border is! Border) {
+            return false;
+          }
+          return isTitleBar
+              ? border.bottom.width == 1 && border.top == BorderSide.none
+              : border.right.width == 1 && border.left == BorderSide.none;
+        });
+  }
+
+  testWidgets('开启壁纸时深色保持标题栏与侧栏磨砂透底，浅色保持实体 chrome', (tester) async {
+    final asset = AppBackdropAsset(
+      id: 'bundled-mountain',
+      path: bundledDefaultWallpaperAssetPath,
+      title: 'Mountain Fog',
+      mediaType: AppBackdropMediaType.image,
+      sourceType: AppBackdropSourceType.bundled,
+      fileSize: 0,
+      modifiedAt: DateTime(2026),
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final activeState = AppBackdropState(
+      backdrops: <AppBackdropAsset>[asset],
+      settings: AppBackdropSettings(
+        enabled: true,
+        selectedBackdropId: asset.id,
+      ),
+    );
+    final container = await pumpShell(
+      tester,
+      extraOverrides: [
+        appBackdropControllerProvider.overrideWith(
+          () => _StubShellBackdropController(activeState),
+        ),
+      ],
+    );
+
+    await container
+        .read(appearanceControllerProvider.notifier)
+        .setThemeMode(ThemeMode.dark);
+    await tester.pump();
+    await tester.pump(
+      DesktopMotion.themeFade + const Duration(milliseconds: 80),
+    );
+
+    expect(
+      find.descendant(
+        of: find.byType(DesktopTitleBar),
+        matching: find.byType(DesktopGlassSurface),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(DesktopSidebar),
+        matching: find.byType(DesktopGlassSurface),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).color!.a,
+      closeTo(0.38, 0.01),
+    );
+    expect(
+      findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).color!.a,
+      closeTo(0.38, 0.01),
+    );
+
+    await container
+        .read(appearanceControllerProvider.notifier)
+        .setThemeMode(ThemeMode.light);
+    await tester.pump();
+    await tester.pump(
+      DesktopMotion.themeFade + const Duration(milliseconds: 80),
+    );
+
+    expect(
+      find.descendant(
+        of: find.byType(DesktopTitleBar),
+        matching: find.byType(DesktopGlassSurface),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(DesktopSidebar),
+        matching: find.byType(DesktopGlassSurface),
+      ),
+      findsNothing,
+    );
+    final lightSkin = DesktopSkin.resolve(
+      isDark: false,
+      accent: DesktopAccent.sage,
+    );
+    expect(
+      findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).color,
+      lightSkin.chrome,
+    );
+    expect(
+      findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).color,
+      lightSkin.chrome,
+    );
+  });
+
+  testWidgets('深浅切换在 themeFade 结束帧侧栏与标题栏同步到位无滞后', (tester) async {
+    final container = await pumpShell(tester);
+    await container
+        .read(appearanceControllerProvider.notifier)
+        .setThemeMode(ThemeMode.dark);
+    await tester.pump();
+    await tester.pump(
+      DesktopMotion.themeFade + const Duration(milliseconds: 80),
+    );
+
+    await container
+        .read(appearanceControllerProvider.notifier)
+        .setThemeMode(ThemeMode.light);
+    await tester.pump();
+    await tester.pump(DesktopMotion.themeFade);
+
+    final lightSkin = DesktopSkin.resolve(
+      isDark: false,
+      accent: DesktopAccent.sage,
+    );
+    expect(
+      findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).color,
+      lightSkin.chrome,
+    );
+    expect(
+      findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).color,
+      lightSkin.chrome,
+    );
+  });
+}
+
+class _StubShellBackdropController extends AppBackdropController {
+  _StubShellBackdropController(this._state);
+
+  final AppBackdropState _state;
+
+  @override
+  Future<AppBackdropState> build() async => _state;
+
+  @override
+  Future<void> ensureFreshServerUrls({bool force = false}) async {}
 }

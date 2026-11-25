@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -272,6 +274,108 @@ class AdminUserServiceTest {
     }
 
     @Test
+    void resetPasswordRejectsSelfWithoutSideEffects() {
+        UUID actorId = UUID.fromString("20000000-0000-0000-0000-000000000020");
+        when(currentUserContext.requireCurrentUserId()).thenReturn(actorId);
+
+        assertThatThrownBy(() -> service.resetPassword(actorId, "NewSecret123", true))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不能通过管理端重置自己的密码");
+        verifyNoInteractions(authUserRepository, passwordPolicy, passwordEncoder,
+                userSessionRevocationService, auditLogService);
+    }
+
+    @Test
+    void resetPasswordRejectsWeakPasswordBeforeEncodingOrRevokingSessions() {
+        UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000021");
+        UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000022");
+        AuthUser target = user(targetId, "alice");
+        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        givenActorAs(adminId, Roles.ADMIN);
+        doThrow(new BusinessException(ErrorCode.BAD_REQUEST, "密码过弱"))
+                .when(passwordPolicy).validate("alice", "weak");
+
+        assertThatThrownBy(() -> service.resetPassword(targetId, "weak", true))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).errorCode())
+                .isEqualTo(ErrorCode.BAD_REQUEST);
+        verify(passwordEncoder, never()).encode(any());
+        verify(authUserRepository, never()).save(any());
+        verifyNoInteractions(userSessionRevocationService, auditLogService);
+    }
+
+    @Test
+    void resetPasswordRejectsAdminTargetForPlainAdminActor() {
+        UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000023");
+        UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000024");
+        AuthUser target = user(targetId, "peer-admin");
+        target.getRoles().add(role(UUID.randomUUID(), Roles.ADMIN));
+        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        givenActorAs(adminId, Roles.ADMIN);
+
+        assertThatThrownBy(() -> service.resetPassword(targetId, "NewSecret123", true))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("仅超级管理员可重置管理员密码");
+        verifyNoInteractions(passwordPolicy, passwordEncoder, userSessionRevocationService, auditLogService);
+    }
+
+    @Test
+    void resetPasswordUpdatesHashRevokesAllSessionsAndWritesNonSensitiveAudit() {
+        UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000025");
+        UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000026");
+        AuthUser target = user(targetId, "alice");
+        target.setPasswordChangeRequired(false);
+        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        givenActorAs(adminId, Roles.ADMIN);
+        when(passwordEncoder.encode("NewSecret123")).thenReturn("encoded-new-password");
+
+        service.resetPassword(targetId, "NewSecret123", true);
+
+        verify(passwordPolicy).validate("alice", "NewSecret123");
+        verify(passwordEncoder).encode("NewSecret123");
+        assertThat(target.getPasswordHash()).isEqualTo("encoded-new-password");
+        assertThat(target.isPasswordChangeRequired()).isTrue();
+        verify(authUserRepository).save(target);
+        verify(userSessionRevocationService).revokeAll(List.of(targetId), "管理员重置用户密码");
+        verify(currentUserService).evictProfileCacheAfterCommit(targetId);
+        verify(auditLogService).recordWithMetadata(
+                adminId, "ADMIN_USER_PASSWORD_RESET", "auth_users", targetId,
+                Map.of("username", "alice", "requirePasswordChange", true));
+    }
+
+    @Test
+    void resetPasswordCanClearPasswordChangeRequirement() {
+        UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000027");
+        UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000028");
+        AuthUser target = user(targetId, "alice");
+        target.setPasswordChangeRequired(true);
+        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        givenActorAs(adminId, Roles.ADMIN);
+        when(passwordEncoder.encode("NewSecret123")).thenReturn("encoded-new-password");
+
+        service.resetPassword(targetId, "NewSecret123", false);
+
+        assertThat(target.isPasswordChangeRequired()).isFalse();
+        verify(auditLogService).recordWithMetadata(
+                adminId, "ADMIN_USER_PASSWORD_RESET", "auth_users", targetId,
+                Map.of("username", "alice", "requirePasswordChange", false));
+    }
+
+    @Test
+    void resetPasswordRejectsMissingUserWithoutSideEffects() {
+        UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000029");
+        UUID targetId = UUID.fromString("30000000-0000-0000-0000-00000000002a");
+        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.empty());
+        givenActorAs(adminId, Roles.ADMIN);
+
+        assertThatThrownBy(() -> service.resetPassword(targetId, "NewSecret123", true))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).errorCode())
+                .isEqualTo(ErrorCode.NOT_FOUND);
+        verifyNoInteractions(passwordPolicy, passwordEncoder, userSessionRevocationService, auditLogService);
+    }
+
+    @Test
     void resetTwoFactorClearsCredentialsAndRevokesSessions() {
         UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000002");
         UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000003");
@@ -400,6 +504,14 @@ class AdminUserServiceTest {
         permission.setName(code);
         permission.setModule(module);
         return permission;
+    }
+
+    private AuthUser user(UUID userId, String username) {
+        AuthUser user = new AuthUser();
+        user.setId(userId);
+        user.setUsername(username);
+        user.setPasswordHash("old-password-hash");
+        return user;
     }
 
     private AuthRole role(UUID id, String code) {

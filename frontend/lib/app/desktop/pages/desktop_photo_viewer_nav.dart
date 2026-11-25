@@ -65,7 +65,11 @@ extension _ViewerTransitionSync on _DesktopPhotoViewerPageState {
         coverUrl: photo.coverUrl,
         aspectRatio: ratio,
         infoOpen: _info,
-        canFlyBack: _scale <= 1.05 && (_rotation % 360 == 0),
+        canFlyBack:
+            !photo.isVideo &&
+            !_motionPlaying &&
+            _scale <= 1.05 &&
+            (_rotation % 360 == 0),
         imageKey: _stageImageKey,
         stageHighResReady: _flightSettled,
       ),

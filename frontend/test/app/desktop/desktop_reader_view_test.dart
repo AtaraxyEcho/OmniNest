@@ -202,11 +202,13 @@ void main() {
 
     router.go('/reader');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 640));
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
     await tester.tap(
       find.byKey(const ValueKey<String>('desktop-reader-book-page')),
     );
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
     expect(find.text('book-detail-route'), findsOneWidget);
   });
 }

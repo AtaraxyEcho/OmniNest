@@ -193,6 +193,13 @@ extension _FilesPageActions on _DesktopFilesPageState {
                 '${updatedAt.hour.toString().padLeft(2, '0')}:${updatedAt.minute.toString().padLeft(2, '0')}';
 
     final extraActions = <DesktopDetailAction>[
+      ..._copyDetailActions(
+        l10n,
+        node,
+        activeController,
+        recycle: recycle,
+        isShared: isShared,
+      ),
       if (!recycle && !node.isFolder && !isShared)
         DesktopDetailAction(
           label: l10n.filesDownload,
@@ -753,43 +760,5 @@ extension _FilesPageActions on _DesktopFilesPageState {
       icon: DesktopIcons.copy,
       kind: copied ? DesktopToastKind.success : DesktopToastKind.warn,
     );
-  }
-
-  Future<void> _openDownload(
-    FileBrowserController controller,
-    FileNode node,
-  ) async {
-    final messenger = AppLocalizations.of(context);
-    try {
-      final url = await controller.downloadUrl(node);
-      final opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!mounted) {
-        return;
-      }
-      if (!opened) {
-        await copyTextToClipboard(url);
-        if (!mounted) {
-          return;
-        }
-        showDesktopToast(
-          context,
-          messenger.desktopFilesLinkCopied,
-          icon: DesktopIcons.copy,
-        );
-      }
-    } on Object {
-      if (!mounted) {
-        return;
-      }
-      showDesktopToast(
-        context,
-        messenger.filesLoadFailed(messenger.filesDownload),
-        kind: DesktopToastKind.error,
-        icon: DesktopIcons.info,
-      );
-    }
   }
 }

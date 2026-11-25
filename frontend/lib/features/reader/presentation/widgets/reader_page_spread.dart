@@ -67,8 +67,10 @@ class _ReaderPageSpreadState extends State<ReaderPageSpread> {
   @override
   Widget build(BuildContext context) {
     final p = widget.progress.clamp(0.0, 1.0);
-    final leftStackW = 3.0 + p * 13.0;
-    final rightStackW = 3.0 + (1.0 - p) * 13.0;
+    // 左右纸叠厚度保持均衡（6.5~11px），既能体现全书阅读进度，
+    // 又避免首页/末页附近一侧坍缩成细缝、另一侧过度突出造成左右观感割裂。
+    final leftStackW = 6.5 + p * 4.5;
+    final rightStackW = 6.5 + (1.0 - p) * 4.5;
     final edgeColor =
         widget.paperEdgeColor ??
         Color.lerp(widget.surfaceColor, Colors.black, 0.08)!;
@@ -348,7 +350,7 @@ class ReaderSinglePageBookShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = progress.clamp(0.0, 1.0);
-    final stackW = 3.0 + (1.0 - p) * 11.0;
+    final stackW = 6.5 + (1.0 - p) * 4.5;
     final edgeColor =
         paperEdgeColor ?? Color.lerp(surfaceColor, Colors.black, 0.08)!;
     final isDarkPaper =

@@ -25,6 +25,7 @@ class _DesktopVideoLibrarySourceDrawerState
   String? _mountKey;
   bool _mountMode = true;
   late VideoLibraryType _libraryType;
+  late String _importPolicy;
   late bool _enabled;
   bool _saving = false;
   bool _reclassifying = false;
@@ -39,6 +40,7 @@ class _DesktopVideoLibrarySourceDrawerState
         widget.locations.where((location) => location.available).firstOrNull;
     _locationId = source?.storageLocationId ?? (firstAvailable?.id ?? '');
     _libraryType = source?.libraryType ?? VideoLibraryType.movie;
+    _importPolicy = source?.importPolicy ?? 'MANUAL_REVIEW';
     _enabled = source?.enabled ?? true;
   }
 
@@ -290,6 +292,14 @@ class _DesktopVideoLibrarySourceDrawerState
               style: DesktopType.caption(skin.bad),
             ),
           ],
+          const SizedBox(height: 16),
+          _DrawerFieldLabel(l10n.adminLibraryManageReviewSection),
+          const SizedBox(height: 8),
+          _DesktopPolicyOptionCards(
+            value: _importPolicy,
+            enabled: !busy,
+            onChanged: (next) => setState(() => _importPolicy = next),
+          ),
           if (widget.source != null) ...[
             const SizedBox(height: 16),
             Row(
@@ -365,7 +375,8 @@ class _DesktopVideoLibrarySourceDrawerState
         final needsMetaUpdate =
             name != editingSource.name ||
             path != editingSource.relativeRoot ||
-            _enabled != editingSource.enabled;
+            _enabled != editingSource.enabled ||
+            _importPolicy != editingSource.importPolicy;
         if (needsMetaUpdate || !_typeChanged) {
           await actions.update(
             source: editingSource,
@@ -373,20 +384,15 @@ class _DesktopVideoLibrarySourceDrawerState
             relativeRoot: path,
             libraryType: editingSource.libraryType,
             enabled: _enabled,
+            importPolicy: _importPolicy,
           );
         }
         if (_typeChanged) {
-          await ref
-              .read(movieApiProvider)
-              .reclassifyLibrarySource(
-                sourceId: editingSource.id,
-                libraryType: _libraryType,
-              );
+          await actions.reclassify(
+            sourceId: editingSource.id,
+            libraryType: _libraryType,
+          );
           if (!mounted) return;
-          ref.invalidate(videoLibrarySourcesProvider);
-          ref.invalidate(latestMediaScanRunProvider(editingSource.id));
-          ref.invalidate(movieDashboardProvider);
-          ref.invalidate(movieCenterControllerProvider);
           showMovieFeedback(
             context,
             _isZh ? '媒体库类型已变更并完成重新归类' : 'Library type updated and reclassified',
@@ -398,6 +404,7 @@ class _DesktopVideoLibrarySourceDrawerState
           mountKey: mountKey,
           relativeRoot: path,
           libraryType: _libraryType,
+          importPolicy: _importPolicy,
         );
       } else {
         await actions.create(
@@ -405,6 +412,7 @@ class _DesktopVideoLibrarySourceDrawerState
           storageLocationId: _locationId,
           relativeRoot: path,
           libraryType: _libraryType,
+          importPolicy: _importPolicy,
         );
       }
       if (mounted) closeDesktopModal(context);
@@ -515,6 +523,46 @@ class _ReadOnlyFieldBox extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: DesktopType.body(skin.text2),
       ),
+    );
+  }
+}
+
+/// 审阅模式三选项视觉卡片（对齐 UI Design `opt-cards`），避免在列表中塞入下拉框。
+class _DesktopPolicyOptionCards extends StatelessWidget {
+  const _DesktopPolicyOptionCards({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String value;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return DesktopOptionCardList<String>(
+      value: value,
+      enabled: enabled,
+      onChanged: onChanged,
+      items: [
+        DesktopOptionCardItem<String>(
+          value: 'MANUAL_REVIEW',
+          title: l10n.adminLibraryReviewManualTitle,
+          hint: l10n.adminLibraryReviewManualHint,
+        ),
+        DesktopOptionCardItem<String>(
+          value: 'AUTO_ADD_CONFIDENT',
+          title: l10n.adminLibraryReviewAutoTitle,
+          hint: l10n.adminLibraryReviewAutoHint,
+        ),
+        DesktopOptionCardItem<String>(
+          value: 'AUTO_ADD_ALL_MATCHED',
+          title: l10n.adminLibraryReviewMetadataOnlyTitle,
+          hint: l10n.adminLibraryReviewMetadataOnlyHint,
+        ),
+      ],
     );
   }
 }

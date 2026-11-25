@@ -57,9 +57,7 @@ void _showMovieQuickLook(
           secondary: DesktopDetailAction(
             label: l10n.desktopOpenDetails,
             icon: DesktopIcons.info,
-            onPressed:
-                (ctx, r) =>
-                    desktopPush(ctx, DesktopRoutes.movieDetail(item.id)),
+            onPressed: (ctx, r) => desktopPush(ctx, movieDetailRoute(item)),
           ),
         ),
       );

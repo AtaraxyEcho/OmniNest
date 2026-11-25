@@ -16,6 +16,7 @@ import com.omninest.modules.file.service.MediaProbeSourceStager;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.modules.video.domain.MediaSubtitleTrack;
 import com.omninest.modules.video.domain.MediaVideoItem;
+import com.omninest.modules.video.event.VideoProbeEvent;
 import com.omninest.modules.video.event.VideoSubtitleExtractEvent;
 import com.omninest.modules.video.repository.MediaSubtitleTrackRepository;
 import com.omninest.modules.video.repository.MediaVideoItemRepository;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 
@@ -216,8 +218,31 @@ class VideoProbeServiceTest {
         trackStore.add(embeddedTrack(3, 1));
         when(videoTranscodeService.extractSubtitlesToWebVtt(OWNER_ID, FILE_NODE_ID, ITEM_ID, List.of(3)))
                 .thenThrow(new IllegalStateException("ffmpeg 不可用"));
-        service.onSubtitleExtractRequest(new VideoSubtitleExtractEvent(item));
+        service.onSubtitleExtractRequest(new VideoSubtitleExtractEvent(item.getId()));
         verify(videoTranscodeService).extractSubtitlesToWebVtt(OWNER_ID, FILE_NODE_ID, ITEM_ID, List.of(3));
+    }
+
+    @Test
+    void onScrapeCompleteReloadsLatestItemAndRetriesOptimisticLockConflict() throws Exception {
+        enableLocalProbe();
+        stubProbeOutput(SINGLE_SUBTITLE_PROBE_JSON, SINGLE_SUBTITLE_PROBE_JSON);
+        stubContentReadable();
+        MediaVideoItem initial = videoItem();
+        initial.setVersion(1L);
+        MediaVideoItem reloaded = videoItem();
+        reloaded.setVersion(2L);
+        when(videoItemRepository.findById(ITEM_ID))
+                .thenReturn(Optional.of(initial))
+                .thenReturn(Optional.of(initial))
+                .thenReturn(Optional.of(reloaded));
+        when(videoItemRepository.save(any(MediaVideoItem.class)))
+                .thenThrow(new OptimisticLockingFailureException("stale version 1"))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.onScrapeComplete(new VideoProbeEvent(ITEM_ID));
+
+        verify(videoItemRepository).save(argThat(saved -> Long.valueOf(2L).equals(saved.getVersion())));
+        assertEquals("matroska", reloaded.getContainerFormat());
     }
 
     private void enableLocalProbe() throws Exception {

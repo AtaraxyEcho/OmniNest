@@ -88,6 +88,10 @@ class OutboundExecutorRegistryTest {
                     "OutboundEndpointRules.requireConfiguredEndpoint"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/photos/service/PhotoGeoService.java",
                     "硬编码 Nominatim 端点，仅追加数值坐标"),
+            Map.entry("omninest-worker/src/main/java/com/omninest/worker/photos/PhotoVideoPosterService.java",
+                    "FileProbeSourceService.stageOwned 校验所有者并落地本地路径；ffprobe 与 "
+                            + "VideoFfmpegRuntime.localCommand 仅放行 file/crypto/data，"
+                            + "VideoProcessExecutor 限制超时与输出"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/video/service/TmdbMetadataProvider.java",
                     "OutboundEndpointRules.requireConfiguredEndpoint"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/video/service/VideoProbeService.java",
@@ -98,6 +102,10 @@ class OutboundExecutorRegistryTest {
                     "ffmpeg/docker CLI 可用性探测；不处理用户输入地址，仅本地或容器内固定命令"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/video/service/VideoStreamService.java",
                     "ffmpeg 实时 remux；输入为我们自己的预签名地址（L2：待评估本地暂存）"),
+            Map.entry("omninest-media/src/main/java/com/omninest/modules/video/service/VideoPreviewThumbnailService.java",
+                    "ffmpeg 单帧缩略图抽取；经 VideoProcessExecutor 与 VideoFfmpegRuntime 协议白名单受控执行，产物仅落 TempStagingPort"),
+            Map.entry("omninest-media/src/main/java/com/omninest/modules/video/service/VideoPreviewClipService.java",
+                    "ffmpeg Animated WebP 预览动图生成；经 VideoProcessExecutor 与逐输入 VideoFfmpegRuntime 协议白名单受控执行，产物仅落 TempStagingPort 有界 LRU 缓存"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/video/service/VideoTranscodeService.java",
                     "ffmpeg 转码；输入为我们自己的预签名地址（L2：待评估本地暂存）"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/backdrop/service/BackdropVideoThumbnailExtractor.java",

@@ -113,15 +113,19 @@ void main() {
     expect(find.byType(AnimatedFractionallySizedBox), findsNothing);
 
     // 悬停 Movies 时图标与箭头已切到模块主题色。
-    final moviesArrow = tester.widget<Icon>(find.byIcon(DesktopIcons.east).at(2));
+    final moviesArrow = tester.widget<Icon>(
+      find.byIcon(DesktopIcons.east).at(2),
+    );
     expect(moviesArrow.color, DesktopPalette.shortcutMovies);
 
     // 其余三格柔和退暗至 50% 不透明度。
     final musicOpacity = tester.widget<AnimatedOpacity>(
-      find.ancestor(
-        of: find.text('MUSIC'),
-        matching: find.byType(AnimatedOpacity),
-      ).first,
+      find
+          .ancestor(
+            of: find.text('MUSIC'),
+            matching: find.byType(AnimatedOpacity),
+          )
+          .first,
     );
     expect(musicOpacity.opacity, 0.5);
   });

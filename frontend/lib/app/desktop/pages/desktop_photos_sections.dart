@@ -495,16 +495,17 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
     final tripSummary = _computePlaceTripSummary(photos, locale);
 
     // 按各地点最早拍摄时间排序生成旅行路线（对齐样例 `Photos.tsx:223` tripOrder）。
-    final datedGroups = widget.groups.map((group) {
-      final groupPhotos =
-          group.groupKey == selectedName && hasLoadedLocationPage
-              ? photos
-              : group.photos;
-      return (
-        name: group.groupKey,
-        earliest: _computePlaceTripSummary(groupPhotos, locale)?.earliest,
-      );
-    }).toList();
+    final datedGroups =
+        widget.groups.map((group) {
+          final groupPhotos =
+              group.groupKey == selectedName && hasLoadedLocationPage
+                  ? photos
+                  : group.photos;
+          return (
+            name: group.groupKey,
+            earliest: _computePlaceTripSummary(groupPhotos, locale)?.earliest,
+          );
+        }).toList();
     datedGroups.sort((a, b) {
       if (a.earliest == null && b.earliest == null) return 0;
       if (a.earliest == null) return 1;

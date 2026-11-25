@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/errors/user_facing_error_l10n.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
@@ -49,7 +50,7 @@ class _MusicHistoryPageState extends ConsumerState<MusicHistoryPage> {
       return MobilePageSurface(
         backdropOpacity: 0.92,
         child: history.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const AppLoading(),
           error:
               (error, stackTrace) => _hostedHistoryFailure(
                 context,
@@ -98,7 +99,7 @@ class _MusicHistoryPageState extends ConsumerState<MusicHistoryPage> {
       child: Scaffold(
         backgroundColor: context.musicColors.surface,
         body: history.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const AppLoading(),
           error:
               (error, stackTrace) => _HistoryFailure(
                 message: userFacingErrorText(error, l10n: l10n),

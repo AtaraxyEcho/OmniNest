@@ -70,10 +70,7 @@ class ReaderApi with _ReaderEnvelopeParsing {
   ///
   /// [itemType] 可选过滤类型（EPUB、TXT、CBZ、ZIP）
   /// [query] 可选搜索关键词
-  Future<List<ReaderItem>> items({
-    String? itemType,
-    String? query,
-  }) async {
+  Future<List<ReaderItem>> items({String? itemType, String? query}) async {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/reader/items',
       queryParameters: {

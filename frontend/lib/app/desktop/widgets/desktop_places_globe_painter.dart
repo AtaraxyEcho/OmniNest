@@ -614,7 +614,8 @@ class _GlobePainter extends CustomPainter {
       );
       final q = _project(w.lon, w.lat, lon, lat);
       if (q.z > 0) {
-        final lift = 1.0 + 0.16 * math.sin(math.pi * legT) * math.min(1.0, w.om);
+        final lift =
+            1.0 + 0.16 * math.sin(math.pi * legT) * math.min(1.0, w.om);
         final pos = Offset(
           center.dx + q.x * radius * lift,
           center.dy + q.y * radius * lift,
@@ -675,7 +676,8 @@ class _GlobePainter extends CustomPainter {
       );
       final q = _project(sp.lon, sp.lat, lon, lat);
       if (q.z > 0) {
-        final lift = 1.0 + 0.16 * math.sin(math.pi * spT) * math.min(1.0, sp.om);
+        final lift =
+            1.0 + 0.16 * math.sin(math.pi * spT) * math.min(1.0, sp.om);
         canvas.drawCircle(
           Offset(
             center.dx + q.x * radius * lift,
@@ -722,7 +724,13 @@ class _GlobePainter extends CustomPainter {
 
     for (var i = startIdx; i <= endIdx; i++) {
       final t = i / steps;
-      final w = _arcInterpolate(a.latitude, a.longitude, b.latitude, b.longitude, t);
+      final w = _arcInterpolate(
+        a.latitude,
+        a.longitude,
+        b.latitude,
+        b.longitude,
+        t,
+      );
       final q = _project(w.lon, w.lat, lon, lat);
       if (q.z <= 0) {
         pen = false;

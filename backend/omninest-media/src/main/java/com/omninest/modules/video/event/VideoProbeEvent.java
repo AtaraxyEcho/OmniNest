@@ -1,6 +1,9 @@
 package com.omninest.modules.video.event;
 
-import com.omninest.modules.video.domain.MediaVideoItem;
+import java.util.UUID;
 
-public record VideoProbeEvent(MediaVideoItem item) {
+/**
+ * 视频探测事件：仅携带条目 ID，避免跨事务与异步线程传递脱管 JPA 实体引发乐观锁冲突。
+ */
+public record VideoProbeEvent(UUID videoItemId) {
 }

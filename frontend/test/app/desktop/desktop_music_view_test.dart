@@ -2,9 +2,29 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/pages/desktop_music_page.dart';
+import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
+import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/features/music/domain/music_models.dart';
+import 'package:omninest/features/music/music_portal.dart';
 
 import 'desktop_test_harness.dart';
+
+class _EmptyMusicCenter extends MusicCenterController {
+  @override
+  Future<MusicCenterState> build() async => MusicCenterState(
+    dashboard: MusicDashboard.empty(),
+    tracks: const [],
+    albums: const [],
+    playlists: const [],
+    artists: const [],
+    currentItem: null,
+    isPlaying: false,
+    playbackItems: const [],
+    playbackIndex: 0,
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -50,6 +70,22 @@ void main() {
     expect(find.text('相册'), findsNothing);
     // 样例 `.album` 没有 `.tilt/.shine`，卡片 hover 不应出现光晕/大投影。
     expect(find.byType(DesktopTilt), findsNothing);
+  });
+
+  testWidgets('导航暴露艺人、播放历史与每日推荐', (tester) async {
+    await pumpMusic(tester);
+
+    expect(
+      DesktopMusicTab.values,
+      containsAll([
+        DesktopMusicTab.artists,
+        DesktopMusicTab.history,
+        DesktopMusicTab.daily,
+      ]),
+    );
+    expect(find.text('Artists'), findsOneWidget);
+    expect(find.text('Play History'), findsOneWidget);
+    expect(find.text('Recommended today'), findsOneWidget);
   });
 
   testWidgets('专辑分区点入后显示专辑曲目集合页', (tester) async {
@@ -123,5 +159,46 @@ void main() {
 
     expect(find.text('Evening Drift'), findsWidgets);
     expect(find.text('Slow Harbour'), findsNothing);
+  });
+
+  testWidgets('无封面专辑自动回落首曲封面', (tester) async {
+    await pumpMusic(tester);
+    final albumCover = tester.widget<DesktopCover>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('desktop-music-album-al-1')),
+        matching: find.byType(DesktopCover),
+      ),
+    );
+    expect(albumCover.url, seededLocalTrack.coverUrl);
+  });
+
+  testWidgets('空库展示专辑/歌单/队列占位组件', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: ProviderScope(
+          overrides: [
+            musicCenterControllerProvider.overrideWith(_EmptyMusicCenter.new),
+          ],
+          child: wrapDesktop(const DesktopMusicPage()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(DesktopMusicPage)),
+    );
+    expect(find.byType(DesktopEmpty), findsWidgets);
+    expect(find.text(l10n.desktopMusicEmptyAlbums), findsOneWidget);
+    expect(find.text(l10n.desktopMusicEmptyPlaylists), findsOneWidget);
+    expect(find.text(l10n.desktopMusicEmptyQueue), findsOneWidget);
   });
 }

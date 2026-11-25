@@ -344,7 +344,7 @@ class _MetadataEditDialogState extends ConsumerState<_MetadataEditDialog> {
                     posterUrlChanged
                 ? posterUrl
                 : null,
-        metadataStatus: widget.item.metadataStatus,
+        metadataStatus: 'MANUAL',
       );
       ref.invalidate(movieDetailProvider(widget.item.id));
       if (!mounted) {

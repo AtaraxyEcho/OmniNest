@@ -29,7 +29,23 @@ abstract final class DesktopRoutes {
   static const String adminOperations = '/admin/ops';
 
   static String movieDetail(String id) => '/video/$id';
-  static String seriesDetail(String id) => '/video/series/$id';
+  static String seriesDetail(
+    String id, {
+    String? tab,
+    int? seasonNumber,
+    String? episodeId,
+  }) {
+    final query = <String, String>{
+      if (tab != null && tab.isNotEmpty) 'tab': tab,
+      if (seasonNumber != null) 'season': '$seasonNumber',
+      if (episodeId != null && episodeId.isNotEmpty) 'episode': episodeId,
+    };
+    if (query.isEmpty) {
+      return '/video/series/$id';
+    }
+    return Uri(path: '/video/series/$id', queryParameters: query).toString();
+  }
+
   static String moviePlay(String id, {bool fromStart = false}) =>
       '/video/$id/play${fromStart ? '?fromStart=1' : ''}';
   static String photoDetail(String id) => '/photos/$id';

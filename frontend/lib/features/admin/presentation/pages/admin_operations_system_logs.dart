@@ -12,6 +12,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/admin/application/admin_log_csv.dart';
@@ -74,25 +75,15 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
     );
   }
 
-  Future<void> _export(AdminSystemLogPage firstPage) async {
+  Future<void> _export() async {
     final l10n = AppLocalizations.of(context);
     final level = _level == 'ALL' ? '' : _level;
     final source = _source == 'ALL' ? '' : _source;
     final query = _query;
     try {
-      final api = ref.read(adminOperationsApiProvider);
-      final entries = <AdminSystemLogItem>[];
-      final pageCount = (firstPage.totalElements + 99) ~/ 100;
-      for (var pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-        final page = await api.systemLogPage(
-          page: pageIndex,
-          size: 100,
-          level: level,
-          source: source,
-          query: query,
-        );
-        entries.addAll(page.items);
-      }
+      final entries = await ref
+          .read(adminOperationsActionsProvider)
+          .exportSystemLogs(level: level, source: source, query: query);
       final csv = adminCsvDocument(
         header: [
           l10n.adminLogTime,
@@ -119,7 +110,7 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
       if (!mounted) return;
       showOmniFeedback(
         context,
-        l10n.adminLoadFailed(error.toString()),
+        l10n.adminLoadFailed(userFacingErrorText(error, l10n: l10n)),
         severity: OmniFeedbackSeverity.error,
       );
     }
@@ -207,7 +198,7 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
               label: l10n.adminListExportCsv,
               icon: DesktopIcons.download,
               variant: DesktopButtonVariant.ghost,
-              onPressed: page == null ? null : () => _export(page),
+              onPressed: page == null ? null : _export,
             ),
           ],
         ),
@@ -219,7 +210,9 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      l10n.adminLoadFailed(error.toString()),
+                      l10n.adminLoadFailed(
+                        userFacingErrorText(error, l10n: l10n),
+                      ),
                       style: DesktopType.caption(skin.bad),
                     ),
                   ),
@@ -347,8 +340,7 @@ class _SystemLogRow extends StatelessWidget {
                       : hovered
                       ? skin.raise2
                       : Colors.transparent,
-              border:
-                  first ? null : Border(top: BorderSide(color: skin.line)),
+              border: first ? null : Border(top: BorderSide(color: skin.line)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -379,10 +371,7 @@ class _SystemLogRow extends StatelessWidget {
                             width: 68,
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: DesktopChip(
-                                upper,
-                                tone: levelTone,
-                              ),
+                              child: DesktopChip(upper, tone: levelTone),
                             ),
                           ),
                           const SizedBox(width: 8),

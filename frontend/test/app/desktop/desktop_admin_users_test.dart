@@ -29,9 +29,19 @@ const AdminConsoleSummary _summary = AdminConsoleSummary(
     total: 12,
     active: 9,
     disabled: 3,
-    roleCounts: {'SUPER_ADMIN': 1, 'MEMBER': 11},
+    roleCounts: {'SUPER_ADMIN': 1, 'MEMBER': 7, 'LIBRARIAN': 4},
   ),
-  roles: [],
+  roles: [
+    AdminRoleSummary(
+      code: 'LIBRARIAN',
+      name: 'Librarian',
+      description: '',
+      builtIn: false,
+      enabled: false,
+      permissionCount: 0,
+      permissions: [],
+    ),
+  ],
   configs: AdminConfigStats(total: 0, hot: 0, nextTask: 0, restartRequired: 0),
   tasks: AdminTaskStats(
     total: 0,
@@ -87,7 +97,11 @@ const AdminUserState _state = AdminUserState(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> pumpUsers(WidgetTester tester, {required bool hosted}) async {
+  Future<void> pumpUsers(
+    WidgetTester tester, {
+    required bool hosted,
+    double? pageWidth,
+  }) async {
     tester.view.physicalSize = kDesktopViewport;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -97,15 +111,21 @@ void main() {
         overrides: [
           ...desktopSeedOverrides(),
           adminUserControllerProvider.overrideWith(_SeededUsers.new),
-          // 移动分支的指标卡读控制台 summary；桌面分支不再依赖它。
+          // 桌面角色筛选同样读取控制台聚合，计数覆盖全库而非当前页。
           adminConsoleControllerProvider.overrideWith(_SeededConsole.new),
         ],
         child: wrapDesktop(
           DesktopShellScope(
             hosted: hosted,
-            child: const SingleChildScrollView(
-              padding: EdgeInsets.all(24),
-              child: AdminUsersPage(state: _state),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: pageWidth ?? kDesktopViewport.width,
+                child: const SingleChildScrollView(
+                  padding: EdgeInsets.all(24),
+                  child: AdminUsersPage(state: _state),
+                ),
+              ),
             ),
           ),
         ),
@@ -122,12 +142,21 @@ void main() {
     expect(find.text('Jun Park'), findsOneWidget);
     // v11 的 AdminCard 不再在标题行重复渲染总数，改由分页条给出区间统计。
     expect(find.text('Create User'), findsOneWidget);
-    expect(find.text('All roles'), findsOneWidget);
+    expect(find.text('All roles (12)'), findsOneWidget);
+    expect(find.text('Librarian (4)'), findsOneWidget);
     expect(find.text('PROTECTED'), findsOneWidget);
     // 12 个用户按 10 条一页分成两页；分页条统一给首/前/页码/后/末一组按钮。
     expect(find.byTooltip('First page'), findsOneWidget);
     // 桌面分支不再叠移动口径的指标卡与分页条。
     expect(find.byType(WorkstationPaginationBar), findsNothing);
+  });
+
+  testWidgets('窄桌面卡片下角色、配额与保护状态不横向溢出', (tester) async {
+    await pumpUsers(tester, hosted: true, pageWidth: 584);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Mira Han'), findsOneWidget);
+    expect(find.text('PROTECTED'), findsOneWidget);
   });
 
   testWidgets('托管态：停用账号的开关关闭，超级管理员不给开关', (tester) async {

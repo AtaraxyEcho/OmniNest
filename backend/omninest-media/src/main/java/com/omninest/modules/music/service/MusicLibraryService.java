@@ -138,9 +138,8 @@ public class MusicLibraryService {
                 trackRepository.countVisibleCreatedSince(ownerUserId, sharedType, currentDayStart()),
                 toTrackSummaryDtos(ownerUserId, trackRepository.findTopVisibleByUpdatedAtDesc(
                         ownerUserId, sharedType, top12)),
-                albumRepository.findTopVisibleActiveByUpdatedAtDesc(ownerUserId, sharedType, top12).stream()
-                        .map(this::toAlbumDto)
-                        .toList(),
+                toAlbumDtos(ownerUserId, albumRepository.findTopVisibleActiveByUpdatedAtDesc(
+                        ownerUserId, sharedType, top12)),
                 artistRepository.findTopVisibleActiveByTrackCountDesc(ownerUserId, sharedType, top12).stream()
                         .map(this::toArtistDto)
                         .toList()
@@ -162,13 +161,15 @@ public class MusicLibraryService {
 
     @Transactional(readOnly = true)
     public Page<MusicAlbumDto> albums(UUID ownerUserId, int page, int size, String sort) {
-        return albumRepository
-                .findVisibleActiveAlbums(
-                        ownerUserId,
-                        sharedVisibility(ownerUserId),
-                        PageRequest.of(PageClamps.safePage(page), PageClamps.safeSize(size),
-                                resolveSort(sort, ALBUM_SORT_FIELDS, Sort.by(Sort.Direction.DESC, "updatedAt"))))
-                .map(this::toAlbumDto);
+        Page<MusicAlbum> result = albumRepository.findVisibleActiveAlbums(
+                ownerUserId,
+                sharedVisibility(ownerUserId),
+                PageRequest.of(PageClamps.safePage(page), PageClamps.safeSize(size),
+                        resolveSort(sort, ALBUM_SORT_FIELDS, Sort.by(Sort.Direction.DESC, "updatedAt"))));
+        return new PageImpl<>(
+                toAlbumDtos(ownerUserId, result.getContent()),
+                result.getPageable(),
+                result.getTotalElements());
     }
 
     /**
@@ -315,9 +316,7 @@ public class MusicLibraryService {
                         ownerUserId, sharedVisibility(ownerUserId), artistId),
                 LEGACY_LIST_LIMIT,
                 "artistAlbums");
-        return albums.stream()
-                .map(this::toAlbumDto)
-                .toList();
+        return toAlbumDtos(ownerUserId, albums);
     }
 
     @Transactional(readOnly = true)
@@ -458,15 +457,11 @@ public class MusicLibraryService {
                         normalized,
                         PageRequest.of(0, 20)
                 )),
-                albumRepository
-                        .searchVisibleActiveAlbums(
-                                ownerUserId,
-                                sharedVisibility(ownerUserId),
-                                normalized
-                        )
-                        .stream()
-                        .map(this::toAlbumDto)
-                        .toList(),
+                toAlbumDtos(ownerUserId, albumRepository.searchVisibleActiveAlbums(
+                        ownerUserId,
+                        sharedVisibility(ownerUserId),
+                        normalized
+                )),
                 artistRepository
                         .searchVisibleActiveArtists(
                                 ownerUserId,
@@ -937,15 +932,62 @@ public class MusicLibraryService {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    private MusicAlbumDto toAlbumDto(MusicAlbum album) {
+    private List<MusicAlbumDto> toAlbumDtos(UUID viewerUserId, List<MusicAlbum> albums) {
+        if (albums == null || albums.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> missingCoverAlbumIds = new ArrayList<>();
+        for (MusicAlbum album : albums) {
+            if (ownAlbumCoverUrl(album) == null && album.getId() != null) {
+                missingCoverAlbumIds.add(album.getId());
+            }
+        }
+        Map<UUID, String> fallbackCovers = findFirstTrackCoversByAlbumIds(viewerUserId, missingCoverAlbumIds);
+        return albums.stream()
+                .map(album -> toAlbumDto(album, fallbackCovers.get(album.getId())))
+                .toList();
+    }
+
+    private Map<UUID, String> findFirstTrackCoversByAlbumIds(UUID viewerUserId, List<UUID> albumIds) {
+        if (albumIds == null || albumIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> covers = new LinkedHashMap<>();
+        SpaceType sharedType = sharedVisibility(viewerUserId);
+        for (int start = 0; start < albumIds.size(); start += IN_BATCH_SIZE) {
+            int end = Math.min(start + IN_BATCH_SIZE, albumIds.size());
+            List<MusicTrack> tracks = trackRepository.findVisibleTracksForAlbums(
+                    viewerUserId, sharedType, albumIds.subList(start, end));
+            if (tracks == null) {
+                continue;
+            }
+            for (MusicTrack track : tracks) {
+                UUID albumId = track.getAlbumId();
+                if (albumId == null || covers.containsKey(albumId)) {
+                    continue;
+                }
+                String cover = coverUrlForTrack(track);
+                if (cover != null && !cover.isBlank()) {
+                    covers.put(albumId, cover);
+                }
+            }
+        }
+        return covers;
+    }
+
+    private String ownAlbumCoverUrl(MusicAlbum album) {
+        return firstText(
+                resolveCoverApiPath(album.getCoverFileId()),
+                metadataText(album.getProviderMetadata(), "coverUrl")
+        );
+    }
+
+    private MusicAlbumDto toAlbumDto(MusicAlbum album, String firstTrackFallbackCover) {
         return new MusicAlbumDto(
                 album.getId(),
                 album.getTitle(),
                 fallback(album.getArtistName(), "Various Artists"),
-                firstText(
-                        resolveCoverApiPath(album.getCoverFileId()),
-                        metadataText(album.getProviderMetadata(), "coverUrl")
-                ),
+                firstText(ownAlbumCoverUrl(album), firstTrackFallbackCover),
                 album.getReleaseDate(),
                 album.getTotalDuration(),
                 album.getTrackCount(),

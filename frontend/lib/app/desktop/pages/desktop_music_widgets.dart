@@ -208,6 +208,42 @@ String _heroEyebrow(AppLocalizations l10n, bool playing, MusicTrack? track) {
   return (playing ? '$label $album' : '$label · $album').toUpperCase();
 }
 
+/// 专辑缺少独立封面时回落至所属曲目列表第一首可见歌曲的封面。
+String? _resolveAlbumCoverUrl(MusicAlbum album, Iterable<MusicTrack> tracks) {
+  final direct = _firstMusicCover(album.listCoverUrl, album.coverUrl);
+  if (direct != null) {
+    return direct;
+  }
+  final targetTitle = album.title.trim().toLowerCase();
+  if (targetTitle.isEmpty) {
+    return null;
+  }
+  final targetArtist = album.artistName.trim().toLowerCase();
+  for (final track in tracks) {
+    if (track.albumTitle.trim().toLowerCase() != targetTitle) {
+      continue;
+    }
+    if (targetArtist.isNotEmpty &&
+        track.artistName.trim().toLowerCase() != targetArtist) {
+      continue;
+    }
+    final candidate = _firstMusicCover(track.listCoverUrl, track.coverUrl);
+    if (candidate != null) {
+      return candidate;
+    }
+  }
+  for (final track in tracks) {
+    if (track.albumTitle.trim().toLowerCase() != targetTitle) {
+      continue;
+    }
+    final candidate = _firstMusicCover(track.listCoverUrl, track.coverUrl);
+    if (candidate != null) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 class _SpinningCover extends StatefulWidget {
   const _SpinningCover({
     required this.url,

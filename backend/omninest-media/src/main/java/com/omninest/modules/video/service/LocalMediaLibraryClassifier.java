@@ -53,6 +53,7 @@ public class LocalMediaLibraryClassifier {
     private static final Pattern DASH_EPISODE = Pattern.compile(
             "(?:^|\\s)-\\s*(\\d{1,4})(?:v\\d+)?(?=$|[ ._\\-\\[(])");
     private static final Pattern STANDALONE_NUMBER = Pattern.compile("(?<!\\d)(\\d{1,4})(?!\\d)");
+    private static final Pattern BARE_NUMERIC_EPISODE_STEM = Pattern.compile("^(?:\\d{2}|0\\d{2})$");
     private static final Pattern BRACKETED_TAG = Pattern.compile("\\[[^]]*]|【[^】]*】");
     private static final Pattern YEAR = Pattern.compile("^(?:19|20)\\d{2}$");
 
@@ -416,21 +417,29 @@ public class LocalMediaLibraryClassifier {
             return true;
         }
         FileNameGuess guess = fileNameParser.parse(fileName);
-        return guess.seasonNumber() != null || guess.episodeNumber() != null;
+        if (guess.seasonNumber() != null || guess.episodeNumber() != null) {
+            return true;
+        }
+        MediaLibraryType configured = MediaLibraryType.valueOf(source.getLibraryType());
+        boolean hasSeriesFolder = directories.stream().anyMatch(dir -> !isGenericDirectory(dir));
+        return configured == MediaLibraryType.ROOT
+                && hasSeriesFolder
+                && BARE_NUMERIC_EPISODE_STEM.matcher(stripExtension(fileName.trim())).matches();
     }
 
     private EpisodeIdentity episodeIdentity(VideoLibrarySource source, String relativePath, String fileName) {
         List<String> directories = relativeDirectories(source, relativePath);
-        FileNameGuess fileGuess = fileNameParser.parse(fileName);
-        String seriesTitle = directories.stream()
+        List<DirectoryIdentity> parsedDirectories = directories.stream()
                 .map(this::directoryIdentity)
+                .toList();
+        FileNameGuess fileGuess = fileNameParser.parse(fileName);
+        String seriesTitle = parsedDirectories.stream()
                 .filter(identity -> identity.title() != null)
                 .filter(identity -> !isGenericDirectory(identity.title()))
                 .findFirst()
                 .map(DirectoryIdentity::title)
                 .orElseGet(() -> cleanSeriesTitle(fileName, fileGuess));
-        Integer directorySeason = directories.stream()
-                .map(this::directoryIdentity)
+        Integer directorySeason = parsedDirectories.stream()
                 .map(DirectoryIdentity::seasonNumber)
                 .filter(number -> number != null)
                 .findFirst()

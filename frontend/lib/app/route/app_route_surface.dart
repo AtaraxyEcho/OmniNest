@@ -113,23 +113,34 @@ class RouteEnvironmentSurface extends StatelessWidget {
     }
     final animation = ModalRoute.of(context)?.animation;
     if (animation == null) {
-      return ColoredBox(color: Colors.transparent, child: child);
+      // 无路由动画时仍需在页面层吸收空白区命中，并用 MetaData 避免透明 ColoredBox 的整屏空绘。
+      return MetaData(behavior: HitTestBehavior.opaque, child: child);
     }
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, _) {
-        final cover = environmentCoverageAt(animation.status, animation.value);
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (cover > 0)
-              Positioned.fill(
-                child: ColoredBox(color: surfaceColor.withValues(alpha: cover)),
-              ),
-            child,
-          ],
-        );
-      },
+    // 落位后（cover == 0）撤除遮蔽色以透出壳层壁纸，外层保持命中不透明，
+    // 防止卡片外边距点击穿透到 PageRoute 底层不可关闭的 ModalBarrier 触发提示音。
+    return MetaData(
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, _) {
+          final cover = environmentCoverageAt(
+            animation.status,
+            animation.value,
+          );
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (cover > 0)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: surfaceColor.withValues(alpha: cover),
+                  ),
+                ),
+              child,
+            ],
+          );
+        },
+      ),
     );
   }
 }

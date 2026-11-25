@@ -220,3 +220,24 @@ class TwoFactorStatusData {
   final bool enabled;
   final bool required;
 }
+
+/// 已开启两步验证后的备份码存量，仅返回计数，不返回明文。
+class TwoFactorBackupCodesData {
+  const TwoFactorBackupCodesData({
+    required this.enabled,
+    required this.remainingCount,
+    required this.totalCount,
+  });
+
+  factory TwoFactorBackupCodesData.fromJson(Map<String, dynamic> json) {
+    return TwoFactorBackupCodesData(
+      enabled: json['enabled'] == true,
+      remainingCount: (json['remainingCount'] as num?)?.toInt() ?? 0,
+      totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final bool enabled;
+  final int remainingCount;
+  final int totalCount;
+}

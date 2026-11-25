@@ -4,10 +4,13 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 
+import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
+
 /// 播放器控制层使用的统一图标按钮。
 class MoviePlayerIconButton extends StatelessWidget {
   const MoviePlayerIconButton({
-    required this.icon,
+    this.icon,
+    this.glyph,
     required this.onPressed,
     required this.tooltip,
     this.size,
@@ -15,9 +18,10 @@ class MoviePlayerIconButton extends StatelessWidget {
     this.selected = false,
     this.filled = false,
     super.key,
-  });
+  }) : assert(icon != null || glyph != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final MoviePlayerGlyphKind? glyph;
   final VoidCallback? onPressed;
 
   /// 图标按钮的可见说明与无障碍标签；调用方必须提供已本地化的文案。
@@ -35,7 +39,10 @@ class MoviePlayerIconButton extends StatelessWidget {
       onPressed: onPressed,
       // 选中态（如已选音轨/字幕）必须进入无障碍语义，仅高亮背景读屏用户无法感知。
       isSelected: selected,
-      icon: Icon(icon, size: iconSize),
+      icon:
+          glyph != null
+              ? MoviePlayerGlyph(kind: glyph!, size: iconSize)
+              : Icon(icon, size: iconSize),
       constraints: BoxConstraints.tightFor(
         width: targetSize,
         height: targetSize,

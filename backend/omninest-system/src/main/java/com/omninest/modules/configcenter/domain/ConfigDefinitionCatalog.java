@@ -1,6 +1,7 @@
 package com.omninest.modules.configcenter.domain;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import java.util.Set;
 public final class ConfigDefinitionCatalog {
     private static final List<String> BOOLEAN_VALUES = List.of("true", "false");
     private static final Map<String, ConfigDefinition> DEFINITIONS = buildDefinitions();
+    private static final Map<String, Integer> ORDER_INDEX = buildOrderIndex();
     private static final Set<String> HIDDEN_KEYS = Set.of(
             "media.metadata-providers.enabled",
             "media.metadata-provider.tmdb.enabled",
@@ -103,38 +105,38 @@ public final class ConfigDefinitionCatalog {
         return HIDDEN_KEYS.contains(key);
     }
 
+    /** 返回配置项在受控目录中的逻辑排序序号，供配置中心列表稳定按分组与重要度展示。 */
+    public static int orderIndex(String key) {
+        return ORDER_INDEX.getOrDefault(key, Integer.MAX_VALUE);
+    }
+
+    private static Map<String, Integer> buildOrderIndex() {
+        Map<String, Integer> index = new LinkedHashMap<>(DEFINITIONS.size());
+        int order = 0;
+        for (String key : DEFINITIONS.keySet()) {
+            index.put(key, order++);
+        }
+        return Map.copyOf(index);
+    }
+
     private static Map<String, ConfigDefinition> buildDefinitions() {
         Map<String, ConfigDefinition> values = new LinkedHashMap<>();
 
-        // 系统与业务行为。
-        add(values, bool("media.transcode.enabled", false, "media", ConfigSurface.GENERAL,
-                "config.media.transcode", "是否启用媒体转码"));
-        add(values, bool("media.import.enabled", true, "media", ConfigSurface.GENERAL,
-                "config.media.autoImport", "是否启用媒体自动导入"));
-        add(values, bool("reader.import.enabled", true, "reader", ConfigSurface.GENERAL,
-                "config.reader.import", "是否启用阅读内容自动导入"));
-        add(values, number("photo.geo.rate", "1", "photo", ConfigSurface.GENERAL,
-                "config.photo.geo.rate", "地理编码每秒请求上限", 1, 10));
-        add(values, bool("photo.geo.offline", true, "photo", ConfigSurface.GENERAL,
-                "config.photo.geo.offline", "是否启用 GeoNames 离线逆地理编码"));
-        add(values, bool("photo.geo.nominatim", false, "photo", ConfigSurface.GENERAL,
-                "config.photo.geo.nominatim", "离线未命中时是否回退 Nominatim 在线服务"));
-        add(values, number("photo.geo.max-distance-km", "100", "photo", ConfigSurface.GENERAL,
-                "config.photo.geo.maxDistance", "离线最近城市最大可信距离（公里，0 表示不限制）", 0, 2000));
-        add(values, number("photo.geo.import.batch-size", "1000", "photo", ConfigSurface.GENERAL,
-                "config.photo.geo.importBatchSize", "GeoNames 导入每批写入行数", 100, 10_000));
-        add(values, bool("photo.geo.import.auto", true, "photo", ConfigSurface.GENERAL,
-                "config.photo.geo.importAuto", "启动时无已发布数据集且文件齐全时自动触发 GeoNames 导入"));
-        add(values, number("storage.quota.default", "10", "storage", ConfigSurface.GENERAL,
-                "config.storage.defaultQuota", "新用户默认存储配额（GB，0 表示无限制）", 0, 1_048_576));
-        add(values, number("storage.quota.warning", "80", "storage", ConfigSurface.GENERAL,
-                "config.storage.warningPercent", "存储配额预警阈值百分比", 1, 100));
-        add(values, bool("share.enabled", true, "storage", ConfigSurface.GENERAL,
-                "config.storage.sharedSpace", "是否启用共享空间"));
-        add(values, number("share.max-bytes", "322122547200", "storage", ConfigSurface.GENERAL,
-                "config.storage.sharedSpaceLimit", "共享空间最大容量（字节，0 表示无限制）", 0, Long.MAX_VALUE));
-        add(values, bool("upload.rate.enabled", true, "upload", ConfigSurface.GENERAL,
-                "config.upload.rate", "是否启用上传签发限速"));
+        // 一般/系统（版本分发与日志清理）。
+        add(values, string("app.version.latest", "", "general", ConfigSurface.GENERAL,
+                "config.appVersion.latest", "客户端最新版本号（留空表示已最新）", false, 64));
+        add(values, string("app.version.release-notes-url", "", "general", ConfigSurface.GENERAL,
+                "config.appVersion.releaseNotesUrl", "当前版本发布说明地址", false, 512));
+        add(values, string("app.version.download-url", "", "general", ConfigSurface.GENERAL,
+                "config.appVersion.downloadUrl", "安装包下载页地址", false, 512));
+        add(values, bool("log-retention.enabled", true, "general", ConfigSurface.GENERAL,
+                "config.logRetention.enabled", "是否启用日志与临时文件保留清理任务"));
+        add(values, number("log-retention.retention-days", "14", "general", ConfigSurface.GENERAL,
+                "config.logRetention.retentionDays", "日志归档与临时文件保留天数", 1, 365));
+        add(values, string("log-retention.scan-paths", "logs", "general", ConfigSurface.GENERAL,
+                "config.logRetention.scanPaths", "保留清理扫描目录（逗号分隔的运行目录相对路径）", false, 500));
+
+        // 安全与扫描（开关 -> 连接主机/端口 -> 超时 -> 滞留策略）。
         add(values, bool("clamav.enabled", false, "security", ConfigSurface.GENERAL,
                 "config.security.clamav.enabled", "是否启用 ClamAV 文件安全扫描（公网生产需在配置中心改为 true）"));
         add(values, string("clamav.host", "localhost", "security", ConfigSurface.GENERAL,
@@ -145,16 +147,24 @@ public final class ConfigDefinitionCatalog {
                 "config.security.clamav.timeout", "单文件安全扫描时限（毫秒，活性护栏）", 1_000, 3_600_000));
         add(values, number("security.quarantine.retention-days", "7", "security", ConfigSurface.GENERAL,
                 "config.security.quarantine.retentionDays", "隔离滞留对象保留天数", 1, 90));
-        add(values, bool("log-retention.enabled", true, "general", ConfigSurface.GENERAL,
-                "config.logRetention.enabled", "是否启用日志与临时文件保留清理任务"));
-        add(values, number("log-retention.retention-days", "14", "general", ConfigSurface.GENERAL,
-                "config.logRetention.retentionDays", "日志归档与临时文件保留天数", 1, 365));
-        add(values, string("log-retention.scan-paths", "logs", "general", ConfigSurface.GENERAL,
-                "config.logRetention.scanPaths", "保留清理扫描目录（逗号分隔的运行目录相对路径）", false, 500));
-        add(values, bool("weather.enabled", true, "weather", ConfigSurface.INTEGRATION,
-                "config.weather.enabled", "是否启用天气服务"));
 
-        // 外部服务与元数据提供者。
+        // 存储与上传（配额 -> 共享空间 -> 上传限速）。
+        add(values, number("storage.quota.default", "10", "storage", ConfigSurface.GENERAL,
+                "config.storage.defaultQuota", "新用户默认存储配额（GB，0 表示无限制）", 0, 1_048_576));
+        add(values, number("storage.quota.warning", "80", "storage", ConfigSurface.GENERAL,
+                "config.storage.warningPercent", "存储配额预警阈值百分比", 1, 100));
+        add(values, bool("share.enabled", true, "storage", ConfigSurface.GENERAL,
+                "config.storage.sharedSpace", "是否启用共享空间"));
+        add(values, number("share.max-bytes", "322122547200", "storage", ConfigSurface.GENERAL,
+                "config.storage.sharedSpaceLimit", "共享空间最大容量（字节，0 表示无限制）", 0, Long.MAX_VALUE));
+        add(values, bool("upload.rate.enabled", true, "storage", ConfigSurface.GENERAL,
+                "config.upload.rate", "是否启用上传签发限速"));
+
+        // 影视媒体（自动导入/转码 -> TMDB 开关、凭据、端点与搜索策略）。
+        add(values, bool("media.import.enabled", true, "media", ConfigSurface.GENERAL,
+                "config.media.autoImport", "是否启用媒体自动导入"));
+        add(values, bool("media.transcode.enabled", false, "media", ConfigSurface.GENERAL,
+                "config.media.transcode", "是否启用媒体转码"));
         add(values, bool("media.tmdb.enabled", true, "media", ConfigSurface.INTEGRATION,
                 "config.integration.tmdb.enabled", "是否启用 TMDB"));
         add(values, sensitive("media.tmdb.key", "", "media", ConfigSurface.INTEGRATION,
@@ -171,26 +181,19 @@ public final class ConfigDefinitionCatalog {
                 "TMDB 出站代理（http://host:port，留空直连）", false, 512));
         add(values, string("media.tmdb.lang", "zh-CN", "media", ConfigSurface.INTEGRATION,
                 "config.integration.tmdb.language", "TMDB 返回语言", false, 32));
-        add(values, number("media.tmdb.timeout", "15", "media", ConfigSurface.INTEGRATION,
-                "config.integration.tmdb.timeout", "TMDB 请求超时（秒）", 3, 120));
         add(values, enumString("media.tmdb.strategy", "NORMALIZED_AND_FALLBACKS", "media",
                 ConfigSurface.INTEGRATION, "config.integration.tmdb.strategy", "TMDB 搜索策略",
                 List.of("NORMALIZED_ONLY", "NORMALIZED_AND_FALLBACKS", "RAW_ONLY"), 64));
         add(values, number("media.tmdb.limit", "8", "media", ConfigSurface.INTEGRATION,
                 "config.integration.tmdb.maxResults", "TMDB 单次搜索结果上限", 1, 20));
+        add(values, number("media.tmdb.timeout", "15", "media", ConfigSurface.INTEGRATION,
+                "config.integration.tmdb.timeout", "TMDB 请求超时（秒）", 3, 120));
         add(values, bool("media.tmdb.adult", false, "media", ConfigSurface.INTEGRATION,
                 "config.integration.tmdb.includeAdult", "TMDB 是否包含成人内容"));
 
-        add(values, bool("music.musicbrainz.enabled", true, "music", ConfigSurface.INTEGRATION,
-                "config.integration.musicbrainz.enabled", "是否启用 MusicBrainz"));
+        // 音乐与音频（导入/在线总开关 -> 网易云音乐 -> MusicBrainz）。
         add(values, bool("music.import.enabled", true, "music", ConfigSurface.GENERAL,
                 "config.music.import", "是否启用音乐自动导入"));
-        add(values, string("music.musicbrainz.url", "https://musicbrainz.org/ws/2", "music",
-                ConfigSurface.INTEGRATION, "config.integration.musicbrainz.baseUrl", "MusicBrainz API 地址", false, 512));
-        add(values, string("music.musicbrainz.ua", "OmniNest/0.1.0 (music@omninest.local)", "music",
-                ConfigSurface.INTEGRATION, "config.integration.musicbrainz.userAgent", "MusicBrainz User-Agent", false, 512));
-        add(values, string("music.musicbrainz.cover-url", "https://coverartarchive.org/release", "music",
-                ConfigSurface.INTEGRATION, "config.integration.musicbrainz.coverBaseUrl", "MusicBrainz 封面地址", false, 512));
         add(values, bool("music.online.enabled", true, "music", ConfigSurface.INTEGRATION,
                 "config.integration.music.online", "是否启用在线音乐"));
         add(values, bool("music.netease.enabled", true, "music", ConfigSurface.INTEGRATION,
@@ -199,7 +202,16 @@ public final class ConfigDefinitionCatalog {
                 "config.integration.netease.baseUrl", "网易云音乐 API 地址", false, 512));
         add(values, string("music.netease.hosts", "music.126.net,music.163.com", "music", ConfigSurface.INTEGRATION,
                 "config.integration.netease.hosts", "网易云音乐播放域名后缀", false, 512));
+        add(values, bool("music.musicbrainz.enabled", true, "music", ConfigSurface.INTEGRATION,
+                "config.integration.musicbrainz.enabled", "是否启用 MusicBrainz"));
+        add(values, string("music.musicbrainz.url", "https://musicbrainz.org/ws/2", "music",
+                ConfigSurface.INTEGRATION, "config.integration.musicbrainz.baseUrl", "MusicBrainz API 地址", false, 512));
+        add(values, string("music.musicbrainz.cover-url", "https://coverartarchive.org/release", "music",
+                ConfigSurface.INTEGRATION, "config.integration.musicbrainz.coverBaseUrl", "MusicBrainz 封面地址", false, 512));
+        add(values, string("music.musicbrainz.ua", "OmniNest/0.1.0 (music@omninest.local)", "music",
+                ConfigSurface.INTEGRATION, "config.integration.musicbrainz.userAgent", "MusicBrainz User-Agent", false, 512));
 
+        // 照片与图像（AI 图像分析 -> GeoNames 地理编码）。
         add(values, bool("photo.ai.enabled", false, "photo", ConfigSurface.INTEGRATION,
                 "config.integration.photoAi.enabled", "是否启用图像分析"));
         add(values, string("photo.ai.url", "http://localhost:8090", "photo", ConfigSurface.INTEGRATION,
@@ -209,7 +221,24 @@ public final class ConfigDefinitionCatalog {
         add(values, string("photo.ai.pipeline-version", "", "photo", ConfigSurface.INTEGRATION,
                 "config.integration.photoAi.pipelineVersion",
                 "图像分析流水线版本覆盖值（留空则自动探测侧车）", false, 128));
-        // 背景库。视频上界低于 spring.servlet.multipart 的 512MB，留出 multipart 信封开销余量。
+        add(values, bool("photo.geo.offline", true, "photo", ConfigSurface.GENERAL,
+                "config.photo.geo.offline", "是否启用 GeoNames 离线逆地理编码"));
+        add(values, bool("photo.geo.nominatim", false, "photo", ConfigSurface.GENERAL,
+                "config.photo.geo.nominatim", "离线未命中时是否回退 Nominatim 在线服务"));
+        add(values, number("photo.geo.rate", "1", "photo", ConfigSurface.GENERAL,
+                "config.photo.geo.rate", "地理编码每秒请求上限", 1, 10));
+        add(values, number("photo.geo.max-distance-km", "100", "photo", ConfigSurface.GENERAL,
+                "config.photo.geo.maxDistance", "离线最近城市最大可信距离（公里，0 表示不限制）", 0, 2000));
+        add(values, bool("photo.geo.import.auto", true, "photo", ConfigSurface.GENERAL,
+                "config.photo.geo.importAuto", "启动时无已发布数据集且文件齐全时自动触发 GeoNames 导入"));
+        add(values, number("photo.geo.import.batch-size", "1000", "photo", ConfigSurface.GENERAL,
+                "config.photo.geo.importBatchSize", "GeoNames 导入每批写入行数", 100, 10_000));
+
+        // 阅读。
+        add(values, bool("reader.import.enabled", true, "reader", ConfigSurface.GENERAL,
+                "config.reader.import", "是否启用阅读内容自动导入"));
+
+        // 背景库（大小限制 -> 数量与频次限制）。视频上界低于 spring.servlet.multipart 的 512MB，留出信封开销余量。
         add(values, number("backdrop.max-image-bytes", "20971520", "backdrop", ConfigSurface.GENERAL,
                 "config.backdrop.maxImageBytes", "背景图片单文件大小上限（字节）", 1024 * 1024, 128 * 1024 * 1024));
         add(values, number("backdrop.max-video-bytes", "469762048", "backdrop", ConfigSurface.GENERAL,
@@ -219,52 +248,50 @@ public final class ConfigDefinitionCatalog {
         add(values, number("backdrop.upload.rate-per-hour", "20", "backdrop", ConfigSurface.GENERAL,
                 "config.backdrop.uploadRatePerHour", "每用户每小时上传次数上限", 1, 1000));
 
+        // 天气服务（开关与默认地区 -> 和风天气端点与认证凭据）。
+        add(values, bool("weather.enabled", true, "weather", ConfigSurface.INTEGRATION,
+                "config.weather.enabled", "是否启用天气服务"));
+        add(values, string("weather.location", "北京", "weather", ConfigSurface.INTEGRATION,
+                "config.integration.qweather.location", "天气默认位置", false, 128));
+        add(values, string("weather.qweather.url", "https://devapi.qweather.com", "weather",
+                ConfigSurface.INTEGRATION, "config.integration.qweather.baseUrl", "和风天气 API 地址", false, 512));
         add(values, string("weather.qweather.project", "", "weather", ConfigSurface.INTEGRATION,
                 "config.integration.qweather.projectId", "和风天气项目 ID", false, 255));
         add(values, string("weather.qweather.credential", "", "weather", ConfigSurface.INTEGRATION,
                 "config.integration.qweather.credentialId", "和风天气凭据 ID", false, 255));
-        add(values, string("weather.qweather.url", "https://devapi.qweather.com", "weather",
-                ConfigSurface.INTEGRATION, "config.integration.qweather.baseUrl", "和风天气 API 地址", false, 512));
         add(values, sensitive("weather.qweather.key", "", "weather", ConfigSurface.INTEGRATION,
                 "config.integration.qweather.privateKey", "和风天气 Ed25519 私钥", 8192));
-        add(values, string("weather.location", "北京", "weather", ConfigSurface.INTEGRATION,
-                "config.integration.qweather.location", "天气默认位置", false, 128));
-        add(values, string("app.version.latest", "", "general", ConfigSurface.GENERAL,
-                "config.appVersion.latest", "客户端最新版本号（留空表示已最新）", false, 64));
-        add(values, string("app.version.release-notes-url", "", "general", ConfigSurface.GENERAL,
-                "config.appVersion.releaseNotesUrl", "当前版本发布说明地址", false, 512));
-        add(values, string("app.version.download-url", "", "general", ConfigSurface.GENERAL,
-                "config.appVersion.downloadUrl", "安装包下载页地址", false, 512));
 
-        // 邮件通知通道：默认关闭，管理员填写 SMTP 参数后才产生投递任务。
+        // 邮件与通知（开关 -> 服务器与连接安全 -> 认证凭据 -> 模板与频次）。
         add(values, bool("notification.email.enabled", false, "notification", ConfigSurface.INTEGRATION,
                 "config.integration.mail.enabled", "是否启用通知邮件投递"));
         add(values, string("notification.email.host", "", "notification", ConfigSurface.INTEGRATION,
                 "config.integration.mail.host", "SMTP 服务器主机（内网地址允许）", false, 255));
         add(values, number("notification.email.port", "587", "notification", ConfigSurface.INTEGRATION,
                 "config.integration.mail.port", "SMTP 服务器端口", 1, 65_535));
+        add(values, enumString("notification.email.security", "STARTTLS", "notification",
+                ConfigSurface.INTEGRATION, "config.integration.mail.security", "SMTP 连接加密方式",
+                List.of("NONE", "STARTTLS", "SSL"), 16));
         add(values, string("notification.email.username", "", "notification", ConfigSurface.INTEGRATION,
                 "config.integration.mail.username", "SMTP 登录账号", false, 255));
         add(values, sensitive("notification.email.password", "", "notification", ConfigSurface.INTEGRATION,
                 "config.integration.mail.password", "SMTP 登录口令", 512));
         add(values, string("notification.email.from", "", "notification", ConfigSurface.INTEGRATION,
                 "config.integration.mail.from", "发件人地址（留空时使用登录账号）", false, 320));
-        add(values, enumString("notification.email.security", "STARTTLS", "notification",
-                ConfigSurface.INTEGRATION, "config.integration.mail.security", "SMTP 连接加密方式",
-                List.of("NONE", "STARTTLS", "SSL"), 16));
-        add(values, string("notification.email.trust-hosts", "", "notification", ConfigSurface.INTEGRATION,
-                "config.integration.mail.trustHosts", "跳过证书校验的主机清单（逗号分隔，仅内网自签证书场景）",
-                false, 512));
-        add(values, number("notification.email.timeout-millis", "10000", "notification", ConfigSurface.INTEGRATION,
-                "config.integration.mail.timeout", "SMTP 连接与读取时限（毫秒）", 1_000, 120_000));
         add(values, enumString("notification.email.format", "PLAIN", "notification",
                 ConfigSurface.INTEGRATION, "config.integration.mail.format", "邮件正文格式",
                 List.of("PLAIN", "RICH"), 16));
         add(values, string("notification.email.web-base-url", "", "notification", ConfigSurface.INTEGRATION,
                 "config.integration.mail.webBaseUrl", "邮件内链接指向的站点地址（留空则不带链接）", false, 512));
+        add(values, string("notification.email.trust-hosts", "", "notification", ConfigSurface.INTEGRATION,
+                "config.integration.mail.trustHosts", "跳过证书校验的主机清单（逗号分隔，仅内网自签证书场景）",
+                false, 512));
+        add(values, number("notification.email.timeout-millis", "10000", "notification", ConfigSurface.INTEGRATION,
+                "config.integration.mail.timeout", "SMTP 连接与读取时限（毫秒）", 1_000, 120_000));
         add(values, number("notification.email.rate-per-hour", "30", "notification", ConfigSurface.INTEGRATION,
                 "config.integration.mail.ratePerHour", "每用户每小时邮件投递上限（0 表示不限制）", 0, 100_000));
-        return Map.copyOf(values);
+        // notification...
+        return Collections.unmodifiableMap(values);
     }
 
     private static ConfigDefinition bool(

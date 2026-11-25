@@ -20,6 +20,7 @@ export 'package:omninest/features/video/application/movie_providers.dart';
 
 part 'movie_center_commands.dart';
 part 'movie_center_paging.dart';
+part 'movie_library_source_actions.dart';
 
 final latestMediaScanRunProvider = StreamProvider.autoDispose
     .family<MediaScanRun?, String>((ref, sourceId) async* {
@@ -72,19 +73,6 @@ final videoLibrarySourceActionsProvider = Provider<VideoLibrarySourceActions>((
   return VideoLibrarySourceActions(ref);
 });
 
-/// 批量扫描结果：成功/失败计数与最后一条错误摘要。
-class ScanAllResult {
-  const ScanAllResult({
-    required this.success,
-    required this.failed,
-    this.lastError,
-  });
-
-  final int success;
-  final int failed;
-  final String? lastError;
-}
-
 class VideoLibrarySourceActions {
   const VideoLibrarySourceActions(this.ref);
 
@@ -98,6 +86,7 @@ class VideoLibrarySourceActions {
     String? mountKey,
     required String relativeRoot,
     required VideoLibraryType libraryType,
+    String? importPolicy,
   }) async {
     await _api.createLibrarySource(
       name: name,
@@ -105,6 +94,7 @@ class VideoLibrarySourceActions {
       mountKey: mountKey,
       relativeRoot: relativeRoot,
       libraryType: libraryType,
+      importPolicy: importPolicy,
     );
     ref.invalidate(videoLibrarySourcesProvider);
     // 挂载直达会在服务端新建存储位置，位置下拉需要同步刷新。
@@ -132,6 +122,7 @@ class VideoLibrarySourceActions {
     required String relativeRoot,
     required VideoLibraryType libraryType,
     required bool enabled,
+    String? importPolicy,
   }) async {
     await _api.updateLibrarySource(
       sourceId: source.id,
@@ -139,6 +130,7 @@ class VideoLibrarySourceActions {
       relativeRoot: relativeRoot,
       libraryType: libraryType,
       enabled: enabled,
+      importPolicy: importPolicy ?? source.importPolicy,
     );
     ref.invalidate(videoLibrarySourcesProvider);
   }
@@ -256,6 +248,10 @@ class MovieCenterController extends AsyncNotifier<MovieCenterState> {
   int _episodePageGeneration = 0;
   final Map<MovieSection, int> _sectionLoadGenerations = {};
   Timer? _searchDebounce;
+  Future<void>? _realtimeRefreshInFlight;
+  bool _realtimeRefreshPending = false;
+  Future<void>? _tasksRefreshInFlight;
+  bool _tasksRefreshPending = false;
 
   /// controller 重建期间（实时刷新触发 invalidate）被点击但未生效的分区。
   MovieSection? _pendingSection;
@@ -274,7 +270,15 @@ class MovieCenterController extends AsyncNotifier<MovieCenterState> {
     // 待触发的计时器还会回写旧结果。
     _searchKeyword = '';
     _searchDebounce?.cancel();
-    ref.onDispose(() => _searchDebounce?.cancel());
+    _realtimeRefreshInFlight = null;
+    _realtimeRefreshPending = false;
+    _tasksRefreshInFlight = null;
+    _tasksRefreshPending = false;
+    ref.onDispose(() {
+      _searchDebounce?.cancel();
+      _realtimeRefreshPending = false;
+      _tasksRefreshPending = false;
+    });
     final loaded = await _loadState();
     final section = _pendingSection ?? ref.read(movieCenterSectionProvider);
     _pendingSection = null;
@@ -299,29 +303,6 @@ class MovieCenterController extends AsyncNotifier<MovieCenterState> {
     _applyRefreshedState(current, next);
     // 分区以刷新完成时的实况为准（进入页同步切栏/挂起待恢复分区都
     // 可能已改变）：用启动时快照回写会让模块落地旧分区（电影）。
-    final liveSection =
-        state.asData?.value.section ??
-        _pendingSection ??
-        current?.section ??
-        MovieSection.movies;
-    await _loadSection(liveSection, force: true);
-  }
-
-  /// 严格刷新实时事件涉及的影视数据并保留当前视图状态。
-  Future<void> refreshForRealtime() async {
-    final generation = ++_refreshGeneration;
-    _moviePageGeneration++;
-    _episodePageGeneration++;
-    final current = state.asData?.value;
-    final next = await _loadState();
-    if (!ref.mounted || generation != _refreshGeneration) {
-      return;
-    }
-    if (next.errorMessage != null) {
-      throw StateError(next.errorMessage!);
-    }
-    _applyRefreshedState(current, next);
-    // 分区同样以回写时刻的实况为准：await 期间页面可能已切栏。
     final liveSection =
         state.asData?.value.section ??
         _pendingSection ??
@@ -411,9 +392,15 @@ class MovieCenterController extends AsyncNotifier<MovieCenterState> {
       await _loadPage(movies: true);
       return;
     }
+    if (current.section == MovieSection.management) {
+      await Future.wait([
+        if (current.movieHasMore) _loadPage(movies: true),
+        if (current.episodeHasMore) _loadPage(movies: false),
+      ]);
+      return;
+    }
     if (current.section == MovieSection.tvShows ||
-        current.section == MovieSection.anime ||
-        current.section == MovieSection.management) {
+        current.section == MovieSection.anime) {
       await _loadPage(movies: false);
     }
   }
@@ -727,7 +714,8 @@ class MovieCenterController extends AsyncNotifier<MovieCenterState> {
         partialErrors,
       ),
       _safe(
-        () => _api.seriesByTypePage(seriesType: 'ANIME', keyword: _searchKeyword),
+        () =>
+            _api.seriesByTypePage(seriesType: 'ANIME', keyword: _searchKeyword),
         MediaPage<MovieSeries>(
           items: const <MovieSeries>[],
           page: 0,

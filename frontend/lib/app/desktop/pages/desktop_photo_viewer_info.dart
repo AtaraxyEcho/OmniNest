@@ -313,6 +313,12 @@ class _ViewerStage extends StatelessWidget {
     required this.onDoubleTap,
     required this.onWheel,
     required this.onImageError,
+    required this.videoUrl,
+    required this.motionUrl,
+    required this.motionPlaying,
+    required this.onToggleMotion,
+    required this.onVideoError,
+    required this.onMotionError,
   });
 
   final GlobalKey stageKey;
@@ -330,6 +336,12 @@ class _ViewerStage extends StatelessWidget {
   final VoidCallback onDoubleTap;
   final ValueChanged<PointerSignalEvent> onWheel;
   final ValueChanged<String> onImageError;
+  final String? videoUrl;
+  final String? motionUrl;
+  final bool motionPlaying;
+  final VoidCallback onToggleMotion;
+  final VoidCallback onVideoError;
+  final VoidCallback onMotionError;
 
   Widget _buildPhotoImage(BuildContext context, PhotoItem target) {
     final skin = DesktopSkin.of(context);
@@ -411,14 +423,42 @@ class _ViewerStage extends StatelessWidget {
     Duration effectiveKenBurns,
     bool animateKenBurns,
   ) {
-    final photoContent = Center(
+    Widget photoContent = Center(
       child: AnimatedRotation(
-        turns: rotation / 360,
+        turns: motionPlaying ? 0 : rotation / 360,
         duration: DesktopMotion.of(context, DesktopMotion.fast),
         curve: DesktopMotion.ease,
         child: _buildPhotoImage(context, target),
       ),
     );
+    if (target.isMotionReady) {
+      photoContent = Stack(
+        fit: StackFit.expand,
+        children: [
+          photoContent,
+          if (motionPlaying && motionUrl != null)
+            Positioned.fill(
+              child: PhotoMotionPlayer(
+                key: ValueKey<String>('desktop-motion-${target.id}'),
+                url: motionUrl!,
+                onError: onMotionError,
+              ),
+            ),
+          Positioned(
+            left: 12,
+            bottom: 12,
+            child: DesktopButton(
+              label: AppLocalizations.of(context).photosLiveBadge,
+              icon: motionPlaying ? DesktopIcons.pause : DesktopIcons.play,
+              variant: DesktopButtonVariant.glass,
+              active: motionPlaying,
+              tooltip: AppLocalizations.of(context).photosLiveBadgeTooltip,
+              onPressed: onToggleMotion,
+            ),
+          ),
+        ],
+      );
+    }
     if (!slideshow) {
       return photoContent;
     }
@@ -468,6 +508,57 @@ class _ViewerStage extends StatelessWidget {
       effectiveKenBurns,
       animateKenBurns,
     );
+    final Widget stageContent;
+    if (photo.isVideo) {
+      final resolvedVideoUrl = videoUrl;
+      stageContent = SizedBox.expand(
+        child:
+            resolvedVideoUrl == null
+                ? DesktopEmpty(
+                  icon: DesktopIcons.film,
+                  message: AppLocalizations.of(context).filesCannotLoadVideo,
+                )
+                : PhotoVideoPlayer(
+                  key: ValueKey<String>('desktop-photo-video-${photo.id}'),
+                  url: resolvedVideoUrl,
+                  onError: onVideoError,
+                ),
+      );
+    } else {
+      stageContent = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        // 信息面板展开时轻点关闭面板；幻灯片激活（含暂停态）时轻点切换暂停/继续。
+        onTap: (infoOpen || slideshowActive) ? onDismissInfo : null,
+        onDoubleTapDown: (details) => onDoubleTapDown(details.localPosition),
+        onDoubleTap: onDoubleTap,
+        child: InteractiveViewer(
+          transformationController: zoom,
+          minScale: 1,
+          maxScale: 5,
+          child:
+              slideshow
+                  ? AnimatedSwitcher(
+                    duration: effectiveCrossfade,
+                    switchInCurve: Curves.easeInOutCubic,
+                    switchOutCurve: Curves.easeInOutCubic,
+                    transitionBuilder: semanticsSafeFadeTransition,
+                    layoutBuilder:
+                        (currentChild, previousChildren) =>
+                            excludeExitingSemanticsStack(
+                              currentChild,
+                              previousChildren,
+                              alignment: Alignment.center,
+                              fit: StackFit.expand,
+                            ),
+                    child: KeyedSubtree(
+                      key: ValueKey<String>('viewer-slide-${photo.id}'),
+                      child: slideChild,
+                    ),
+                  )
+                  : slideChild,
+        ),
+      );
+    }
 
     return Positioned.fill(
       child: AnimatedPadding(
@@ -476,43 +567,105 @@ class _ViewerStage extends StatelessWidget {
         padding: effectivePadding,
         child: Listener(
           key: stageKey,
-          onPointerSignal: onWheel,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            // 信息面板展开时轻点关闭面板；幻灯片激活（含暂停态）时轻点切换暂停/继续。
-            onTap: (infoOpen || slideshowActive) ? onDismissInfo : null,
-            onDoubleTapDown:
-                (details) => onDoubleTapDown(details.localPosition),
-            onDoubleTap: onDoubleTap,
-            child: InteractiveViewer(
-              transformationController: zoom,
-              minScale: 1,
-              maxScale: 5,
-              child:
-                  slideshow
-                      ? AnimatedSwitcher(
-                        duration: effectiveCrossfade,
-                        switchInCurve: Curves.easeInOutCubic,
-                        switchOutCurve: Curves.easeInOutCubic,
-                        transitionBuilder: semanticsSafeFadeTransition,
-                        layoutBuilder:
-                            (currentChild, previousChildren) =>
-                                excludeExitingSemanticsStack(
-                                  currentChild,
-                                  previousChildren,
-                                  alignment: Alignment.center,
-                                  fit: StackFit.expand,
-                                ),
-                        child: KeyedSubtree(
-                          key: ValueKey<String>('viewer-slide-${photo.id}'),
-                          child: slideChild,
-                        ),
-                      )
-                      : slideChild,
-            ),
-          ),
+          onPointerSignal: photo.isVideo ? null : onWheel,
+          child: stageContent,
         ),
       ),
+    );
+  }
+}
+
+class _ViewerPanels extends StatelessWidget {
+  const _ViewerPanels({
+    required this.infoOpen,
+    required this.infoMounted,
+    required this.photo,
+    required this.scale,
+    required this.onCloseInfo,
+    required this.onInfoDismissed,
+    required this.onZoom,
+    required this.shareOpen,
+    required this.shareScrimMounted,
+    required this.onCloseShare,
+    required this.onShareScrimDismissed,
+    required this.onShareDone,
+  });
+
+  final bool infoOpen;
+  final bool infoMounted;
+  final PhotoItem photo;
+  final double scale;
+  final VoidCallback onCloseInfo;
+  final VoidCallback onInfoDismissed;
+  final ValueChanged<double> onZoom;
+  final bool shareOpen;
+  final bool shareScrimMounted;
+  final VoidCallback onCloseShare;
+  final VoidCallback onShareScrimDismissed;
+  final VoidCallback onShareDone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // 信息面板关闭时彻底卸载其 BackdropFilter(24)，消除常驻离屏模糊开销。
+        if (infoOpen || infoMounted)
+          _InfoPanel(
+            open: infoOpen,
+            photo: photo,
+            scale: scale,
+            onClose: onCloseInfo,
+            onDismissed: onInfoDismissed,
+            onZoom: onZoom,
+          ),
+        // 分享遮罩仅在打开及退场动画期间挂载，不可见时彻底卸载全屏 BackdropFilter。
+        if (shareOpen || shareScrimMounted)
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: !shareOpen,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(
+                  begin: shareOpen ? 0.0 : 1.0,
+                  end: shareOpen ? 1.0 : 0.0,
+                ),
+                duration: DesktopMotion.of(
+                  context,
+                  shareOpen
+                      ? DesktopMotion.drawerScrim
+                      : DesktopMotion.drawerOut,
+                ),
+                curve: shareOpen ? DesktopMotion.ease : DesktopMotion.exitCurve,
+                onEnd: () {
+                  if (!shareOpen && shareScrimMounted) onShareScrimDismissed();
+                },
+                builder: (context, t, _) {
+                  final progress = t.clamp(0.0, 1.0);
+                  if (progress <= 0.001) return const SizedBox.shrink();
+                  final sigma = 4.0 * progress;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onCloseShare,
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                      child: ColoredBox(
+                        color: DesktopPalette.scrim.withValues(
+                          alpha: DesktopPalette.scrim.a * progress,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        PhotoSharePanel(
+          visible: shareOpen,
+          photo: photo,
+          desktopStyle: true,
+          onDone: onShareDone,
+        ),
+      ],
     );
   }
 }

@@ -85,7 +85,8 @@ class _ProfileAboutPanelState extends ConsumerState<ProfileAboutPanel> {
       _result = null;
     });
     try {
-      final info = await ref.read(appVersionControllerProvider).checkForUpdate();
+      final info =
+          await ref.read(appVersionControllerProvider).checkForUpdate();
       if (mounted) {
         setState(() => _result = info);
       }

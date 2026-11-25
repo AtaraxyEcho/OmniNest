@@ -134,7 +134,7 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     for (final item in base) {
       groups.putIfAbsent(_configGroup(l10n, item), () => []).add(item);
     }
-    final names = groups.keys.toList()..sort();
+    final names = groups.keys.toList();
     final visible =
         base.where((item) {
           return (_group == 'ALL' || _configGroup(l10n, item) == _group) &&
@@ -181,222 +181,223 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
               ],
             );
 
-    return Column(
+    final headerCard = AdminCard(
+      title: l10n.adminConfigCenter,
+      subtitle: l10n.desktopConfigOverview(all.length, modifiedCount),
+      childGap: 14,
+      action: Wrap(
+        spacing: 8,
+        children: [
+          DesktopButton(
+            label: l10n.desktopConfigExport,
+            icon: DesktopIcons.download,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: all.isEmpty ? null : () => _export(all),
+          ),
+          DesktopButton(
+            label: l10n.desktopConfigRestoreDefaults,
+            icon: DesktopIcons.restore,
+            variant: DesktopButtonVariant.ghost,
+            onPressed:
+                modifiedCount == 0 && _dirtyCount == 0
+                    ? null
+                    : () => _stageDefaults(all),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 280,
+                child: DesktopTextField(
+                  controller: _search,
+                  hint: l10n.desktopConfigSearchHint,
+                  prefixIcon: DesktopIcons.search,
+                  height: DesktopMetrics.searchBoxHeight,
+                  keyName: 'desktopConfigSearch',
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              _filterChip(l10n.desktopFilterAll, _ConfigFilter.all, all.length),
+              _filterChip(
+                l10n.desktopConfigFilterModified,
+                _ConfigFilter.modified,
+                modifiedFilterCount,
+              ),
+              _filterChip(
+                l10n.adminRestartRequired,
+                _ConfigFilter.restart,
+                all
+                    .where((item) => item.refreshScope == 'RESTART_REQUIRED')
+                    .length,
+              ),
+              _filterChip(
+                l10n.desktopConfigFilterSecrets,
+                _ConfigFilter.secrets,
+                all.where(_isSensitiveConfigEntry).length,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final saveBar =
+        _dirtyCount > 0
+            ? _DesktopConfigSaveBar(
+              dirtyCount: _dirtyCount,
+              hasRestartRequired: all.any(
+                (item) =>
+                    _isDirty(item) && item.refreshScope == 'RESTART_REQUIRED',
+              ),
+              saving: _saving,
+              onDiscard: () => setState(_draft.clear),
+              onReview: () => _review(all),
+              onSave: () => _save(all),
+            )
+            : null;
+    Widget buildRailColumn() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AdminCard(
-          title: l10n.adminConfigCenter,
-          subtitle: l10n.desktopConfigOverview(all.length, modifiedCount),
-          childGap: 14,
-          action: Wrap(
-            spacing: 8,
-            children: [
-              DesktopButton(
-                label: l10n.desktopConfigExport,
-                icon: DesktopIcons.download,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: all.isEmpty ? null : () => _export(all),
-              ),
-              DesktopButton(
-                label: l10n.desktopConfigRestoreDefaults,
-                icon: DesktopIcons.restore,
-                variant: DesktopButtonVariant.ghost,
-                onPressed:
-                    modifiedCount == 0 && _dirtyCount == 0
-                        ? null
-                        : () => _stageDefaults(all),
-              ),
-            ],
+        _railButton(l10n.desktopFilterAll, 'ALL', all.length),
+        for (final name in names)
+          _railButton(
+            name,
+            name,
+            groups[name]!.length,
+            dirty: groups[name]!.any(_isDirty),
           ),
-          child: Column(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Divider(height: 1, color: skin.line),
+        ),
+        _railButton(l10n.desktopConfigHistory, '_HISTORY', _history.length),
+      ],
+    );
+    Widget buildChipStrip() => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _railButton(l10n.desktopFilterAll, 'ALL', all.length),
+          for (final name in names) ...[
+            const SizedBox(width: 6),
+            _chipButton(
+              name,
+              groups[name]!.length,
+              dirty: groups[name]!.any(_isDirty),
+            ),
+          ],
+          const SizedBox(width: 6),
+          _railButton(l10n.desktopConfigHistory, '_HISTORY', _history.length),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 900;
+        final bounded = constraints.maxHeight.isFinite;
+        final hosted = DesktopShellScope.isHosted(context);
+        final floatingBottom =
+            hosted ? DesktopMetrics.playerBarClearance : 20.0;
+        final listBottomClearance =
+            (_dirtyCount > 0 ? 88.0 : 0.0) +
+            (hosted ? DesktopMetrics.playerBarClearance : 32.0);
+        if (!bounded) {
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 280,
-                    child: DesktopTextField(
-                      controller: _search,
-                      hint: l10n.desktopConfigSearchHint,
-                      prefixIcon: DesktopIcons.search,
-                      height: DesktopMetrics.searchBoxHeight,
-                      keyName: 'desktopConfigSearch',
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  _filterChip(
-                    l10n.desktopFilterAll,
-                    _ConfigFilter.all,
-                    all.length,
-                  ),
-                  _filterChip(
-                    l10n.desktopConfigFilterModified,
-                    _ConfigFilter.modified,
-                    modifiedFilterCount,
-                  ),
-                  _filterChip(
-                    l10n.adminRestartRequired,
-                    _ConfigFilter.restart,
-                    all
-                        .where(
-                          (item) => item.refreshScope == 'RESTART_REQUIRED',
-                        )
-                        .length,
-                  ),
-                  _filterChip(
-                    l10n.desktopConfigFilterSecrets,
-                    _ConfigFilter.secrets,
-                    all.where(_isSensitiveConfigEntry).length,
-                  ),
-                ],
-              ),
+              headerCard,
+              const SizedBox(height: 12),
+              if (saveBar != null) ...[saveBar, const SizedBox(height: 12)],
+              if (!wide) ...[
+                buildChipStrip(),
+                const SizedBox(height: 8),
+                parameterList,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 210, child: buildRailColumn()),
+                    const SizedBox(width: 22),
+                    Expanded(child: parameterList),
+                  ],
+                ),
             ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // 保存操作栏固定在参数滚动区顶部，修改任意参数后立即可见，避免沉底被忽略。
-        if (_dirtyCount > 0) ...[
-          Container(
-            padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
-            decoration: BoxDecoration(
-              color: skin.pop,
-              borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-              border: Border.all(color: skin.line2),
-              boxShadow: skin.shadow,
-            ),
-            child: Row(
+          );
+        }
+
+        // 有界视口内固定顶部概览与底部保存操作条，分组与参数区在视口内独立滚动，
+        // 避免长表单把未保存操作条挤出视野。
+        return Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: skin.warm,
-                    boxShadow: [
-                      BoxShadow(
-                        color: skin.warm.withValues(alpha: 0.25),
-                        blurRadius: 0,
-                        spreadRadius: 4,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
+                headerCard,
+                const SizedBox(height: 12),
                 Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        l10n.desktopConfigUnsaved(_dirtyCount),
-                        style: DesktopType.denseStrong(skin.text),
-                      ),
-                      if (all.any(
-                        (item) =>
-                            _isDirty(item) &&
-                            item.refreshScope == 'RESTART_REQUIRED',
-                      ))
-                        DesktopChip(l10n.adminRestartRequired, tone: skin.warm),
-                    ],
-                  ),
-                ),
-                DesktopButton(
-                  label: l10n.desktopConfigDiscard,
-                  variant: DesktopButtonVariant.ghost,
-                  onPressed: _saving ? null : () => setState(_draft.clear),
-                ),
-                const SizedBox(width: 8),
-                DesktopButton(
-                  label: l10n.desktopConfigReview,
-                  variant: DesktopButtonVariant.soft,
-                  onPressed: _saving ? null : () => _review(all),
-                ),
-                const SizedBox(width: 8),
-                DesktopButton(
-                  label: l10n.desktopConfigSaveChanges,
-                  variant: DesktopButtonVariant.primary,
-                  busy: _saving,
-                  onPressed: _saving ? null : () => _save(all),
+                  child:
+                      wide
+                          ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: 210,
+                                child: SingleChildScrollView(
+                                  padding: EdgeInsets.only(
+                                    bottom: listBottomClearance,
+                                  ),
+                                  child: buildRailColumn(),
+                                ),
+                              ),
+                              const SizedBox(width: 22),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  padding: EdgeInsets.only(
+                                    bottom: listBottomClearance,
+                                  ),
+                                  child: parameterList,
+                                ),
+                              ),
+                            ],
+                          )
+                          : SingleChildScrollView(
+                            padding: EdgeInsets.only(
+                              bottom: listBottomClearance,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                buildChipStrip(),
+                                const SizedBox(height: 8),
+                                parameterList,
+                              ],
+                            ),
+                          ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 900;
-            if (!wide) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _railButton(l10n.desktopFilterAll, 'ALL', all.length),
-                        for (final name in names) ...[
-                          const SizedBox(width: 6),
-                          _chipButton(
-                            name,
-                            groups[name]!.length,
-                            dirty: groups[name]!.any(_isDirty),
-                          ),
-                        ],
-                        const SizedBox(width: 6),
-                        _railButton(
-                          l10n.desktopConfigHistory,
-                          '_HISTORY',
-                          _history.length,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  parameterList,
-                ],
-              );
-            }
-            // 取消内容区内层独立滚动，由外层页面统一滚动，避免双滚动区域冲突。
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 210,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _railButton(l10n.desktopFilterAll, 'ALL', all.length),
-                      for (final name in names)
-                        _railButton(
-                          name,
-                          name,
-                          groups[name]!.length,
-                          dirty: groups[name]!.any(_isDirty),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Divider(height: 1, color: skin.line),
-                      ),
-                      _railButton(
-                        l10n.desktopConfigHistory,
-                        '_HISTORY',
-                        _history.length,
-                      ),
-                    ],
+            if (saveBar != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: floatingBottom,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 780),
+                    child: saveBar,
                   ),
                 ),
-                const SizedBox(width: 22),
-                Expanded(child: parameterList),
-              ],
-            );
-          },
-        ),
-      ],
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -415,11 +416,11 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     'reader' => DesktopIcons.book,
     'music' => DesktopIcons.music,
     'photo' => DesktopIcons.image,
-    'storage' => DesktopIcons.server,
-    'upload' => DesktopIcons.upload,
+    'storage' || 'upload' => DesktopIcons.server,
     'security' || 'auth' => DesktopIcons.shield,
     'weather' => DesktopIcons.cloudSun,
     'backdrop' => DesktopIcons.wallpaper,
+    'notification' => DesktopIcons.mail,
     _ => DesktopIcons.settings,
   };
 

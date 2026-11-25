@@ -199,39 +199,38 @@ class _FilesRailState extends State<_FilesRail> {
     final panel = Container(
       padding: _FilesRailGeometry.padding,
       decoration: BoxDecoration(
-        color:
-            backdropActive ? skin.panel.withValues(alpha: 0.80) : skin.panel,
+        color: backdropActive ? skin.panel.withValues(alpha: 0.80) : skin.panel,
         borderRadius: BorderRadius.circular(_FilesRailGeometry.radius),
         border: Border.all(color: skin.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _RailSpaceSwitch(shared: shared, onChanged: widget.onSpaceChanged),
-            const SizedBox(height: 10),
-            Expanded(
-              child: _FolderTree(
-                key: _folderTreeKey,
-                state: state,
-                currentId: currentId,
-                onOpen: widget.onOpenFolder,
-                // 共享空间中的树节点已经处于 allFiles；点击节点只打开它，
-                // 不先回根目录，否则两次异步导航会互相覆盖面包屑。
-                onSection:
-                    shared
-                        ? () {}
-                        : () => widget.onSection(FileManagerSection.allFiles),
-                onMoveFiles: _moveFiles,
-                onNewFolder: shared ? widget.onNewFolder : null,
-                leadingItems: leadingItems,
-                trailingItems: trailingItems,
-              ),
+        children: [
+          _RailSpaceSwitch(shared: shared, onChanged: widget.onSpaceChanged),
+          const SizedBox(height: 10),
+          Expanded(
+            child: _FolderTree(
+              key: _folderTreeKey,
+              state: state,
+              currentId: currentId,
+              onOpen: widget.onOpenFolder,
+              // 共享空间中的树节点已经处于 allFiles；点击节点只打开它，
+              // 不先回根目录，否则两次异步导航会互相覆盖面包屑。
+              onSection:
+                  shared
+                      ? () {}
+                      : () => widget.onSection(FileManagerSection.allFiles),
+              onMoveFiles: _moveFiles,
+              onNewFolder: shared ? widget.onNewFolder : null,
+              leadingItems: leadingItems,
+              trailingItems: trailingItems,
             ),
-            if (shared && state?.sharedSpaceUsage != null)
-              _RailSharedStorageCard(usage: state!.sharedSpaceUsage!)
-            else if (widget.stats != null)
-              _RailStorageCard(stats: widget.stats!)
-            else if (state == null)
+          ),
+          if (shared && state?.sharedSpaceUsage != null)
+            _RailSharedStorageCard(usage: state!.sharedSpaceUsage!)
+          else if (widget.stats != null)
+            _RailStorageCard(stats: widget.stats!)
+          else if (state == null)
             const _RailStorageSkeleton(),
         ],
       ),

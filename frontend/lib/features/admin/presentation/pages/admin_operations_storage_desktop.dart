@@ -624,11 +624,7 @@ class _DesktopOAuthProviderRow extends StatelessWidget {
                     color: skin.raise2,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(
-                    DesktopIcons.cloud,
-                    size: 15,
-                    color: skin.text3,
-                  ),
+                  child: Icon(DesktopIcons.cloud, size: 15, color: skin.text3),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

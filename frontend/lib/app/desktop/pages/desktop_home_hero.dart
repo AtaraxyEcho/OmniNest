@@ -265,10 +265,8 @@ class _QuietResumeButtonState extends State<_QuietResumeButton> {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final bg =
-        _hovered ? Color.lerp(skin.panel, skin.accent, 0.08)! : skin.panel;
-    final border =
-        _hovered ? Color.lerp(skin.line2, skin.accent, 0.60)! : skin.line2;
+    final hoverBg = Color.lerp(skin.panel, skin.accent, 0.08)!;
+    final hoverBorder = Color.lerp(skin.line2, skin.accent, 0.60)!;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -283,33 +281,47 @@ class _QuietResumeButtonState extends State<_QuietResumeButton> {
           duration: DesktopMotion.of(context, DesktopMotion.fast),
           curve: DesktopMotion.ease,
           scale: _pressed ? 0.98 : 1.0,
-          child: AnimatedContainer(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: _hovered ? 1.0 : 0.0),
             duration: DesktopMotion.of(context, DesktopMotion.soft),
             curve: DesktopMotion.ease,
-            transform: Matrix4.translationValues(0, _hovered ? -2 : 0, 0),
-            decoration: BoxDecoration(
-              // 样例 quiet.css:154-155：纯 panel 材质 + hover 8% 强调色染底与 60% 强调色描边。
-              color: bg,
-              borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
-              border: Border.all(color: border),
-              boxShadow: [
-                BoxShadow(
-                  color:
-                      _hovered
-                          ? Color.lerp(
-                            Colors.black,
-                            skin.accent,
-                            0.70,
-                          )!.withValues(alpha: skin.isDark ? 0.60 : 0.32)
-                          : Colors.black.withValues(
-                            alpha: skin.isDark ? 0.50 : 0.16,
-                          ),
-                  blurRadius: _hovered ? 28 : 24,
-                  spreadRadius: -18,
-                  offset: Offset(0, _hovered ? 16 : 10),
+            builder: (context, hoverT, child) {
+              // 使用标量 hoverT 驱动悬停染色，背景与描边随 AnimatedTheme 同步变色，不二次滞后。
+              final bg = Color.lerp(skin.panel, hoverBg, hoverT)!;
+              final border = Color.lerp(skin.line2, hoverBorder, hoverT)!;
+              final shadowColor =
+                  Color.lerp(
+                    Colors.black.withValues(alpha: skin.isDark ? 0.50 : 0.16),
+                    Color.lerp(
+                      Colors.black,
+                      skin.accent,
+                      0.70,
+                    )!.withValues(alpha: skin.isDark ? 0.60 : 0.32),
+                    hoverT,
+                  )!;
+              return Transform.translate(
+                offset: Offset(0, -2.0 * hoverT),
+                child: Container(
+                  decoration: BoxDecoration(
+                    // 样例 quiet.css:154-155：纯 panel 材质 + hover 8% 强调色染底与 60% 强调色描边。
+                    color: bg,
+                    borderRadius: BorderRadius.circular(
+                      DesktopMetrics.radiusPill,
+                    ),
+                    border: Border.all(color: border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: shadowColor,
+                        blurRadius: 24 + 4 * hoverT,
+                        spreadRadius: -18,
+                        offset: Offset(0, 10 + 6 * hoverT),
+                      ),
+                    ],
+                  ),
+                  child: child,
                 ),
-              ],
-            ),
+              );
+            },
             child: ClipRRect(
               borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
               child: Stack(

@@ -218,7 +218,10 @@ class _SeriesFileRow extends StatelessWidget {
             ),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             decoration: BoxDecoration(
-              color: hovered ? skin.raise : skin.panel,
+              color: Color.alphaBlend(
+                hovered ? skin.raise2 : Colors.transparent,
+                skin.panel,
+              ),
               borderRadius: BorderRadius.circular(11),
               border: Border.all(color: hovered ? skin.line2 : skin.line),
             ),

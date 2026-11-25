@@ -8,18 +8,13 @@ import com.omninest.modules.media.domain.AssetType;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.modules.media.domain.MetadataStatus;
 import com.omninest.modules.video.domain.MediaType;
-import com.omninest.modules.media.domain.ResourceType;
 import com.omninest.common.error.BusinessException;
-import com.omninest.common.sync.SyncAction;
-import com.omninest.common.sync.SyncScope;
 import com.omninest.common.util.LikePatterns;
 import com.omninest.modules.media.domain.MediaPlaybackProgress;
 import com.omninest.modules.media.domain.MediaPlaybackType;
 import com.omninest.modules.media.service.MediaPlaybackProgressService;
 import com.omninest.modules.media.service.MediaSyncEventService;
-import com.omninest.modules.video.domain.MediaMovie;
 import com.omninest.modules.video.domain.MediaSeriesFavorite;
-import com.omninest.modules.video.domain.MediaTvEpisode;
 import com.omninest.modules.video.domain.MediaTvSeason;
 import com.omninest.modules.video.domain.MediaTvSeries;
 import com.omninest.modules.video.domain.MediaVideoItem;
@@ -72,7 +67,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -90,7 +84,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MovieLibraryService {
     /**
      * 标题关键词长度上限，与管理端搜索同口径。
@@ -109,11 +102,8 @@ public class MovieLibraryService {
     private final FileQueryService fileQueryService;
     private final VideoCatalogMappers catalogMappers;
     private final ContentAssetService contentAssetService;
-    private final MediaMovieRepository movieRepository;
-    private final MediaTvEpisodeRepository episodeRepository;
     private final VideoItemDtoConverter videoItemDtoConverter;
     private final ReadThroughCache readThroughCache;
-    private final MediaSyncEventService syncEventService;
     private final MediaLibraryAccessService mediaLibraryAccessService;
     private final MediaContentAccessService mediaContentAccessService;
     private final MediaSeriesFavoriteRepository seriesFavoriteRepository;
@@ -121,8 +111,110 @@ public class MovieLibraryService {
     private final MediaVideoFavoriteRepository videoFavoriteRepository;
     private final MediaWatchHistoryRepository watchHistoryRepository;
     private final MediaVideoCollectionRepository videoCollectionRepository;
+    private final MovieMetadataWriteService metadataWriteService;
     private static final long MAX_POSTER_UPLOAD_BYTES = 10L * 1024 * 1024;
     private DerivedAssetStorageService derivedAssetStorageService;
+
+    @Autowired
+    public MovieLibraryService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaTvSeriesRepository tvSeriesRepository,
+            MediaTvSeasonRepository tvSeasonRepository,
+            MediaPlaybackProgressService progressService,
+            FileDeletionService fileDeletionService,
+            FileQueryService fileQueryService,
+            VideoCatalogMappers catalogMappers,
+            ContentAssetService contentAssetService,
+            MediaMovieRepository movieRepository,
+            MediaTvEpisodeRepository episodeRepository,
+            VideoItemDtoConverter videoItemDtoConverter,
+            ReadThroughCache readThroughCache,
+            MediaSyncEventService syncEventService,
+            MediaLibraryAccessService mediaLibraryAccessService,
+            MediaContentAccessService mediaContentAccessService,
+            MediaSeriesFavoriteRepository seriesFavoriteRepository,
+            MediaPlaybackTokenService mediaPlaybackTokenService,
+            MediaVideoFavoriteRepository videoFavoriteRepository,
+            MediaWatchHistoryRepository watchHistoryRepository,
+            MediaVideoCollectionRepository videoCollectionRepository,
+            MovieMetadataWriteService metadataWriteService
+    ) {
+        this.videoItemRepository = videoItemRepository;
+        this.tvSeriesRepository = tvSeriesRepository;
+        this.tvSeasonRepository = tvSeasonRepository;
+        this.progressService = progressService;
+        this.fileDeletionService = fileDeletionService;
+        this.fileQueryService = fileQueryService;
+        this.catalogMappers = catalogMappers;
+        this.contentAssetService = contentAssetService;
+        this.videoItemDtoConverter = videoItemDtoConverter;
+        this.readThroughCache = readThroughCache;
+        this.mediaLibraryAccessService = mediaLibraryAccessService;
+        this.mediaContentAccessService = mediaContentAccessService;
+        this.seriesFavoriteRepository = seriesFavoriteRepository;
+        this.mediaPlaybackTokenService = mediaPlaybackTokenService;
+        this.videoFavoriteRepository = videoFavoriteRepository;
+        this.watchHistoryRepository = watchHistoryRepository;
+        this.videoCollectionRepository = videoCollectionRepository;
+        this.metadataWriteService = metadataWriteService;
+    }
+
+    public MovieLibraryService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaTvSeriesRepository tvSeriesRepository,
+            MediaTvSeasonRepository tvSeasonRepository,
+            MediaPlaybackProgressService progressService,
+            FileDeletionService fileDeletionService,
+            FileQueryService fileQueryService,
+            VideoCatalogMappers catalogMappers,
+            ContentAssetService contentAssetService,
+            MediaMovieRepository movieRepository,
+            MediaTvEpisodeRepository episodeRepository,
+            VideoItemDtoConverter videoItemDtoConverter,
+            ReadThroughCache readThroughCache,
+            MediaSyncEventService syncEventService,
+            MediaLibraryAccessService mediaLibraryAccessService,
+            MediaContentAccessService mediaContentAccessService,
+            MediaSeriesFavoriteRepository seriesFavoriteRepository,
+            MediaPlaybackTokenService mediaPlaybackTokenService,
+            MediaVideoFavoriteRepository videoFavoriteRepository,
+            MediaWatchHistoryRepository watchHistoryRepository,
+            MediaVideoCollectionRepository videoCollectionRepository
+    ) {
+        this(
+                videoItemRepository,
+                tvSeriesRepository,
+                tvSeasonRepository,
+                progressService,
+                fileDeletionService,
+                fileQueryService,
+                catalogMappers,
+                contentAssetService,
+                movieRepository,
+                episodeRepository,
+                videoItemDtoConverter,
+                readThroughCache,
+                syncEventService,
+                mediaLibraryAccessService,
+                mediaContentAccessService,
+                seriesFavoriteRepository,
+                mediaPlaybackTokenService,
+                videoFavoriteRepository,
+                watchHistoryRepository,
+                videoCollectionRepository,
+                new MovieMetadataWriteService(
+                        videoItemRepository,
+                        tvSeriesRepository,
+                        contentAssetService,
+                        movieRepository,
+                        episodeRepository,
+                        readThroughCache,
+                        syncEventService,
+                        mediaLibraryAccessService,
+                        mediaContentAccessService
+                )
+        );
+    }
 
     @Autowired(required = false)
     void setDerivedAssetStorageService(DerivedAssetStorageService derivedAssetStorageService) {
@@ -559,149 +651,8 @@ public class MovieLibraryService {
             UUID seriesId,
             UpdateSeriesMetadataRequest request
     ) {
-        // 写操作按所有者取回，与 updateMetadata / deleteItem 同一口径：
-        // requireReadableSeries 对 LOCAL 共享库只校验可读，任何能浏览该库的成员
-        // 都能借此改掉别人创建的剧集标题与简介。库来源条目的跨所有者维护
-        // 只放行持有 MEDIA_LIBRARY_MANAGE 的管理员，并仍经库来源校验。
-        MediaTvSeries series = requireWritableSeries(ownerUserId, seriesId);
-        UUID catalogOwnerId = series.getOwnerUserId();
-        boolean restoreOriginal = Boolean.TRUE.equals(request.restoreOriginal());
-        if (restoreOriginal) {
-            restoreSeriesOriginal(catalogOwnerId, ownerUserId, series);
-            series.setUpdatedAt(Instant.now());
-            tvSeriesRepository.save(series);
-        } else {
-            String title = request.title() == null ? "" : request.title().trim();
-            if (title.isEmpty()) {
-                throw new BusinessException(ErrorCode.PARAM_ERROR, "剧集标题不能为空");
-            }
-            captureSeriesOriginal(catalogOwnerId, series);
-            series.setTitle(title);
-            if (request.overview() != null) {
-                series.setOverview(request.overview());
-            }
-            if (request.seriesType() != null && !request.seriesType().isBlank()) {
-                series.setSeriesType(request.seriesType().trim());
-            }
-            if (request.firstAirDate() != null) {
-                series.setFirstAirDate(request.firstAirDate());
-            }
-            if (request.rating() != null) {
-                if (!Double.isFinite(request.rating()) || request.rating() < 0 || request.rating() > 10) {
-                    throw new BusinessException(ErrorCode.PARAM_ERROR, "评分须为 0 到 10 之间的数字");
-                }
-                series.setRating(request.rating());
-            }
-            if (request.genres() != null) {
-                series.setGenres(request.genres().stream()
-                        .filter(name -> name != null && !name.isBlank())
-                        .map(name -> Map.<String, Object>of("name", name.trim()))
-                        .toList());
-            }
-            if (request.cast() != null) {
-                series.setCastMembers(request.cast().stream()
-                        .filter(name -> name != null && !name.isBlank())
-                        .map(name -> Map.<String, Object>of("name", name.trim()))
-                        .toList());
-            }
-            // 样例 FilmEditor 的手填字段没有对应实体列，统一落 provider_metadata；
-            // 客户端在 DTO 的 metadata 与 posterUrl 上读回同一份值。
-            Map<String, Object> metadata = new LinkedHashMap<>(series.getMetadata() == null ? Map.of() : series.getMetadata());
-            metadata.put("manualEdited", true);
-            metadata.put("manualEditedAt", Instant.now().toString());
-            if (request.runtime() != null) {
-                String runtime = request.runtime().trim();
-                if (runtime.isEmpty()) {
-                    metadata.remove("manualRuntime");
-                } else {
-                    metadata.put("manualRuntime", runtime);
-                }
-            }
-            if (Boolean.TRUE.equals(request.clearPoster())) {
-                contentAssetService.clearPrimaryAsset(
-                        catalogOwnerId,
-                        series.getId(),
-                        ResourceType.TV_SERIES.getValue(),
-                        AssetType.POSTER.getValue());
-                series.setPosterFileId(null);
-                metadata.remove("manualPosterUrl");
-            } else if (request.posterFileId() != null) {
-                series.setPosterFileId(setPrimaryFileAssetForOwner(
-                        catalogOwnerId,
-                        ownerUserId,
-                        series.getId(),
-                        ResourceType.TV_SERIES.getValue(),
-                        AssetType.POSTER.getValue(),
-                        request.posterFileId()));
-                metadata.remove("manualPosterUrl");
-            } else if (request.posterUrl() != null) {
-                String posterUrl = MovieMetadataService.validatePosterUrl(request.posterUrl());
-                if (posterUrl == null) {
-                    metadata.remove("manualPosterUrl");
-                } else {
-                    series.setPosterFileId(contentAssetService.setPrimaryRemoteAsset(
-                            catalogOwnerId,
-                            series.getId(),
-                            ResourceType.TV_SERIES.getValue(),
-                            AssetType.POSTER.getValue(),
-                            posterUrl));
-                    metadata.put("manualPosterUrl", posterUrl);
-                }
-            }
-            series.setMetadata(metadata);
-            series.setUpdatedAt(Instant.now());
-            tvSeriesRepository.save(series);
-        }
-        syncEventService.record(
-                series.getOwnerUserId(),
-                SyncScope.VIDEO,
-                "VIDEO_SERIES",
-                seriesId.toString(),
-                SyncAction.UPDATED,
-                series.getVersion(),
-                Map.of("manualEdited", true)
-        );
+        MediaTvSeries series = metadataWriteService.updateSeriesMetadata(ownerUserId, seriesId, request);
         return toSeriesDtos(ownerUserId, List.of(series)).getFirst();
-    }
-
-    /**
-     * 解析可写的剧集：所有者本人，或可管理其媒体库来源的管理员。
-     *
-     * <p>媒体库条目的 {@code ownerUserId} 记录扫描执行者，并非唯一维护者；
-     * 跨所有者写入只允许经 {@code MEDIA_LIBRARY_MANAGE} 与库来源校验，
-     * 不得退回可读校验，否则会重新打开 53fccf59 修复的越权改写。</p>
-     */
-    private MediaTvSeries requireWritableSeries(UUID operatorUserId, UUID seriesId) {
-        MediaTvSeries series = tvSeriesRepository.findById(seriesId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "媒体资源不存在"));
-        if (series.getOwnerUserId().equals(operatorUserId)) {
-            return series;
-        }
-        // 可读但不可写返回 403；连读权限都没有时仍按不存在处理，避免资源枚举。
-        requireReadableSeriesOrNotFound(operatorUserId, series);
-        if (series.getLibrarySourceId() != null) {
-            try {
-                mediaLibraryAccessService.requireManage(operatorUserId, series.getLibrarySourceId());
-                return series;
-            } catch (BusinessException exception) {
-                throw new BusinessException(ErrorCode.FORBIDDEN, "无权修改该媒体资源元数据");
-            }
-        }
-        throw new BusinessException(ErrorCode.FORBIDDEN, "无权修改该媒体资源元数据");
-    }
-
-    private void requireReadableSeriesOrNotFound(UUID viewerUserId, MediaTvSeries series) {
-        var scope = mediaLibraryAccessService.visibilityScope(viewerUserId);
-        boolean readable = tvSeriesRepository.findActiveReadableById(
-                series.getId(),
-                viewerUserId,
-                scope.sharedSpaceReadable(),
-                SpaceType.SHARED,
-                scope.librarySourceIds()
-        ).isPresent();
-        if (!readable) {
-            throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "媒体资源不存在");
-        }
     }
 
     @Transactional(readOnly = true)
@@ -750,14 +701,16 @@ public class MovieLibraryService {
     public List<MovieVideoItemDto> episodes(UUID ownerUserId, UUID seriesId) {
         var scope = mediaLibraryAccessService.visibilityScope(ownerUserId);
         Set<UUID> readableLibraryIds = scope.librarySourceIds();
+        if (tvSeriesRepository.findActiveReadableById(
+                seriesId, ownerUserId, scope.sharedSpaceReadable(), SpaceType.SHARED, readableLibraryIds
+        ).isEmpty()) {
+            throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "剧集不存在");
+        }
         List<MediaVideoItem> items = videoItemRepository.findReadableBySeriesId(
                 ownerUserId, scope.sharedSpaceReadable(), SpaceType.SHARED,
                 readableLibraryIds,
                 seriesId
         );
-        if (items.isEmpty()) {
-            throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "剧集不存在");
-        }
         return videoItemDtoConverter.toVideoDtos(ownerUserId, items);
     }
 
@@ -769,273 +722,8 @@ public class MovieLibraryService {
 
     @Transactional(rollbackFor = Exception.class)
     public MovieVideoItemDto updateMetadata(UUID ownerUserId, UUID videoItemId, MovieMetadataUpdateRequest request) {
-        MediaVideoItem item = requireWritableVideo(ownerUserId, videoItemId);
-        UUID catalogOwnerId = item.getOwnerUserId();
-        boolean restoreOriginal = Boolean.TRUE.equals(request.restoreOriginal());
-        if (!restoreOriginal && (request.title() == null || request.title().isBlank())) {
-            throw new BusinessException(
-                    ErrorCode.PARAM_ERROR,
-                    "标题不能为空"
-            );
-        }
-        String newStatus = normalizeMetadataStatus(request.metadataStatus());
-        boolean clearPoster = Boolean.TRUE.equals(request.clearPoster());
-        if (item.getMovieId() == null && item.getEpisodeId() == null) {
-            if (restoreOriginal) {
-                throw new BusinessException(ErrorCode.PARAM_ERROR, "没有可恢复的原始影片元数据");
-            }
-            MediaMovie created = new MediaMovie();
-            created.setId(UUID.randomUUID());
-            created.setOwnerUserId(item.getOwnerUserId());
-            created.setLibrarySourceId(item.getLibrarySourceId());
-            created.setTitle(request.title().trim());
-            created.setMetadataStatus(newStatus);
-            created = movieRepository.save(created);
-            item.setMovieId(created.getId());
-        }
-        if (item.getMovieId() != null) {
-            MediaMovie movie = movieRepository.findById(item.getMovieId()).orElse(null);
-            if (movie != null) {
-                if (restoreOriginal) {
-                    MovieMetadataService.RestoredPoster restored = MovieMetadataService.restoreOriginal(movie);
-                    if (!restored.restored()) {
-                        throw new BusinessException(ErrorCode.PARAM_ERROR, "没有可恢复的原始影片元数据");
-                    }
-                    if (restored.externalUrl() != null && !restored.externalUrl().isBlank()) {
-                        movie.setPosterFileId(contentAssetService.setPrimaryRemoteAsset(
-                                catalogOwnerId,
-                                movie.getId(),
-                                ResourceType.MOVIE.getValue(),
-                                AssetType.POSTER.getValue(),
-                                restored.fileNodeId(),
-                                restored.externalUrl()));
-                    } else if (restored.fileNodeId() != null) {
-                        movie.setPosterFileId(setPrimaryFileAssetForOwner(
-                                catalogOwnerId,
-                                ownerUserId,
-                                movie.getId(),
-                                ResourceType.MOVIE.getValue(),
-                                AssetType.POSTER.getValue(),
-                                restored.fileNodeId()));
-                    } else {
-                        contentAssetService.clearPrimaryAsset(
-                                catalogOwnerId,
-                                movie.getId(),
-                                ResourceType.MOVIE.getValue(),
-                                AssetType.POSTER.getValue());
-                        movie.setPosterFileId(null);
-                    }
-                    newStatus = movie.getMetadataStatus();
-                } else {
-                    if (!MovieMetadataService.hasOriginal(movie)) {
-                        String posterExternalUrl = contentAssetService.primaryExternalUrl(
-                                catalogOwnerId,
-                                movie.getId(),
-                                ResourceType.MOVIE.getValue(),
-                                AssetType.POSTER.getValue());
-                        UUID posterFileNodeId = contentAssetService.primaryFileNodeId(
-                                catalogOwnerId,
-                                movie.getId(),
-                                ResourceType.MOVIE.getValue(),
-                                AssetType.POSTER.getValue());
-                        MovieMetadataService.captureOriginal(movie, posterExternalUrl, posterFileNodeId);
-                    }
-                    movie.setTitle(request.title().trim());
-                    movie.setOriginalTitle(blankToNull(request.originalTitle()));
-                    movie.setReleaseDate(request.releaseDate());
-                    movie.setOverview(blankToNull(request.overview()));
-                    if (clearPoster) {
-                        contentAssetService.clearPrimaryAsset(
-                                catalogOwnerId,
-                                movie.getId(),
-                                ResourceType.MOVIE.getValue(),
-                                AssetType.POSTER.getValue());
-                        movie.setPosterFileId(null);
-                    } else if (request.posterFileId() != null) {
-                        movie.setPosterFileId(setPrimaryFileAssetForOwner(
-                                catalogOwnerId,
-                                ownerUserId,
-                                movie.getId(),
-                                ResourceType.MOVIE.getValue(),
-                                AssetType.POSTER.getValue(),
-                                request.posterFileId()));
-                    } else if (request.posterUrl() != null) {
-                        String posterUrl = MovieMetadataService.validatePosterUrl(request.posterUrl());
-                        if (posterUrl != null) {
-                            movie.setPosterFileId(contentAssetService.setPrimaryRemoteAsset(
-                                    catalogOwnerId,
-                                    movie.getId(),
-                                    ResourceType.MOVIE.getValue(),
-                                    AssetType.POSTER.getValue(),
-                                    posterUrl));
-                        } else {
-                            contentAssetService.clearPrimaryAsset(
-                                    catalogOwnerId,
-                                    movie.getId(),
-                                    ResourceType.MOVIE.getValue(),
-                                    AssetType.POSTER.getValue());
-                            movie.setPosterFileId(null);
-                        }
-                    }
-                    if (request.backdropFileId() != null) {
-                        UUID backdropFileId = setPrimaryFileAssetForOwner(
-                                catalogOwnerId,
-                                ownerUserId,
-                                movie.getId(),
-                                ResourceType.MOVIE.getValue(),
-                                AssetType.BACKDROP.getValue(),
-                                request.backdropFileId());
-                        movie.setBackdropFileId(backdropFileId);
-                    }
-                    if (request.runtimeSeconds() != null && request.runtimeSeconds() > 0) {
-                        movie.setRuntimeSeconds(request.runtimeSeconds());
-                    } else if (Boolean.TRUE.equals(request.clearRuntime())) {
-                        movie.setRuntimeSeconds(null);
-                    }
-                    movie.setMetadataStatus(newStatus);
-                    MovieMetadataService.applySupplemental(movie, request);
-                    if (clearPoster || request.posterFileId() != null) {
-                        Map<String, Object> metadata = new LinkedHashMap<>(
-                                movie.getMetadata() == null ? Map.of() : movie.getMetadata());
-                        metadata.remove("manualPosterUrl");
-                        movie.setMetadata(metadata);
-                    }
-                }
-                movieRepository.save(movie);
-            }
-        } else if (item.getEpisodeId() != null) {
-            if (restoreOriginal) {
-                throw new BusinessException(ErrorCode.PARAM_ERROR, "剧集元数据没有原始快照");
-            }
-            MediaTvEpisode episode = episodeRepository.findById(item.getEpisodeId()).orElse(null);
-            if (episode != null) {
-                episode.setTitle(request.title().trim());
-                episode.setOriginalTitle(blankToNull(request.originalTitle()));
-                episode.setOverview(blankToNull(request.overview()));
-                if (request.releaseDate() != null) {
-                    episode.setAirDate(request.releaseDate());
-                }
-                if (request.rating() != null) {
-                    if (!Double.isFinite(request.rating()) || request.rating() < 0 || request.rating() > 10) {
-                        throw new BusinessException(ErrorCode.PARAM_ERROR, "评分须为 0 到 10 之间的数字");
-                    }
-                    episode.setRating(request.rating());
-                }
-                if (request.runtimeSeconds() != null && request.runtimeSeconds() > 0) {
-                    episode.setRuntimeSeconds(request.runtimeSeconds());
-                } else if (Boolean.TRUE.equals(request.clearRuntime())) {
-                    episode.setRuntimeSeconds(null);
-                }
-                episode.setMetadataStatus(newStatus);
-                Map<String, Object> metadata = episode.getMetadata() == null
-                        ? new LinkedHashMap<>()
-                        : new LinkedHashMap<>(episode.getMetadata());
-                metadata.put("manualEdited", true);
-                metadata.put("manualEditedAt", Instant.now().toString());
-                if (request.genres() != null) {
-                    metadata.put("manualGenres", request.genres().stream()
-                            .filter(Objects::nonNull)
-                            .map(String::trim)
-                            .filter(value -> !value.isEmpty())
-                            .distinct()
-                            .toList());
-                }
-                if (request.cast() != null) {
-                    metadata.put("manualCast", request.cast().stream()
-                            .filter(Objects::nonNull)
-                            .map(String::trim)
-                            .filter(value -> !value.isEmpty())
-                            .distinct()
-                            .toList());
-                }
-                if (clearPoster) {
-                    contentAssetService.clearPrimaryAsset(
-                            catalogOwnerId,
-                            item.getId(),
-                            ResourceType.VIDEO_ITEM.getValue(),
-                            AssetType.POSTER.getValue());
-                    episode.setStillFileId(null);
-                    metadata.remove("manualPosterUrl");
-                } else if (request.posterFileId() != null) {
-                    UUID posterFileId = setPrimaryFileAssetForOwner(
-                            catalogOwnerId,
-                            ownerUserId,
-                            item.getId(),
-                            ResourceType.VIDEO_ITEM.getValue(),
-                            AssetType.POSTER.getValue(),
-                            request.posterFileId());
-                    episode.setStillFileId(posterFileId);
-                    metadata.remove("manualPosterUrl");
-                } else if (request.posterUrl() != null) {
-                    String posterUrl = MovieMetadataService.validatePosterUrl(request.posterUrl());
-                    if (posterUrl != null) {
-                        UUID posterFileId = contentAssetService.setPrimaryRemoteAsset(
-                                catalogOwnerId,
-                                item.getId(),
-                                ResourceType.VIDEO_ITEM.getValue(),
-                                AssetType.POSTER.getValue(),
-                                posterUrl);
-                        episode.setStillFileId(posterFileId);
-                        metadata.put("manualPosterUrl", posterUrl);
-                    } else {
-                        contentAssetService.clearPrimaryAsset(
-                                catalogOwnerId,
-                                item.getId(),
-                                ResourceType.VIDEO_ITEM.getValue(),
-                                AssetType.POSTER.getValue());
-                        episode.setStillFileId(null);
-                        metadata.remove("manualPosterUrl");
-                    }
-                }
-                episode.setMetadata(metadata);
-                episodeRepository.save(episode);
-            }
-        }
-        // 同步 metadataStatus 到 VideoItem 本身
-        item.setMetadataStatus(newStatus);
-        videoItemRepository.save(item);
-        recordVideoEvent(item.getOwnerUserId(), item, SyncAction.UPDATED);
-        invalidateDashboardCache(item.getOwnerUserId());
-        if (!item.getOwnerUserId().equals(ownerUserId)) {
-            invalidateDashboardCache(ownerUserId);
-        }
+        MediaVideoItem item = metadataWriteService.updateMetadata(ownerUserId, videoItemId, request);
         return videoItemDtoConverter.toVideoDto(ownerUserId, item);
-    }
-
-    /**
-     * 解析可写的视频条目：所有者本人，或可管理其媒体库来源的管理员。
-     *
-     * <p>同 {@link #requireWritableSeries}：媒体库条目的 owner 是扫描执行者，
-     * 跨所有者维护只能经 MEDIA_LIBRARY_MANAGE，不得放宽为可读权限。</p>
-     */
-    private MediaVideoItem requireWritableVideo(UUID operatorUserId, UUID videoItemId) {
-        MediaVideoItem item = videoItemRepository.findById(videoItemId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "媒体资源不存在"));
-        if (item.getOwnerUserId().equals(operatorUserId)) {
-            return item;
-        }
-        // 可读但不可写返回 403；读不到的条目仍按不存在处理，避免资源枚举。
-        if (mediaContentAccessService.findReadableVideo(operatorUserId, videoItemId).isEmpty()) {
-            throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "媒体资源不存在");
-        }
-        if (item.getLibrarySourceId() != null) {
-            try {
-                mediaLibraryAccessService.requireManage(operatorUserId, item.getLibrarySourceId());
-                return item;
-            } catch (BusinessException exception) {
-                throw new BusinessException(ErrorCode.FORBIDDEN, "无权修改该媒体资源元数据");
-            }
-        }
-        throw new BusinessException(ErrorCode.FORBIDDEN, "无权修改该媒体资源元数据");
-    }
-
-    /**
-     * 失效指定用户的视频仪表盘缓存。
-     *
-     * @param ownerUserId 所有者用户 ID
-     */
-    private void invalidateDashboardCache(UUID ownerUserId) {
-        readThroughCache.invalidate("omninest:dashboard:video:" + ownerUserId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -1068,18 +756,6 @@ public class MovieLibraryService {
         log.info("视频永久删除任务已创建: taskId={}, videoItemId={}, userId={}",
                 taskId, videoItemId, ownerUserId);
         return taskId;
-    }
-
-    private void recordVideoEvent(UUID ownerUserId, MediaVideoItem item, SyncAction action) {
-        syncEventService.record(
-                ownerUserId,
-                SyncScope.VIDEO,
-                "VIDEO_ITEM",
-                item.getId().toString(),
-                action,
-                item.getVersion(),
-                Map.of()
-        );
     }
 
     private List<MovieContinueWatchingDto> toContinueWatchingDtos(UUID ownerUserId, List<MediaPlaybackProgress> progresses) {
@@ -1188,13 +864,6 @@ public class MovieLibraryService {
         return Math.round(value * 100.0) / 100.0;
     }
 
-    private String blankToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.trim();
-    }
-
     /**
      * 黑名单排除待识别（PENDING）与识别失败（FAILED）条目；保留 null 以兼容单测夹具与历史记录。
      */
@@ -1205,20 +874,6 @@ public class MovieLibraryService {
         return MetadataStatus.FAILED.getValue().equalsIgnoreCase(status)
                 || MetadataStatus.PENDING.getValue().equalsIgnoreCase(status);
     }
-
-    private String normalizeMetadataStatus(String value) {
-        if (value == null || value.isBlank()) {
-            return "MANUAL";
-        }
-        String normalized = value.trim().toUpperCase(Locale.ROOT);
-        return switch (normalized) {
-            case "PENDING", "MATCHED", "MANUAL", "FAILED" -> normalized;
-            default -> MetadataStatus.MANUAL.getValue();
-        };
-    }
-
-
-
 
     private List<MovieSeriesDto> toSeriesDtos(UUID ownerUserId, List<MediaTvSeries> items) {
         if (items.isEmpty()) {
@@ -1454,173 +1109,17 @@ public class MovieLibraryService {
     }
 
     /**
-     * 按系列去重：同系列只保留最新更新的一集，独立电影不去重。
-     * items 需已按 updatedAt 降序排列。
-     * seriesId 在文件入库时即已设置，因此无需额外兜底策略。
-     */
-    private void captureSeriesOriginal(UUID ownerUserId, MediaTvSeries series) {
-        Map<String, Object> metadata = new LinkedHashMap<>(
-                series.getMetadata() == null ? Map.of() : series.getMetadata());
-        if (metadata.containsKey("manualMetadataOriginal")) {
-            return;
-        }
-        Map<String, Object> original = new LinkedHashMap<>();
-        original.put("title", series.getTitle());
-        original.put("overview", series.getOverview());
-        original.put("seriesType", series.getSeriesType());
-        original.put("firstAirDate", series.getFirstAirDate() == null ? null : series.getFirstAirDate().toString());
-        original.put("rating", series.getRating());
-        original.put("genres", series.getGenres() == null ? List.of() : new ArrayList<>(series.getGenres()));
-        original.put("castMembers", series.getCastMembers() == null ? List.of() : new ArrayList<>(series.getCastMembers()));
-        UUID posterFileNodeId = contentAssetService.primaryFileNodeId(
-                ownerUserId,
-                series.getId(),
-                ResourceType.TV_SERIES.getValue(),
-                AssetType.POSTER.getValue());
-        UUID effectivePosterId = posterFileNodeId != null ? posterFileNodeId : series.getPosterFileId();
-        original.put("posterFileId", effectivePosterId == null ? null : effectivePosterId.toString());
-        original.put("posterExternalUrl", contentAssetService.primaryExternalUrl(
-                ownerUserId,
-                series.getId(),
-                ResourceType.TV_SERIES.getValue(),
-                AssetType.POSTER.getValue()));
-        original.put("metadata", new LinkedHashMap<>(metadata));
-        metadata.put("manualMetadataOriginal", original);
-        series.setMetadata(metadata);
-    }
-
-    /**
      * 解析系列下首个有效分集的 fileNodeId，供系列级刮削候选与任务接口委托 {@link MovieScrapeService}。
      */
-    @Transactional(readOnly = true)
     public UUID resolvePrimarySeriesFileNodeId(UUID operatorUserId, UUID seriesId, boolean requireWritable) {
-        if (requireWritable) {
-            requireWritableSeries(operatorUserId, seriesId);
-        } else {
-            MediaTvSeries series = tvSeriesRepository.findById(seriesId)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "剧集不存在"));
-            requireReadableSeriesOrNotFound(operatorUserId, series);
-        }
-        var scope = mediaLibraryAccessService.visibilityScope(operatorUserId);
-        List<MediaVideoItem> items = videoItemRepository.findReadableBySeriesId(
-                operatorUserId,
-                scope.sharedSpaceReadable(),
-                SpaceType.SHARED,
-                scope.librarySourceIds(),
-                seriesId
-        );
-        return items.stream()
-                .map(MediaVideoItem::getFileNodeId)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "该剧集下没有可用的分集文件"));
+        return metadataWriteService.resolvePrimarySeriesFileNodeId(operatorUserId, seriesId, requireWritable);
     }
 
     /**
      * 解析系列下所有可写分集的 videoItemId，供系列级批量重新探测使用。
      */
-    @Transactional(readOnly = true)
     public List<UUID> resolveWritableSeriesVideoItemIds(UUID operatorUserId, UUID seriesId) {
-        requireWritableSeries(operatorUserId, seriesId);
-        var scope = mediaLibraryAccessService.visibilityScope(operatorUserId);
-        List<MediaVideoItem> items = videoItemRepository.findReadableBySeriesId(
-                operatorUserId,
-                scope.sharedSpaceReadable(),
-                SpaceType.SHARED,
-                scope.librarySourceIds(),
-                seriesId
-        );
-        if (items.isEmpty()) {
-            throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "该剧集下没有可探测的分集");
-        }
-        return items.stream().map(MediaVideoItem::getId).toList();
-    }
-
-    private UUID setPrimaryFileAssetForOwner(
-            UUID catalogOwnerId,
-            UUID operatorUserId,
-            UUID resourceId,
-            String resourceType,
-            String assetType,
-            UUID fileNodeId
-    ) {
-        if (catalogOwnerId.equals(operatorUserId)) {
-            return contentAssetService.setPrimaryFileAsset(
-                    catalogOwnerId, resourceId, resourceType, assetType, fileNodeId);
-        }
-        return contentAssetService.setPrimaryFileAsset(
-                catalogOwnerId, operatorUserId, resourceId, resourceType, assetType, fileNodeId);
-    }
-
-    @SuppressWarnings("unchecked")
-    private void restoreSeriesOriginal(UUID catalogOwnerId, UUID operatorUserId, MediaTvSeries series) {
-        Map<String, Object> metadata = series.getMetadata() == null ? Map.of() : series.getMetadata();
-        Object rawOriginal = metadata.get("manualMetadataOriginal");
-        if (!(rawOriginal instanceof Map<?, ?> originalMap) || originalMap.isEmpty()) {
-            throw new BusinessException(ErrorCode.PARAM_ERROR, "没有可恢复的原始剧集元数据");
-        }
-        Object title = originalMap.get("title");
-        if (title != null) {
-            series.setTitle(title.toString());
-        }
-        series.setOverview(originalMap.get("overview") == null ? null : originalMap.get("overview").toString());
-        if (originalMap.get("seriesType") != null) {
-            series.setSeriesType(originalMap.get("seriesType").toString());
-        }
-        Object firstAirDate = originalMap.get("firstAirDate");
-        series.setFirstAirDate(firstAirDate == null || firstAirDate.toString().isBlank()
-                ? null
-                : LocalDate.parse(firstAirDate.toString()));
-        Object rating = originalMap.get("rating");
-        series.setRating(rating instanceof Number number ? number.doubleValue() : null);
-        if (originalMap.get("genres") instanceof List<?> genresList) {
-            series.setGenres((List<Map<String, Object>>) (List<?>) new ArrayList<>(genresList));
-        }
-        if (originalMap.get("castMembers") instanceof List<?> castList) {
-            series.setCastMembers((List<Map<String, Object>>) (List<?>) new ArrayList<>(castList));
-        }
-        String posterExternalUrl = originalMap.get("posterExternalUrl") == null
-                ? null
-                : originalMap.get("posterExternalUrl").toString();
-        String posterFileIdText = originalMap.get("posterFileId") == null
-                ? null
-                : originalMap.get("posterFileId").toString();
-        UUID posterFileId = posterFileIdText == null || posterFileIdText.isBlank()
-                ? null
-                : UUID.fromString(posterFileIdText);
-        if (posterExternalUrl != null && !posterExternalUrl.isBlank()) {
-            series.setPosterFileId(contentAssetService.setPrimaryRemoteAsset(
-                    catalogOwnerId,
-                    series.getId(),
-                    ResourceType.TV_SERIES.getValue(),
-                    AssetType.POSTER.getValue(),
-                    posterFileId,
-                    posterExternalUrl));
-        } else if (posterFileId != null) {
-            series.setPosterFileId(setPrimaryFileAssetForOwner(
-                    catalogOwnerId,
-                    operatorUserId,
-                    series.getId(),
-                    ResourceType.TV_SERIES.getValue(),
-                    AssetType.POSTER.getValue(),
-                    posterFileId));
-        } else {
-            contentAssetService.clearPrimaryAsset(
-                    catalogOwnerId,
-                    series.getId(),
-                    ResourceType.TV_SERIES.getValue(),
-                    AssetType.POSTER.getValue());
-            series.setPosterFileId(null);
-        }
-        Map<String, Object> restoredMetadata = new LinkedHashMap<>();
-        if (originalMap.get("metadata") instanceof Map<?, ?> inner) {
-            inner.forEach((k, v) -> {
-                if (k instanceof String key) {
-                    restoredMetadata.put(key, v);
-                }
-            });
-        }
-        series.setMetadata(restoredMetadata);
+        return metadataWriteService.resolveWritableSeriesVideoItemIds(operatorUserId, seriesId);
     }
 
     private List<MediaVideoItem> deduplicateBySeries(List<MediaVideoItem> items) {

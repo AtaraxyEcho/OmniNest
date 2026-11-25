@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
@@ -99,10 +100,11 @@ Future<void> _pumpAdmin(
 }
 
 Finder _searchFieldWithKeycap() {
-  return find.ancestor(
+  final slot = find.ancestor(
     of: find.text(topBarSearchKeycapLabel),
-    matching: find.byType(TextField),
+    matching: find.byType(DesktopTextField),
   );
+  return find.descendant(of: slot, matching: find.byType(TextField));
 }
 
 void main() {

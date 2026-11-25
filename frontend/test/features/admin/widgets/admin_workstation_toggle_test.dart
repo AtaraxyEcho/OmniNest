@@ -94,9 +94,7 @@ void main() {
       expect(semantics.properties.toggled, isTrue);
     });
 
-    testWidgets('选中态轨道 primary 填充，未选中 surfaceContainerHighest', (
-      tester,
-    ) async {
+    testWidgets('选中态轨道 primary 填充，未选中 surfaceContainerHighest', (tester) async {
       const toggle = Key('toggle');
       late BuildContext captured;
       bool value = true;

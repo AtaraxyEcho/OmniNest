@@ -209,8 +209,7 @@ class _VersionsTab extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final versionsAsync = ref.watch(movieVersionsProvider(item.id));
     return versionsAsync.when(
-      loading:
-          () => const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      loading: () => const AppLoading(),
       error:
           (error, _) => Text(
             movieErrorMessage(error, AppLocalizations.of(context)),

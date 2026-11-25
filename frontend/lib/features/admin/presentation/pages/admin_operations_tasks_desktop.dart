@@ -263,7 +263,10 @@ class _DesktopTasksPanel extends StatelessWidget {
                 children: [
                   Icon(DesktopIcons.search, size: 20, color: skin.text3),
                   const SizedBox(height: 8),
-                  Text(l10n.adminNoMatch, style: DesktopType.caption(skin.text3)),
+                  Text(
+                    l10n.adminNoMatch,
+                    style: DesktopType.caption(skin.text3),
+                  ),
                 ],
               ),
             )

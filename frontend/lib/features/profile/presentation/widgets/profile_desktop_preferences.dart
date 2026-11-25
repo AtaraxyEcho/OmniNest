@@ -4,6 +4,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/color_value.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/workstation_controls.dart';
 import 'package:omninest/features/notifications/domain/notification_preferences.dart';
 import 'package:omninest/features/notifications/domain/notification_type.dart';
@@ -175,11 +176,7 @@ class _ProfileNotificationSettingsCardState
           ),
           const _PreferenceDivider(),
           widget.typesAsync.when(
-            loading:
-                () => const SizedBox(
-                  height: 48,
-                  child: Center(child: CircularProgressIndicator.adaptive()),
-                ),
+            loading: () => const SizedBox(height: 48, child: AppLoading()),
             error: (_, _) => Text(l10n.profileNotificationTypesLoadFailed),
             data: (types) => _buildTypes(context, types),
           ),

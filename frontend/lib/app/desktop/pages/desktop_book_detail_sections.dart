@@ -160,7 +160,7 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
             DesktopButton(
               label: l10n.desktopBookRemove,
               icon: DesktopIcons.close,
-              variant: DesktopButtonVariant.ghost,
+              variant: DesktopButtonVariant.dangerGhost,
               onPressed: _busy ? null : _remove,
             ),
           ],

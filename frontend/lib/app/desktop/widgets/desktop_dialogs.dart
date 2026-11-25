@@ -13,37 +13,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 
-/// 当前桌面弹层的「关闭并返回值」入口。
-///
-/// 弹层挂在壳层最外层的全窗口 Overlay，而不是 Navigator 的 route；卡片里
-/// 没有 Navigator 祖先，所以调用点统一用 [closeDesktopModal] 收口，不能用
-/// `Navigator.pop`。弹层外部（例如直接把 DesktopDialog 摆在页面里）则回退到
-/// Navigator，保持既有调用方式可用。
-class DesktopModalResultScope extends InheritedWidget {
-  const DesktopModalResultScope({
-    required this.complete,
-    required super.child,
-    super.key,
-  });
-
-  final void Function([Object? value]) complete;
-
-  static DesktopModalResultScope? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<DesktopModalResultScope>();
-
-  @override
-  bool updateShouldNotify(DesktopModalResultScope oldWidget) => false;
-}
-
-/// 关闭当前桌面弹层并回传值；不在弹层内时退回 Navigator。
-void closeDesktopModal(BuildContext context, [Object? value]) {
-  final scope = DesktopModalResultScope.maybeOf(context);
-  if (scope != null) {
-    scope.complete(value);
-    return;
-  }
-  Navigator.of(context).maybePop(value);
-}
+part 'desktop_dialogs_scope.dart';
 
 /// 桌面弹层（样例 `.modal` / `.drawer`）：遮罩铺满**整个窗口**。
 ///

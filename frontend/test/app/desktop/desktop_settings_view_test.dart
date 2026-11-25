@@ -1,6 +1,9 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/pages/desktop_settings_page.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
+import 'package:omninest/features/music/presentation/widgets/music_platform_qr_panel.dart';
 import 'package:omninest/features/notifications/application/notification_preferences_controller.dart';
 import 'package:omninest/features/notifications/domain/notification_preferences.dart';
 import 'package:omninest/features/profile/application/profile_controller.dart';
@@ -128,6 +131,12 @@ void main() {
     // 不再有 OneDrive/External Storage 占位入口。
     expect(find.text('Netease Cloud Music'), findsOneWidget);
     expect(find.text('Last.fm scrobbling'), findsOneWidget);
+
+    await tester.tap(find.text('Scan QR Login'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopDrawerFrame), findsOneWidget);
+    expect(find.byType(MusicPlatformQrPanel), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
   });
 
   testWidgets('关于节给出检查更新入口', (tester) async {

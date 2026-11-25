@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
-        PointerHoverEvent,
         PointerScrollEvent,
         PointerSignalEvent,
         VelocityTracker,

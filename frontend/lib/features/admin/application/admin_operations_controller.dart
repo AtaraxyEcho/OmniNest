@@ -117,8 +117,17 @@ final adminTasksProvider = FutureProvider<AdminTaskManagementView>((ref) {
   return ref.watch(adminOperationsApiProvider).tasks();
 });
 
+/// 在当前会话世代内缓存管理分页/子视图，避免切换管理分区时因 `autoDispose`
+/// 立即销毁并反复闪现骨架屏；退出或换号切换 `sessionEpochProvider` 时自动释放。
+void _keepAliveUntilSessionChanges(Ref ref) {
+  final link = ref.keepAlive();
+  ref.listen(sessionEpochProvider, (_, _) => link.close());
+}
+
 final adminTaskPageProvider = FutureProvider.autoDispose
     .family<AdminPage<AdminTaskRecord>, AdminTaskPageQuery>((ref, query) {
+      ref.watch(sessionEpochProvider);
+      _keepAliveUntilSessionChanges(ref);
       return ref
           .watch(adminOperationsApiProvider)
           .taskPage(
@@ -170,6 +179,8 @@ final adminLogsProvider = FutureProvider<AdminLogManagementView>((ref) {
 
 final adminLogPageProvider = FutureProvider.autoDispose
     .family<AdminPage<AdminAuditLog>, AdminLogPageQuery>((ref, query) {
+      ref.watch(sessionEpochProvider);
+      _keepAliveUntilSessionChanges(ref);
       return ref
           .watch(adminOperationsApiProvider)
           .logPage(
@@ -222,6 +233,7 @@ final adminTaskTypeOptionsProvider = Provider.autoDispose
 final adminShareLinksProvider = FutureProvider.autoDispose
     .family<AdminPage<AdminFileShareLink>, AdminPagedQuery>((ref, query) {
       ref.watch(sessionEpochProvider);
+      _keepAliveUntilSessionChanges(ref);
       return ref
           .watch(adminOperationsApiProvider)
           .shareLinksPage(page: query.page, size: query.size);
@@ -238,6 +250,7 @@ final sharedSpacePermissionsProvider =
 final adminUnavailableMediaProvider = FutureProvider.autoDispose
     .family<AdminPage<AdminUnavailableMedia>, AdminPagedQuery>((ref, query) {
       ref.watch(sessionEpochProvider);
+      _keepAliveUntilSessionChanges(ref);
       return ref
           .watch(adminOperationsApiProvider)
           .unavailableMediaPage(page: query.page, size: query.size);
@@ -279,6 +292,8 @@ final adminSessionsProvider = FutureProvider<AdminSessionManagementView>((ref) {
 
 final adminSessionPageProvider = FutureProvider.autoDispose
     .family<AdminPage<AdminSessionItem>, AdminSessionPageQuery>((ref, query) {
+      ref.watch(sessionEpochProvider);
+      _keepAliveUntilSessionChanges(ref);
       return ref
           .watch(adminOperationsApiProvider)
           .sessionPage(
@@ -302,6 +317,8 @@ final adminLoginAuditPageProvider = FutureProvider.autoDispose
       ref,
       query,
     ) {
+      ref.watch(sessionEpochProvider);
+      _keepAliveUntilSessionChanges(ref);
       return ref
           .watch(adminOperationsApiProvider)
           .loginAuditPage(
@@ -318,6 +335,7 @@ final adminLoginAuditPageProvider = FutureProvider.autoDispose
 final adminSystemLogPageProvider = FutureProvider.autoDispose
     .family<AdminSystemLogPage, AdminSystemLogPageQuery>((ref, query) {
       ref.watch(sessionEpochProvider);
+      _keepAliveUntilSessionChanges(ref);
       return ref
           .watch(adminOperationsApiProvider)
           .systemLogPage(
@@ -449,6 +467,38 @@ class AdminOperationsActions {
   }
 
   Future<String?> reloadGeoIndex() => _api.reloadGeoIndex();
+
+  Future<({String status, String? jobId})> startMediaScan(String endpoint) =>
+      _api.startMediaScan(endpoint);
+
+  Future<List<AdminSystemLogItem>> exportSystemLogs({
+    required String level,
+    required String source,
+    required String query,
+  }) async {
+    const pageSize = 100;
+    const maxPages = 500;
+    final entries = <AdminSystemLogItem>[];
+    for (var pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+      final page = await _api.systemLogPage(
+        page: pageIndex,
+        size: pageSize,
+        level: level,
+        source: source,
+        query: query,
+      );
+      entries.addAll(page.items);
+      final reachedEnd =
+          page.items.isEmpty ||
+          page.items.length < pageSize ||
+          entries.length >= page.totalElements ||
+          (page.totalPages > 0 && pageIndex + 1 >= page.totalPages);
+      if (reachedEnd) {
+        return entries;
+      }
+    }
+    return entries;
+  }
 
   Future<AdminGeoBackfillResult> backfillGeo({int? batchSize}) async {
     final result = await _api.backfillGeo(batchSize: batchSize);

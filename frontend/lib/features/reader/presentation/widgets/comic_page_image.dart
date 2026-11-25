@@ -268,13 +268,14 @@ class _ComicPageImageState extends ConsumerState<ComicPageImage> {
         onRetry: _loadImage,
       );
     }
-    // 连续阅读且尺寸未知：宽度铺满、高度按图片真实比例撑开，撑出来的高度就是
-    // 上报给高度索引的那一份。翻页模式按传入 BoxFit（默认 contain）渲染。
-    final isContinuousDynamic =
-        widget.layout == ComicPageImageLayout.continuous &&
-        !_hasKnownDimensions;
+    // 连续滚动模式：未知尺寸按 fitWidth 自然撑开，已知尺寸在精确 AspectRatio 盒内用
+    // fill 消除亚像素舍入造成的 1px 缝隙；翻页模式按传入 BoxFit（默认 contain）渲染。
+    final isContinuous = widget.layout == ComicPageImageLayout.continuous;
+    final isContinuousDynamic = isContinuous && !_hasKnownDimensions;
     final effectiveFit =
-        isContinuousDynamic ? BoxFit.fitWidth : (widget.fit ?? BoxFit.contain);
+        isContinuousDynamic
+            ? BoxFit.fitWidth
+            : (isContinuous ? BoxFit.fill : (widget.fit ?? BoxFit.contain));
     final normalizedTurns = widget.quarterTurns % 4;
     final image = Image.memory(
       _imageBytes!,

@@ -35,68 +35,70 @@ class _DesktopAdminShell extends ConsumerWidget {
     final summary = ref.watch(adminConsoleControllerProvider).asData?.value;
     final operationsIssueCount =
         summary == null ? 0 : summary.tasks.failed + summary.tasks.dlq;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal, 8),
-          child: DesktopPageHead(
-            eyebrow:
-                '${(user?.displayName ?? user?.username ?? '').toUpperCase()}'
-                ' · ${l10n.adminConsole.toUpperCase()}',
-            title: l10n.adminConsole,
-            subtitle: l10n.adminConsoleSubtitle,
+    // 吸收页头与左侧导航栏下方空白点击，防止独立挂载时穿透到 ModalBarrier 响铃。
+    return MetaData(
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(horizontal, 14, horizontal, 8),
+            child: DesktopPageHead(
+              eyebrow:
+                  '${(user?.displayName ?? user?.username ?? '').toUpperCase()}'
+                  ' · ${l10n.adminConsole.toUpperCase()}',
+              title: l10n.adminConsole,
+              subtitle: l10n.adminConsoleSubtitle,
+            ),
           ),
-        ),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 232,
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(horizontal, 6, 14, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-                        child: Text(
-                          l10n.adminConsole.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 232,
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(horizontal, 6, 14, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                          child: Text(
+                            l10n.adminConsole.toUpperCase(),
+                            style: DesktopType.eyebrow(skin.text3),
+                          ),
                         ),
-                      ),
-                      for (final item in primary)
-                        _DesktopAdminNavItem(
-                          section: item,
-                          label: _sectionGroupLabel(l10n, item.group),
-                          selected: item.group == section.group,
-                          badgeCount:
-                              item.group == AdminSectionGroup.operations
-                                  ? operationsIssueCount
-                                  : 0,
-                          onTap: () => onSectionChanged(item),
-                        ),
-                    ],
+                        for (final item in primary)
+                          _DesktopAdminNavItem(
+                            section: item,
+                            label: _sectionGroupLabel(l10n, item.group),
+                            selected: item.group == section.group,
+                            badgeCount:
+                                item.group == AdminSectionGroup.operations
+                                    ? operationsIssueCount
+                                    : 0,
+                            onTap: () => onSectionChanged(item),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: Padding(
-                  // 右侧内容自带滚动与外边距；这里只补顶部与右缘的呼吸位。
-                  padding: EdgeInsets.only(right: horizontal),
+                Expanded(
+                  // 右缘呼吸位并入 _AdminShellBody 内边距，使右侧空白区也可响应滚轮与命中测试。
                   child: _AdminShellBody(
                     section: section,
                     isWide: true,
                     isUltraWide: width >= 1920,
+                    extraRightPadding: horizontal,
                     child: child,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

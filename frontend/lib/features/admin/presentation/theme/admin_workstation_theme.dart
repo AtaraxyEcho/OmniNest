@@ -90,11 +90,9 @@ class AdminWorkstationScope extends StatelessWidget {
         warning: skin.warm,
         info: skin.accent,
       );
-      final extensions =
-          base.extensions.values
-              .where((ext) => ext is! AdminColors)
-              .toList(growable: true)
-            ..add(admin);
+      final extensions = base.extensions.values
+        .where((ext) => ext is! AdminColors)
+        .toList(growable: true)..add(admin);
       return Theme(
         data: base.copyWith(
           colorScheme: base.colorScheme.copyWith(

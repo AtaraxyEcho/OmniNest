@@ -82,6 +82,7 @@ public final class AdminOperationDescription {
             case "ADMIN_USER_STATUS_UPDATE" -> "修改用户状态";
             case "ADMIN_USER_ROLES_UPDATE" -> "修改用户角色";
             case "ADMIN_USER_2FA_RESET" -> "重置用户两步验证";
+            case "ADMIN_USER_PASSWORD_RESET" -> "重置用户密码";
             case "ADMIN_QUOTA_UPDATE" -> "修改用户存储配额";
             case "ADMIN_NOTIFICATION_TYPE_UPDATE" -> "修改通知类型开关";
             case "ADMIN_NOTIFICATION_EMAIL_TEST" -> "发送测试邮件";

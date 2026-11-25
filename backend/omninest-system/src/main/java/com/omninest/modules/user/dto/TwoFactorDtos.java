@@ -28,6 +28,15 @@ public final class TwoFactorDtos {
     ) {
     }
 
+    /** 轮换备用码：密码与验证码复核请求。 */
+    @Schema(description = "两步验证备用码轮换请求")
+    public record TwoFactorRegenerateBackupCodesRequest(
+            @Schema(description = "登录密码", example = "secret123") @NotBlank(message = "密码不能为空") String password,
+            @Schema(description = "当前 6 位验证码或已有一次性备份码", example = "123456")
+            @NotBlank(message = "验证码不能为空") String code
+    ) {
+    }
+
     /** 关闭两步验证请求。 */
     @Schema(description = "两步验证关闭请求")
     public record TwoFactorDisableRequest(
@@ -105,6 +114,22 @@ public final class TwoFactorDtos {
     public record TwoFactorStatusResponse(
             @Schema(description = "是否已开启") boolean enabled,
             @Schema(description = "当前角色是否被策略强制要求开启") boolean required
+    ) {
+    }
+
+    /** 备用码库存：只返回数量，不返回明文或摘要。 */
+    @Schema(description = "两步验证备用码库存")
+    public record TwoFactorBackupCodesResponse(
+            @Schema(description = "是否已开启") boolean enabled,
+            @Schema(description = "未使用的备用码数量") int remainingCount,
+            @Schema(description = "当前批次备用码总数量") int totalCount
+    ) {
+    }
+
+    /** 备用码轮换结果：明文仅在此次响应返回。 */
+    @Schema(description = "两步验证备用码轮换结果")
+    public record TwoFactorRegenerateBackupCodesResponse(
+            @Schema(description = "一次性明文备用码，仅此一次返回") List<String> backupCodes
     ) {
     }
 }

@@ -6,6 +6,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/app/theme/feature/residual_chrome_colors.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 
 /// 播放器顶部导航和影片上下文。
 ///
@@ -56,7 +57,8 @@ class MoviePlayerTopBar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       MoviePlayerIconButton(
-                        icon: Icons.arrow_back_rounded,
+                        glyph: MoviePlayerGlyphKind.back,
+                        iconSize: 22,
                         tooltip: AppLocalizations.of(context).videoBackToDetail,
                         onPressed: onBack,
                       ),
@@ -101,10 +103,9 @@ class MoviePlayerTopBar extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       MoviePlayerIconButton(
-                        icon:
-                            isMobile
-                                ? Icons.more_vert_rounded
-                                : Icons.info_outline,
+                        glyph: isMobile ? null : MoviePlayerGlyphKind.info,
+                        icon: isMobile ? Icons.more_vert_rounded : null,
+                        iconSize: isMobile ? 24 : 21,
                         tooltip:
                             isMobile
                                 ? AppLocalizations.of(

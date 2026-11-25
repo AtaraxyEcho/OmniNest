@@ -138,10 +138,9 @@ class _GlobePin extends StatelessWidget {
                     alignment: Alignment.center,
                     child: Text(
                       '$routeOrder',
-                      style: DesktopType.caption(chipOnFg).copyWith(
-                        fontWeight: FontWeight.w700,
-                        height: 1,
-                      ),
+                      style: DesktopType.caption(
+                        chipOnFg,
+                      ).copyWith(fontWeight: FontWeight.w700, height: 1),
                     ),
                   ),
                 ),
@@ -168,9 +167,9 @@ class _GlobePin extends StatelessWidget {
                       child: Text(
                         displayName,
                         maxLines: 1,
-                        style: DesktopType.caption(textColor).copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: DesktopType.caption(
+                          textColor,
+                        ).copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),
@@ -413,9 +412,9 @@ class _GlobeClusterPinState extends State<_GlobeClusterPin> {
                     alignment: Alignment.center,
                     child: Text(
                       '${c.items.length}',
-                      style: DesktopType.caption(widget.accentInk).copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: DesktopType.caption(
+                        widget.accentInk,
+                      ).copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),

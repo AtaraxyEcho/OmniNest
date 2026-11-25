@@ -193,6 +193,46 @@ class MusicLibraryServiceTest {
     }
 
     @Test
+    void albumsFallbackToFirstTrackCoverWhenAlbumHasNoOwnCover() {
+        UUID albumWithoutCoverId = UUID.fromString("50000000-0000-0000-0000-000000000002");
+        UUID albumWithCoverId = UUID.fromString("50000000-0000-0000-0000-000000000003");
+
+        MusicAlbum noCoverAlbum = new MusicAlbum();
+        noCoverAlbum.setId(albumWithoutCoverId);
+        noCoverAlbum.setOwnerUserId(OWNER_ID);
+        noCoverAlbum.setTitle("No Own Cover");
+
+        MusicAlbum coveredAlbum = new MusicAlbum();
+        coveredAlbum.setId(albumWithCoverId);
+        coveredAlbum.setOwnerUserId(OWNER_ID);
+        coveredAlbum.setTitle("Own Cover");
+        coveredAlbum.setCoverFileId(COVER_FILE_ID);
+
+        MusicTrack firstTrack = track();
+        firstTrack.setAlbumId(albumWithoutCoverId);
+        UUID trackCoverId = UUID.fromString("40000000-0000-0000-0000-000000000099");
+        firstTrack.setCoverFileId(trackCoverId);
+
+        MusicTrack secondTrack = track();
+        secondTrack.setId(UUID.fromString("20000000-0000-0000-0000-000000000099"));
+        secondTrack.setAlbumId(albumWithoutCoverId);
+        secondTrack.setCoverFileId(UUID.fromString("40000000-0000-0000-0000-000000000098"));
+
+        var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "updatedAt"));
+        when(albumRepository.findVisibleActiveAlbums(OWNER_ID, SpaceType.SHARED, pageable))
+                .thenReturn(new PageImpl<>(List.of(noCoverAlbum, coveredAlbum), pageable, 2));
+        when(trackRepository.findVisibleTracksForAlbums(OWNER_ID, SpaceType.SHARED, List.of(albumWithoutCoverId)))
+                .thenReturn(List.of(firstTrack, secondTrack));
+
+        var result = libraryService.albums(OWNER_ID, 0, 20, null);
+
+        assertThat(result.getContent()).hasSize(2);
+        assertThat(result.getContent().get(0).coverUrl()).isEqualTo("/api/v1/music/covers/" + trackCoverId);
+        assertThat(result.getContent().get(1).coverUrl()).isEqualTo("/api/v1/music/covers/" + COVER_FILE_ID);
+        verify(trackRepository).findVisibleTracksForAlbums(OWNER_ID, SpaceType.SHARED, List.of(albumWithoutCoverId));
+    }
+
+    @Test
     void albumTracksRejectsAlbumOfOtherOwner() {
         UUID albumId = UUID.fromString("50000000-0000-0000-0000-000000000001");
         when(albumRepository.findById(albumId)).thenReturn(Optional.empty());

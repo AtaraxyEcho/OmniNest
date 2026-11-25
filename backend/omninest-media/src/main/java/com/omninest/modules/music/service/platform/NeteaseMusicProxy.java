@@ -22,12 +22,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -50,25 +46,12 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final int MAX_ACCOUNT_TRACKS = 1_000;
-    private static final String PARAM_SIZE_KEY = "paramSize";
-    private static final String THUMBNAIL_SIZE = "300x300";
     private static final int SONG_DETAIL_CHUNK_SIZE = 500;
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
     private static final List<String> ACCOUNT_PROFILE_PATHS = List.of(
             "/user/account?timestamp=",
             "/login/status?timestamp="
-    );
-    private static final Set<String> COOKIE_ATTRIBUTE_NAMES = Set.of(
-            "domain",
-            "expires",
-            "httponly",
-            "max-age",
-            "partitioned",
-            "path",
-            "priority",
-            "samesite",
-            "secure"
     );
 
     /**
@@ -143,7 +126,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             List<OnlineTrackDto> tracks = new ArrayList<>();
             for (int i = 0; i < songs.size(); i++) {
                 JsonNode song = songs.get(i);
-                OnlineTrackDto track = parseSearchResult(song);
+                OnlineTrackDto track = NeteaseMusicMapper.parseSearchResult(song);
                 if (track != null) {
                     tracks.add(track);
                 }
@@ -267,7 +250,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
                     + "&br=" + bitrate
                     + "&timestamp=" + System.currentTimeMillis();
             JsonNode json = requestJson(path, cookie, requestTimeout);
-            String url = playbackUrl(json);
+            String url = NeteaseMusicMapper.playbackUrl(json);
             if (url != null) {
                 String qualityName = bitrate >= 320_000 ? "exhigh" : "standard";
                 JsonNode songData = json.path("data").get(0);
@@ -315,12 +298,12 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             }
             // 逐字 yrc 不能替代行级 lrc：/lyric/new 只给 yrc 时仍要补调旧接口
             // 拿行级文本，同时保留本次响应里的 yrc，避免逐字歌词被一并丢弃。
-            String primaryWordLyrics = blankToNull(
+            String primaryWordLyrics = NeteaseMusicMapper.blankToNull(
                     json != null && json.path("yrc").isObject()
                             ? json.path("yrc").path("lyric").asString(null)
                             : null);
             boolean hasLrc = json != null && json.path("lrc").isObject()
-                    && blankToNull(json.path("lrc").path("lyric").asString(null)) != null;
+                    && NeteaseMusicMapper.blankToNull(json.path("lrc").path("lyric").asString(null)) != null;
             if (json == null || !hasLrc) {
                 json = requestJson("/lyric?id=" + encode(songId) + "&timestamp=" + nowMs, cookie);
                 usedLegacyEndpoint = true;
@@ -335,7 +318,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             JsonNode yrcObj = json.path("yrc");
             String wordLyrics = primaryWordLyrics != null
                     ? primaryWordLyrics
-                    : blankToNull(yrcObj.isObject() ? yrcObj.path("lyric").asString(null) : null);
+                    : NeteaseMusicMapper.blankToNull(yrcObj.isObject() ? yrcObj.path("lyric").asString(null) : null);
             if (wordLyrics == null && usedLegacyEndpoint) {
                 // 旧接口不返回 yrc；逐字歌词属附加能力，失败时降级为不可用。
                 wordLyrics = fetchWordLyrics(songId, cookie);
@@ -376,7 +359,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
                 return null;
             }
             JsonNode yrcObj = json.path("yrc");
-            return blankToNull(yrcObj.isObject() ? yrcObj.path("lyric").asString(null) : null);
+            return NeteaseMusicMapper.blankToNull(yrcObj.isObject() ? yrcObj.path("lyric").asString(null) : null);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             log.warn("网易云逐字歌词请求被中断: songId={}", songId);
@@ -385,29 +368,6 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             log.warn("网易云逐字歌词请求失败: songId={}, message={}", songId, ex.getMessage());
             return null;
         }
-    }
-
-    /**
-     * 空白字符串归一为 null，保持"null 表示不可用"的统一约定。
-     *
-     * @param value 原始字段值
-     * @return 去掉首尾空白后非空的原始值，空白时为 null
-     */
-    private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
-    }
-
-    /** 从新旧播放接口的统一 data 数组中提取真实音源地址。 */
-    private String playbackUrl(JsonNode json) {
-        if (json == null) {
-            return null;
-        }
-        JsonNode data = json.path("data");
-        if (!data.isArray() || data.isEmpty()) {
-            return null;
-        }
-        String url = data.get(0).path("url").asString(null);
-        return url == null || url.isBlank() ? null : url;
     }
 
     @Override
@@ -555,7 +515,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
     public PlatformUserInfo getUserInfo(UUID ownerUserId) {
         MusicPlatformCredential credential = credential(ownerUserId);
         if (credential == null) {
-            return emptyUserInfo();
+            return NeteaseMusicMapper.emptyUserInfo();
         }
         PlatformUserInfo current = credential.userInfo();
         if (current.userId() != null && !current.userId().isBlank()) {
@@ -647,7 +607,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
                 return new QrLoginStatus("pending", null);
             }
             int code = json.path("code").asInt(-1);
-            String cookie = mergeCookieHeaders(
+            String cookie = NeteaseMusicMapper.mergeCookieHeaders(
                     apiResponse.cookie(),
                     json.path("cookie").asString(null)
             );
@@ -662,7 +622,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
                         String retryPath = "/login/qr/check?key=" + encode(loginKey)
                                 + "&noCookie=true&timestamp=" + System.currentTimeMillis();
                         NeteaseApiResponse retryResponse = request(retryPath, null);
-                        cookie = mergeCookieHeaders(
+                        cookie = NeteaseMusicMapper.mergeCookieHeaders(
                                 retryResponse.cookie(),
                                 retryResponse.body() == null ? null : retryResponse.body().path("cookie").asString(null)
                         );
@@ -671,7 +631,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
                         log.warn("网易云QR登录确认后未返回Cookie: userId={}", ownerUserId);
                         yield new QrLoginStatus("expired", null);
                     }
-                    PlatformUserInfo userInfo = fallbackUserInfo();
+                    PlatformUserInfo userInfo = NeteaseMusicMapper.fallbackUserInfo();
                     credentialService.save(ownerUserId, MusicPlatform.NETEASE, cookie, userInfo);
                     log.info("网易云QR登录成功: userId={}", ownerUserId);
                     yield new QrLoginStatus("confirmed", userInfo);
@@ -708,7 +668,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 log.warn("网易云获取用户信息被中断");
-                return emptyUserInfo();
+                return NeteaseMusicMapper.emptyUserInfo();
             } catch (IOException | RuntimeException ex) {
                 log.warn(
                         "网易云获取用户信息请求失败: endpoint={}, message={}",
@@ -717,48 +677,11 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
                 );
             }
         }
-        return emptyUserInfo();
+        return NeteaseMusicMapper.emptyUserInfo();
     }
 
-    /**
-     * 解析网易云账号资料，兼容账号接口与登录状态接口的响应层级。
-     *
-     * @param json 网易云接口响应
-     * @return 平台账号资料
-     */
     PlatformUserInfo parseUserInfo(JsonNode json) {
-        if (json == null) {
-            return emptyUserInfo();
-        }
-        JsonNode payload = json.path("data");
-        if (!payload.isObject()) {
-            payload = json;
-        }
-        JsonNode profile = payload.path("profile");
-        JsonNode account = payload.path("account");
-        if (!account.isObject() && payload != json) {
-            account = json.path("account");
-        }
-        boolean profilePresent = profile.isObject();
-        boolean accountPresent = account.isObject();
-        String userId = valueOrEmpty(profilePresent ? profile.path("userId").asString(null) : null);
-        String nickname = valueOrEmpty(profilePresent ? profile.path("nickname").asString(null) : null);
-        String avatarUrl = valueOrEmpty(profilePresent ? profile.path("avatarUrl").asString(null) : null);
-        if (userId.isBlank() && accountPresent) {
-            userId = valueOrEmpty(account.path("id").asString(null));
-        }
-        if (nickname.isBlank() && accountPresent) {
-            nickname = valueOrEmpty(account.path("userName").asString(null));
-        }
-        boolean vip = (accountPresent && account.path("vipType").asInt() > 0)
-                || (profilePresent && profile.path("vipType").asInt() > 0);
-        return new PlatformUserInfo(
-                MusicPlatform.NETEASE.apiValue(),
-                userId,
-                nickname,
-                avatarUrl,
-                vip
-        );
+        return NeteaseMusicMapper.parseUserInfo(json);
     }
 
     /**
@@ -766,58 +689,6 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
      */
     private boolean enabled() {
         return configService.onlineEnabled() && configService.neteaseEnabled();
-    }
-
-    /**
-     * 解析搜索结果为 DTO。
-     */
-    private OnlineTrackDto parseSearchResult(JsonNode song) {
-        String songId = String.valueOf(song.path("id").asLong());
-        String title = song.path("name").asString(null);
-        if (songId.isBlank() || title == null || title.isBlank()) {
-            return null;
-        }
-        // 解析艺术家列表
-        JsonNode artists = song.path("ar");
-        String artistName = "";
-        if (artists.isArray() && !artists.isEmpty()) {
-            List<String> names = new ArrayList<>();
-            for (int i = 0; i < artists.size(); i++) {
-                String name = artists.get(i).path("name").asString(null);
-                if (name != null && !name.isBlank()) {
-                    names.add(name);
-                }
-            }
-            artistName = String.join(", ", names);
-        }
-        // 解析专辑信息
-        JsonNode album = song.path("al");
-        String albumTitle = "";
-        String coverUrl = null;
-        if (album.isObject()) {
-            albumTitle = album.path("name").asString(null);
-            coverUrl = album.path("picUrl").asString(null);
-        }
-        // 时长（毫秒转秒）
-        Integer durationSeconds = null;
-        long dt = song.path("dt").asLong();
-        if (dt > 0) {
-            durationSeconds = (int) (dt / 1000);
-        }
-        Map<String, Object> extra = new LinkedHashMap<>();
-        extra.put("albumId", album.isObject() ? album.path("id").asLong() : null);
-        return new OnlineTrackDto(
-                "netease",
-                songId,
-                title,
-                artistName,
-                albumTitle,
-                coverUrl,
-                durationSeconds,
-                null,
-                extra,
-                thumbnailUrl(coverUrl)
-        );
     }
 
     /**
@@ -928,102 +799,23 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
     }
 
     private String responseCookie(HttpResponse<String> response) {
-        Map<String, String> cookies = new LinkedHashMap<>();
-        for (String setCookie : response.headers().allValues("Set-Cookie")) {
-            int separator = setCookie.indexOf(';');
-            String pair = separator < 0 ? setCookie : setCookie.substring(0, separator);
-            putCookiePair(cookies, pair);
-        }
-        return String.join("; ", cookies.values());
+        return NeteaseMusicMapper.responseCookies(response.headers().allValues("Set-Cookie"));
     }
 
     String normalizeCookieHeader(String rawCookie) {
-        if (rawCookie == null || rawCookie.isBlank()) {
-            return "";
-        }
-        Map<String, String> cookies = new LinkedHashMap<>();
-        for (String segment : rawCookie.split(";")) {
-            putCookiePair(cookies, segment);
-        }
-        return String.join("; ", cookies.values());
+        return NeteaseMusicMapper.normalizeCookieHeader(rawCookie);
     }
 
-    private String mergeCookieHeaders(String first, String second) {
-        return normalizeCookieHeader(valueOrEmpty(first) + ";" + valueOrEmpty(second));
-    }
-
-    private void putCookiePair(Map<String, String> cookies, String rawPair) {
-        String pair = rawPair == null ? "" : rawPair.trim();
-        int separator = pair.indexOf('=');
-        if (separator <= 0 || separator == pair.length() - 1) {
-            return;
-        }
-        String name = pair.substring(0, separator).trim();
-        if (COOKIE_ATTRIBUTE_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
-            return;
-        }
-        String value = pair.substring(separator + 1).trim();
-        cookies.put(name, name + "=" + value);
-    }
-
-    /**
-     * 网易云图片 CDN 通过 paramSize 提供缩放位图，列表缩略位因此不必下载原图。
-     *
-     * @param coverUrl 原始封面地址
-     * @return 缩略图地址；地址为空或已带尺寸参数时原样返回
-     */
     static String thumbnailUrl(String coverUrl) {
-        if (coverUrl == null || coverUrl.isBlank() || coverUrl.contains(PARAM_SIZE_KEY)) {
-            return coverUrl;
-        }
-        return coverUrl
-                + (coverUrl.contains("?") ? "&" : "?")
-                + PARAM_SIZE_KEY
-                + "="
-                + THUMBNAIL_SIZE;
+        return NeteaseMusicMapper.thumbnailUrl(coverUrl);
     }
 
     OnlinePlaylistDto parsePlaylist(JsonNode playlist) {
-        if (playlist == null) {
-            return null;
-        }
-        String playlistId = playlist.path("id").asString(null);
-        String name = playlist.path("name").asString(null);
-        if (playlistId == null || playlistId.isBlank() || name == null || name.isBlank()) {
-            return null;
-        }
-        JsonNode creator = playlist.path("creator");
-        boolean creatorPresent = creator.isObject();
-        Map<String, Object> extra = new LinkedHashMap<>();
-        if (creatorPresent) {
-            extra.put("creatorUserId", creator.path("userId").asString(null));
-        }
-        return new OnlinePlaylistDto(
-                MusicPlatform.NETEASE.apiValue(),
-                playlistId,
-                name,
-                playlist.path("description").asString(null),
-                playlist.path("coverImgUrl").asString(null),
-                playlist.hasNonNull("trackCount") ? playlist.path("trackCount").asInt() : null,
-                creatorPresent ? creator.path("nickname").asString(null) : null,
-                playlist.path("subscribed").asBoolean(),
-                extra,
-                thumbnailUrl(playlist.path("coverImgUrl").asString(null))
-        );
+        return NeteaseMusicMapper.parsePlaylist(playlist);
     }
 
     List<OnlineTrackDto> parseDailyRecommendedTracks(JsonNode payload) {
-        JsonNode data = payload == null ? null : payload.path("data");
-        JsonNode songs = data == null ? null : data.path("dailySongs");
-        List<OnlineTrackDto> tracks = parseSongs(songs);
-        List<OnlineTrackDto> deduplicated = new ArrayList<>();
-        Set<String> seenSongIds = new HashSet<>();
-        for (OnlineTrackDto track : tracks) {
-            if (track.songId() != null && seenSongIds.add(track.songId())) {
-                deduplicated.add(track);
-            }
-        }
-        return List.copyOf(deduplicated);
+        return NeteaseMusicMapper.parseDailyRecommendedTracks(payload);
     }
 
     private void handleExpiredCredential(
@@ -1064,17 +856,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
     }
 
     List<OnlineTrackDto> parseSongs(JsonNode songs) {
-        if (songs == null || !songs.isArray() || songs.isEmpty()) {
-            return List.of();
-        }
-        List<OnlineTrackDto> results = new ArrayList<>();
-        for (int index = 0; index < songs.size(); index++) {
-            OnlineTrackDto track = parseSearchResult(songs.get(index));
-            if (track != null) {
-                results.add(track);
-            }
-        }
-        return results;
+        return NeteaseMusicMapper.parseSongs(songs);
     }
 
     private String cookie(UUID ownerUserId) {
@@ -1088,19 +870,19 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
      */
     private String preparePlaybackCookie(UUID ownerUserId) throws IOException, InterruptedException {
         MusicPlatformCredential credential = credential(ownerUserId);
-        String playbackCookie = mergeCookieHeaders(
+        String playbackCookie = NeteaseMusicMapper.mergeCookieHeaders(
                 credential == null ? null : credential.cookie(),
                 "os=pc"
         );
         if (credential == null
-                || (hasCookie(playbackCookie, "NMTID") && hasCookie(playbackCookie, "__csrf"))) {
+                || (NeteaseMusicMapper.hasCookie(playbackCookie, "NMTID") && NeteaseMusicMapper.hasCookie(playbackCookie, "__csrf"))) {
             return playbackCookie;
         }
         NeteaseApiResponse statusResponse = request(
                 "/login/status?timestamp=" + System.currentTimeMillis(),
                 playbackCookie
         );
-        String refreshedCookie = mergeCookieHeaders(playbackCookie, statusResponse.cookie());
+        String refreshedCookie = NeteaseMusicMapper.mergeCookieHeaders(playbackCookie, statusResponse.cookie());
         if (!statusResponse.cookie().isBlank() && !refreshedCookie.equals(playbackCookie)) {
             credentialService.save(
                     ownerUserId,
@@ -1110,19 +892,6 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             );
         }
         return refreshedCookie;
-    }
-
-    private boolean hasCookie(String cookieHeader, String name) {
-        if (cookieHeader == null || cookieHeader.isBlank()) {
-            return false;
-        }
-        for (String segment : cookieHeader.split(";")) {
-            int separator = segment.indexOf('=');
-            if (separator > 0 && name.equals(segment.substring(0, separator).trim())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private MusicPlatformCredential credential(UUID ownerUserId) {
@@ -1154,18 +923,6 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             }
         }
         return credential;
-    }
-
-    private PlatformUserInfo emptyUserInfo() {
-        return new PlatformUserInfo(MusicPlatform.NETEASE.apiValue(), "", "", "", false);
-    }
-
-    private PlatformUserInfo fallbackUserInfo() {
-        return new PlatformUserInfo(MusicPlatform.NETEASE.apiValue(), "", "网易云账号", "", false);
-    }
-
-    private String valueOrEmpty(String value) {
-        return value == null ? "" : value;
     }
 
     private record NeteaseApiResponse(JsonNode body, String cookie) {

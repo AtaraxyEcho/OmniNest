@@ -183,9 +183,7 @@ class _DesktopPermissionCheckRow extends StatelessWidget {
                     const SizedBox(width: 10),
                     Text(
                       item.code,
-                      style: DesktopType.mono(
-                        checked ? skin.text : skin.text2,
-                      ),
+                      style: DesktopType.mono(checked ? skin.text : skin.text2),
                     ),
                     if (item.name.isNotEmpty) ...[
                       const SizedBox(width: 8),
@@ -297,9 +295,7 @@ class _DesktopRolePermissionDrawerState
   void _syncSharedDraft(List<AdminSharedSpacePermission> items) {
     if (_sharedDraft != null) return;
     final found =
-        items
-            .where((item) => item.roleCode == widget.role.code)
-            .firstOrNull;
+        items.where((item) => item.roleCode == widget.role.code).firstOrNull;
     if (found != null) {
       _sharedOriginal = found;
       _sharedDraft = found;

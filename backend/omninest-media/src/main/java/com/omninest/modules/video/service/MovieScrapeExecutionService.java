@@ -149,14 +149,16 @@ public class MovieScrapeExecutionService {
             return;
         }
         ScrapeCandidateDto candidate = candidateOpt.get();
-        transactionTemplate.executeWithoutResult(status -> finishMatched(event, item, candidate));
+        // 两段短事务与中间 HTTP 资产下载由 finishMatched 内部显式切分，外层不再套长事务占用连接池。
+        finishMatched(event, item, candidate);
     }
 
     private void finishUnmatched(MediaScrapeRequestedEvent event, MediaVideoItem item, FileNameGuess guess) {
         log.warn("未匹配到元数据: taskId={}, title={}, year={}", event.taskId(), guess.title(), guess.year());
-        item.setMetadataStatus(MetadataStatus.FAILED.getValue());
-        videoItemRepository.save(item);
-        recordVideoUpdated(item.getOwnerUserId(), item, SyncAction.FAILED);
+        MediaVideoItem txItem = reloadVideoItem(item);
+        txItem.setMetadataStatus(MetadataStatus.FAILED.getValue());
+        MediaVideoItem saved = saveVideoItem(txItem);
+        recordVideoUpdated(saved.getOwnerUserId(), saved, SyncAction.FAILED);
         taskRecordService.markFailed(event.taskId(), "没有匹配到元数据");
         // 发送刮削失败通知
         notificationService.notifyOrLog(event.ownerUserId(), "TASK_FAILED",
@@ -167,9 +169,10 @@ public class MovieScrapeExecutionService {
     /** 提供器不可达时的收尾：失败原因指向网络，不写成「未匹配到元数据」。 */
     private void finishUnavailable(MediaScrapeRequestedEvent event, MediaVideoItem item, String providerName) {
         String reason = "无法连接 " + providerName + "，请检查服务器网络与代理设置";
-        item.setMetadataStatus(MetadataStatus.FAILED.getValue());
-        videoItemRepository.save(item);
-        recordVideoUpdated(item.getOwnerUserId(), item, SyncAction.FAILED);
+        MediaVideoItem txItem = reloadVideoItem(item);
+        txItem.setMetadataStatus(MetadataStatus.FAILED.getValue());
+        MediaVideoItem saved = saveVideoItem(txItem);
+        recordVideoUpdated(saved.getOwnerUserId(), saved, SyncAction.FAILED);
         taskRecordService.markFailed(event.taskId(), reason);
         notificationService.notifyOrLog(event.ownerUserId(), "TASK_FAILED",
                 "视频刮削失败", reason,
@@ -184,29 +187,72 @@ public class MovieScrapeExecutionService {
                 candidate.originalTitle(), candidate.runtimeMinutes());
 
         boolean isEpisode = MediaType.EPISODE.getValue().equals(item.getMediaType());
-        ScrapeAssetPlan plan = transactionTemplate.execute(status -> isEpisode
-                ? prepareEpisodeTargets(item, candidate)
-                : prepareMovieTargets(item, candidate));
+        ScrapeAssetPlan plan = transactionTemplate.execute(status -> {
+            MediaVideoItem txItem = reloadVideoItem(item);
+            return isEpisode
+                    ? prepareEpisodeTargets(txItem, candidate)
+                    : prepareMovieTargets(txItem, candidate);
+        });
 
         // 海报下载是长网络 IO，必须落在两次短事务之间，避免占死 Worker 的小连接池。
         ScrapeAssetRefs refs = fetchAssetRefs(plan, candidate);
 
-        transactionTemplate.executeWithoutResult(status -> {
+        MediaVideoItem completedItem = transactionTemplate.execute(status -> {
             applyAssetRefs(plan, refs);
-            // 文件级信息仍写入 video_item
+            // 文件级信息仍写入 video_item；按主键重读最新行避免跨短事务或并发写入携带旧 @Version。
             fileLifecycleGuard.requireReadable(event.ownerUserId(), event.fileNodeId());
-            videoItemRepository.save(item);
-            applicationEventPublisher.publishEvent(new VideoProbeEvent(item));
+            MediaVideoItem txItem = reloadVideoItem(item);
+            applyItemTargets(txItem, plan);
+            MediaVideoItem saved = saveVideoItem(txItem);
+            applicationEventPublisher.publishEvent(new VideoProbeEvent(saved.getId()));
             taskRecordService.markCompleted(event.taskId(), resultMap("元数据刮削完成", candidate));
-            recordVideoUpdated(item.getOwnerUserId(), item, SyncAction.UPDATED);
+            recordVideoUpdated(saved.getOwnerUserId(), saved, SyncAction.UPDATED);
+            return saved;
         });
+        MediaVideoItem finalItem = completedItem != null ? completedItem : item;
 
         log.info("刮削完成: taskId={}, itemId={}, mediaType={}, provider={}",
-                event.taskId(), item.getId(), item.getMediaType(), candidate.provider());
+                event.taskId(), finalItem.getId(), finalItem.getMediaType(), candidate.provider());
         // 发送刮削完成通知
         notificationService.notifyOrLog(event.ownerUserId(), "TASK_COMPLETED",
                 "视频刮削完成", "《" + candidate.title() + "》元数据已更新",
-                Map.of("taskId", event.taskId().toString(), "itemId", item.getId().toString()));
+                Map.of("taskId", event.taskId().toString(), "itemId", finalItem.getId().toString()));
+    }
+
+    private MediaVideoItem reloadVideoItem(MediaVideoItem fallback) {
+        if (fallback.getId() == null) {
+            return fallback;
+        }
+        return videoItemRepository.findById(fallback.getId()).orElse(fallback);
+    }
+
+    private MediaVideoItem saveVideoItem(MediaVideoItem item) {
+        MediaVideoItem saved = videoItemRepository.save(item);
+        return saved != null ? saved : item;
+    }
+
+    private void applyItemTargets(MediaVideoItem item, ScrapeAssetPlan plan) {
+        if (plan == null) {
+            return;
+        }
+        if (plan.movieId() != null) {
+            item.setMovieId(plan.movieId());
+        }
+        if (plan.seriesId() != null) {
+            item.setSeriesId(plan.seriesId());
+        }
+        if (plan.seasonId() != null) {
+            item.setSeasonId(plan.seasonId());
+        }
+        if (plan.episodeId() != null) {
+            item.setEpisodeId(plan.episodeId());
+        }
+        if (plan.metadataStatus() != null) {
+            item.setMetadataStatus(plan.metadataStatus());
+        }
+        if ((item.getVersionLabel() == null || item.getVersionLabel().isBlank()) && plan.versionLabel() != null) {
+            item.setVersionLabel(plan.versionLabel());
+        }
     }
 
     /**
@@ -341,7 +387,13 @@ public class MovieScrapeExecutionService {
             UUID ownerUserId,
             UUID resourceId,
             boolean series,
-            boolean requireAssets
+            boolean requireAssets,
+            UUID movieId,
+            UUID seriesId,
+            UUID seasonId,
+            UUID episodeId,
+            String metadataStatus,
+            String versionLabel
     ) {
     }
 
@@ -371,6 +423,18 @@ public class MovieScrapeExecutionService {
                 item.getVersion(),
                 Map.of("metadataStatus", item.getMetadataStatus())
         );
+        if (MediaType.EPISODE.getValue().equals(item.getMediaType()) && item.getSeriesId() != null) {
+            // 剧集按单集触发刮削时须同步广播系列失效事件，避免详情页仍展示旧海报与待识别状态。
+            syncEventService.record(
+                    ownerUserId,
+                    SyncScope.VIDEO,
+                    "VIDEO_SERIES",
+                    item.getSeriesId().toString(),
+                    action,
+                    null,
+                    Map.of("metadataStatus", item.getMetadataStatus())
+            );
+        }
     }
 
     private ScrapeAssetPlan prepareMovieTargets(MediaVideoItem item, ScrapeCandidateDto candidate) {
@@ -383,12 +447,24 @@ public class MovieScrapeExecutionService {
         movieRepository.save(movie);
 
         // 关联 video_item → movie
+        String versionLabel = (item.getVersionLabel() == null || item.getVersionLabel().isBlank())
+                ? buildVersionLabel(item)
+                : item.getVersionLabel();
         item.setMovieId(movie.getId());
         item.setMetadataStatus(MetadataStatus.MATCHED.getValue());
-        if (item.getVersionLabel() == null || item.getVersionLabel().isBlank()) {
-            item.setVersionLabel(buildVersionLabel(item));
-        }
-        return new ScrapeAssetPlan(item.getOwnerUserId(), movie.getId(), false, true);
+        item.setVersionLabel(versionLabel);
+        return new ScrapeAssetPlan(
+                item.getOwnerUserId(),
+                movie.getId(),
+                false,
+                true,
+                movie.getId(),
+                null,
+                null,
+                null,
+                MetadataStatus.MATCHED.getValue(),
+                versionLabel
+        );
     }
 
     private ScrapeAssetPlan prepareEpisodeTargets(MediaVideoItem item, ScrapeCandidateDto candidate) {
@@ -412,10 +488,12 @@ public class MovieScrapeExecutionService {
         }
 
         // 查找或创建 MediaTvEpisode（带乐观重试）
+        UUID episodeId = item.getEpisodeId();
         if (seasonNumber != null && item.getEpisodeNumber() != null) {
             MediaTvEpisode episode = findOrCreateEpisode(
                     item.getOwnerUserId(), series.getId(), seasonId, seasonNumber, item.getEpisodeNumber());
-            item.setEpisodeId(episode.getId());
+            episodeId = episode.getId();
+            item.setEpisodeId(episodeId);
 
             // 更新季的集数
             updateSeasonEpisodeCount(seasonId, item.getOwnerUserId(), series.getId(), seasonNumber);
@@ -441,11 +519,23 @@ public class MovieScrapeExecutionService {
         if (!otherSeriesItems.isEmpty()) {
             videoItemRepository.saveAll(otherSeriesItems);
         }
+        String versionLabel = (item.getVersionLabel() == null || item.getVersionLabel().isBlank())
+                ? buildVersionLabel(item)
+                : item.getVersionLabel();
         item.setMetadataStatus(MetadataStatus.MATCHED.getValue());
-        if (item.getVersionLabel() == null || item.getVersionLabel().isBlank()) {
-            item.setVersionLabel(buildVersionLabel(item));
-        }
-        return new ScrapeAssetPlan(item.getOwnerUserId(), series.getId(), true, seriesNeedsAssets);
+        item.setVersionLabel(versionLabel);
+        return new ScrapeAssetPlan(
+                item.getOwnerUserId(),
+                series.getId(),
+                true,
+                seriesNeedsAssets,
+                null,
+                series.getId(),
+                seasonId,
+                episodeId,
+                MetadataStatus.MATCHED.getValue(),
+                versionLabel
+        );
     }
 
     private MediaMovie findOrCreateMovie(UUID ownerUserId, ScrapeCandidateDto candidate) {
@@ -564,17 +654,24 @@ public class MovieScrapeExecutionService {
     }
 
     private MediaTvSeason findOrCreateSeason(UUID ownerUserId, UUID seriesId, Integer seasonNumber) {
-        return tvSeasonRepository
-                .findByOwnerUserIdAndSeriesIdAndSeasonNumber(ownerUserId, seriesId, seasonNumber)
-                .orElseGet(() -> {
-                    MediaTvSeason newSeason = new MediaTvSeason();
-                    newSeason.setOwnerUserId(ownerUserId);
-                    newSeason.setSeriesId(seriesId);
-                    newSeason.setSeasonNumber(seasonNumber);
-                    newSeason.setTitle("第 " + seasonNumber + " 季");
-                    newSeason.setEpisodeCount(0);
-                    return tvSeasonRepository.save(newSeason);
-                });
+        try {
+            return tvSeasonRepository
+                    .findByOwnerUserIdAndSeriesIdAndSeasonNumber(ownerUserId, seriesId, seasonNumber)
+                    .orElseGet(() -> {
+                        MediaTvSeason newSeason = new MediaTvSeason();
+                        newSeason.setOwnerUserId(ownerUserId);
+                        newSeason.setSeriesId(seriesId);
+                        newSeason.setSeasonNumber(seasonNumber);
+                        newSeason.setTitle(seasonNumber == 0 ? "特别篇" : "第 " + seasonNumber + " 季");
+                        newSeason.setEpisodeCount(0);
+                        return tvSeasonRepository.save(newSeason);
+                    });
+        } catch (DataIntegrityViolationException e) {
+            return tvSeasonRepository
+                    .findByOwnerUserIdAndSeriesIdAndSeasonNumber(ownerUserId, seriesId, seasonNumber)
+                    .orElseThrow(() -> new IllegalStateException(
+                            "唯一约束冲突后仍无法找到季记录: seriesId=" + seriesId + ", seasonNumber=" + seasonNumber));
+        }
     }
 
     private MediaTvEpisode findOrCreateEpisode(UUID ownerUserId, UUID seriesId, UUID seasonId,

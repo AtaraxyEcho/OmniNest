@@ -33,6 +33,7 @@ class _AlbumDetail extends StatelessWidget {
       0,
       (total, track) => total + (track.durationSeconds ?? 0),
     );
+    final albumCoverUrl = _resolveAlbumCoverUrl(album, tracks);
     return Column(
       key: ValueKey<String>('desktop-music-album-detail-${album.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -53,7 +54,7 @@ class _AlbumDetail extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(DesktopMetrics.radius),
                   child: DesktopCover(
-                    url: album.listCoverUrl,
+                    url: albumCoverUrl,
                     kind: DesktopCoverKind.music,
                     fallbackIcon: DesktopIcons.music,
                     cacheKey: 'desktop-album-detail-${album.id}',

@@ -17,7 +17,6 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
-import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/music_portal.dart';
@@ -169,8 +168,6 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
         (async) => async.asData?.value.continueWatching.length,
       ),
     );
-    final backdropActive = DesktopShellScope.isBackdropActive(context);
-
     final expandedWidth =
         mediumWidth
             ? DesktopMetrics.sidebarMediumWidth
@@ -197,148 +194,180 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
     final pinnedTopGap = compact ? 24.0 : 40.0;
     final densityDuration = DesktopMotion.of(context, DesktopMotion.soft);
 
+    // 宽度单独做 500ms AnimatedContainer；背景色/描边由内层 Container 直读
+    // AnimatedTheme 的 skin，消除深浅切换时侧栏滞后 1s+ 发黑/发白的撕裂感。
     final rail = AnimatedContainer(
       duration: DesktopMotion.of(context, DesktopMotion.sidebar),
       curve: DesktopMotion.ease,
       width: targetWidth,
-      clipBehavior: Clip.hardEdge,
-      decoration: BoxDecoration(
-        color: backdropActive ? skin.bg.withValues(alpha: 0.40) : skin.chrome,
-        border: Border(right: BorderSide(color: skin.line)),
-      ),
-      child: OverflowBox(
-        alignment: Alignment.centerLeft,
-        minWidth: innerWidth + horizontalPad * 2,
-        maxWidth: innerWidth + horizontalPad * 2,
-        child: RepaintBoundary(
-          child: AnimatedContainer(
-            duration: DesktopMotion.of(context, DesktopMotion.sidebar),
-            curve: DesktopMotion.ease,
-            width: innerWidth + horizontalPad * 2,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPad,
-                veryNarrow ? 27 : 36,
-                horizontalPad,
-                0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!veryNarrow)
-                    _SidebarSectionLabel(
-                      label: l10n.desktopSidebarWorkspace,
-                      expanded: expanded,
-                      labelOpacity: _labelOpacity,
-                      topPadding: 0,
-                      bottomPadding: 13,
-                    ),
-                  for (final item in desktopNavItems(l10n))
-                    AnimatedPadding(
-                      duration: densityDuration,
-                      curve: DesktopMotion.ease,
-                      padding: EdgeInsets.only(bottom: groupGap),
-                      child: _SidebarItem(
-                        icon: item.icon,
-                        label: item.label,
-                        shortcut: 'Alt ${item.shortcut}',
-                        active: desktopNavIsActive(widget.path, item.route),
-                        expanded: expanded,
-                        labelOpacity: _labelOpacity,
-                        height: itemHeight,
-                        onTap: () => desktopGo(context, item.route),
-                      ),
-                    ),
-                  if (!veryNarrow) ...[
-                    _SidebarSectionLabel(
-                      label: l10n.desktopPinned,
-                      expanded: expanded,
-                      labelOpacity: _labelOpacity,
-                      topPadding: pinnedTopGap - groupGap,
-                      bottomPadding: 7,
-                    ),
-                    _SidebarItem(
-                      icon: DesktopIcons.music,
-                      label: l10n.desktopMusicTracks,
-                      count: musicTracksCount,
-                      active: false,
-                      expanded: expanded,
-                      labelOpacity: _labelOpacity,
-                      height: subItemHeight,
-                      dense: true,
-                      onTap: () => desktopGo(context, DesktopRoutes.music),
-                    ),
-                    const SizedBox(height: 1),
-                    _SidebarItem(
-                      icon: DesktopIcons.heart,
-                      label: l10n.photosTabFavorites,
-                      count: photoFavCount,
-                      active: false,
-                      expanded: expanded,
-                      labelOpacity: _labelOpacity,
-                      height: subItemHeight,
-                      dense: true,
-                      onTap: () => desktopGo(context, DesktopRoutes.photos),
-                    ),
-                    const SizedBox(height: 1),
-                    _SidebarItem(
-                      icon: DesktopIcons.film,
-                      label: l10n.desktopContinueWatching,
-                      count: continueCount,
-                      active: false,
-                      expanded: expanded,
-                      labelOpacity: _labelOpacity,
-                      height: subItemHeight,
-                      dense: true,
-                      onTap: () => desktopGo(context, DesktopRoutes.movies),
-                    ),
-                  ],
-                  const Spacer(),
-                  if (canAdmin) ...[
-                    _SidebarItem(
-                      icon: DesktopIcons.server,
-                      label: l10n.desktopNavAdmin,
-                      active: desktopNavIsActive(
-                        widget.path,
-                        DesktopRoutes.admin,
-                      ),
-                      expanded: expanded,
-                      labelOpacity: _labelOpacity,
-                      height: itemHeight,
-                      onTap: () => desktopGo(context, DesktopRoutes.admin),
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                  _SidebarItem(
-                    icon: DesktopIcons.settings,
-                    label: l10n.desktopNavSettings,
-                    shortcut: 'Ctrl ,',
-                    active: desktopNavIsActive(
-                      widget.path,
-                      DesktopRoutes.settings,
-                    ),
-                    expanded: expanded,
-                    labelOpacity: _labelOpacity,
-                    height: itemHeight,
-                    onTap: () => desktopGo(context, DesktopRoutes.settings),
+      child: ClipRect(
+        child: Container(
+          decoration: BoxDecoration(
+            color: skin.shellChromeSurface,
+            border: Border(right: BorderSide(color: skin.line)),
+          ),
+          child: OverflowBox(
+            alignment: Alignment.centerLeft,
+            minWidth: innerWidth + horizontalPad * 2,
+            maxWidth: innerWidth + horizontalPad * 2,
+            child: RepaintBoundary(
+              child: AnimatedContainer(
+                duration: DesktopMotion.of(context, DesktopMotion.sidebar),
+                curve: DesktopMotion.ease,
+                width: innerWidth + horizontalPad * 2,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    veryNarrow ? 27 : 36,
+                    horizontalPad,
+                    0,
                   ),
-                  if (!veryNarrow) ...[
-                    const SizedBox(height: 8),
-                    _StorageCard(
-                      expanded: expanded,
-                      labelOpacity: _labelOpacity,
-                      stats: storage,
-                    ),
-                  ],
-                  const SizedBox(height: 100),
-                ],
+                  child: CustomScrollView(
+                    primary: false,
+                    slivers: [
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!veryNarrow)
+                              _SidebarSectionLabel(
+                                label: l10n.desktopSidebarWorkspace,
+                                expanded: expanded,
+                                labelOpacity: _labelOpacity,
+                                topPadding: 0,
+                                bottomPadding: 13,
+                              ),
+                            for (final item in desktopNavItems(l10n))
+                              AnimatedPadding(
+                                duration: densityDuration,
+                                curve: DesktopMotion.ease,
+                                padding: EdgeInsets.only(bottom: groupGap),
+                                child: _SidebarItem(
+                                  icon: item.icon,
+                                  label: item.label,
+                                  shortcut: 'Alt ${item.shortcut}',
+                                  active: desktopNavIsActive(
+                                    widget.path,
+                                    item.route,
+                                  ),
+                                  expanded: expanded,
+                                  labelOpacity: _labelOpacity,
+                                  height: itemHeight,
+                                  onTap: () => desktopGo(context, item.route),
+                                ),
+                              ),
+                            if (!veryNarrow) ...[
+                              _SidebarSectionLabel(
+                                label: l10n.desktopPinned,
+                                expanded: expanded,
+                                labelOpacity: _labelOpacity,
+                                topPadding: pinnedTopGap - groupGap,
+                                bottomPadding: 7,
+                              ),
+                              _SidebarItem(
+                                icon: DesktopIcons.music,
+                                label: l10n.desktopMusicTracks,
+                                count: musicTracksCount,
+                                active: false,
+                                expanded: expanded,
+                                labelOpacity: _labelOpacity,
+                                height: subItemHeight,
+                                dense: true,
+                                onTap:
+                                    () =>
+                                        desktopGo(context, DesktopRoutes.music),
+                              ),
+                              const SizedBox(height: 1),
+                              _SidebarItem(
+                                icon: DesktopIcons.heart,
+                                label: l10n.photosTabFavorites,
+                                count: photoFavCount,
+                                active: false,
+                                expanded: expanded,
+                                labelOpacity: _labelOpacity,
+                                height: subItemHeight,
+                                dense: true,
+                                onTap:
+                                    () => desktopGo(
+                                      context,
+                                      DesktopRoutes.photos,
+                                    ),
+                              ),
+                              const SizedBox(height: 1),
+                              _SidebarItem(
+                                icon: DesktopIcons.film,
+                                label: l10n.desktopContinueWatching,
+                                count: continueCount,
+                                active: false,
+                                expanded: expanded,
+                                labelOpacity: _labelOpacity,
+                                height: subItemHeight,
+                                dense: true,
+                                onTap:
+                                    () => desktopGo(
+                                      context,
+                                      DesktopRoutes.movies,
+                                    ),
+                              ),
+                            ],
+                            const Spacer(),
+                            if (canAdmin) ...[
+                              _SidebarItem(
+                                icon: DesktopIcons.server,
+                                label: l10n.desktopNavAdmin,
+                                active: desktopNavIsActive(
+                                  widget.path,
+                                  DesktopRoutes.admin,
+                                ),
+                                expanded: expanded,
+                                labelOpacity: _labelOpacity,
+                                height: itemHeight,
+                                onTap:
+                                    () =>
+                                        desktopGo(context, DesktopRoutes.admin),
+                              ),
+                              const SizedBox(height: 6),
+                            ],
+                            _SidebarItem(
+                              icon: DesktopIcons.settings,
+                              label: l10n.desktopNavSettings,
+                              shortcut: 'Ctrl ,',
+                              active: desktopNavIsActive(
+                                widget.path,
+                                DesktopRoutes.settings,
+                              ),
+                              expanded: expanded,
+                              labelOpacity: _labelOpacity,
+                              height: itemHeight,
+                              onTap:
+                                  () => desktopGo(
+                                    context,
+                                    DesktopRoutes.settings,
+                                  ),
+                            ),
+                            if (!veryNarrow) ...[
+                              const SizedBox(height: 8),
+                              _StorageCard(
+                                expanded: expanded,
+                                labelOpacity: _labelOpacity,
+                                stats: storage,
+                              ),
+                            ],
+                            const SizedBox(height: 100),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-    return backdropActive
+    return skin.isDark
         ? DesktopGlassSurface(
           borderRadius: BorderRadius.zero,
           blur: 26,
@@ -423,6 +452,8 @@ class _SidebarItem extends StatelessWidget {
             : count != null
             ? '$label ($count)'
             : label;
+    final showShortcut =
+        shortcut != null && MediaQuery.textScalerOf(context).scale(1) <= 1.3;
     final item = Semantics(
       button: true,
       selected: active,
@@ -439,106 +470,98 @@ class _SidebarItem extends StatelessWidget {
                 (context, hovered) => GestureDetector(
                   onTap: onTap,
                   behavior: HitTestBehavior.opaque,
-                  child: AnimatedContainer(
-                    duration: DesktopMotion.of(context, DesktopMotion.soft),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: hovered ? 1.0 : 0.0),
+                    duration: DesktopMotion.of(context, DesktopMotion.fast),
                     curve: DesktopMotion.ease,
-                    height: height,
-                    // 样例 `quiet.css:225-226`：展开与折叠采用完全相同的左内边距，确保图标纹丝不动。
-                    padding: EdgeInsets.fromLTRB(dense ? 12 : 11, 0, 11, 0),
-                    decoration: BoxDecoration(
-                      color:
+                    builder: (context, hoverT, _) {
+                      final bgColor =
                           active
                               ? skin.raise2
-                              : hovered
-                              ? skin.raise
-                              : Colors.transparent,
-                      borderRadius: BorderRadius.circular(
-                        DesktopMetrics.radiusNav,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        TweenAnimationBuilder<Color?>(
-                          tween: ColorTween(
-                            end:
-                                active
-                                    ? skin.accent
-                                    : hovered
-                                    ? skin.text
-                                    : skin.text2,
+                              : Color.lerp(
+                                Colors.transparent,
+                                skin.raise,
+                                hoverT,
+                              )!;
+                      final iconColor =
+                          active
+                              ? skin.accent
+                              : Color.lerp(skin.text2, skin.text, hoverT)!;
+                      return AnimatedContainer(
+                        duration: DesktopMotion.of(context, DesktopMotion.soft),
+                        curve: DesktopMotion.ease,
+                        height: height,
+                        // 样例 `quiet.css:225-226`：展开与折叠采用完全相同的左内边距，确保图标纹丝不动。
+                        padding: EdgeInsets.fromLTRB(dense ? 12 : 11, 0, 11, 0),
+                        decoration: BoxDecoration(
+                          color: bgColor,
+                          borderRadius: BorderRadius.circular(
+                            DesktopMetrics.radiusNav,
                           ),
-                          duration: DesktopMotion.of(
-                            context,
-                            DesktopMotion.fast,
-                          ),
-                          curve: DesktopMotion.ease,
-                          builder:
-                              (context, color, _) => Icon(
-                                icon,
-                                size: dense ? 16 : DesktopMetrics.iconMedium,
-                                color:
-                                    color ??
-                                    (active
-                                        ? skin.accent
-                                        : hovered
-                                        ? skin.text
-                                        : skin.text2),
-                              ),
                         ),
-                        Expanded(
-                          child: FadeTransition(
-                            opacity: labelOpacity,
-                            alwaysIncludeSemantics: true,
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 12),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      label,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.fade,
-                                      style:
-                                          dense
-                                              ? DesktopType.navSub(
-                                                active
-                                                    ? skin.accent
-                                                    : hovered
-                                                    ? skin.text
-                                                    : skin.text2,
-                                              )
-                                              : DesktopType.navItem(
-                                                active
-                                                    ? skin.accent
-                                                    : hovered
-                                                    ? skin.text
-                                                    : skin.text2,
-                                              ),
-                                    ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              icon,
+                              size: dense ? 16 : DesktopMetrics.iconMedium,
+                              color: iconColor,
+                            ),
+                            Expanded(
+                              child: FadeTransition(
+                                opacity: labelOpacity,
+                                alwaysIncludeSemantics: true,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 12),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          label,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.fade,
+                                          style:
+                                              dense
+                                                  ? DesktopType.navSub(
+                                                    active
+                                                        ? skin.accent
+                                                        : hovered
+                                                        ? skin.text
+                                                        : skin.text2,
+                                                  )
+                                                  : DesktopType.navItem(
+                                                    active
+                                                        ? skin.accent
+                                                        : hovered
+                                                        ? skin.text
+                                                        : skin.text2,
+                                                  ),
+                                        ),
+                                      ),
+                                      if (showShortcut) ...[
+                                        const SizedBox(width: 8),
+                                        Opacity(
+                                          opacity: hovered ? 0.8 : 0,
+                                          alwaysIncludeSemantics: true,
+                                          child: DesktopKbd(shortcut!),
+                                        ),
+                                      ],
+                                      if (count != null) ...[
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '$count',
+                                          style: DesktopType.micro(skin.text3),
+                                        ),
+                                      ],
+                                    ],
                                   ),
-                                  if (shortcut != null) ...[
-                                    const SizedBox(width: 8),
-                                    Opacity(
-                                      opacity: hovered ? 0.8 : 0,
-                                      alwaysIncludeSemantics: true,
-                                      child: DesktopKbd(shortcut!),
-                                    ),
-                                  ],
-                                  if (count != null) ...[
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '$count',
-                                      style: DesktopType.micro(skin.text3),
-                                    ),
-                                  ],
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
                 ),
           ),

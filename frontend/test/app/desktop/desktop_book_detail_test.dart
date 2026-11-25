@@ -365,4 +365,49 @@ void main() {
     expect(find.text('A title is required'), findsNothing);
     expect(save().onPressed, isNotNull);
   });
+
+  testWidgets('桌面书籍详情移除按钮使用 dangerGhost 红色反馈变体', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          readerItemDetailProvider.overrideWith((ref, id) async => _detail),
+          parsedBookProvider.overrideWith((ref, id) async => _parsedBook),
+          readerItemAnnotationsProvider.overrideWith(
+            (ref, id) async => const <ReaderAnnotation>[],
+          ),
+          readerItemBookmarksProvider.overrideWith(
+            (ref, id) async => const <ReaderBookmark>[],
+          ),
+          readerStatsOverviewProvider.overrideWith(
+            (ref) async => const ReaderStatsOverview(
+              dailyMinutes: [],
+              completedCount: 0,
+              inProgressCount: 1,
+              totalItems: 1,
+              inProgressItems: [],
+            ),
+          ),
+        ],
+        child: wrapDesktop(
+          const DesktopShellScope(
+            hosted: true,
+            child: DesktopBookDetailPage(itemId: 'b-1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final removeButton = tester.widget<DesktopButton>(
+      find.widgetWithText(DesktopButton, 'Remove'),
+    );
+    expect(removeButton.variant, DesktopButtonVariant.dangerGhost);
+  });
 }

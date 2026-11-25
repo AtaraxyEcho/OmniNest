@@ -3,6 +3,7 @@ import 'dart:ui' show PathMetric;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +23,7 @@ import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/files/presentation/widgets/media_import_button.dart'
     show mediaImportFilePickerProvider;
+import 'package:omninest/platform/browser_file_drop_target.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
 part 'desktop_media_import_dialog_parts.dart';
@@ -473,14 +475,18 @@ class _DesktopMediaImportDialogState
 
   Future<void> _handleDroppedItems(List<DropItem> items) async {
     if (items.isEmpty) return;
+    await _handleDroppedFiles(await expandDroppedItems(items));
+  }
+
+  Future<void> _handleDroppedFiles(List<XFile> files) async {
+    if (!mounted || files.isEmpty) return;
     setState(() {
       _dragOver = false;
       _scanningDrop = true;
     });
     try {
-      final expanded = await expandDroppedItems(items);
       if (!mounted) return;
-      await _ingestDeviceFiles(expanded);
+      await _ingestDeviceFiles(files);
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
@@ -603,21 +609,29 @@ class _DesktopMediaImportDialogState
               ),
               const SizedBox(height: 10),
               Text(
-                _scanningDrop
-                    ? (isZh
-                        ? '正在扫描拖入的文件与文件夹…'
-                        : 'Scanning dropped files and folders…')
-                    : (isZh ? '拖拽文件或文件夹到此处' : 'Drop files or folders here'),
+                kIsWeb
+                    ? (_scanningDrop
+                        ? l10n.filesImportScanning
+                        : l10n.filesDropToUpload)
+                    : (_scanningDrop
+                        ? (isZh
+                            ? '正在扫描拖入的文件与文件夹…'
+                            : 'Scanning dropped files and folders…')
+                        : (isZh
+                            ? '拖拽文件或文件夹到此处'
+                            : 'Drop files or folders here')),
                 style: DesktopType.denseStrong(skin.text),
               ),
-              const SizedBox(height: 4),
-              Text(
-                isZh
-                    ? '支持递归扫描子文件夹 · 格式：$_supportedTypesSummary'
-                    : 'Scans subfolders recursively · Formats: $_supportedTypesSummary',
-                textAlign: TextAlign.center,
-                style: DesktopType.caption(skin.text3),
-              ),
+              if (!kIsWeb) ...[
+                const SizedBox(height: 4),
+                Text(
+                  isZh
+                      ? '支持递归扫描子文件夹 · 格式：$_supportedTypesSummary'
+                      : 'Scans subfolders recursively · Formats: $_supportedTypesSummary',
+                  textAlign: TextAlign.center,
+                  style: DesktopType.caption(skin.text3),
+                ),
+              ],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 10,
@@ -631,12 +645,13 @@ class _DesktopMediaImportDialogState
                     onPressed:
                         _scanningDrop ? null : () => _chooseDeviceFiles(l10n),
                   ),
-                  DesktopButton(
-                    label: isZh ? '选择文件夹' : 'Choose folder',
-                    icon: DesktopIcons.folder,
-                    variant: DesktopButtonVariant.ghost,
-                    onPressed: _scanningDrop ? null : _chooseDeviceFolder,
-                  ),
+                  if (!kIsWeb)
+                    DesktopButton(
+                      label: isZh ? '选择文件夹' : 'Choose folder',
+                      icon: DesktopIcons.folder,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed: _scanningDrop ? null : _chooseDeviceFolder,
+                    ),
                 ],
               ),
             ],
@@ -644,6 +659,16 @@ class _DesktopMediaImportDialogState
         ),
       ),
     );
+    if (kIsWeb) {
+      return BrowserFileDropTarget(
+        enabled: !_scanningDrop,
+        onFilesDropped: _handleDroppedFiles,
+        onDragChanged: (value) {
+          if (mounted && _dragOver != value) setState(() => _dragOver = value);
+        },
+        child: zone,
+      );
+    }
     if (!PlatformCapabilities.current().supportsDragAndDropUpload) {
       return zone;
     }

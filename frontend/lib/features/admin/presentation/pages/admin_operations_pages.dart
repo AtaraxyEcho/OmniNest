@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
-import 'package:omninest/app/providers.dart' show apiClientProvider;
 import 'package:omninest/features/music/music_portal.dart'
     show musicCenterControllerProvider;
 import 'package:omninest/features/photos/photo_dashboard.dart'
@@ -31,6 +30,7 @@ import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
 import 'package:omninest/features/admin/application/admin_console_controller.dart';
 import 'package:omninest/features/admin/domain/admin_console_summary.dart';
+import 'package:omninest/features/admin/domain/admin_section.dart';
 import 'package:omninest/features/admin/domain/admin_operations.dart';
 import 'package:omninest/features/admin/domain/admin_ops_view.dart';
 import 'package:omninest/features/admin/domain/admin_paging.dart';
@@ -41,6 +41,7 @@ import 'package:omninest/features/admin/presentation/widgets/admin_redesign_comp
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
+import 'package:omninest/app/desktop/widgets/desktop_option_cards.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_operations_system_logs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
@@ -144,7 +145,7 @@ class _PageEntranceState extends State<_PageEntrance>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(duration: MotionToken.stagger, vsync: this);
+    _ctrl = AnimationController(duration: MotionToken.normal, vsync: this);
   }
 
   @override
@@ -192,7 +193,7 @@ class _PageEntranceState extends State<_PageEntrance>
       alwaysIncludeSemantics: true,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: MotionToken.slideContent,
+          begin: MotionToken.slideDesktop,
           end: Offset.zero,
         ).animate(curve),
         child: child,

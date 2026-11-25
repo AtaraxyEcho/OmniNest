@@ -183,7 +183,7 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
           hint: '${item.year} · ${item.genres.join(' / ')}',
           icon: DesktopIcons.film,
           imageUrl: item.posterImageUrl,
-          run: () => desktopPush(context, DesktopRoutes.movieDetail(item.id)),
+          run: () => desktopPush(context, movieDetailRoute(item)),
         ),
       );
     }

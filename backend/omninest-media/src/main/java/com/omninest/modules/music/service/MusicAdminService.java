@@ -5,7 +5,6 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.security.Permissions;
 import com.omninest.modules.media.domain.MetadataStatus;
 import com.omninest.modules.file.domain.FileTypeCategories;
-import com.omninest.modules.file.domain.NodeType;
 import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.messaging.QueueNames;
@@ -30,6 +29,9 @@ import com.omninest.modules.music.event.MusicScanEvent;
 import com.omninest.modules.music.dto.MusicDtos.MusicScanJobDto;
 import com.omninest.modules.music.dto.MusicDtos.MusicTrackDto;
 import com.omninest.modules.music.dto.MusicDtos.UpdateMusicTrackRequest;
+import com.omninest.modules.music.service.MusicMetadataParser.MusicFileNameGuess;
+import com.omninest.modules.music.service.MusicMetadataParser.SidecarLyricFiles;
+import com.omninest.modules.music.service.MusicMetadataParser.SidecarLyricMatch;
 import com.omninest.modules.music.repository.MusicAlbumRepository;
 import com.omninest.modules.music.repository.MusicArtistRepository;
 import com.omninest.modules.music.repository.MusicScanJobRepository;
@@ -62,7 +64,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -327,7 +328,7 @@ public class MusicAdminService {
         private void processPage(List<FileDescriptor> page) {
             scannedCandidates += page.size();
             List<FileDescriptor> audioFiles = page.stream()
-                    .filter(MusicAdminService.this::isAudioFile)
+                    .filter(MusicMetadataParser::isAudioFile)
                     .toList();
             // 预取按固定小批推进：一页 500 条若一次性预取，内嵌封面与标签会同时驻留内存。
             int chunkSize = Math.max(1, scanPrefetchBatchSize);
@@ -396,7 +397,7 @@ public class MusicAdminService {
             UUID ownerUserId
     ) {
         for (FileDescriptor node : shared ? filterViewable(candidates, ownerUserId) : candidates) {
-            SidecarLyricMatch match = matchSidecarLyric(node);
+            SidecarLyricMatch match = MusicMetadataParser.matchSidecarLyric(node);
             if (match == null) {
                 continue;
             }
@@ -644,10 +645,10 @@ public class MusicAdminService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "文件不存在"));
         UUID catalogOwnerId = catalogOwnerId(file, ownerUserId);
         // 查找同目录同名外挂歌词（.lrc / .zh.lrc / .tlyric.lrc / .yrc / .elrc / .krc）
-        String baseName = titleFromFileName(file.name()).toLowerCase(Locale.ROOT);
+        String baseName = MusicMetadataParser.titleFromFileName(file.name()).toLowerCase(Locale.ROOT);
         SidecarLyricFiles sidecarLyrics = SidecarLyricFiles.EMPTY;
         for (FileDescriptor sibling : fileMetadataQueryService.listOwnedActiveChildren(catalogOwnerId, file.parentId())) {
-            SidecarLyricMatch match = matchSidecarLyric(sibling);
+            SidecarLyricMatch match = MusicMetadataParser.matchSidecarLyric(sibling);
             if (match != null && match.baseNameLower().equals(baseName)) {
                 sidecarLyrics = sidecarLyrics.merge(match.kind(), sibling);
             }
@@ -701,7 +702,7 @@ public class MusicAdminService {
                 && MetadataStatus.MANUAL.getValue().equals(existingTrack.get().getMetadataStatus())) {
             MusicTrack manualTrack = existingTrack.get();
             manualTrack.setFileSize(file.sizeBytes());
-            manualTrack.setFormat(formatFromFileName(file.name()));
+            manualTrack.setFormat(MusicMetadataParser.formatFromFileName(file.name()));
             trackRepository.save(manualTrack);
             return;
         }
@@ -718,10 +719,10 @@ public class MusicAdminService {
         UUID previousAlbumId = track.getAlbumId();
 
         // 文件名解析兜底：当 ID3/Vorbis 标签缺失时，从文件名提取 title/artist/album
-        MusicFileNameGuess fileNameGuess = parseFileName(file.name());
-        String title = firstText(metadata.title(), firstText(fileNameGuess.title(), titleFromFileName(file.name())));
-        String artistName = firstText(metadata.artistName(), firstText(fileNameGuess.artistName(), "Unknown Artist"));
-        String albumTitle = firstText(metadata.albumTitle(), firstText(fileNameGuess.albumTitle(), "Unknown Album"));
+        MusicFileNameGuess fileNameGuess = MusicMetadataParser.parseFileName(file.name());
+        String title = MusicMetadataParser.firstText(metadata.title(), MusicMetadataParser.firstText(fileNameGuess.title(), MusicMetadataParser.titleFromFileName(file.name())));
+        String artistName = MusicMetadataParser.firstText(metadata.artistName(), MusicMetadataParser.firstText(fileNameGuess.artistName(), "Unknown Artist"));
+        String albumTitle = MusicMetadataParser.firstText(metadata.albumTitle(), MusicMetadataParser.firstText(fileNameGuess.albumTitle(), "Unknown Album"));
         MusicArtist artist = artist(catalogOwnerId, artistName);
         MusicAlbum album = album(catalogOwnerId, albumTitle, artistName);
         track.setTitle(title);
@@ -729,16 +730,16 @@ public class MusicAdminService {
         track.setAlbumTitle(albumTitle);
         track.setGenre(metadata.genre());
         track.setLyricsRaw(lyricsRaw);
-        track.setLyricsTranslation(hasText(lyricsTranslation) ? lyricsTranslation : null);
-        track.setLyricsWords(hasText(lyricsWords) ? lyricsWords : null);
-        track.setTrackNumber(parseNullableInt(metadata.trackNumber()));
-        track.setDiscNumber(parseNullableInt(metadata.discNumber()));
+        track.setLyricsTranslation(MusicMetadataParser.hasText(lyricsTranslation) ? lyricsTranslation : null);
+        track.setLyricsWords(MusicMetadataParser.hasText(lyricsWords) ? lyricsWords : null);
+        track.setTrackNumber(MusicMetadataParser.parseNullableInt(metadata.trackNumber()));
+        track.setDiscNumber(MusicMetadataParser.parseNullableInt(metadata.discNumber()));
         track.setBitrate(metadata.bitrate());
         track.setSampleRate(metadata.sampleRate());
         applyDuration(track, metadata);
         track.setArtistId(artist.getId());
         track.setAlbumId(album.getId());
-        track.setFormat(formatFromFileName(file.name()));
+        track.setFormat(MusicMetadataParser.formatFromFileName(file.name()));
         track.setFileSize(file.sizeBytes());
         track.getProviderMetadata().put("title", title);
         track.getProviderMetadata().put("artistName", artistName);
@@ -752,7 +753,7 @@ public class MusicAdminService {
             track.getProviderMetadata().put("discNumber", metadata.discNumber());
         }
         applyPrefetchedCover(track, prefetched);
-        track.setMetadataStatus(metadata.hasAnyValue() || hasText(lyricsRaw) || hasText(lyricsWords) ? MetadataStatus.MATCHED.getValue() : MetadataStatus.PENDING.getValue());
+        track.setMetadataStatus(metadata.hasAnyValue() || MusicMetadataParser.hasText(lyricsRaw) || MusicMetadataParser.hasText(lyricsWords) ? MetadataStatus.MATCHED.getValue() : MetadataStatus.PENDING.getValue());
         trackRepository.save(track);
         catalogService.refreshStatistics(catalogOwnerId, previousArtistId, previousAlbumId, track);
     }
@@ -773,7 +774,7 @@ public class MusicAdminService {
         return prefetchAudio(
                 file,
                 scannerUserId,
-                lyricFilesByBasePath.getOrDefault(basePathKey(file.normalizedPath()), SidecarLyricFiles.EMPTY),
+                lyricFilesByBasePath.getOrDefault(MusicMetadataParser.basePathKey(file.normalizedPath()), SidecarLyricFiles.EMPTY),
                 ioPermits);
     }
 
@@ -790,7 +791,7 @@ public class MusicAdminService {
         try {
             SidecarLyricFiles bundle = sidecarLyrics == null ? SidecarLyricFiles.EMPTY : sidecarLyrics;
             MusicMetadataExtractor.Metadata metadata = extractMetadata(file);
-            String lyricsRaw = firstText(metadata.lyricsRaw(), readTextObject(bundle.rawFile()));
+            String lyricsRaw = MusicMetadataParser.firstText(metadata.lyricsRaw(), readTextObject(bundle.rawFile()));
             String lyricsTranslation = readTextObject(bundle.translationFile());
             String lyricsWords = readTextObject(bundle.wordsFile());
             UUID coverFileId = coverAssetStore.storeEmbeddedCoverAsset(
@@ -809,35 +810,6 @@ public class MusicAdminService {
             String lyricsWords,
             UUID coverFileId
     ) {
-    }
-
-    private enum SidecarLyricKind {
-        RAW,
-        TRANSLATION,
-        WORDS
-    }
-
-    private record SidecarLyricMatch(
-            SidecarLyricKind kind,
-            String basePathKey,
-            String baseNameLower
-    ) {
-    }
-
-    private record SidecarLyricFiles(
-            FileDescriptor rawFile,
-            FileDescriptor translationFile,
-            FileDescriptor wordsFile
-    ) {
-        static final SidecarLyricFiles EMPTY = new SidecarLyricFiles(null, null, null);
-
-        SidecarLyricFiles merge(SidecarLyricKind kind, FileDescriptor file) {
-            return switch (kind) {
-                case RAW -> rawFile == null ? new SidecarLyricFiles(file, translationFile, wordsFile) : this;
-                case TRANSLATION -> translationFile == null ? new SidecarLyricFiles(rawFile, file, wordsFile) : this;
-                case WORDS -> wordsFile == null ? new SidecarLyricFiles(rawFile, translationFile, file) : this;
-            };
-        }
     }
 
     private void importPrefetchedAudioCached(
@@ -863,7 +835,7 @@ public class MusicAdminService {
                 && MetadataStatus.MANUAL.getValue().equals(existingTrack.get().getMetadataStatus())) {
             MusicTrack manualTrack = existingTrack.get();
             manualTrack.setFileSize(file.sizeBytes());
-            manualTrack.setFormat(formatFromFileName(file.name()));
+            manualTrack.setFormat(MusicMetadataParser.formatFromFileName(file.name()));
             trackRepository.save(manualTrack);
             return;
         }
@@ -880,10 +852,10 @@ public class MusicAdminService {
         UUID previousArtistId = track.getArtistId();
         UUID previousAlbumId = track.getAlbumId();
 
-        MusicFileNameGuess fileNameGuess = parseFileName(file.name());
-        String title = firstText(metadata.title(), firstText(fileNameGuess.title(), titleFromFileName(file.name())));
-        String artistName = firstText(metadata.artistName(), firstText(fileNameGuess.artistName(), "Unknown Artist"));
-        String albumTitle = firstText(metadata.albumTitle(), firstText(fileNameGuess.albumTitle(), "Unknown Album"));
+        MusicFileNameGuess fileNameGuess = MusicMetadataParser.parseFileName(file.name());
+        String title = MusicMetadataParser.firstText(metadata.title(), MusicMetadataParser.firstText(fileNameGuess.title(), MusicMetadataParser.titleFromFileName(file.name())));
+        String artistName = MusicMetadataParser.firstText(metadata.artistName(), MusicMetadataParser.firstText(fileNameGuess.artistName(), "Unknown Artist"));
+        String albumTitle = MusicMetadataParser.firstText(metadata.albumTitle(), MusicMetadataParser.firstText(fileNameGuess.albumTitle(), "Unknown Album"));
 
         // 使用缓存的 artist/album 解析
         String artistCacheKey = catalogOwnerId + "|" + artistName.toLowerCase(Locale.ROOT);
@@ -911,16 +883,16 @@ public class MusicAdminService {
         track.setAlbumTitle(albumTitle);
         track.setGenre(metadata.genre());
         track.setLyricsRaw(lyricsRaw);
-        track.setLyricsTranslation(hasText(lyricsTranslation) ? lyricsTranslation : null);
-        track.setLyricsWords(hasText(lyricsWords) ? lyricsWords : null);
-        track.setTrackNumber(parseNullableInt(metadata.trackNumber()));
-        track.setDiscNumber(parseNullableInt(metadata.discNumber()));
+        track.setLyricsTranslation(MusicMetadataParser.hasText(lyricsTranslation) ? lyricsTranslation : null);
+        track.setLyricsWords(MusicMetadataParser.hasText(lyricsWords) ? lyricsWords : null);
+        track.setTrackNumber(MusicMetadataParser.parseNullableInt(metadata.trackNumber()));
+        track.setDiscNumber(MusicMetadataParser.parseNullableInt(metadata.discNumber()));
         track.setBitrate(metadata.bitrate());
         track.setSampleRate(metadata.sampleRate());
         applyDuration(track, metadata);
         track.setArtistId(artist.getId());
         track.setAlbumId(album.getId());
-        track.setFormat(formatFromFileName(file.name()));
+        track.setFormat(MusicMetadataParser.formatFromFileName(file.name()));
         track.setFileSize(file.sizeBytes());
         track.getProviderMetadata().put("title", title);
         track.getProviderMetadata().put("artistName", artistName);
@@ -934,7 +906,7 @@ public class MusicAdminService {
             track.getProviderMetadata().put("discNumber", metadata.discNumber());
         }
         applyPrefetchedCover(track, prefetched);
-        track.setMetadataStatus(metadata.hasAnyValue() || hasText(lyricsRaw) || hasText(lyricsWords) ? MetadataStatus.MATCHED.getValue() : MetadataStatus.PENDING.getValue());
+        track.setMetadataStatus(metadata.hasAnyValue() || MusicMetadataParser.hasText(lyricsRaw) || MusicMetadataParser.hasText(lyricsWords) ? MetadataStatus.MATCHED.getValue() : MetadataStatus.PENDING.getValue());
         trackRepository.save(track);
 
         // 收集受影响的 ID（不逐个刷新，最后按归属人批量刷新）。
@@ -1078,173 +1050,6 @@ public class MusicAdminService {
             created.setTrackCount(0);
             return albumRepository.save(created);
         });
-    }
-
-    private boolean isAudioFile(FileDescriptor file) {
-        if (!NodeType.FILE.getValue().equals(file.nodeType())) {
-            return false;
-        }
-        // 排除视频转码派生的音频文件（如 AC3→AAC 提取的 audio_only.aac）
-        if ("DERIVED".equals(file.sourceType())) {
-            return false;
-        }
-        String mimeType = file.mimeType();
-        if (mimeType != null && mimeType.toLowerCase(Locale.ROOT).startsWith("audio/")) {
-            return true;
-        }
-        return switch (formatFromFileName(file.name())) {
-            case "mp3", "flac", "aac", "m4a", "ogg", "opus", "wav", "wma", "ape", "aiff", "aif", "alac" -> true;
-            default -> false;
-        };
-    }
-
-    private boolean isLrcFile(FileDescriptor file) {
-        return matchSidecarLyric(file) != null;
-    }
-
-    private SidecarLyricMatch matchSidecarLyric(FileDescriptor file) {
-        if (file == null || !NodeType.FILE.getValue().equals(file.nodeType()) || file.name() == null) {
-            return null;
-        }
-        String lowerName = file.name().trim().toLowerCase(Locale.ROOT);
-        SidecarLyricKind kind;
-        String suffix;
-        if (lowerName.endsWith(".zh.lrc")) {
-            kind = SidecarLyricKind.TRANSLATION;
-            suffix = ".zh.lrc";
-        } else if (lowerName.endsWith(".tlyric.lrc")) {
-            kind = SidecarLyricKind.TRANSLATION;
-            suffix = ".tlyric.lrc";
-        } else if (lowerName.endsWith(".yrc")) {
-            kind = SidecarLyricKind.WORDS;
-            suffix = ".yrc";
-        } else if (lowerName.endsWith(".elrc")) {
-            kind = SidecarLyricKind.WORDS;
-            suffix = ".elrc";
-        } else if (lowerName.endsWith(".krc")) {
-            kind = SidecarLyricKind.WORDS;
-            suffix = ".krc";
-        } else if (lowerName.endsWith(".lrc")) {
-            kind = SidecarLyricKind.RAW;
-            suffix = ".lrc";
-        } else {
-            return null;
-        }
-        String baseNameLower = lowerName.substring(0, lowerName.length() - suffix.length());
-        if (baseNameLower.isEmpty()) {
-            return null;
-        }
-        String normalizedPath = file.normalizedPath() == null ? "" : file.normalizedPath().toLowerCase(Locale.ROOT);
-        String basePath = normalizedPath.endsWith(suffix)
-                ? normalizedPath.substring(0, normalizedPath.length() - suffix.length())
-                : basePathKey(file.normalizedPath());
-        return new SidecarLyricMatch(kind, basePath, baseNameLower);
-    }
-
-    private String titleFromFileName(String fileName) {
-        String name = fileName == null ? "Unknown Track" : fileName.trim();
-        int dotIndex = name.lastIndexOf('.');
-        return dotIndex <= 0 ? name : name.substring(0, dotIndex);
-    }
-
-    private String formatFromFileName(String fileName) {
-        if (fileName == null) {
-            return "";
-        }
-        int dotIndex = fileName.lastIndexOf('.');
-        return dotIndex < 0 || dotIndex == fileName.length() - 1
-                ? ""
-                : fileName.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
-    }
-
-    private String firstText(String first, String fallback) {
-        return first == null || first.isBlank() ? fallback : first;
-    }
-
-    /**
-     * 从音频文件名解析 title/artist/album，用于无标签文件的元数据兜底。
-     * 支持常见命名模式：
-     *   "title - artist[album].ext"  → 偏爱 - 张芸京[破天荒]
-     *   "artist - title.ext"         → 张芸京 - 偏爱
-     *   "01. title - artist.ext"     → 05. 偏爱 - 张芸京
-     *   "01 - artist - title.ext"    → 05 - 张芸京 - 偏爱
-     *   "title.ext"                  → 偏爱（仅 title）
-     */
-    private MusicFileNameGuess parseFileName(String fileName) {
-        if (fileName == null || fileName.isBlank()) {
-            return MusicFileNameGuess.empty();
-        }
-        // 去掉扩展名
-        String name = titleFromFileName(fileName).trim();
-        if (name.isEmpty()) {
-            return MusicFileNameGuess.empty();
-        }
-
-        // 去掉前导序号 "01. " / "01 - " / "01_" 等
-        name = name.replaceFirst("^\\d{1,3}[.\\-_\\s]+", "").trim();
-
-        // 模式1: "title - artist[album]"  或  "title-artist[album]"
-        var bracketMatch = Pattern.compile("^(.+?)\\s*-\\s*(.+?)\\[(.+?)\\]$");
-        var m1 = bracketMatch.matcher(name);
-        if (m1.matches()) {
-            return new MusicFileNameGuess(
-                    cleanGuess(m1.group(1)),
-                    cleanGuess(m1.group(2)),
-                    cleanGuess(m1.group(3))
-            );
-        }
-
-        // 模式2: "title - artist"（无 album）
-        var dashMatch = Pattern.compile("^(.+?)\\s+-\\s+(.+)$");
-        var m2 = dashMatch.matcher(name);
-        if (m2.matches()) {
-            String left = m2.group(1).trim();
-            String right = m2.group(2).trim();
-            // 启发式：如果左侧包含中文且较短（≤6字符），可能是 title；右侧可能是 artist
-            // 反之亦然。这里默认采用 "title - artist" 模式
-            return new MusicFileNameGuess(cleanGuess(left), cleanGuess(right), null);
-        }
-
-        // 模式3: 仅 title（无分隔符）
-        return new MusicFileNameGuess(cleanGuess(name), null, null);
-    }
-
-    private String cleanGuess(String value) {
-        if (value == null) return null;
-        String cleaned = value.trim();
-        return cleaned.isEmpty() ? null : cleaned;
-    }
-
-    private record MusicFileNameGuess(String title, String artistName, String albumTitle) {
-        static MusicFileNameGuess empty() {
-            return new MusicFileNameGuess(null, null, null);
-        }
-    }
-
-    private Integer parseNullableInt(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            // 处理 "3/12" 格式（取斜杠前的数字）
-            String trimmed = value.contains("/") ? value.substring(0, value.indexOf('/')).trim() : value.trim();
-            return Integer.parseInt(trimmed);
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
-    private String basePathKey(String path) {
-        if (path == null || path.isBlank()) {
-            return "";
-        }
-        String normalized = path.trim().toLowerCase(Locale.ROOT);
-        int dotIndex = normalized.lastIndexOf('.');
-        return dotIndex <= 0 ? normalized : normalized.substring(0, dotIndex);
     }
 
     private void recordTrackUpdated(UUID ownerUserId, MusicTrack track) {

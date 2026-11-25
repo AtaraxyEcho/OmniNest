@@ -28,7 +28,6 @@ const sourceLineCaps = <String, int>{
       859,
   'lib/features/admin/presentation/pages/admin_user_dialogs.dart': 943,
   'lib/features/admin/presentation/pages/admin_users_page.dart': 894,
-  'lib/features/admin/presentation/widgets/admin_shell.dart': 809,
   'lib/features/backdrop/presentation/app_backdrop_settings_panel.dart': 839,
   'lib/features/files/application/file_browser_controller.dart': 963,
   'lib/features/library/presentation/widgets/library_space_widgets.dart': 863,

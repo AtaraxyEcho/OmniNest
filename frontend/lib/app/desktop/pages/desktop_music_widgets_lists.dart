@@ -19,6 +19,18 @@ class _AlbumRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (albums.isEmpty && onlineAlbums.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: DesktopEmpty(
+          small: true,
+          icon: DesktopIcons.album,
+          message: l10n.desktopMusicEmptyAlbums,
+          description: l10n.desktopMusicEmptyAlbumsHint,
+        ),
+      );
+    }
     // 样例 `.album-row.big .album`：宽度 clamp(168px, 14vw, 210px)，gap 20。
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -666,14 +678,11 @@ class _AlbumGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final onlineAlbums = _onlineAlbumGroups(onlineTracks);
     if (albums.isEmpty && onlineAlbums.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 80),
-        child: Center(
-          child: Text(
-            emptyLabel,
-            style: DesktopType.medium(DesktopSkin.of(context).text3),
-          ),
-        ),
+      return DesktopEmpty(
+        large: true,
+        icon: DesktopIcons.album,
+        message: emptyLabel,
+        description: AppLocalizations.of(context).desktopMusicEmptyAlbumsHint,
       );
     }
     return LayoutBuilder(

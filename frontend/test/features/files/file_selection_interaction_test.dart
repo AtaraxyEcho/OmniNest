@@ -23,10 +23,10 @@ void main() {
         )
         .map((file) => file.readAsStringSync())
         .join('\n');
-    final dropSource =
-        File(
-          'lib/features/files/presentation/widgets/file_drop_upload_surface.dart',
-        ).readAsStringSync();
+    final dropSource = [
+      'lib/features/files/presentation/widgets/file_drop_upload_surface.dart',
+      'lib/app/desktop/pages/desktop_files_drop.dart',
+    ].map((path) => File(path).readAsStringSync()).join('\n');
 
     expect(pageSource, contains('Icons.upload_file_rounded'));
     expect(RegExp('FileDropUploadSurface\\(').allMatches(pageSource).length, 2);
@@ -39,7 +39,8 @@ void main() {
     expect(pageSource, contains('state.viewMode.name'));
     expect(pageSource, contains('state.viewMode == FileBrowserViewMode.list'));
     expect(pageSource, isNot(contains('Widget _buildFileList(')));
-    expect(dropSource, contains('whereType<DropItemFile>()'));
+    expect(dropSource, contains('expandDroppedItems('));
+    expect(dropSource, contains('BrowserFileDropTarget('));
   });
 
   testWidgets('列表常态单击检视双击打开且多选态由长按进入', (tester) async {

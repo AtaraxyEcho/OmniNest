@@ -16,8 +16,9 @@ import 'package:omninest/core/theme/motion_token.dart';
 
 export 'package:omninest/app/desktop/widgets/desktop_chart_tooltip.dart';
 
-// 滑块自带键盘与 ARIA，体量够单开一份；public API 仍从本文件导出。
+// 滑块与开关拆至 part 文件，保持主组件文件控制在预算行数内；public API 仍统一从本文件导出。
 part 'desktop_controls_slider.dart';
+part 'desktop_controls_toggle.dart';
 
 /// 悬停态包装：样例几乎所有控件都靠 `:hover` 换底色/抬升，
 /// Flutter 侧统一经此拿 hovered，避免每个控件各写一份 MouseRegion。
@@ -55,7 +56,7 @@ class _DesktopHoverState extends State<DesktopHover> {
   }
 }
 
-enum DesktopButtonVariant { primary, soft, ghost, glass, danger }
+enum DesktopButtonVariant { primary, soft, ghost, glass, danger, dangerGhost }
 
 /// 样例 `.btn`：34/42 两档高度，10/12 圆角，按下轻微缩放。
 class DesktopButton extends StatelessWidget {
@@ -136,13 +137,27 @@ class DesktopButton extends StatelessWidget {
         Colors.white,
         null,
       ),
+      DesktopButtonVariant.dangerGhost => (
+        Colors.transparent,
+        DesktopPalette.danger.withValues(alpha: 0.14),
+        skin.text,
+        null,
+      ),
     };
-    final effectiveForeground = foregroundOverride ?? foreground;
 
     Widget content = DesktopHover(
       enabled: enabled,
       builder: (context, hovered) {
         final resolved = hovered ? hoverBackground : background;
+        final isDangerGhostHovered =
+            hovered && variant == DesktopButtonVariant.dangerGhost;
+        final effectiveForeground =
+            foregroundOverride ??
+            (isDangerGhostHovered ? DesktopPalette.danger : foreground);
+        final effectiveBorder =
+            isDangerGhostHovered
+                ? DesktopPalette.danger.withValues(alpha: 0.45)
+                : border;
         final box = AnimatedContainer(
           duration: MotionToken.reduced(context, MotionToken.fast),
           curve: MotionToken.curve,
@@ -161,7 +176,10 @@ class DesktopButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: resolved,
             borderRadius: BorderRadius.circular(radius),
-            border: border == null ? null : Border.all(color: border),
+            border:
+                effectiveBorder == null
+                    ? null
+                    : Border.all(color: effectiveBorder),
             boxShadow:
                 variant == DesktopButtonVariant.primary
                     ? [
@@ -709,81 +727,6 @@ class _DesktopSegState<T> extends State<DesktopSeg<T>> {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// 样例 `.toggle`：38×22 轨道 + 16 圆点。
-class DesktopToggle extends StatelessWidget {
-  const DesktopToggle({
-    required this.value,
-    required this.onChanged,
-    this.label,
-    super.key,
-  });
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    return Semantics(
-      // 样例 `ui.tsx:36`：开关是 `role=switch aria-checked`，不是按钮。
-      toggled: value,
-      label: label,
-      child: DesktopFocusOutline(
-        radius: DesktopMetrics.radiusPill,
-        onActivate: () => onChanged(!value),
-        child: DesktopHover(
-          builder:
-              (context, _) => GestureDetector(
-                onTap: () => onChanged(!value),
-                behavior: HitTestBehavior.opaque,
-                child: AnimatedContainer(
-                  // 样例 `.toggle { transition: background .25s }`。
-                  duration: MotionToken.reduced(
-                    context,
-                    DesktopMotion.springHover,
-                  ),
-                  curve: MotionToken.curve,
-                  width: 38,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: value ? skin.accent : skin.raise3,
-                    borderRadius: BorderRadius.circular(
-                      DesktopMetrics.radiusPill,
-                    ),
-                  ),
-                  child: AnimatedAlign(
-                    // 样例 `.toggle i { transition: transform .35s var(--spring) }`；
-                    // 位移 16px 由 38 - 16 - 3×2 自然推出。
-                    duration: MotionToken.reduced(context, DesktopMotion.lift),
-                    curve: DesktopMotion.spring,
-                    alignment:
-                        value ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      width: 16,
-                      height: 16,
-                      margin: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: DesktopSkin.of(context).onStage,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-        ),
       ),
     );
   }

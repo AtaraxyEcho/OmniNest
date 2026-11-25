@@ -19,7 +19,6 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
-import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/files/application/media_import_queue_controller.dart';
@@ -60,7 +59,6 @@ class DesktopTitleBar extends ConsumerWidget {
         (themeMode == ThemeMode.system &&
             MediaQuery.platformBrightnessOf(context) == Brightness.dark);
 
-    final backdropActive = DesktopShellScope.isBackdropActive(context);
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final veryNarrow = viewportWidth <= 700;
     final mediumNarrow = viewportWidth <= 950;
@@ -71,12 +69,12 @@ class DesktopTitleBar extends ConsumerWidget {
     final leftPad =
         isMacOS ? (isFullscreen ? 16.0 : 76.0) : (veryNarrow ? 16.0 : 26.0);
 
-    // 样例 `quiet.css:18-24, 185`：静谧 62px 顶栏（窄屏 55px），哑光底色；
-    // 仅壁纸开启时叠加半透明磨砂，避免常态糊化与厚重感。
+    // 样例 `polish.css:656-657` + `quiet.css:185`：深色保持 38% 透底磨砂以平滑承接
+    // 右上角环境光或壁纸；浅色无论是否开启壁纸均保持暖白实体。
     final bar = Container(
       height: barHeight,
       decoration: BoxDecoration(
-        color: backdropActive ? skin.bg.withValues(alpha: 0.38) : skin.chrome,
+        color: skin.shellChromeSurface,
         border: Border(bottom: BorderSide(color: skin.line)),
       ),
       padding: EdgeInsets.only(left: leftPad),
@@ -193,7 +191,7 @@ class DesktopTitleBar extends ConsumerWidget {
                       .toggleMaximize()
               : null,
       child:
-          backdropActive
+          skin.isDark
               ? DesktopGlassSurface(
                 borderRadius: BorderRadius.zero,
                 blur: 26,

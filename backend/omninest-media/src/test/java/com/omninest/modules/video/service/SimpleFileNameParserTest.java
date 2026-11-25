@@ -66,6 +66,15 @@ class SimpleFileNameParserTest {
         assertThat(guess.title()).isEqualTo("权力的游戏");
         assertThat(guess.seasonNumber()).isEqualTo(1);
         assertThat(guess.episodeNumber()).isNull();
+
+        FileNameGuess chineseSecondSeason = parser.parse("葬送的芙莉莲 第二季");
+        assertThat(chineseSecondSeason.title()).isEqualTo("葬送的芙莉莲");
+        assertThat(chineseSecondSeason.seasonNumber()).isEqualTo(2);
+        assertThat(chineseSecondSeason.episodeNumber()).isNull();
+
+        FileNameGuess chineseTenthSeason = parser.parse("仙剑奇侠传 第十季");
+        assertThat(chineseTenthSeason.title()).isEqualTo("仙剑奇侠传");
+        assertThat(chineseTenthSeason.seasonNumber()).isEqualTo(10);
     }
 
     @Test

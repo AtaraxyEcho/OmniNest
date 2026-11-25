@@ -95,8 +95,8 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
   final ScrollController _scrollController = ScrollController();
   late final AnimationController _anim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 160),
-    reverseDuration: const Duration(milliseconds: 120),
+    duration: MotionToken.resolveForPlatform(MotionToken.fast),
+    reverseDuration: MotionToken.resolveForPlatform(MotionToken.fast),
   );
   OverlayEntry? _entry;
 

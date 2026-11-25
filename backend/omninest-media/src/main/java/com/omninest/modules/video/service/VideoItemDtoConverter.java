@@ -18,6 +18,7 @@ import com.omninest.modules.video.dto.MovieDtos.MovieVideoItemDto;
 import com.omninest.modules.video.repository.MediaMovieRepository;
 import com.omninest.modules.video.repository.MediaTvEpisodeRepository;
 import com.omninest.modules.video.repository.MediaTvSeriesRepository;
+import com.omninest.modules.video.service.MediaLibraryAccessService.LibrarySourceSummary;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -146,7 +147,8 @@ public class VideoItemDtoConverter {
                 seriesPosterAssetMap, seriesBackdropAssetMap,
                 loadAvailability(List.of(item.getFileNodeId())),
                 buildSeriesCast(seriesMap),
-                buildSeriesCrew(seriesMap));
+                buildSeriesCrew(seriesMap),
+                loadLibrarySourceMap(List.of(item)));
         return toVideoDto(
                 requesterUserId,
                 item,
@@ -165,7 +167,8 @@ public class VideoItemDtoConverter {
             Map<UUID, String> availabilityByFileNodeId,
             // 同一季的 N 集共享同一条剧集记录：演职员与头像 URL 只解析一次，避免 N 倍查库。
             Map<UUID, List<CastMemberDto>> seriesCast,
-            Map<UUID, List<CrewMemberDto>> seriesCrew
+            Map<UUID, List<CrewMemberDto>> seriesCrew,
+            Map<UUID, LibrarySourceSummary> librarySourceMap
     ) {}
 
     private BatchIndex buildBatchIndex(List<MediaVideoItem> items) {
@@ -233,7 +236,21 @@ public class VideoItemDtoConverter {
                 seriesPosterAssetMap, seriesBackdropAssetMap,
                 loadAvailability(items.stream().map(MediaVideoItem::getFileNodeId).toList()),
                 buildSeriesCast(seriesMap),
-                buildSeriesCrew(seriesMap));
+                buildSeriesCrew(seriesMap),
+                loadLibrarySourceMap(items));
+    }
+
+    private Map<UUID, LibrarySourceSummary> loadLibrarySourceMap(List<MediaVideoItem> items) {
+        List<UUID> sourceIds = items.stream()
+                .map(MediaVideoItem::getLibrarySourceId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (sourceIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, LibrarySourceSummary> result = mediaLibraryAccessService.sourceSummaries(sourceIds);
+        return result == null ? Map.of() : result;
     }
 
     private Map<UUID, List<CastMemberDto>> buildSeriesCast(Map<UUID, MediaTvSeries> seriesMap) {
@@ -398,6 +415,10 @@ public class VideoItemDtoConverter {
             posterUrl = MovieMetadataService.posterSourceUrl(movie);
         }
 
+        LibrarySourceSummary librarySummary = item.getLibrarySourceId() == null
+                ? null
+                : index.librarySourceMap().get(item.getLibrarySourceId());
+        String episodeTitle = episode != null ? episode.getTitle() : null;
         return new MovieVideoItemDto(
                 item.getId(),
                 item.getFileNodeId(),
@@ -438,7 +459,10 @@ public class VideoItemDtoConverter {
                 item.isDefaultVersion(),
                 index.availabilityByFileNodeId().getOrDefault(item.getFileNodeId(), "AVAILABLE"),
                 item.getOwnerUserId().equals(requesterUserId)
-                        || (canManageLibraries && item.getLibrarySourceId() != null)
+                        || (canManageLibraries && item.getLibrarySourceId() != null),
+                episodeTitle,
+                librarySummary == null ? null : librarySummary.name(),
+                librarySummary == null ? null : librarySummary.visibilityType()
         );
     }
 

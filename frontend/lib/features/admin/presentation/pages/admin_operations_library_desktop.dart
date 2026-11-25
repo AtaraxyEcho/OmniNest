@@ -17,6 +17,7 @@ class _DesktopMediaLibraryPanelState
     extends ConsumerState<_DesktopMediaLibraryPanel> {
   bool _scanAllBusy = false;
   bool _defaultLibraryBusy = false;
+  String? _policySavingSourceId;
   String? _selectedMountKey;
 
   bool get _canManage {
@@ -150,6 +151,39 @@ class _DesktopMediaLibraryPanelState
     }
   }
 
+  Future<void> _updateImportPolicy(
+    VideoLibrarySource source,
+    String importPolicy,
+  ) async {
+    if (!_canManage ||
+        _policySavingSourceId != null ||
+        importPolicy == source.importPolicy) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    setState(() => _policySavingSourceId = source.id);
+    try {
+      await ref
+          .read(videoLibrarySourceActionsProvider)
+          .updateImportPolicy(source: source, importPolicy: importPolicy);
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        l10n.adminConfigSaved('1'),
+        severity: OmniFeedbackSeverity.success,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        l10n.adminLoadFailed(userFacingErrorText(error, l10n: l10n)),
+        severity: OmniFeedbackSeverity.error,
+      );
+    } finally {
+      if (mounted) setState(() => _policySavingSourceId = null);
+    }
+  }
+
   void _openReview(VideoLibrarySource source, String locationName) {
     final l10n = AppLocalizations.of(context);
     showDesktopDrawer<void>(
@@ -209,6 +243,7 @@ class _DesktopMediaLibraryPanelState
     if (!confirmed || !mounted) return;
     try {
       await ref.read(videoLibrarySourceActionsProvider).delete(source.id);
+      if (!mounted) return;
       ref.invalidate(adminStorageProvider);
     } on Object catch (error) {
       if (!mounted) return;
@@ -232,6 +267,19 @@ class _DesktopMediaLibraryPanelState
     final permissions =
         ref.watch(authSessionProvider).value?.user?.permissions ??
         const <String>{};
+    final canReadTmdb =
+        permissions.contains('system:config:read') ||
+        permissions.contains('system:config:manage');
+    final tmdbEntry =
+        canReadTmdb
+            ? ref
+                .watch(adminConfigsProvider)
+                .asData
+                ?.value
+                .items
+                .where((entry) => entry.key == 'media.tmdb.enabled')
+                .firstOrNull
+            : null;
     final canProvisionDefault =
         permissions.contains('media:library:manage') &&
         permissions.contains('system:config:manage');
@@ -280,6 +328,12 @@ class _DesktopMediaLibraryPanelState
           title: l10n.adminMediaLibraryTitle,
           subtitle: l10n.adminMediaLibrarySubtitle,
         ),
+        if (tmdbEntry?.value.trim().toLowerCase() == 'false') ...[
+          _DesktopTmdbDisabledBanner(
+            onConfigure: () => context.go(AdminSection.config.location),
+          ),
+          const SizedBox(height: 16),
+        ],
         const SizedBox(height: 20),
         _DesktopLibraryMetrics(sources: sources),
         const SizedBox(height: 16),
@@ -382,6 +436,8 @@ class _DesktopMediaLibraryPanelState
                                   onEdit:
                                       () => _edit(filtered[index], locations),
                                   onDelete: () => _delete(filtered[index]),
+                                  onPolicyChanged: _updateImportPolicy,
+                                  policyBusy: _policySavingSourceId != null,
                                 ),
                               ),
                           ],
@@ -391,6 +447,213 @@ class _DesktopMediaLibraryPanelState
         const SizedBox(height: 16),
         const _DesktopOtherMediaLibrariesCard(),
       ],
+    );
+  }
+}
+
+class _DesktopLibraryMetrics extends StatelessWidget {
+  const _DesktopLibraryMetrics({required this.sources});
+
+  final List<VideoLibrarySource> sources;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final indexed = sources.fold<int>(
+      0,
+      (total, source) => total + source.indexedItemCount,
+    );
+    final awaitingReview =
+        sources.where((source) => source.scanStatus == 'READY').length;
+    final scanning =
+        sources
+            .where(
+              (source) => const <String>{
+                'QUEUED',
+                'DISCOVERING',
+                'APPLYING',
+              }.contains(source.scanStatus),
+            )
+            .length;
+    final issues =
+        sources
+            .where(
+              (source) =>
+                  source.enabled &&
+                  source.healthStatus.toUpperCase() != 'AVAILABLE',
+            )
+            .length;
+    final metrics = [
+      (
+        l10n.adminLibraryMetricSources,
+        sources.length.toString(),
+        l10n.adminLibraryMetricSourcesHint,
+      ),
+      (
+        l10n.adminLibraryMetricIndexedTitles,
+        indexed.toString(),
+        l10n.adminLibraryMetricIndexedTitlesHint,
+      ),
+      (
+        l10n.adminLibraryMetricAwaitingReview,
+        awaitingReview.toString(),
+        l10n.adminLibraryMetricAwaitingReviewHint,
+      ),
+      (
+        l10n.adminLibraryMetricScansRunning,
+        scanning.toString(),
+        l10n.adminLibraryMetricScansRunningHint,
+      ),
+      (
+        l10n.adminLibraryMetricStorageIssues,
+        issues.toString(),
+        l10n.adminLibraryMetricStorageIssuesHint,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            constraints.maxWidth >= 1200
+                ? 5
+                : constraints.maxWidth >= 850
+                ? 3
+                : 2;
+        final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final metric in metrics)
+              SizedBox(
+                width: width,
+                child: _DesktopLibraryMetricCard(
+                  label: metric.$1,
+                  value: metric.$2,
+                  hint: metric.$3,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 媒体库统计使用原型的紧凑 `.lib-stats` 几何；管理总览的统计卡
+/// 更高更大，直接复用会把媒体库首屏撑得过长。
+class _DesktopLibraryMetricCard extends StatelessWidget {
+  const _DesktopLibraryMetricCard({
+    required this.label,
+    required this.value,
+    required this.hint,
+  });
+
+  final String label;
+  final String value;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: skin.panel,
+        borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+        border: Border.all(color: skin.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label.toUpperCase(), style: DesktopType.micro(skin.text3)),
+          const SizedBox(height: 4),
+          Text(value, style: DesktopType.statValue(skin.text)),
+          Text(
+            hint,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DesktopType.caption(skin.text3),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const _desktopImportPolicies = [
+  'MANUAL_REVIEW',
+  'AUTO_ADD_CONFIDENT',
+  'AUTO_ADD_ALL_MATCHED',
+];
+
+String _desktopImportPolicyLabel(AppLocalizations l10n, String policy) {
+  final code = switch (policy) {
+    'MANUAL_REVIEW' => 'REVIEW',
+    'AUTO_ADD_CONFIDENT' => 'HIGH',
+    'AUTO_ADD_ALL_MATCHED' => 'ALL',
+    _ => '',
+  };
+  if (code.isEmpty) return l10n.adminNotConfigured;
+  final detail =
+      policy == 'MANUAL_REVIEW'
+          ? l10n.adminLibraryPolicyManualReview
+          : l10n.adminLibraryPolicyAutomaticImport;
+  return '$code · $detail';
+}
+
+IconData _libraryTypeIcon(VideoLibraryType type) => switch (type) {
+  VideoLibraryType.movie => DesktopIcons.film,
+  VideoLibraryType.tvSeries => DesktopIcons.captions,
+  VideoLibraryType.anime => DesktopIcons.sparkle,
+  VideoLibraryType.root => DesktopIcons.folder,
+};
+
+/// TMDB 关闭时明确阻断“扫描即可补齐元数据”的预期，并保留配置中心直达入口。
+class _DesktopTmdbDisabledBanner extends StatelessWidget {
+  const _DesktopTmdbDisabledBanner({required this.onConfigure});
+
+  final VoidCallback onConfigure;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: skin.warn.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+        border: Border.all(color: skin.warn.withValues(alpha: 0.32)),
+      ),
+      child: Row(
+        children: [
+          Icon(DesktopIcons.info, size: 18, color: skin.warn),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${l10n.adminConfigTmdbEnabled} · ${l10n.adminDisabled}',
+                  style: DesktopType.bodyStrong(skin.warn),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  l10n.adminConfigProviderToggleDescription,
+                  style: DesktopType.caption(skin.text2),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          DesktopButton(
+            label: l10n.adminConfigCenter,
+            icon: DesktopIcons.settings,
+            variant: DesktopButtonVariant.soft,
+            onPressed: onConfigure,
+          ),
+        ],
+      ),
     );
   }
 }

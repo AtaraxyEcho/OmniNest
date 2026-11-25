@@ -82,7 +82,55 @@ mixin MovieApiPlayback on MovieApiBase {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/video/items/$videoItemId/playback',
     );
-    return PlaybackPlan.fromJson(parseData(response.data));
+    final raw = parseData(response.data);
+    final resolved = Map<String, dynamic>.from(raw);
+    resolved['previewFrameUrlTemplate'] = _resolveApiUrl(
+      raw['previewFrameUrlTemplate']?.toString(),
+    );
+    return PlaybackPlan.fromJson(resolved);
+  }
+
+  /// 获取视频或剧集悬停关键帧清单；frame 地址统一经 _resolveApiUrl 处理以兼容子路径部署。
+  Future<VideoPreviewFrames> itemPreviewFrames(
+    String videoItemId, {
+    int count = 6,
+  }) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/video/items/$videoItemId/preview-frames',
+      queryParameters: {'count': count},
+    );
+    return _resolvePreviewFramesJson(parseData(response.data));
+  }
+
+  Future<VideoPreviewFrames> seriesPreviewFrames(
+    String seriesId, {
+    int count = 6,
+  }) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/video/series/$seriesId/preview-frames',
+      queryParameters: {'count': count},
+    );
+    return _resolvePreviewFramesJson(parseData(response.data));
+  }
+
+  VideoPreviewFrames _resolvePreviewFramesJson(Map<String, dynamic> raw) {
+    final resolved = Map<String, dynamic>.from(raw);
+    resolved['frameUrlTemplate'] =
+        _resolveApiUrl(raw['frameUrlTemplate']?.toString()) ?? '';
+    final clipUrl = raw['previewClipUrl']?.toString();
+    if (clipUrl != null && clipUrl.isNotEmpty) {
+      resolved['previewClipUrl'] = _resolveApiUrl(clipUrl);
+    }
+    final frames = raw['frames'];
+    if (frames is List) {
+      resolved['frames'] =
+          frames.whereType<Map<String, dynamic>>().map((frame) {
+            final item = Map<String, dynamic>.from(frame);
+            item['url'] = _resolveApiUrl(frame['url']?.toString()) ?? '';
+            return item;
+          }).toList();
+    }
+    return VideoPreviewFrames.fromJson(resolved);
   }
 
   /// 更新播放进度（自动写回）。

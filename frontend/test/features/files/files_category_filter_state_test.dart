@@ -2,13 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/features/files/application/file_browser_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 
-FileNode _node(String id, String name, String mimeType) {
+FileNode _node(
+  String id,
+  String name,
+  String mimeType, {
+  String nodeType = 'FILE',
+}) {
   return FileNode(
     id: id,
     parentId: null,
     name: name,
     isFolder: false,
-    nodeType: 'FILE',
+    nodeType: nodeType,
     normalizedPath: '/$name',
     sizeBytes: 10,
     updatedAt: DateTime(2026, 9, 28),
@@ -76,6 +81,44 @@ void main() {
     );
 
     expect(state.visibleNodes.map((node) => node.id), ['b']);
+  });
+
+  test('音频 MIME 不受节点类型写法影响且保留分区计数母集', () {
+    final tracks = [
+      _node('audio-1', 'song.mp3', 'audio/mpeg', nodeType: 'AUDIO'),
+      _node('audio-2', 'live.flac', 'audio/flac'),
+    ];
+    final state = FileBrowserState(
+      files: const [],
+      recycleBin: const [],
+      favoriteFiles: [...images, ...tracks],
+      section: FileManagerSection.favorites,
+      fileCategory: FileBrowserFileCategory.audio,
+    );
+
+    expect(FileBrowserFileCategory.audio.apiValue, 'audio');
+    expect(state.fileCategory, FileBrowserFileCategory.audio);
+    expect(state.sectionNodes, hasLength(4));
+    expect(
+      state.visibleNodes.map((node) => node.id),
+      unorderedEquals(['audio-1', 'audio-2']),
+    );
+  });
+
+  test('音频筛选可与搜索词叠加，不错选视频', () {
+    final state = FileBrowserState(
+      files: const [],
+      recycleBin: const [],
+      favoriteFiles: [
+        _node('audio-1', 'song.mp3', 'audio/mpeg'),
+        _node('video-1', 'song.mp4', 'video/mp4'),
+      ],
+      section: FileManagerSection.favorites,
+      fileCategory: FileBrowserFileCategory.audio,
+      searchQuery: 'song',
+    );
+
+    expect(state.visibleNodes.map((node) => node.id), ['audio-1']);
   });
 
   test('全部分类不做任何过滤', () {

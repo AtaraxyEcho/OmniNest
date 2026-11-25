@@ -22,26 +22,6 @@ extension _ComicReaderViewSections on ComicReaderViewState {
   int _quarterTurnsForPage(ComicPage page) =>
       (_pageQuarterTurns[page.id] ?? 0) % 4;
 
-  /// 客户端首帧解码实测像素尺寸回填：无元数据宽图在回填后自动重算双页槽位，
-  /// 并保持当前 `_anchor.pageIndex` 不跳页。
-  void _onPageIntrinsicSizeResolved(int pageIndex, Size size) {
-    if (!mounted || pageIndex < 0 || pageIndex >= _totalPages) return;
-    if (size.width <= 0 || size.height <= 0) return;
-    final page = _pages[pageIndex];
-    final prev = _resolvedPageSizes[page.id];
-    if (prev != null &&
-        (prev.width - size.width).abs() < 1.0 &&
-        (prev.height - size.height).abs() < 1.0) {
-      return;
-    }
-    final wasWide = _isWideSpreadPage(page);
-    _resolvedPageSizes[page.id] = size;
-    final nowWide = _isWideSpreadPage(page);
-    if (wasWide != nowWide) {
-      _update(() {});
-    }
-  }
-
   bool _isWideSpreadPage(ComicPage page) {
     final resolved = _resolvedPageSizes[page.id];
     final rawW = resolved?.width ?? page.width?.toDouble();

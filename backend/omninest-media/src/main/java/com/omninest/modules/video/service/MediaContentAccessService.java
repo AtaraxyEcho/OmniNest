@@ -85,6 +85,23 @@ public class MediaContentAccessService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "剧集不存在"));
     }
 
+    /** 查找系列中第一个可读的原始分集视频条目，用于系列卡片预览关键帧。 */
+    @Transactional(readOnly = true)
+    public Optional<MediaVideoItem> findRepresentativeSeriesVideo(UUID requesterUserId, UUID seriesId) {
+        requireReadableSeries(requesterUserId, seriesId);
+        MediaLibraryAccessService.MediaVisibilityScope scope =
+                libraryAccessService.visibilityScope(requesterUserId);
+        return videoItemRepository.findReadableBySeriesId(
+                        scope.requesterUserId(),
+                        scope.sharedSpaceReadable(),
+                        SpaceType.SHARED,
+                        scope.librarySourceIds(),
+                        seriesId
+                )
+                .stream()
+                .findFirst();
+    }
+
     /**
      * 只读探测请求者能否读取该视频条目。
      *

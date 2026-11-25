@@ -274,6 +274,48 @@ public class AdminUserService {
     }
 
     /**
+     * 管理员重置用户密码并撤销目标用户全部会话。
+     *
+     * <p>密码策略校验与 BCrypt 放在事务外；操作者身份、目标角色边界、密码落库、
+     * 会话撤销与审计在短事务内完成，避免失败时留下已改密但未吊销会话的状态。
+     *
+     * @param userId 目标用户标识
+     * @param newPassword 新密码
+     * @param requirePasswordChange 是否要求目标用户下次登录改密
+     */
+    public void resetPassword(UUID userId, String newPassword, boolean requirePasswordChange) {
+        UUID actorUserId = currentUserContext.requireCurrentUserId();
+        if (actorUserId.equals(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "不能通过管理端重置自己的密码");
+        }
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId);
+        AuthUser target = authUserRepository.findWithRolesById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
+        adminActorGuard.requireSuperAdminForAdminTarget(actor, target, "重置管理员密码");
+        passwordPolicy.validate(target.getUsername(), newPassword);
+        String passwordHash = passwordEncoder.encode(newPassword);
+        transactionTemplate.executeWithoutResult(status -> {
+            AuthUser managed = authUserRepository.findWithRolesById(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
+            if (actorUserId.equals(managed.getId())) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "不能通过管理端重置自己的密码");
+            }
+            adminActorGuard.requireSuperAdminForAdminTarget(actor, managed, "重置管理员密码");
+            managed.setPasswordHash(passwordHash);
+            managed.setPasswordChangeRequired(requirePasswordChange);
+            authUserRepository.save(managed);
+            userSessionRevocationService.revokeAll(List.of(userId), "管理员重置用户密码");
+            currentUserService.evictProfileCacheAfterCommit(userId);
+            auditLogService.recordWithMetadata(
+                    actorUserId,
+                    "ADMIN_USER_PASSWORD_RESET", "auth_users", userId,
+                    Map.of("username", managed.getUsername(), "requirePasswordChange", requirePasswordChange));
+        });
+        log.info("管理员已重置用户密码: actorUserId={}, targetUserId={}, requirePasswordChange={}",
+                actorUserId, userId, requirePasswordChange);
+    }
+
+    /**
      * 重置用户两步验证：清除 TOTP 凭据与备份码，并撤销该用户全部会话。
      *
      * <p>恢复路径用途：认证器丢失，或凭据加密密钥轮换后密文无法解密时，用户完不成两步验证登录，

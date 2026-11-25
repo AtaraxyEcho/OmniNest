@@ -280,6 +280,39 @@ class SharedFileItem {
   final String ownerUserId;
   final DateTime? sharedAt;
   final DateTime? expiresAt;
+
+  /// 接收列表已由服务端校验接收关系；这里只拦截已知不可转存的资源状态。
+  bool get canTransfer {
+    final expiresAt = this.expiresAt;
+    return shareId.isNotEmpty &&
+        file.id.isNotEmpty &&
+        file.spaceType == SpaceType.personal &&
+        (file.nodeType == 'FILE' || file.nodeType == 'FOLDER') &&
+        (expiresAt == null || expiresAt.isAfter(DateTime.now()));
+  }
+}
+
+/// 定向分享转存后新建的副本摘要，不携带分享令牌或源资源权限信息。
+class ShareTransferResult {
+  const ShareTransferResult({
+    required this.targetNodeId,
+    required this.name,
+    required this.nodeType,
+    required this.sizeBytes,
+  });
+
+  factory ShareTransferResult.fromJson(Map<String, dynamic> json) =>
+      ShareTransferResult(
+        targetNodeId: json['targetNodeId']?.toString() ?? '',
+        name: json['name']?.toString() ?? '',
+        nodeType: json['nodeType']?.toString() ?? '',
+        sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+      );
+
+  final String targetNodeId;
+  final String name;
+  final String nodeType;
+  final int sizeBytes;
 }
 
 class FileUploadQueueItem {

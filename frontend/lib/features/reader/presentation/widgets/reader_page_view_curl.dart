@@ -60,6 +60,15 @@ extension _ReaderPageViewCurl on _ReaderPageViewState {
           final backReady = await prepare(backPageIdx);
           if (!mounted || token != _curlToken || !backReady) return false;
         }
+        // 双页模式同步预解码翻页后将露出的底页，消除翻页落地瞬间底页异步解码闪烁。
+        if (widget.spread) {
+          final underlayPageIdx = forward ? idx + 3 : idx - 2;
+          if (underlayPageIdx >= 0 &&
+              underlayPageIdx < widget.state.pageCount) {
+            await prepare(underlayPageIdx);
+            if (!mounted || token != _curlToken) return false;
+          }
+        }
         // 等待一帧让刚就绪的正面图片完成首帧绘制，避免正面抓到占位或 Loading。
         await SchedulerBinding.instance.endOfFrame;
         if (!mounted || token != _curlToken) return false;

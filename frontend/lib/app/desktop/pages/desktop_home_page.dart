@@ -135,8 +135,10 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
                 : null;
         return (
           count: dashboard?.stats.movieCount ?? 0,
+          seriesCount: dashboard?.stats.seriesCount ?? 0,
           inProgressCount: dashboard?.continueWatching.length ?? 0,
           resumeId: resume?.id,
+          resumeSeriesId: resume?.seriesId,
           resumeTitle: resume?.title,
           resumeArtUrl: resume?.posterUrl,
           resumeMediaType: resume?.mediaType,
@@ -311,7 +313,10 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
                                 onPressed:
                                     (ctx, r) => desktopPush(
                                       ctx,
-                                      DesktopRoutes.movieDetail(id),
+                                      movieDetailRouteFromIds(
+                                        videoItemId: id,
+                                        seriesId: movieSnapshot.resumeSeriesId,
+                                      ),
                                     ),
                               ),
                             ),
@@ -330,7 +335,7 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
                     },
                   ),
                   _QuietShortcuts(
-                    movieCount: movieSnapshot.count,
+                    movieCount: movieSnapshot.count + movieSnapshot.seriesCount,
                     moviesInProgress: movieSnapshot.inProgressCount,
                     trackCount: musicSnapshot.trackCount,
                     listeningHours: musicSnapshot.listeningHours,

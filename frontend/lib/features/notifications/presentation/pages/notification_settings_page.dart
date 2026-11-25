@@ -9,6 +9,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/theme/workstation_scope.dart';
 import 'package:omninest/core/utils/color_value.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/workstation_controls.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/core/widgets/workstation_portal_link.dart';
@@ -58,10 +59,7 @@ class _NotificationSettingsPageState
                 _SettingsTopBar(title: l10n.profileNotificationSettings),
                 Expanded(
                   child: prefsAsync.when(
-                    loading:
-                        () => const Center(
-                          child: CircularProgressIndicator.adaptive(),
-                        ),
+                    loading: () => const AppLoading(),
                     error:
                         (_, _) => Center(
                           child: Text(
@@ -117,11 +115,7 @@ class _NotificationSettingsPageState
           const SizedBox(height: 12),
           _SettingsSection(
             child: typesAsync.when(
-              loading:
-                  () => const SizedBox(
-                    height: 64,
-                    child: Center(child: CircularProgressIndicator.adaptive()),
-                  ),
+              loading: () => const SizedBox(height: 64, child: AppLoading()),
               error:
                   (_, _) => Padding(
                     padding: const EdgeInsets.all(24),

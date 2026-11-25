@@ -7,6 +7,7 @@ import com.omninest.modules.user.dto.AdminBatchUpdateUserStatusRequest;
 import com.omninest.modules.user.dto.AdminBatchUserStatusResult;
 import com.omninest.modules.user.dto.AdminOperationsDto;
 import com.omninest.modules.user.dto.AdminCreateUserRequest;
+import com.omninest.modules.user.dto.AdminResetPasswordRequest;
 import com.omninest.modules.user.dto.AdminUpdateUserProfileRequest;
 import com.omninest.modules.user.dto.AdminUpdateUserStatusRequest;
 import com.omninest.modules.user.dto.AuthUserDto;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -72,6 +74,17 @@ public class AdminUserController {
                         request.displayName(),
                         request.email(),
                         request.requirePasswordChange()));
+    }
+
+    @Operation(summary = "重置用户密码", description = "校验密码策略后更新密码并撤销目标用户全部会话；禁止重置自己的密码")
+    @PutMapping("/api/v1/admin/users/{userId}/password")
+    @PreAuthorize("hasAuthority('" + Permissions.SYSTEM_USER_MANAGE + "')")
+    ApiResponse<Void> resetUserPassword(
+            @PathVariable UUID userId,
+            @Valid @RequestBody AdminResetPasswordRequest request
+    ) {
+        adminUserService.resetPassword(userId, request.newPassword(), request.requirePasswordChange());
+        return ApiResponse.success(null);
     }
 
     @Operation(summary = "更新用户状态（启用/禁用）")

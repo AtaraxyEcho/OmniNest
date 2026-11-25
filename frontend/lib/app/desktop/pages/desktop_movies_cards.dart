@@ -162,8 +162,41 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
       DesktopMenuItem(
         label: l10n.desktopOpenDetails,
         icon: DesktopIcons.info,
+        onPressed: () => desktopPush(context, movieDetailRoute(item)),
+      ),
+      DesktopMenuItem(
+        label: l10n.desktopMoviesEditDetails,
+        icon: DesktopIcons.edit,
+        onPressed: () {
+          final seriesId = item.seriesId;
+          if (seriesId != null && seriesId.isNotEmpty) {
+            unawaited(_editSeriesMetadataById(context, ref, seriesId));
+          } else {
+            unawaited(showDesktopMovieMetadataDialog(context, item));
+          }
+        },
+      ),
+      DesktopMenuItem(
+        label:
+            ref
+                        .read(movieItemHistoryProvider(item.id))
+                        .asData
+                        ?.value
+                        ?.completed ==
+                    true
+                ? l10n.desktopMoviesMarkUnwatched
+                : l10n.desktopMoviesMarkWatched,
+        icon: DesktopIcons.check,
         onPressed:
-            () => desktopPush(context, DesktopRoutes.movieDetail(item.id)),
+            () => unawaited(
+              _setMovieWatched(
+                context,
+                ref,
+                item.id,
+                item.title,
+                durationSeconds: item.runtimeSeconds ?? 0,
+              ),
+            ),
       ),
       const DesktopMenuItem.separator(),
       DesktopMenuItem(
@@ -218,7 +251,7 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: DesktopTilt(
-        onTap: () => desktopPush(context, DesktopRoutes.movieDetail(item.id)),
+        onTap: () => desktopPush(context, movieDetailRoute(item)),
         onSecondaryTapDown:
             (details) => _openContextMenu(context, details.globalPosition),
         child: AspectRatio(
@@ -235,6 +268,8 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
               DesktopHoverPreview(
                 active: _hovered,
                 imageUrl: item.backdropUrl ?? item.posterUrl,
+                videoItemId: item.id,
+                durationSeconds: item.runtimeSeconds,
               ),
               const _PosterShade(),
               if (item.rating != null)
@@ -294,147 +329,12 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 3,
-                    backgroundColor: Colors.white.withValues(alpha: 0.22),
+                    backgroundColor: Colors.black.withValues(alpha: 0.42),
                     color: skin.accent,
                   ),
                 ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HoverCardPlay extends StatelessWidget {
-  const _HoverCardPlay({
-    required this.visible,
-    required this.label,
-    required this.onTap,
-  });
-
-  final bool visible;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      ignoring: !visible,
-      child: AnimatedOpacity(
-        duration: MotionToken.reduced(
-          context,
-          const Duration(milliseconds: 280),
-        ),
-        opacity: visible ? 1 : 0,
-        alwaysIncludeSemantics: true,
-        child: AnimatedScale(
-          duration: MotionToken.reduced(context, DesktopMotion.cardSlide),
-          curve: DesktopMotion.spring,
-          scale: visible ? 1.0 : 0.8,
-          child: AnimatedSlide(
-            duration: MotionToken.reduced(context, DesktopMotion.cardSlide),
-            curve: DesktopMotion.spring,
-            offset: visible ? Offset.zero : const Offset(0, 0.18),
-            child: _CardPlay(label: label, onTap: onTap),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DarkFrostedRatingChip extends StatelessWidget {
-  const _DarkFrostedRatingChip({required this.rating});
-
-  final double rating;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(DesktopMetrics.radiusPill);
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      blur: 10,
-      saturation: 1.2,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.42),
-          borderRadius: radius,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-        ),
-        child: Text(
-          '★ ${rating.toStringAsFixed(1)}',
-          style: DesktopType.chip(Colors.white),
-        ),
-      ),
-    );
-  }
-}
-
-class _CardPlay extends StatelessWidget {
-  const _CardPlay({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    return DesktopHover(
-      builder:
-          (context, hovered) => Tooltip(
-            message: label,
-            child: GestureDetector(
-              onTap: onTap,
-              child: AnimatedScale(
-                scale: hovered ? 1.1 : 1.0,
-                duration: DesktopMotion.of(context, DesktopMotion.springHover),
-                curve: DesktopMotion.spring,
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: skin.accent,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.5),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
-                        spreadRadius: -6,
-                      ),
-                    ],
-                  ),
-                  child: Icon(
-                    DesktopIcons.play,
-                    size: 18,
-                    color: skin.accentInk,
-                  ),
-                ),
-              ),
-            ),
-          ),
-    );
-  }
-}
-
-class _PosterShade extends StatelessWidget {
-  const _PosterShade();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            Colors.black.withValues(alpha: 0.10),
-            Colors.black.withValues(alpha: 0.82),
-          ],
-          stops: const [0.40, 0.62, 1.0],
         ),
       ),
     );
@@ -531,6 +431,19 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
         icon: DesktopIcons.info,
         onPressed: () => desktopPush(context, '/video/series/${series.id}'),
       ),
+      DesktopMenuItem(
+        label: l10n.desktopMoviesEditDetails,
+        icon: DesktopIcons.edit,
+        onPressed:
+            () => unawaited(
+              showDesktopSeriesMetadataDialog(context, ref, series),
+            ),
+      ),
+      DesktopMenuItem(
+        label: l10n.desktopMoviesMarkWatched,
+        icon: DesktopIcons.check,
+        onPressed: () => unawaited(_setSeriesWatched(context, ref, series)),
+      ),
       const DesktopMenuItem.separator(),
       DesktopMenuItem(
         label: l10n.videoFavorite,
@@ -596,6 +509,7 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
               DesktopHoverPreview(
                 active: _hovered,
                 imageUrl: series.backdropUrl ?? series.posterUrl,
+                seriesId: series.id,
               ),
               const _PosterShade(),
               if (series.rating != null)
@@ -691,11 +605,37 @@ class _WideCardState extends ConsumerState<_WideCard> {
   void _openContextMenu(BuildContext context, Offset position) {
     final l10n = AppLocalizations.of(context);
     final item = widget.item;
-    final detailRoute =
-        item.seriesId != null && item.seriesId!.isNotEmpty
-            ? '/video/series/${item.seriesId}'
-            : DesktopRoutes.movieDetail(item.id);
+    final detailRoute = movieDetailRouteFromIds(
+      videoItemId: item.id,
+      seriesId: item.seriesId,
+      seasonNumber: item.seasonNumber,
+      focusEpisode: true,
+    );
     ref.read(desktopShellProvider.notifier).openMenu(position, [
+      DesktopMenuItem(
+        label: l10n.desktopMoviesEditDetails,
+        icon: DesktopIcons.edit,
+        onPressed: () => unawaited(_editContinueMetadata(context, ref, item)),
+      ),
+      DesktopMenuItem(
+        label:
+            item.progressPercent >= 100
+                ? l10n.desktopMoviesMarkUnwatched
+                : l10n.desktopMoviesMarkWatched,
+        icon: DesktopIcons.check,
+        onPressed:
+            () => unawaited(
+              _setMovieWatched(
+                context,
+                ref,
+                item.id,
+                item.title,
+                durationSeconds: item.durationSeconds,
+                completed: item.progressPercent >= 100,
+              ),
+            ),
+      ),
+      const DesktopMenuItem.separator(),
       DesktopMenuItem(
         label: l10n.desktopContinue,
         icon: DesktopIcons.play,
@@ -766,7 +706,13 @@ class _WideCardState extends ConsumerState<_WideCard> {
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-continue-${item.id}',
               ),
-              DesktopHoverPreview(active: _hovered, imageUrl: item.posterUrl),
+              DesktopHoverPreview(
+                active: _hovered,
+                imageUrl: item.posterUrl,
+                videoItemId: item.id,
+                durationSeconds: item.durationSeconds,
+                positionSeconds: item.positionSeconds,
+              ),
               const _PosterShade(),
               if (rating != null)
                 Positioned(
@@ -816,23 +762,24 @@ class _WideCardState extends ConsumerState<_WideCard> {
                       ),
                 ),
               ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  height: 3,
-                  color: Colors.white.withValues(alpha: 0.20),
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: (item.progressPercent / 100).clamp(0.0, 1.0),
-                    child: ColoredBox(
-                      color: DesktopSkin.of(context).accent,
-                      child: const SizedBox.expand(),
+              if (item.progressPercent > 0.5)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    height: 3,
+                    color: Colors.black.withValues(alpha: 0.42),
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: (item.progressPercent / 100).clamp(0.0, 1.0),
+                      child: ColoredBox(
+                        color: DesktopSkin.of(context).accent,
+                        child: const SizedBox.expand(),
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

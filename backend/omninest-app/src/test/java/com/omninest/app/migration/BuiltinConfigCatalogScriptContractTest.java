@@ -37,7 +37,8 @@ class BuiltinConfigCatalogScriptContractTest {
                 .map(ConfigDefinition::key)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
 
-        assertThat(baselineKeys).hasSize(70).containsExactlyInAnyOrderElementsOf(catalogKeys);
+        assertThat(baselineKeys).hasSize(71).containsExactlyInAnyOrderElementsOf(catalogKeys);
+        assertThat(baselineKeys).doesNotContain("auth.two-factor.required-roles");
     }
 
     private String readResource(String resourceName) throws IOException {

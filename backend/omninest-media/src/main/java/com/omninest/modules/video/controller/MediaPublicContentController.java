@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,6 +66,44 @@ public class MediaPublicContentController {
                 .filename(content.fileName(), StandardCharsets.UTF_8)
                 .build());
         return ResponseEntity.ok().headers(headers).body(content.resource());
+    }
+
+    @Operation(summary = "读取视频预览关键帧", description = "校验媒体级短期令牌并按时间点输出 JPEG 缩略图")
+    @GetMapping("/api/v1/public/video/items/{videoItemId}/preview-frame")
+    ResponseEntity<byte[]> previewFrame(
+            @PathVariable UUID videoItemId,
+            @RequestParam String token,
+            @RequestParam(defaultValue = "0") long t
+    ) {
+        Optional<byte[]> bytes = moviePlaybackService.loadPreviewFrameByToken(token, videoItemId, t);
+        if (bytes.isEmpty()) {
+            return ResponseEntity.noContent().build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_JPEG)
+                .contentLength(bytes.get().length)
+                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
+                .body(bytes.get());
+    }
+
+    @Operation(summary = "读取视频悬停预览动图", description = "校验媒体级短期令牌并输出静音 Animated WebP；未就绪时异步生成并返回 202")
+    @GetMapping("/api/v1/public/video/items/{videoItemId}/preview-clip")
+    ResponseEntity<byte[]> previewClip(
+            @PathVariable UUID videoItemId,
+            @RequestParam String token
+    ) {
+        Optional<byte[]> bytes = moviePlaybackService.loadPreviewClipByToken(token, videoItemId);
+        if (bytes.isEmpty()) {
+            // 未就绪时禁止浏览器缓存空响应，避免后台生成完成后客户端仍命中旧结果。
+            return ResponseEntity.accepted()
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("image/webp"))
+                .contentLength(bytes.get().length)
+                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
+                .body(bytes.get());
     }
 
     @Operation(summary = "读取媒体转码流", description = "校验媒体级短期令牌并输出浏览器兼容的 MP4 流")

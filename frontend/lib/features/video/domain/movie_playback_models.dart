@@ -95,6 +95,7 @@ class PlaybackPlan {
     this.audioCodec,
     this.streamUrl,
     this.hasAudioCache = false,
+    this.previewFrameUrlTemplate,
   });
 
   final String videoItemId;
@@ -109,6 +110,7 @@ class PlaybackPlan {
   final List<PlaybackSubtitle> subtitles;
   final String? streamUrl;
   final bool hasAudioCache;
+  final String? previewFrameUrlTemplate;
 
   factory PlaybackPlan.fromJson(Map<String, dynamic> json) {
     return PlaybackPlan(
@@ -128,6 +130,55 @@ class PlaybackPlan {
           ).map(PlaybackSubtitle.fromJson).toList(),
       streamUrl: json['streamUrl']?.toString(),
       hasAudioCache: json['hasAudioCache'] == true,
+      previewFrameUrlTemplate: json['previewFrameUrlTemplate']?.toString(),
+    );
+  }
+}
+
+class VideoPreviewFrame {
+  const VideoPreviewFrame({required this.positionSeconds, required this.url});
+
+  final int positionSeconds;
+  final String url;
+
+  factory VideoPreviewFrame.fromJson(Map<String, dynamic> json) {
+    return VideoPreviewFrame(
+      positionSeconds: MovieJson.asInt(json['positionSeconds']),
+      url: json['url']?.toString() ?? '',
+    );
+  }
+}
+
+class VideoPreviewFrames {
+  const VideoPreviewFrames({
+    required this.videoItemId,
+    required this.durationSeconds,
+    required this.frameUrlTemplate,
+    required this.frames,
+    this.previewClipUrl,
+    this.previewClipReady = false,
+  });
+
+  final String videoItemId;
+  final int durationSeconds;
+  final String frameUrlTemplate;
+  final List<VideoPreviewFrame> frames;
+  final String? previewClipUrl;
+  final bool previewClipReady;
+
+  factory VideoPreviewFrames.fromJson(Map<String, dynamic> json) {
+    final rawClipUrl = json['previewClipUrl']?.toString().trim();
+    return VideoPreviewFrames(
+      videoItemId: json['videoItemId']?.toString() ?? '',
+      durationSeconds: MovieJson.asInt(json['durationSeconds']),
+      frameUrlTemplate: json['frameUrlTemplate']?.toString() ?? '',
+      frames:
+          MovieJson.asList(
+            json['frames'],
+          ).map(VideoPreviewFrame.fromJson).toList(),
+      previewClipUrl:
+          rawClipUrl == null || rawClipUrl.isEmpty ? null : rawClipUrl,
+      previewClipReady: json['previewClipReady'] == true,
     );
   }
 }

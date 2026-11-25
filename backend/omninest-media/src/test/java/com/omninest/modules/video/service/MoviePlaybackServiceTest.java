@@ -272,6 +272,36 @@ class MoviePlaybackServiceTest {
         assertThat(plan.mode())
                 .as("matroska 容器中 av1+opus 属 WebM 家族，应直接播放")
                 .isEqualTo("DIRECT_PLAY");
+        assertThat(plan.previewFrameUrlTemplate())
+                .isEqualTo("/api/v1/public/video/items/" + MOVIE_ID + "/preview-frame?token=media-token");
+    }
+
+    @Test
+    void previewFramesBuildsSampledKeyframeUrlsWithinDuration() {
+        MediaVideoItem movie = new MediaVideoItem();
+        movie.setId(MOVIE_ID);
+        movie.setOwnerUserId(OWNER_ID);
+        movie.setFileNodeId(FILE_ID);
+        movie.setDurationSeconds(120);
+        when(mediaContentAccessService.requireReadableVideo(OWNER_ID, MOVIE_ID)).thenReturn(movie);
+        when(progressService.find(OWNER_ID, MediaPlaybackType.VIDEO, MOVIE_ID.toString()))
+                .thenReturn(Optional.empty());
+        when(mediaPlaybackTokenService.issue(OWNER_ID, MOVIE_ID)).thenReturn(
+                new MediaPlaybackTokenService.IssuedMediaToken(
+                        "preview-token",
+                        Instant.parse("2026-05-21T11:00:00Z")
+                )
+        );
+
+        var result = playbackService.previewFrames(OWNER_ID, MOVIE_ID, 6);
+
+        assertThat(result.videoItemId()).isEqualTo(MOVIE_ID);
+        assertThat(result.durationSeconds()).isEqualTo(120L);
+        assertThat(result.frameUrlTemplate())
+                .isEqualTo("/api/v1/public/video/items/" + MOVIE_ID + "/preview-frame?token=preview-token");
+        assertThat(result.frames()).hasSize(6);
+        assertThat(result.frames().getFirst().positionSeconds()).isBetween(1L, 20L);
+        assertThat(result.frames().getLast().url()).contains("&t=");
     }
 
     @Test

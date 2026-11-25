@@ -133,16 +133,16 @@ abstract final class DesktopMotion {
   static const Duration dockContentSlide = Duration(milliseconds: 500);
   static const Duration dockContentDelay = Duration(milliseconds: 80);
 
-  /// `.route` 的纯淡入转场（`motion.css:5-6`）。
-  static const Duration routeFade = Duration(milliseconds: 300);
+  /// `.route` 的交叉淡入转场时长。
+  static const Duration routeFade = Duration(milliseconds: 260);
 
   /// `.route` 兼容旧引用别名。
   static const Duration route = routeFade;
 
-  /// `.route .page > *` 区块级联入场（`motion.css:7-13`）。
-  static const Duration stage = Duration(milliseconds: 600);
-  static const Duration stageDelayBase = Duration(milliseconds: 40);
-  static const Duration stageDelayStep = Duration(milliseconds: 70);
+  /// `.route .page > *` 区块级联入场（收紧节奏避免切页后下半屏近 1 秒才显现）。
+  static const Duration stage = Duration(milliseconds: 320);
+  static const Duration stageDelayBase = Duration.zero;
+  static const Duration stageDelayStep = Duration(milliseconds: 32);
 
   /// 路由退场淡出时长。
   static const Duration routeExit = Duration(milliseconds: 200);
@@ -166,9 +166,10 @@ abstract final class DesktopMotion {
   /// 队列行滑出离场（`motion.css:28-29`）。
   static const Duration queueRowLeave = Duration(milliseconds: 260);
 
-  /// 悬停预览延迟、淡入与缓推时长（`HoverPreview.tsx` + `motion.css:32-38`）。
+  /// 悬停预览延迟、淡入、关键帧轮播步进与缓推时长（`HoverPreview.tsx` + `motion.css:32-38`）。
   static const Duration hoverPreviewDelay = Duration(milliseconds: 800);
   static const Duration hoverPreviewFade = Duration(milliseconds: 500);
+  static const Duration hoverPreviewFrameCycle = Duration(milliseconds: 1250);
   static const Duration hoverPreviewPan = Duration(seconds: 8);
 
   /// 图片解码清晰化模糊收束（`motion.css:16`）。

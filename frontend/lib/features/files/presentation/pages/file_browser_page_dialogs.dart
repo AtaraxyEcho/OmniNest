@@ -243,7 +243,7 @@ Future<void> _showVersionsDialog({
             future: controller.listFileVersions(file.id),
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
+                return const AppLoading();
               }
               final versions = snapshot.data ?? const <FileVersion>[];
               if (versions.isEmpty) {

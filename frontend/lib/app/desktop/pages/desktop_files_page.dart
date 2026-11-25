@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +23,7 @@ import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_pager.dart';
+import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -29,13 +32,17 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/errors/error_code_l10n.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/files/application/file_download_url_provider.dart';
+import 'package:omninest/features/files/domain/file_manager_models.dart'
+    show ExternalFileItem, ExternalStorageConnector;
 import 'package:omninest/features/files/presentation/widgets/file_thumbnail.dart';
+import 'package:omninest/platform/browser_file_drop_target.dart';
 import 'package:omninest/platform/file_pick.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
@@ -49,6 +56,10 @@ part 'desktop_files_rows.dart';
 part 'desktop_files_rows_drag.dart';
 part 'desktop_files_sections.dart';
 part 'desktop_files_table.dart';
+part 'desktop_files_copy_actions.dart';
+part 'desktop_files_drop.dart';
+part 'desktop_files_external.dart';
+part 'desktop_files_external_account.dart';
 
 /// 桌面文件页（样例 `Files.tsx`）。
 class DesktopFilesPage extends ConsumerStatefulWidget {
@@ -147,18 +158,6 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
     setState(() => _externalHoverId = null);
   }
 
-  Future<void> _handleDroppedItems(
-    List<DropItem> droppedItems,
-    FileBrowserController controller,
-    FileBrowserState? state,
-  ) async {
-    final files = await expandDroppedItems(droppedItems);
-    if (!mounted || files.isEmpty) {
-      return;
-    }
-    await _upload(files, controller, state);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -231,6 +230,10 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
             FileManagerSection.externalStorage => (
               value.externalAccounts,
               value.externalFiles,
+              value.externalBrowseAccountId,
+              value.externalBrowseError,
+              value.externalMeta,
+              value.externalSpace,
               value.isExternalBrowseLoading,
               value.externalBrowsePath,
             ),
@@ -274,7 +277,10 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
       decoration: BoxDecoration(
         // 严格对齐样例 polish.css:547-549 的 `.fx-main`：深色为低亮通透舱 `rgba(12,16,19,.66)`，
         // 浅色为柔白磨砂面 `rgba(247,249,246,.80)` 与发丝描边 `rgba(24,36,30,.14)`。
-        color: skin.isDark ? const Color(0xA80C1013) : const Color(0xCCF7F9F6),
+        color:
+            skin.isDark
+                ? const Color(0xA80C1013)
+                : DesktopPalette.filesMainSurfaceLight,
         borderRadius: cardRadius,
         border: Border.all(
           color: skin.isDark ? skin.line : const Color(0x2418241E),
@@ -740,26 +746,11 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
       ],
     );
 
-    if (!PlatformCapabilities.current().supportsDragAndDropUpload) {
-      return content;
-    }
-    return DropTarget(
-      enable: canUpload,
-      onDragEntered: (_) {
-        _setDragging(true);
-      },
-      onDragExited: (_) {
-        _setDragging(false);
-        _clearExternalHover();
-      },
-      onDragUpdated:
-          (details) => _trackExternalHover(details.globalPosition, controller),
-      onDragDone: (details) {
-        _setDragging(false);
-        _clearExternalHover();
-        unawaited(_handleDroppedItems(details.files, controller, state));
-      },
-      child: content,
+    return _uploadDropTarget(
+      content,
+      canUpload: canUpload,
+      controller: controller,
+      state: state,
     );
   }
 }

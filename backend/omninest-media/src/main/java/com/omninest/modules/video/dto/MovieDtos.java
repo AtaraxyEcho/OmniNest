@@ -117,8 +117,62 @@ public final class MovieDtos {
             String versionLabel,
             boolean isDefaultVersion,
             String availabilityStatus,
-            boolean writable
+            boolean writable,
+            String episodeTitle,
+            String librarySourceName,
+            String libraryVisibility
     ) {
+        public MovieVideoItemDto(
+                UUID id,
+                UUID fileNodeId,
+                String mediaType,
+                String title,
+                String originalTitle,
+                LocalDate releaseDate,
+                String overview,
+                UUID posterFileId,
+                UUID backdropFileId,
+                Integer runtimeSeconds,
+                String metadataStatus,
+                String nfoStatus,
+                Instant updatedAt,
+                Map<String, Object> metadata,
+                String posterUrl,
+                String backdropUrl,
+                Map<String, MovieContentAssetDto> assets,
+                List<String> genres,
+                List<CastMemberDto> castMembers,
+                List<CrewMemberDto> crewMembers,
+                Double rating,
+                Integer voteCount,
+                String contentRating,
+                String tagline,
+                String videoCodec,
+                String audioCodec,
+                String containerFormat,
+                Integer resolutionWidth,
+                Integer resolutionHeight,
+                UUID seriesId,
+                UUID seasonId,
+                Integer seasonNumber,
+                Integer episodeNumber,
+                UUID movieId,
+                UUID episodeId,
+                String versionLabel,
+                boolean isDefaultVersion,
+                String availabilityStatus,
+                boolean writable
+        ) {
+            this(
+                    id, fileNodeId, mediaType, title, originalTitle, releaseDate, overview,
+                    posterFileId, backdropFileId, runtimeSeconds, metadataStatus, nfoStatus,
+                    updatedAt, metadata, posterUrl, backdropUrl, assets, genres, castMembers,
+                    crewMembers, rating, voteCount, contentRating, tagline, videoCodec,
+                    audioCodec, containerFormat, resolutionWidth, resolutionHeight, seriesId,
+                    seasonId, seasonNumber, episodeNumber, movieId, episodeId, versionLabel,
+                    isDefaultVersion, availabilityStatus, writable, null, null, null
+            );
+        }
     }
 
     public record MovieLibraryItemDto(
@@ -260,8 +314,63 @@ public final class MovieDtos {
             String audioCodec,
             List<PlaybackSubtitleDto> subtitles,
             String streamUrl,
-            boolean hasAudioCache
+            boolean hasAudioCache,
+            String previewFrameUrlTemplate
     ) {
+        public PlaybackPlanDto(
+                UUID videoItemId,
+                String mode,
+                String url,
+                Instant expiresAt,
+                long positionSeconds,
+                long durationSeconds,
+                String container,
+                String videoCodec,
+                String audioCodec,
+                List<PlaybackSubtitleDto> subtitles,
+                String streamUrl,
+                boolean hasAudioCache
+        ) {
+            this(
+                    videoItemId,
+                    mode,
+                    url,
+                    expiresAt,
+                    positionSeconds,
+                    durationSeconds,
+                    container,
+                    videoCodec,
+                    audioCodec,
+                    subtitles,
+                    streamUrl,
+                    hasAudioCache,
+                    null
+            );
+        }
+    }
+
+    public record VideoPreviewFrameDto(
+            long positionSeconds,
+            String url
+    ) {
+    }
+
+    public record VideoPreviewFramesDto(
+            UUID videoItemId,
+            long durationSeconds,
+            String frameUrlTemplate,
+            List<VideoPreviewFrameDto> frames,
+            String previewClipUrl,
+            boolean previewClipReady
+    ) {
+        public VideoPreviewFramesDto(
+                UUID videoItemId,
+                long durationSeconds,
+                String frameUrlTemplate,
+                List<VideoPreviewFrameDto> frames
+        ) {
+            this(videoItemId, durationSeconds, frameUrlTemplate, frames, null, false);
+        }
     }
 
     public record PlaybackProgressRequest(
@@ -404,8 +513,26 @@ public final class MovieDtos {
             boolean completed,
             Instant playedAt,
             String mediaType,
-            UUID seriesId
+            UUID seriesId,
+            Integer seasonNumber,
+            Integer episodeNumber
     ) {
+        public MovieWatchHistoryDto(
+                UUID id,
+                UUID videoItemId,
+                String title,
+                UUID posterFileId,
+                String posterUrl,
+                long positionSeconds,
+                long durationSeconds,
+                boolean completed,
+                Instant playedAt,
+                String mediaType,
+                UUID seriesId
+        ) {
+            this(id, videoItemId, title, posterFileId, posterUrl, positionSeconds,
+                    durationSeconds, completed, playedAt, mediaType, seriesId, null, null);
+        }
     }
 
     public record MovieFavoriteStateDto(

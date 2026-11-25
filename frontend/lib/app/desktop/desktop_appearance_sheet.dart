@@ -238,12 +238,13 @@ class DesktopAppearanceSheet extends ConsumerWidget {
                                     : a,
                           ),
                           small: true,
-                          labelOf: (percent) => switch (percent) {
-                            90 => l10n.fontScaleCompact,
-                            110 => l10n.fontScaleComfortable,
-                            120 => l10n.fontScaleLarge,
-                            _ => l10n.fontScaleStandard,
-                          },
+                          labelOf:
+                              (percent) => switch (percent) {
+                                90 => l10n.fontScaleCompact,
+                                110 => l10n.fontScaleComfortable,
+                                120 => l10n.fontScaleLarge,
+                                _ => l10n.fontScaleStandard,
+                              },
                           onChanged:
                               (percent) => ref
                                   .read(fontScaleControllerProvider.notifier)

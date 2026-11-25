@@ -4,7 +4,8 @@ class ComicReaderDisplaySettings {
     required this.readingMode,
     this.fullWidth = false,
     this.contentWidth = 960,
-    this.pageGap = 8,
+    this.pageGap = 0,
+    this.pageGapCustomized = false,
     this.dualPage = false,
     this.dualPageOverride,
     this.rtlOverride,
@@ -25,7 +26,14 @@ class ComicReaderDisplaySettings {
     };
     final rawWidth =
         (preferences['comicContentWidth'] as num?)?.toDouble() ?? 960;
-    final rawGap = (preferences['comicPageGap'] as num?)?.toDouble() ?? 8;
+    final pageGapCustomized =
+        preferences['comicPageGapCustomized'] as bool? ?? false;
+    final storedGap = (preferences['comicPageGap'] as num?)?.toDouble();
+    // 旧版默认自动写出 comicPageGap=8；未由用户显式调过间距时平滑迁移到 0px 无缝衔接。
+    final rawGap =
+        storedGap == null
+            ? 0.0
+            : (!pageGapCustomized && storedGap == 8.0 ? 0.0 : storedGap);
     final rawFit = preferences['comicImageFit']?.toString();
     final normalizedFit =
         (rawFit == 'contain' || rawFit == 'fitWidth' || rawFit == 'fitHeight')
@@ -45,6 +53,7 @@ class ComicReaderDisplaySettings {
       fullWidth: preferences['comicFullWidth'] as bool? ?? false,
       contentWidth: rawWidth.clamp(480, 1440),
       pageGap: rawGap.clamp(0, 24),
+      pageGapCustomized: pageGapCustomized,
       dualPage: dualPageOverride ?? rawDualPage,
       dualPageOverride: dualPageOverride,
       rtlOverride: rtlOverride,
@@ -57,6 +66,7 @@ class ComicReaderDisplaySettings {
   final bool fullWidth;
   final double contentWidth;
   final double pageGap;
+  final bool pageGapCustomized;
 
   /// 双页跨页浏览开关（保持向后兼容；显式切换时同步写入 [dualPageOverride]）。
   final bool dualPage;
@@ -108,6 +118,7 @@ class ComicReaderDisplaySettings {
       fullWidth: fullWidth ?? this.fullWidth,
       contentWidth: contentWidth ?? this.contentWidth,
       pageGap: pageGap ?? this.pageGap,
+      pageGapCustomized: pageGap != null ? true : pageGapCustomized,
       dualPage: dualPage ?? dualPageOverride ?? this.dualPage,
       dualPageOverride: nextDualOverride,
       rtlOverride: clearRtlOverride ? null : (rtlOverride ?? this.rtlOverride),
@@ -128,6 +139,7 @@ class ComicReaderDisplaySettings {
       'comicFullWidth': fullWidth,
       'comicContentWidth': contentWidth,
       'comicPageGap': pageGap,
+      if (pageGapCustomized) 'comicPageGapCustomized': true,
       'comicDualPage': dualPageOverride ?? dualPage,
       if (dualPageOverride != null) 'comicDualPageOverride': dualPageOverride,
       'comicImageFit': imageFit,

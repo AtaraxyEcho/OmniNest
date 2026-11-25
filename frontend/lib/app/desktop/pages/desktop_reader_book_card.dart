@@ -95,6 +95,59 @@ void _showBookQuickLook(WidgetRef ref, AppLocalizations l10n, ReaderItem item) {
       );
 }
 
+Future<void> _markBookFinished(
+  BuildContext context,
+  WidgetRef ref,
+  ReaderItem item,
+) async {
+  final l10n = AppLocalizations.of(context);
+  try {
+    final detail = await ref.read(readerItemDetailProvider(item.id).future);
+    final progress = detail.progress;
+    await ref
+        .read(readerProgressSyncServiceProvider)
+        .sync(
+          itemId: item.id,
+          charOffset: progress?.charOffset ?? 0,
+          progressPercent: 1,
+          readingMode:
+              progress?.readingMode ??
+              (item.isComic || item.itemType.toUpperCase() == 'PDF'
+                  ? 'page'
+                  : 'scroll'),
+          chapterId: progress?.chapterId,
+          pageId: progress?.pageId,
+          pageIndex: progress?.pageIndex,
+          pageFingerprint: progress?.pageFingerprint,
+          sourceId: progress?.sourceId,
+          sourcePageIndex: progress?.sourcePageIndex,
+          catalogKey: progress?.catalogKey,
+          manifestVersion: progress?.manifestVersion,
+          intraPageOffset: progress?.intraPageOffset,
+          clientUpdatedAt: DateTime.now(),
+        );
+    if (!context.mounted) return;
+    ref.invalidate(readerItemDetailProvider(item.id));
+    ref.invalidate(readerStatsProvider);
+    await ref.read(readerCenterControllerProvider.notifier).refresh();
+    if (!context.mounted) return;
+    showDesktopToast(
+      context,
+      l10n.desktopFilterFinished,
+      kind: DesktopToastKind.success,
+      icon: DesktopIcons.check,
+    );
+  } on Object catch (error) {
+    if (!context.mounted) return;
+    showDesktopToast(
+      context,
+      failureToast(l10n, l10n.readerDetailProgress, error),
+      kind: DesktopToastKind.error,
+      icon: DesktopIcons.info,
+    );
+  }
+}
+
 void _openBookContextMenu({
   required BuildContext context,
   required WidgetRef ref,
@@ -115,6 +168,21 @@ void _openBookContextMenu({
       icon: DesktopIcons.book,
       onPressed: onRead,
     ),
+    DesktopMenuItem(
+      label: l10n.readerDetailEditMeta,
+      icon: DesktopIcons.edit,
+      onPressed:
+          () => desktopPush(
+            context,
+            '/reader/items/${Uri.encodeComponent(item.id)}/metadata',
+          ),
+    ),
+    DesktopMenuItem(
+      label: l10n.readerDetailComplete,
+      icon: DesktopIcons.check,
+      onPressed: () => unawaited(_markBookFinished(context, ref, item)),
+    ),
+    const DesktopMenuItem.separator(),
     DesktopMenuItem(
       label: l10n.desktopQuickLook,
       icon: DesktopIcons.panel,

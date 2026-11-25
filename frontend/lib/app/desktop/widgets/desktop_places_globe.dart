@@ -38,7 +38,11 @@ class DesktopGlobePlace {
 }
 
 class _FlightState {
-  _FlightState({required this.legIndex, required this.startMs, required this.durMs});
+  _FlightState({
+    required this.legIndex,
+    required this.startMs,
+    required this.durMs,
+  });
 
   int legIndex;
   int startMs;
@@ -371,11 +375,7 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
       _vel = Offset.zero;
       _turning = true;
       _flightProgress = 0;
-      _flight = _FlightState(
-        legIndex: 0,
-        startMs: _nowMs + 1300,
-        durMs: 2600,
-      );
+      _flight = _FlightState(legIndex: 0, startMs: _nowMs + 1300, durMs: 2600);
     });
     _setZoomTarget(1.5);
     _facePlace(legs.first, animate: true);
@@ -589,11 +589,13 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
         // 选中或悬停的 Pin 置顶，确保 .pin-card 不被其他点遮挡。
         clusters.sort((a, b) {
           int rank(_PinCluster c) {
-            if (c.items.length == 1 && c.items.first.place.name == _hoveredPlace) {
+            if (c.items.length == 1 &&
+                c.items.first.place.name == _hoveredPlace) {
               return 2;
             }
             return c.selected ? 1 : 0;
           }
+
           return rank(a).compareTo(rank(b));
         });
 
@@ -724,7 +726,11 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
                               cluster.items.first.place.name == _hoveredPlace,
                           routeOrder:
                               _routeOn
-                                  ? routeOrderIndex[cluster.items.first.place.name]
+                                  ? routeOrderIndex[cluster
+                                      .items
+                                      .first
+                                      .place
+                                      .name]
                                   : null,
                           ping: _ping,
                           accent: skin.accent,

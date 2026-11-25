@@ -55,6 +55,52 @@ void main() {
       expect(adapter.requestedPages, [0, 0, 1]);
     },
   );
+
+  test(
+    'ensureSectionLoaded lazy-loads favorites/history and loadMoreMovies works from non-movie sections',
+    () async {
+      final adapter = _MovieLibraryAdapter();
+      final api = MovieApi(
+        ApiClient(
+          const AppEnvironment(
+            apiBaseUrl: 'http://localhost:8080/api/v1',
+            wsBaseUrl: 'ws://localhost:8080/ws',
+          ),
+          httpClientAdapter: adapter,
+        ),
+      );
+      final container = ProviderContainer.test(
+        overrides: [movieApiProvider.overrideWithValue(api)],
+      );
+
+      final initial = await container.read(
+        movieCenterControllerProvider.future,
+      );
+      expect(initial.section, MovieSection.movies);
+
+      final notifier = container.read(movieCenterControllerProvider.notifier);
+      await notifier.ensureSectionLoaded(MovieSection.favorites);
+      await notifier.ensureSectionLoaded(MovieSection.history);
+
+      final afterLazy =
+          container.read(movieCenterControllerProvider).requireValue;
+      expect(afterLazy.section, MovieSection.movies);
+      expect(
+        afterLazy.loadedSections,
+        containsAll([MovieSection.favorites, MovieSection.history]),
+      );
+      expect(afterLazy.favoriteItems.map((e) => e.id), ['fav-1']);
+      expect(afterLazy.watchHistory.map((e) => e.id), ['hist-1']);
+
+      notifier.selectSection(MovieSection.tvShows);
+      await notifier.loadMoreMovies();
+      final afterMore =
+          container.read(movieCenterControllerProvider).requireValue;
+      expect(afterMore.movies.map((e) => e.id), ['movie-1', 'movie-2']);
+      expect(adapter.requestedPaths, contains('/video/favorites/page'));
+      expect(adapter.requestedPaths, contains('/video/history/page'));
+    },
+  );
 }
 
 class _MovieLibraryAdapter implements HttpClientAdapter {
@@ -87,6 +133,40 @@ class _MovieLibraryAdapter implements HttpClientAdapter {
         'size': 50,
         'totalElements': 0,
         'totalPages': 0,
+      },
+      '/video/favorites/page' => {
+        'items': [_movie('fav-1')],
+        'page': 0,
+        'size': 50,
+        'totalElements': 1,
+        'totalPages': 1,
+      },
+      '/video/favorites/series/page' => {
+        'items': <Object>[],
+        'page': 0,
+        'size': 50,
+        'totalElements': 0,
+        'totalPages': 0,
+      },
+      '/video/history/page' => {
+        'items': [
+          {
+            'id': 'hist-1',
+            'videoItemId': 'ep-1',
+            'title': '仙剑奇侠传',
+            'positionSeconds': 120,
+            'durationSeconds': 2400,
+            'completed': false,
+            'mediaType': 'EPISODE',
+            'seriesId': 's-1',
+            'seasonNumber': 1,
+            'episodeNumber': 2,
+          },
+        ],
+        'page': 0,
+        'size': 50,
+        'totalElements': 1,
+        'totalPages': 1,
       },
       _ => throw StateError('未处理的测试请求: ${options.path}'),
     };

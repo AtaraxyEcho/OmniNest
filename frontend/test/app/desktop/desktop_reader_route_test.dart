@@ -147,6 +147,7 @@ void main() {
     expect(find.text('Start Reading'), findsOneWidget);
     await tester.tap(find.text('Start Reading'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
     expect(find.text('pdf-reader-route'), findsOneWidget);
   });
 

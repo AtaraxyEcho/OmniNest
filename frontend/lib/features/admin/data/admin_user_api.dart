@@ -146,6 +146,22 @@ class AdminUserApi {
     parseEnvelope(response.data);
   }
 
+  /// 管理员重置目标用户密码；后端撤销目标用户会话并拒绝自重置。
+  Future<void> resetUserPassword({
+    required String userId,
+    required String newPassword,
+    required bool requirePasswordChange,
+  }) async {
+    final response = await apiClient.dio.put<Map<String, dynamic>>(
+      '/admin/users/$userId/password',
+      data: {
+        'newPassword': newPassword,
+        'requirePasswordChange': requirePasswordChange,
+      },
+    );
+    parseEnvelope(response.data);
+  }
+
   ({List<AdminUser> items, int total}) parseUserPageResponse(
     Map<String, dynamic>? body,
   ) {

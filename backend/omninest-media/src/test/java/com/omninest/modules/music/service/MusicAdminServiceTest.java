@@ -349,6 +349,8 @@ class MusicAdminServiceTest {
         UUID previousCoverFileId = UUID.fromString("40000000-0000-0000-0000-000000000011");
         UUID nextCoverFileId = UUID.fromString("40000000-0000-0000-0000-000000000012");
         MusicTrack track = existingTrack(previousCoverFileId, null, null);
+        track.setManualOriginalMetadata(Map.of(
+                "coverFileId", "40000000-0000-0000-0000-000000000099"));
         stubUpdateTrackCollaborators(track);
 
         adminService.updateTrack(OWNER_ID, track.getId(), new UpdateMusicTrackRequest(
@@ -363,6 +365,28 @@ class MusicAdminServiceTest {
 
         assertThat(track.getCoverFileId()).isEqualTo(nextCoverFileId);
         verify(coverRetentionService).releaseUnreferenced(OWNER_ID, previousCoverFileId);
+    }
+
+    @Test
+    void updateTrackFirstReplacementKeepsOriginalCoverForRestore() {
+        UUID originalCoverFileId = UUID.fromString("40000000-0000-0000-0000-000000000011");
+        UUID nextCoverFileId = UUID.fromString("40000000-0000-0000-0000-000000000012");
+        MusicTrack track = existingTrack(originalCoverFileId, null, null);
+        stubUpdateTrackCollaborators(track);
+
+        adminService.updateTrack(OWNER_ID, track.getId(), new UpdateMusicTrackRequest(
+                "New Title",
+                null,
+                null,
+                null,
+                null,
+                nextCoverFileId,
+                null
+        ));
+
+        assertThat(track.getCoverFileId()).isEqualTo(nextCoverFileId);
+        assertThat(MusicMetadataService.originalCoverFileId(track)).isEqualTo(originalCoverFileId);
+        verifyNoInteractions(coverRetentionService);
     }
 
     @Test
@@ -391,6 +415,8 @@ class MusicAdminServiceTest {
         MusicTrack track = existingTrack(coverFileId, null, null);
         track.getProviderMetadata().put("coverDataUrl", "data:image/png;base64,AQIDBA==");
         track.getProviderMetadata().put("coverUrl", "https://cdn.example/cover.jpg");
+        track.setManualOriginalMetadata(Map.of(
+                "coverFileId", "40000000-0000-0000-0000-000000000099"));
         stubUpdateTrackCollaborators(track);
 
         adminService.updateTrack(OWNER_ID, track.getId(), new UpdateMusicTrackRequest(

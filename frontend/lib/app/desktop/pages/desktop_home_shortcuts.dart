@@ -250,8 +250,8 @@ class _QuietShortcutCellState extends State<_QuietShortcutCell> {
             ? const EdgeInsets.symmetric(horizontal: 18, vertical: 20)
             : const EdgeInsets.fromLTRB(24, 22, 24, 24);
 
-    final numStyle = DesktopType.quietFigure(
-      active ? toneInk : skin.text,
+    final numBaseStyle = DesktopType.quietFigure(
+      skin.text,
       compact: widget.medium,
     );
     // 样例 quiet.css:251-252：中文 12px w500 字距 .06em，西文 11px w500 大写字距 .12em。
@@ -264,115 +264,107 @@ class _QuietShortcutCellState extends State<_QuietShortcutCell> {
               skin.text2,
             ).copyWith(fontWeight: FontWeight.w500, letterSpacing: 1.32);
 
-    Widget inner = AnimatedPadding(
+    Widget inner = TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: active ? 1.0 : 0.0),
       duration: DesktopMotion.of(context, DesktopMotion.soft),
       curve: DesktopMotion.ease,
-      padding: padding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+      builder: (context, activeT, _) {
+        final iconColor = Color.lerp(skin.text3, toneInk, activeT)!;
+        final numColor = Color.lerp(skin.text, toneInk, activeT)!;
+        final detailColor = Color.lerp(skin.text3, skin.text2, activeT)!;
+        return AnimatedPadding(
+          duration: DesktopMotion.of(context, DesktopMotion.soft),
+          curve: DesktopMotion.ease,
+          padding: padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: Center(
-                  child: TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(
-                      end: active ? toneInk : skin.text3,
+              Row(
+                children: [
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: Center(
+                      child: Icon(
+                        widget.entry.icon,
+                        size: 18,
+                        color: iconColor,
+                      ),
                     ),
-                    duration: DesktopMotion.of(context, DesktopMotion.soft),
-                    curve: DesktopMotion.ease,
-                    builder:
-                        (context, color, _) => Icon(
-                          widget.entry.icon,
-                          size: 18,
-                          color: color ?? (active ? toneInk : skin.text3),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      widget.isZh
+                          ? widget.entry.label
+                          : widget.entry.label.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle,
+                    ),
+                  ),
+                  if (!widget.narrow)
+                    AnimatedOpacity(
+                      duration: DesktopMotion.of(context, DesktopMotion.soft),
+                      curve: DesktopMotion.ease,
+                      opacity: active ? 1 : 0,
+                      alwaysIncludeSemantics: true,
+                      child: AnimatedSlide(
+                        duration: DesktopMotion.of(context, DesktopMotion.dock),
+                        curve: DesktopMotion.ease,
+                        offset:
+                            _pressed
+                                ? const Offset(0.2, 0)
+                                : active
+                                ? Offset.zero
+                                : const Offset(-0.65, 0),
+                        child: Icon(
+                          DesktopIcons.east,
+                          size: 15,
+                          color: toneInk,
                         ),
-                  ),
-                ),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  widget.isZh
-                      ? widget.entry.label
-                      : widget.entry.label.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: labelStyle,
-                ),
-              ),
-              if (!widget.narrow)
-                AnimatedOpacity(
-                  duration: DesktopMotion.of(context, DesktopMotion.soft),
-                  curve: DesktopMotion.ease,
-                  opacity: active ? 1 : 0,
-                  alwaysIncludeSemantics: true,
-                  child: AnimatedSlide(
-                    duration: DesktopMotion.of(context, DesktopMotion.dock),
-                    curve: DesktopMotion.ease,
-                    offset:
-                        _pressed
-                            ? const Offset(0.2, 0)
-                            : active
-                            ? Offset.zero
-                            : const Offset(-0.65, 0),
-                    child: Icon(
-                      DesktopIcons.east,
-                      size: 15,
-                      color: toneInk,
+              const SizedBox(height: 18),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(
+                    child: Text(
+                      widget.entry.numText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: numBaseStyle.copyWith(color: numColor),
                     ),
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Flexible(
-                child: AnimatedDefaultTextStyle(
-                  duration: DesktopMotion.of(context, DesktopMotion.soft),
-                  curve: DesktopMotion.ease,
-                  style: numStyle,
-                  child: Text(
-                    widget.entry.numText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                  if (!widget.medium) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      widget.entry.unit,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.micro(skin.text3),
+                    ),
+                  ],
+                ],
               ),
-              if (!widget.medium) ...[
-                const SizedBox(width: 8),
+              if (!widget.narrow) ...[
+                const SizedBox(height: 8),
                 Text(
-                  widget.entry.unit,
-                  maxLines: 1,
+                  widget.entry.detail,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: DesktopType.micro(skin.text3),
+                  style: DesktopType.quietCaption(detailColor),
                 ),
               ],
             ],
           ),
-          if (!widget.narrow) ...[
-            const SizedBox(height: 8),
-            AnimatedDefaultTextStyle(
-              duration: DesktopMotion.of(context, DesktopMotion.soft),
-              curve: DesktopMotion.ease,
-              style: DesktopType.quietCaption(
-                active ? skin.text2 : skin.text3,
-              ),
-              child: Text(
-                widget.entry.detail,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
 
     if (widget.backdropActive) {

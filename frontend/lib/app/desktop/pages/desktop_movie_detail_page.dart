@@ -12,6 +12,7 @@ import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/pages/desktop_movie_detail_actions.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_subtitle_panel.dart';
@@ -139,14 +140,20 @@ class _DesktopMovieDetailPageState
     );
     final engagementState = ref.watch(movieDetailActionProvider);
     final dashboard = ref.watch(movieDashboardProvider).asData?.value;
+    final seenWorkKeys = <String>{};
     final related = <MovieVideoItem>[
       for (final candidate in [
         ...?dashboard?.recentlyAdded,
         ...?dashboard?.continueWatching.map(_resumeAsItem),
       ])
         if (candidate.id != item.id &&
+            (candidate.seriesId == null ||
+                candidate.seriesId != item.seriesId) &&
             (candidate.genres.any(item.genres.contains) ||
-                candidate.mediaType == item.mediaType))
+                candidate.mediaType == item.mediaType) &&
+            seenWorkKeys.add(
+              candidate.seriesId ?? candidate.movieId ?? candidate.id,
+            ))
           candidate,
     ].take(5).toList(growable: false);
 

@@ -342,6 +342,52 @@ class LocalMediaLibraryClassifierTest {
         verify(movieRepository, never()).save(any());
     }
 
+    @Test
+    void classifiesRootLibrarySubfolderWithBareTwoDigitFilesAsSeries() {
+        VideoLibrarySource rootSource = source(MediaLibraryType.ROOT, "Library");
+        when(seriesRepository.findFirstByOwnerUserIdAndLibrarySourceIdAndTitleIgnoreCaseOrderByCreatedAtAsc(
+                OWNER_ID, SOURCE_ID, "仙剑奇侠传")).thenReturn(Optional.empty());
+        when(seasonRepository.findByOwnerUserIdAndSeriesIdAndSeasonNumber(OWNER_ID, SERIES_ID, 1))
+                .thenReturn(Optional.empty());
+        when(episodeRepository.findByOwnerUserIdAndSeriesIdAndSeasonNumberAndEpisodeNumber(
+                OWNER_ID, SERIES_ID, 1, 1)).thenReturn(Optional.empty());
+        when(videoItemRepository.findByOwnerUserIdAndFileNodeId(OWNER_ID, FILE_ID)).thenReturn(Optional.empty());
+
+        var outcome = classifier.classify(
+                OWNER_ID,
+                rootSource,
+                new LocalMediaScanEntry(FILE_ID, "Library/仙剑奇侠传/01.mp4", "01.mp4")
+        );
+
+        assertThat(outcome).isEqualTo(LocalMediaLibraryClassifier.ClassificationOutcome.CREATED);
+        ArgumentCaptor<MediaTvSeries> series = ArgumentCaptor.forClass(MediaTvSeries.class);
+        ArgumentCaptor<MediaVideoItem> item = ArgumentCaptor.forClass(MediaVideoItem.class);
+        verify(seriesRepository).save(series.capture());
+        verify(videoItemRepository).save(item.capture());
+        assertThat(series.getValue().getTitle()).isEqualTo("仙剑奇侠传");
+        assertThat(item.getValue().getMediaType()).isEqualTo(MediaType.EPISODE.getValue());
+        assertThat(item.getValue().getSeasonNumber()).isEqualTo(1);
+        assertThat(item.getValue().getEpisodeNumber()).isEqualTo(1);
+    }
+
+    @Test
+    void keepsRootLibrarySingleNumericMovieTitleAsMovie() {
+        VideoLibrarySource rootSource = source(MediaLibraryType.ROOT, "Library");
+        when(videoItemRepository.findByOwnerUserIdAndFileNodeId(OWNER_ID, FILE_ID)).thenReturn(Optional.empty());
+
+        var outcome = classifier.classify(
+                OWNER_ID,
+                rootSource,
+                new LocalMediaScanEntry(FILE_ID, "Library/300.mp4", "300.mp4")
+        );
+
+        assertThat(outcome).isEqualTo(LocalMediaLibraryClassifier.ClassificationOutcome.CREATED);
+        ArgumentCaptor<MediaMovie> movie = ArgumentCaptor.forClass(MediaMovie.class);
+        verify(movieRepository).save(movie.capture());
+        assertThat(movie.getValue().getTitle()).isEqualTo("300");
+        verify(seriesRepository, never()).save(any(MediaTvSeries.class));
+    }
+
     private VideoLibrarySource source(MediaLibraryType type, String relativeRoot) {
         VideoLibrarySource source = new VideoLibrarySource();
         source.setId(SOURCE_ID);

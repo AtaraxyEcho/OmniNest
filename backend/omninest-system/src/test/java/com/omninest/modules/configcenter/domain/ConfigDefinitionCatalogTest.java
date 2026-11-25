@@ -11,15 +11,18 @@ class ConfigDefinitionCatalogTest {
     void catalogContainsOnlyTheApprovedRuntimeSettings() {
         var definitions = ConfigDefinitionCatalog.definitions();
 
-        // 删除 security.rate-limit 与 reader.gbooks/openlib 后：总计 70（GENERAL 31 + INTEGRATION 39）。
-        assertThat(definitions).hasSize(70);
+        // TMDB 图床与代理配置替换已移除的 2FA 角色开关后：总计 71（GENERAL 30 + INTEGRATION 41）。
+        assertThat(definitions).hasSize(71);
         assertThat(definitions).extracting(ConfigDefinition::key).doesNotHaveDuplicates();
         assertThat(definitions)
                 .filteredOn(definition -> definition.surface() == ConfigSurface.GENERAL)
-                .hasSize(31);
+                .hasSize(30);
         assertThat(definitions)
                 .filteredOn(definition -> definition.surface() == ConfigSurface.INTEGRATION)
-                .hasSize(39);
+                .hasSize(41);
+        assertThat(definitions).extracting(ConfigDefinition::key)
+                .contains("media.tmdb.image-url", "media.tmdb.proxy-url")
+                .doesNotContain("auth.two-factor.required-roles");
     }
 
     @Test

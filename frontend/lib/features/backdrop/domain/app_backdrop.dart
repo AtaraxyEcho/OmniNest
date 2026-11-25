@@ -250,6 +250,12 @@ class AppBackdropAsset {
 
 /// 应用本机背景设置。
 class AppBackdropSettings {
+  static const double defaultDimAmount = 0.08;
+  static const double desktopDefaultDimAmount = 0.35;
+  static const desktopDefaults = AppBackdropSettings(
+    dimAmount: desktopDefaultDimAmount,
+  );
+
   const AppBackdropSettings({
     this.enabled = false,
     this.selectedBackdropId,
@@ -258,7 +264,7 @@ class AppBackdropSettings {
     this.mobileBackdropId,
     this.fit = AppBackdropFit.cover,
     this.alignment = AppBackdropAlignment.center,
-    this.dimAmount = 0.08,
+    this.dimAmount = defaultDimAmount,
     this.blurAmount = 0.0,
     this.videoMuted = true,
   });

@@ -4,6 +4,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 
 class MoviePlayerVolume extends StatelessWidget {
   const MoviePlayerVolume({
@@ -35,12 +36,12 @@ class MoviePlayerVolume extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         MoviePlayerIconButton(
-          icon:
+          glyph:
               isMuted || volume <= 0
-                  ? Icons.volume_off_rounded
+                  ? MoviePlayerGlyphKind.volumeMute
                   : volume < 50
-                  ? Icons.volume_down_rounded
-                  : Icons.volume_up_rounded,
+                  ? MoviePlayerGlyphKind.volumeLow
+                  : MoviePlayerGlyphKind.volumeHigh,
           tooltip:
               isMuted || volume <= 0
                   ? AppLocalizations.of(context).videoUnmute

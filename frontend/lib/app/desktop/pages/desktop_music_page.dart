@@ -43,11 +43,17 @@ import 'package:omninest/features/files/application/file_browser_controller.dart
 import 'package:omninest/features/files/application/media_import_queue_controller.dart';
 import 'package:omninest/features/files/application/media_import_service.dart'
     show MediaImportBatchResult;
+import 'package:omninest/features/music/application/music_artist_albums_controller.dart';
+import 'package:omninest/features/music/application/music_daily_recommendation_controller.dart';
+import 'package:omninest/features/music/application/music_history_controller.dart';
+import 'package:omninest/features/music/application/music_local_preferences_controller.dart';
 import 'package:omninest/features/music/application/music_scan_job_controller.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/music_portal.dart';
+import 'package:omninest/features/music/presentation/player/music_playback_settings_dialog.dart'
+    show musicQualityLabel;
 import 'package:omninest/features/video/application/media_import_task_waiter.dart';
 
 // 页面骨架、主视觉和曲目行分开放置，以职责拆分满足单文件长度守卫。
@@ -59,9 +65,21 @@ part 'desktop_music_loading.dart';
 part 'desktop_music_album_detail.dart';
 part 'desktop_music_platform.dart';
 part 'desktop_music_home.dart';
+part 'desktop_music_import.dart';
+part 'desktop_music_discovery.dart';
+part 'desktop_music_discovery_actions.dart';
 
 /// 桌面音乐页（样例 `Music.tsx` 的 Home/Tracks/Albums）。
-enum DesktopMusicTab { home, tracks, albums, playlists, favorites }
+enum DesktopMusicTab {
+  home,
+  tracks,
+  albums,
+  artists,
+  playlists,
+  favorites,
+  history,
+  daily,
+}
 
 class DesktopMusicPage extends ConsumerStatefulWidget {
   const DesktopMusicPage({super.key});
@@ -80,179 +98,6 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
   void dispose() {
     _search.dispose();
     super.dispose();
-  }
-
-  Widget _importAction(BuildContext context, AppLocalizations l10n) {
-    final appContainer = ProviderScope.containerOf(context, listen: false);
-    bool isCurrentSession(int epoch) =>
-        appContainer.read(sessionEpochProvider) == epoch;
-
-    Future<void> completeImport(
-      MediaImportBatchResult result, {
-      required int sessionEpoch,
-    }) async {
-      if (result.imported.isEmpty || !isCurrentSession(sessionEpoch)) return;
-      final taskWaiter = appContainer.read(mediaImportTaskWaiterProvider);
-      for (final file in result.imported) {
-        if (!isCurrentSession(sessionEpoch)) return;
-        final taskId = file.mediaAutoImportTaskId;
-        if (taskId == null || taskId.isEmpty) continue;
-        try {
-          await taskWaiter.waitForTerminal(taskId);
-        } on Object catch (error) {
-          if (isCurrentSession(sessionEpoch) && mounted && context.mounted) {
-            showDesktopToast(
-              context,
-              failureToast(l10n, l10n.filesImport, error),
-              kind: DesktopToastKind.warn,
-            );
-          }
-        }
-        if (!isCurrentSession(sessionEpoch)) return;
-      }
-      if (!isCurrentSession(sessionEpoch)) return;
-      await appContainer
-          .read(musicScanJobControllerProvider.notifier)
-          .startScan();
-      if (!isCurrentSession(sessionEpoch)) return;
-      await appContainer.read(musicCenterControllerProvider.notifier).refresh();
-    }
-
-    return MediaImportButton(
-      key: _mediaImportKey,
-      subsystemDirectory: 'Music',
-      allowSharedSpace: true,
-      acceptedExtensions: importExtensionsFor(DesktopImportModule.music),
-      label: l10n.filesImport,
-      onPressedOverride: () => unawaited(_openImportDialog(context, l10n)),
-      buttonBuilder:
-          (context, {required onPressed, required busy}) => DesktopButton(
-            label: l10n.filesImport,
-            icon: DesktopIcons.download,
-            variant: DesktopButtonVariant.soft,
-            onPressed: onPressed,
-            busy: busy,
-          ),
-      onFilesPicked: (files, spaceType) {
-        final importSessionEpoch = appContainer.read(sessionEpochProvider);
-        ref
-            .read(mediaImportQueueProvider.notifier)
-            .enqueue(
-              files: files,
-              directoryName: 'Music',
-              spaceType: spaceType,
-              reuseExistingFiles: false,
-              titleForFile:
-                  (file) =>
-                      '${l10n.desktopMediaImportTaskMusic} · ${file.name}',
-              onComplete: (result) async {
-                await completeImport(result, sessionEpoch: importSessionEpoch);
-                if (!isCurrentSession(importSessionEpoch) ||
-                    !mounted ||
-                    !context.mounted) {
-                  return;
-                }
-                if (result.failures.isEmpty) {
-                  showDesktopToast(
-                    context,
-                    l10n.importComplete(result.imported.length),
-                    icon: DesktopIcons.check,
-                  );
-                } else {
-                  showDesktopToast(
-                    context,
-                    l10n.importFailed,
-                    kind: DesktopToastKind.warn,
-                  );
-                }
-              },
-            );
-        showDesktopToast(
-          context,
-          l10n.desktopMediaImportQueued(files.length),
-          icon: DesktopIcons.download,
-          actionLabel: l10n.desktopViewTasks,
-          onAction:
-              () => appContainer
-                  .read(desktopShellProvider.notifier)
-                  .setPanel(DesktopPanel.tasks),
-        );
-      },
-      onImportComplete: () async {
-        await appContainer
-            .read(musicScanJobControllerProvider.notifier)
-            .startScan();
-        if (!context.mounted) return;
-        await appContainer
-            .read(musicCenterControllerProvider.notifier)
-            .refresh();
-      },
-    );
-  }
-
-  Future<void> _openImportDialog(
-    BuildContext context,
-    AppLocalizations l10n,
-  ) async {
-    final selection = await showDesktopMediaImportDialog(
-      context,
-      kind: DesktopMediaImportKind.music,
-      allowSharedSpace: true,
-    );
-    if (!mounted || !context.mounted || selection == null) return;
-    if (selection.deviceFiles.isNotEmpty) {
-      await _mediaImportKey.currentState?.importFiles(
-        selection.deviceFiles,
-        spaceType: selection.spaceType,
-      );
-      return;
-    }
-    if (selection.fileNodeIds.isNotEmpty) {
-      await _importExistingFiles(context, l10n, selection);
-    }
-  }
-
-  Future<void> _importExistingFiles(
-    BuildContext context,
-    AppLocalizations l10n,
-    DesktopMediaImportSelection selection,
-  ) async {
-    try {
-      final tasks = await ref
-          .read(fileBrowserControllerProvider.notifier)
-          .requestMediaImports(
-            fileNodeIds: selection.fileNodeIds,
-            mediaType: 'MUSIC',
-          );
-      if (!mounted || !context.mounted) return;
-      showDesktopToast(
-        context,
-        l10n.importProcessing(tasks.length),
-        kind: DesktopToastKind.info,
-      );
-      final taskWaiter = ref.read(mediaImportTaskWaiterProvider);
-      for (final task in tasks) {
-        try {
-          await taskWaiter.waitForTerminal(task.taskId);
-        } on Object catch (error) {
-          if (!mounted || !context.mounted) return;
-          showDesktopToast(
-            context,
-            failureToast(l10n, l10n.filesImport, error),
-            kind: DesktopToastKind.warn,
-          );
-        }
-        if (!mounted || !context.mounted) return;
-      }
-      await ref.read(musicCenterControllerProvider.notifier).refresh();
-    } on Object catch (error) {
-      if (!mounted || !context.mounted) return;
-      showDesktopToast(
-        context,
-        failureToast(l10n, l10n.filesImport, error),
-        kind: DesktopToastKind.error,
-      );
-    }
   }
 
   Future<void> _openPlaylist(MusicPlaylist playlist) async {
@@ -623,6 +468,8 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
     final likedTracks = platform.likedTracks;
     final onlinePlaylists = platform.playlists;
     final knownPlatformTracks = _knownPlatformTracks(platform);
+    final dailyRecommendation =
+        ref.watch(musicDailyRecommendationProvider).asData?.value;
     final likedPlatformApis = _likedPlatformApis(platform);
     final likedHasMore = platform.hasMoreLikedTracks(likedPlatformApis);
     final likedLoadingMore = platform.loadingMoreLiked;
@@ -646,7 +493,12 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
         state?.section == MusicSection.albumDetail
             ? state?.selectedAlbum
             : null;
+    final selectedArtist =
+        state?.section == MusicSection.artistDetail
+            ? state?.selectedArtist
+            : null;
     final albumTracks = state?.selectedAlbumTracks ?? const <MusicTrack>[];
+    final artistTracks = state?.selectedArtistTracks ?? const <MusicTrack>[];
     Widget initialContent() =>
         musicAsync.hasError
             ? DesktopErrorView(
@@ -659,9 +511,18 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
       DesktopMusicTab.home: l10n.desktopNavHome,
       DesktopMusicTab.tracks: l10n.desktopMusicTracks,
       DesktopMusicTab.albums: l10n.musicNavAlbums,
+      DesktopMusicTab.artists: l10n.musicNavArtists,
       DesktopMusicTab.playlists: l10n.musicNavPlaylists,
       DesktopMusicTab.favorites: l10n.musicNavFavorites,
+      DesktopMusicTab.history: l10n.musicHistoryTitle,
+      DesktopMusicTab.daily: l10n.musicDailyRecommendationSection,
     };
+    void selectTab(DesktopMusicTab value) {
+      setState(() => _tab = value);
+      if (value == DesktopMusicTab.history) {
+        unawaited(ref.read(musicHistoryControllerProvider.notifier).refresh());
+      }
+    }
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -674,13 +535,42 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                 .read(musicCenterControllerProvider.notifier)
                 .loadMorePlaylistTracks(),
           );
+        } else if (selectedArtist != null &&
+            notification.metrics.extentAfter < 320 &&
+            state?.detailPaging.hasMore == true &&
+            state?.detailPaging.loadingMore != true) {
+          unawaited(
+            ref
+                .read(musicCenterControllerProvider.notifier)
+                .loadMoreArtistTracks(),
+          );
         }
         return false;
       },
       child: DesktopSliverPage(
         topPadding: DesktopMetrics.pageTopPaddingCompact,
         slivers: [
-          if (selectedAlbum != null)
+          if (selectedArtist != null)
+            SliverToBoxAdapter(
+              child: _ArtistDetail(
+                artist: selectedArtist,
+                tracks: artistTracks,
+                currentId: state?.currentItem?.track.id,
+                playing: state?.isPlaying ?? false,
+                loadingMore: state?.detailPaging.loadingMore ?? false,
+                onBack:
+                    () =>
+                        ref
+                            .read(musicCenterControllerProvider.notifier)
+                            .closeArtist(),
+                onPlay: () => _playArtistTracks(),
+                onShuffle: () => _playArtistTracks(shuffle: true),
+                onAddToQueue: _enqueueArtistTracks,
+                onTrackPlay: (track) => _playArtistTracks(startTrack: track),
+                onOpenAlbum: (album) => _openAlbum(album).ignore(),
+              ),
+            )
+          else if (selectedAlbum != null)
             SliverToBoxAdapter(
               child: _AlbumDetail(
                 album: selectedAlbum,
@@ -751,14 +641,11 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                 sticky: true,
                 actions: [
                   _importAction(context, l10n),
-                  DesktopSeg<DesktopMusicTab>(
-                    options: DesktopMusicTab.values,
+                  const _MusicQualitySelector(),
+                  _MusicNavigation(
                     value: _tab,
-                    labelOf: (value) => labels[value] ?? '',
-                    onChanged:
-                        (value) => setState(() {
-                          _tab = value;
-                        }),
+                    labels: labels,
+                    onChanged: selectTab,
                   ),
                 ],
               ),
@@ -790,6 +677,34 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                           .setDockTab(DesktopDockTab.queue),
                   onPlayQueueItem:
                       (index) => actions.playQueueAt(index).ignore(),
+                ),
+                DesktopMusicTab.artists when state == null => initialContent(),
+                DesktopMusicTab.artists => _ArtistsView(
+                  artists: state?.artists ?? const <MusicArtist>[],
+                  onlineTracks: knownPlatformTracks,
+                  currentId: state?.currentItem?.playableKey,
+                  playing: state?.isPlaying ?? false,
+                  onOpenLocal: (artist) => _openArtist(artist).ignore(),
+                  onPlayLocal: (artist) => _playArtist(artist).ignore(),
+                  onPlayOnline: (tracks) => _playOnlineTracks(tracks).ignore(),
+                ),
+                DesktopMusicTab.daily => _DailyRecommendationView(
+                  currentId: state?.currentItem?.playableKey,
+                  playing: state?.isPlaying ?? false,
+                  onPlayAll:
+                      dailyRecommendation == null
+                          ? null
+                          : () => unawaited(
+                            _playOnlineTracks(dailyRecommendation.tracks),
+                          ),
+                  onPlayTrack:
+                      (tracks, track) =>
+                          _playOnlineTracks(tracks, startTrack: track).ignore(),
+                ),
+                DesktopMusicTab.history => _HistoryView(
+                  currentId: state?.currentItem?.playableKey,
+                  playing: state?.isPlaying ?? false,
+                  onPlay: (entry) => _playHistoryEntry(entry).ignore(),
                 ),
                 DesktopMusicTab.playlists when state == null =>
                   initialContent(),

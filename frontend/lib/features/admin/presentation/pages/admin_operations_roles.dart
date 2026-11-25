@@ -422,9 +422,19 @@ class _CreateRoleDialogState extends ConsumerState<_CreateRoleDialog> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 14),
-            DesktopTextField(controller: _descriptionController, label: l10n.adminRoleDescription, maxLength: 500, maxLines: 2, height: 58, keyName: 'admin-create-role-description'),
+            DesktopTextField(
+              controller: _descriptionController,
+              label: l10n.adminRoleDescription,
+              maxLength: 500,
+              maxLines: 2,
+              height: 58,
+              keyName: 'admin-create-role-description',
+            ),
             const SizedBox(height: 14),
-            _DesktopRoleColorRow(selectedIndex: _selectedColorIndex, onSelect: (index) => setState(() => _selectedColorIndex = index)),
+            _DesktopRoleColorRow(
+              selectedIndex: _selectedColorIndex,
+              onSelect: (index) => setState(() => _selectedColorIndex = index),
+            ),
             const SizedBox(height: 20),
             Row(
               children: [

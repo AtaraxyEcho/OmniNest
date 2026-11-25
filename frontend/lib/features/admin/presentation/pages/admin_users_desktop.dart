@@ -44,6 +44,24 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
     final controller = ref.read(adminUserControllerProvider.notifier);
     final state = widget.state;
     final users = state.users;
+    final summary = ref.watch(adminConsoleControllerProvider).asData?.value;
+    final roleCounts = summary?.users.roleCounts ?? const <String, int>{};
+    final roles = summary?.roles ?? const [];
+    final roleNames = {
+      for (final role in roles)
+        role.code:
+            role.builtIn
+                ? adminRoleDisplayName(l10n, role.code)
+                : (role.name.trim().isEmpty
+                    ? adminRoleDisplayName(l10n, role.code)
+                    : role.name),
+    };
+    // 角色目录与计数同取控制台全库聚合，已停用但仍分配给用户的角色也不会漏筛。
+    final roleCodes = {
+      for (final role in roles) role.code,
+      ...roleCounts.keys,
+      if (state.roleFilter != 'ALL') state.roleFilter,
+    }.toList(growable: false);
     final filtered =
         state.query.isNotEmpty ||
         state.roleFilter != 'ALL' ||
@@ -121,19 +139,17 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
                 children: [
                   DesktopChipButton(
                     soft: true,
-                    label: l10n.adminAllRoles,
+                    label:
+                        '${l10n.adminAllRoles} (${summary?.users.total ?? 0})',
                     selected: state.roleFilter == 'ALL',
                     onTap: () => controller.setRoleFilter('ALL'),
                   ),
-                  for (final role in const [
-                    AdminRoles.superAdmin,
-                    AdminRoles.admin,
-                    AdminRoles.member,
-                    AdminRoles.guest,
-                  ])
+                  for (final role in roleCodes)
                     DesktopChipButton(
                       soft: true,
-                      label: adminRoleDisplayName(l10n, role),
+                      label:
+                          '${roleNames[role] ?? adminRoleDisplayName(l10n, role)} '
+                          '(${roleCounts[role] ?? 0})',
                       selected: state.roleFilter == role,
                       onTap: () => controller.setRoleFilter(role),
                     ),
@@ -220,12 +236,13 @@ class _UserFilterGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 7,
+      runSpacing: 5,
       children: [
         Text(label, style: DesktopType.caption(skin.text3)),
-        const SizedBox(width: 7),
-        Wrap(spacing: 5, runSpacing: 5, children: children),
+        ...children,
       ],
     );
   }
@@ -251,121 +268,148 @@ class _DesktopUserRow extends ConsumerWidget {
         _shortDate(user.lastLoginAt ?? user.createdAt),
     ].join(' · ');
 
+    final avatar = _UserAvatar(
+      imageUrl: user.avatarUrl,
+      fallbackText: user.title,
+      size: 30,
+      circle: true,
+    );
+    final identity = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          user.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: DesktopType.rowTitle(skin.text),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          meta,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: DesktopType.caption(skin.text3),
+        ),
+      ],
+    );
+    final roles = Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (final role in user.roles.isEmpty ? {user.role} : user.roles)
+          DesktopChip(adminRoleDisplayName(l10n, role)),
+      ],
+    );
+    final quota = _DesktopQuotaMeter(
+      user: user,
+      onTap:
+          () => showResponsiveDialog(
+            context: context,
+            builder: (context) => _EditQuotaDialog(user: user),
+          ),
+    );
+    final actions = SizedBox(
+      width: user.isSuperAdmin ? 132 : 108,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          if (user.isSuperAdmin)
+            DesktopChip(l10n.adminUserProtected)
+          else ...[
+            DesktopIconButton(
+              icon: DesktopIcons.edit,
+              size: 28,
+              iconSize: 14,
+              tooltip: l10n.adminEditUser,
+              onPressed:
+                  () => showDesktopDrawer<bool>(
+                    context,
+                    width: 480,
+                    builder: (_) => _EditUserDrawer(user: user),
+                  ),
+            ),
+            if (user.twoFactorEnabled)
+              DesktopIconButton(
+                icon: DesktopIcons.lock,
+                size: 28,
+                iconSize: 14,
+                tooltip: l10n.adminResetTwoFactor,
+                onPressed: () => _confirmResetTwoFactor(context, ref, user),
+              ),
+            DesktopIconButton(
+              icon: DesktopIcons.trash,
+              size: 28,
+              iconSize: 14,
+              tooltip: l10n.adminDeleteUser,
+              color: skin.bad,
+              onPressed: () => _confirmDeleteUser(context, ref, user),
+            ),
+          ],
+        ],
+      ),
+    );
+    final toggle = SizedBox(
+      width: 38,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child:
+            user.isSuperAdmin
+                ? const SizedBox.shrink()
+                : DesktopToggle(
+                  value: active,
+                  label: user.title,
+                  onChanged: (_) => _confirmToggleStatus(context, ref, user),
+                ),
+      ),
+    );
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 11),
       decoration: BoxDecoration(
         border: first ? null : Border(top: BorderSide(color: skin.line)),
       ),
-      child: Row(
-        children: [
-          _UserAvatar(
-            imageUrl: user.avatarUrl,
-            fallbackText: user.title,
-            size: 30,
-            circle: true,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 600) {
+            return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  user.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.rowTitle(skin.text),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  meta,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.caption(skin.text3),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            width: 168,
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final role
-                    in user.roles.isEmpty ? {user.role} : user.roles)
-                  DesktopChip(adminRoleDisplayName(l10n, role)),
-              ],
-            ),
-          ),
-          SizedBox(
-            width: 150,
-            child: _DesktopQuotaMeter(
-              user: user,
-              onTap:
-                  () => showResponsiveDialog(
-                    context: context,
-                    builder: (context) => _EditQuotaDialog(user: user),
-                  ),
-            ),
-          ),
-          SizedBox(
-            width: user.isSuperAdmin ? 132 : 108,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (user.isSuperAdmin)
-                  DesktopChip(l10n.adminUserProtected)
-                else ...[
-                  DesktopIconButton(
-                    icon: DesktopIcons.edit,
-                    size: 28,
-                    iconSize: 14,
-                    tooltip: l10n.adminEditUser,
-                    onPressed:
-                        () => showDesktopDrawer<bool>(
-                          context,
-                          width: 480,
-                          builder: (_) => _EditUserDrawer(user: user),
-                        ),
-                  ),
-                  if (user.twoFactorEnabled)
-                    DesktopIconButton(
-                      icon: DesktopIcons.lock,
-                      size: 28,
-                      iconSize: 14,
-                      tooltip: l10n.adminResetTwoFactor,
-                      onPressed:
-                          () => _confirmResetTwoFactor(context, ref, user),
-                    ),
-                  DesktopIconButton(
-                    icon: DesktopIcons.trash,
-                    size: 28,
-                    iconSize: 14,
-                    tooltip: l10n.adminDeleteUser,
-                    color: skin.bad,
-                    onPressed: () => _confirmDeleteUser(context, ref, user),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          SizedBox(
-            width: 38,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child:
-                  user.isSuperAdmin
-                      ? const SizedBox.shrink()
-                      : DesktopToggle(
-                        value: active,
-                        label: user.title,
-                        onChanged:
-                            (_) => _confirmToggleStatus(context, ref, user),
+                avatar,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      identity,
+                      const SizedBox(height: 6),
+                      roles,
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(width: 168, child: quota),
                       ),
-            ),
-          ),
-        ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                actions,
+                const SizedBox(width: 8),
+                toggle,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              avatar,
+              const SizedBox(width: 12),
+              Expanded(child: identity),
+              SizedBox(width: 168, child: roles),
+              SizedBox(width: 150, child: quota),
+              actions,
+              const SizedBox(width: 14),
+              toggle,
+            ],
+          );
+        },
       ),
     );
   }

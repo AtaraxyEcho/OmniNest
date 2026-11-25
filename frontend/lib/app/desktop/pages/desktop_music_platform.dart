@@ -60,12 +60,24 @@ class _PlaylistRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final visibleOnline = onlinePlaylists
+        .take(_desktopOnlinePlaylistLimit)
+        .toList(growable: false);
+    if (playlists.isEmpty && visibleOnline.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: DesktopEmpty(
+          small: true,
+          icon: DesktopIcons.queue,
+          message: l10n.desktopMusicEmptyPlaylists,
+          description: l10n.desktopMusicEmptyPlaylistsHint,
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = (constraints.maxWidth * 0.14).clamp(168.0, 210.0);
-        final visibleOnline = onlinePlaylists
-            .take(_desktopOnlinePlaylistLimit)
-            .toList(growable: false);
         return SizedBox(
           height: width + 70,
           child: ListView.separated(
@@ -139,6 +151,7 @@ class _PlaylistGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = (constraints.maxWidth / 208).floor().clamp(2, 8);
@@ -146,41 +159,63 @@ class _PlaylistGrid extends StatelessWidget {
         final visibleOnline = onlinePlaylists
             .take(_desktopOnlinePlaylistLimit)
             .toList(growable: false);
-        return Wrap(
-          spacing: 18,
-          runSpacing: 24,
+        final hasNoPlaylists = playlists.isEmpty && visibleOnline.isEmpty;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < playlists.length; i++)
-              SizedBox(
-                width: width,
-                child: DesktopStagger(
-                  index: i,
-                  child: _PlaylistCard(
-                    playlist: playlists[i],
-                    onOpen: () => onOpen(playlists[i]),
-                    onPlay: onPlay == null ? null : () => onPlay!(playlists[i]),
-                    onEdit: onEdit == null ? null : () => onEdit!(playlists[i]),
-                    onDelete:
-                        onDelete == null ? null : () => onDelete!(playlists[i]),
-                  ),
-                ),
+            if (hasNoPlaylists) ...[
+              DesktopEmpty(
+                small: true,
+                icon: DesktopIcons.queue,
+                message: l10n.desktopMusicEmptyPlaylists,
+                description: l10n.desktopMusicEmptyPlaylistsHint,
               ),
-            if (onlineLibrary != null && onOpenOnline != null)
-              for (var i = 0; i < visibleOnline.length; i++)
-                SizedBox(
-                  width: width,
-                  child: DesktopStagger(
-                    index: playlists.length + i,
-                    child: _DesktopOnlinePlaylistCard(
-                      playlist: visibleOnline[i],
-                      coverUrl: onlineLibrary!.coverUrlForPlaylist(
-                        visibleOnline[i],
+              const SizedBox(height: 12),
+            ],
+            Wrap(
+              spacing: 18,
+              runSpacing: 24,
+              children: [
+                for (var i = 0; i < playlists.length; i++)
+                  SizedBox(
+                    width: width,
+                    child: DesktopStagger(
+                      index: i,
+                      child: _PlaylistCard(
+                        playlist: playlists[i],
+                        onOpen: () => onOpen(playlists[i]),
+                        onPlay:
+                            onPlay == null ? null : () => onPlay!(playlists[i]),
+                        onEdit:
+                            onEdit == null ? null : () => onEdit!(playlists[i]),
+                        onDelete:
+                            onDelete == null
+                                ? null
+                                : () => onDelete!(playlists[i]),
                       ),
-                      onOpen: () => onOpenOnline!(visibleOnline[i]),
                     ),
                   ),
+                if (onlineLibrary != null && onOpenOnline != null)
+                  for (var i = 0; i < visibleOnline.length; i++)
+                    SizedBox(
+                      width: width,
+                      child: DesktopStagger(
+                        index: playlists.length + i,
+                        child: _DesktopOnlinePlaylistCard(
+                          playlist: visibleOnline[i],
+                          coverUrl: onlineLibrary!.coverUrlForPlaylist(
+                            visibleOnline[i],
+                          ),
+                          onOpen: () => onOpenOnline!(visibleOnline[i]),
+                        ),
+                      ),
+                    ),
+                SizedBox(
+                  width: width,
+                  child: _NewPlaylistCard(onCreate: onCreate),
                 ),
-            SizedBox(width: width, child: _NewPlaylistCard(onCreate: onCreate)),
+              ],
+            ),
           ],
         );
       },
@@ -591,12 +626,26 @@ extension on _DesktopMusicPageState {
     }
   }
 
-  Future<void> _playOnlineTracks(List<OnlineTrack> tracks) async {
+  Future<void> _playOnlineTracks(
+    List<OnlineTrack> tracks, {
+    OnlineTrack? startTrack,
+  }) async {
     if (tracks.isEmpty) return;
     try {
+      final startIndex =
+          startTrack == null
+              ? 0
+              : tracks.indexWhere(
+                (track) =>
+                    track.platform == startTrack.platform &&
+                    track.songId == startTrack.songId,
+              );
       await ref
           .read(musicCenterControllerProvider.notifier)
-          .playItems(tracks.map(MusicPlayableItem.online).toList());
+          .playItems(
+            tracks.map(MusicPlayableItem.online).toList(),
+            startIndex: startIndex < 0 ? 0 : startIndex,
+          );
     } on Object catch (error) {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);

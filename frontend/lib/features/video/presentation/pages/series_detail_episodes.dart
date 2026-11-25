@@ -58,7 +58,7 @@ class _SeasonAccordion extends ConsumerWidget {
                           Expanded(
                             child: Text(
                               'S${season.seasonNumber.toString().padLeft(2, '0')}'
-                              ' — ${season.title ?? l10n.videoSectionTvShows}',
+                              ' · ${seriesSeasonDisplayLabel(l10n, season)}',
                               style: text
                                   .mono(
                                     size: AppTypography.bodySmall,
@@ -228,7 +228,10 @@ class _EpisodeRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      episode.title,
+                      episode.cleanEpisodeTitle ??
+                          (episode.episodeNumber != null
+                              ? l10n.videoEpisodeLabel(episode.episodeNumber!)
+                              : episode.title),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: MovieDetailTheme.body(

@@ -97,6 +97,29 @@ class LocalFileContentProviderTest {
         verify(contentRefRepository, never()).save(any());
     }
 
+    @Test
+    void createProcessInput_fallsBackToHostPathWhenContainerPathNotReadableLocally(
+            @org.junit.jupiter.api.io.TempDir Path tempDir
+    ) throws Exception {
+        Path hostFile = tempDir.resolve("movie.mkv");
+        java.nio.file.Files.write(hostFile, new byte[] {1, 2, 3, 4});
+        FileNode node = new FileNode();
+        node.setId(FILE_ID);
+        node.setName("movie.mkv");
+        FileContentRef reference = reference("AVAILABLE");
+        StorageLocation location = location(true);
+
+        when(contentRefRepository.findByFileNodeId(FILE_ID)).thenReturn(Optional.of(reference));
+        when(storageLocationRepository.findById(LOCATION_ID)).thenReturn(Optional.of(location));
+        when(pathResolver.resolveFile(location, "movies/movie.mkv")).thenReturn(hostFile);
+        when(pathResolver.resolveProcessPath(location, "movies/movie.mkv"))
+                .thenReturn("/non-existent-container-mount/movies/movie.mkv");
+
+        var input = provider.createProcessInput(node);
+
+        assertThat(input.input()).isEqualTo(hostFile.toAbsolutePath().toString());
+    }
+
     private FileContentRef reference(String status) {
         FileContentRef reference = new FileContentRef();
         reference.setId(UUID.randomUUID());

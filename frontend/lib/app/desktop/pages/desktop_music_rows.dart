@@ -764,31 +764,3 @@ class _TrackActionState extends State<_TrackAction> {
     );
   }
 }
-
-class _QueueRows extends StatelessWidget {
-  const _QueueRows({required this.state, required this.onPlayAt});
-
-  final MusicCenterState? state;
-  final ValueChanged<int> onPlayAt;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = state?.playbackItems.take(5).toList() ?? const [];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _TrackHead(),
-        for (var i = 0; i < items.length; i++)
-          _TrackRow(
-            index: i,
-            track: items[i].track,
-            current: items[i].playableKey == state?.currentItem?.playableKey,
-            playing: state?.isPlaying ?? false,
-            onPlay: (_) => onPlayAt(i),
-          ),
-        const SizedBox(height: 8),
-        Divider(height: 1, color: DesktopSkin.of(context).line),
-      ],
-    );
-  }
-}

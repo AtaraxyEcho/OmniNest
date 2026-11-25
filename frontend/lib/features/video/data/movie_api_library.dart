@@ -141,6 +141,7 @@ mixin MovieApiLibrary on MovieApiBase {
     String? mountKey,
     required String relativeRoot,
     required VideoLibraryType libraryType,
+    String? importPolicy,
     bool enabled = true,
   }) async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(
@@ -151,7 +152,7 @@ mixin MovieApiLibrary on MovieApiBase {
         if (mountKey != null) 'mountKey': mountKey,
         'relativeRoot': relativeRoot,
         'libraryType': libraryType.apiValue,
-        'importPolicy': 'MANUAL_REVIEW',
+        'importPolicy': importPolicy ?? 'MANUAL_REVIEW',
         'enabled': enabled,
       },
     );
@@ -164,6 +165,7 @@ mixin MovieApiLibrary on MovieApiBase {
     required String relativeRoot,
     required VideoLibraryType libraryType,
     required bool enabled,
+    String? importPolicy,
   }) async {
     final response = await apiClient.dio.put<Map<String, dynamic>>(
       '/video/library-sources/${Uri.encodeComponent(sourceId)}',
@@ -171,7 +173,7 @@ mixin MovieApiLibrary on MovieApiBase {
         'name': name,
         'relativeRoot': relativeRoot,
         'libraryType': libraryType.apiValue,
-        'importPolicy': 'MANUAL_REVIEW',
+        'importPolicy': importPolicy ?? 'MANUAL_REVIEW',
         'enabled': enabled,
       },
     );

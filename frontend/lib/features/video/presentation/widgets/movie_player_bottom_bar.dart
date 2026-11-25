@@ -7,6 +7,7 @@ import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/video/domain/movie_models.dart'
     hide SubtitleTrack;
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_progress_bar.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_volume.dart';
 
@@ -150,6 +151,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
                     polledPosition: polledPosition,
                     durationSeconds: plan.durationSeconds,
                     playerDuration: playerDuration,
+                    previewFrameUrlTemplate: plan.previewFrameUrlTemplate,
                     bufferProgress: bufferProgress,
                     isSeeking: isSeeking,
                     seekValue: seekValue,
@@ -268,38 +270,38 @@ class MoviePlayerBottomBar extends StatelessWidget {
             children: [
               if (onPreviousEpisode != null)
                 MoviePlayerIconButton(
-                  icon: Icons.skip_previous_rounded,
+                  glyph: MoviePlayerGlyphKind.skipPrev,
                   tooltip: l10n.videoPreviousEpisode,
                   onPressed: onPreviousEpisode,
                   size: targetSize,
                 ),
               if (onNextEpisode != null)
                 MoviePlayerIconButton(
-                  icon: Icons.skip_next_rounded,
+                  glyph: MoviePlayerGlyphKind.skipNext,
                   tooltip: l10n.videoNextEpisode,
                   onPressed: onNextEpisode,
                   size: targetSize,
                 ),
               const Spacer(),
               MoviePlayerIconButton(
-                icon:
+                glyph:
                     activeSubtitleId != null
-                        ? Icons.subtitles_rounded
-                        : Icons.subtitles_off_rounded,
+                        ? MoviePlayerGlyphKind.subtitles
+                        : MoviePlayerGlyphKind.subtitlesOff,
                 tooltip: l10n.videoSubtitle,
                 selected: activeSubtitleId != null,
                 onPressed: onSubtitleTap,
                 size: targetSize,
               ),
               MoviePlayerIconButton(
-                icon: Icons.settings_rounded,
+                glyph: MoviePlayerGlyphKind.settings,
                 tooltip: l10n.videoPlaybackSettings,
                 onPressed: onSettingsTap,
                 size: targetSize,
               ),
               if (onRotateTap != null)
                 MoviePlayerIconButton(
-                  icon: Icons.screen_rotation_rounded,
+                  glyph: MoviePlayerGlyphKind.rotate,
                   tooltip: l10n.videoToggleOrientation,
                   onPressed: onRotateTap,
                   selected: isLandscapeOrientation,
@@ -406,7 +408,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         MoviePlayerIconButton(
-          icon: Icons.skip_previous_rounded,
+          glyph: MoviePlayerGlyphKind.skipPrev,
           tooltip: l10n.videoPreviousEpisode,
           onPressed: onPreviousEpisode,
           size: targetSize,
@@ -414,7 +416,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
         ),
         if (!isMobile && onSeekBackward != null)
           MoviePlayerIconButton(
-            icon: Icons.replay_10_rounded,
+            glyph: MoviePlayerGlyphKind.seekBack10,
             tooltip: l10n.videoSeekBackwardSeconds(10),
             onPressed: onSeekBackward,
             size: targetSize,
@@ -424,18 +426,18 @@ class MoviePlayerBottomBar extends StatelessWidget {
           playing: playing,
           onPressed: onPlayPause,
           size: targetSize,
-          iconSize: isMobile ? 28.0 : 22.0,
+          iconSize: isMobile ? 26.0 : 21.0,
         ),
         if (!isMobile && onSeekForward != null)
           MoviePlayerIconButton(
-            icon: Icons.forward_10_rounded,
+            glyph: MoviePlayerGlyphKind.seekForward10,
             tooltip: l10n.videoSeekForwardSeconds(10),
             onPressed: onSeekForward,
             size: targetSize,
             iconSize: iconSize,
           ),
         MoviePlayerIconButton(
-          icon: Icons.skip_next_rounded,
+          glyph: MoviePlayerGlyphKind.skipNext,
           tooltip: l10n.videoNextEpisode,
           onPressed: onNextEpisode,
           size: targetSize,
@@ -458,17 +460,17 @@ class MoviePlayerBottomBar extends StatelessWidget {
       children: [
         if (onAudioTap != null)
           MoviePlayerIconButton(
-            icon: Icons.language_rounded,
+            glyph: MoviePlayerGlyphKind.audioTrack,
             tooltip: l10n.coreLanguage,
             onPressed: onAudioTap,
             size: targetSize,
             iconSize: iconSize,
           ),
         MoviePlayerIconButton(
-          icon:
+          glyph:
               activeSubtitleId != null
-                  ? Icons.subtitles_rounded
-                  : Icons.subtitles_off_rounded,
+                  ? MoviePlayerGlyphKind.subtitles
+                  : MoviePlayerGlyphKind.subtitlesOff,
           tooltip: l10n.videoSubtitle,
           selected: activeSubtitleId != null,
           onPressed: onSubtitleTap,
@@ -477,17 +479,17 @@ class MoviePlayerBottomBar extends StatelessWidget {
         ),
         if (showSpeed) SpeedButton(speed: playbackSpeed, onTap: onSpeedTap),
         MoviePlayerIconButton(
-          icon: Icons.settings_rounded,
+          glyph: MoviePlayerGlyphKind.settings,
           tooltip: l10n.videoPlaybackSettings,
           onPressed: onSettingsTap,
           size: targetSize,
           iconSize: iconSize,
         ),
         MoviePlayerIconButton(
-          icon:
+          glyph:
               isFullscreen
-                  ? Icons.fullscreen_exit_rounded
-                  : Icons.fullscreen_rounded,
+                  ? MoviePlayerGlyphKind.fullscreenExit
+                  : MoviePlayerGlyphKind.fullscreenEnter,
           tooltip:
               isFullscreen
                   ? l10n.videoExitFullscreen
@@ -550,7 +552,10 @@ class _PlayPauseButton extends StatelessWidget {
       builder: (context, snapshot) {
         final isPlaying = snapshot.data ?? false;
         return MoviePlayerIconButton(
-          icon: isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          glyph:
+              isPlaying
+                  ? MoviePlayerGlyphKind.pause
+                  : MoviePlayerGlyphKind.play,
           tooltip:
               isPlaying
                   ? AppLocalizations.of(context).videoPause

@@ -40,8 +40,6 @@ import com.omninest.modules.photos.dto.PhotoDtos.PhotoTimelineDto;
 import com.omninest.modules.photos.dto.PhotoDtos.PhotoTimelineMonthDto;
 import com.omninest.modules.photos.service.PhotoAdminService;
 import com.omninest.modules.photos.service.PhotoAiTaskService;
-import com.omninest.modules.photos.domain.PhotoDisplayOrder;
-import com.omninest.modules.photos.repository.PhotoDisplayOrderRepository;
 import com.omninest.modules.photos.service.PhotoAlbumService;
 import com.omninest.modules.photos.service.PhotoDisplayOrderService;
 import com.omninest.modules.photos.service.PhotoBatchService;
@@ -96,7 +94,6 @@ public class PhotoLibraryController {
 
     private final PhotoLibraryService libraryService;
     private final PhotoAlbumService albumService;
-    private final PhotoDisplayOrderRepository displayOrderRepository;
     private final PhotoDisplayOrderService displayOrderService;
     private final PhotoAdminService adminService;
     private final PhotoBatchService batchService;
@@ -566,11 +563,7 @@ public class PhotoLibraryController {
     @GetMapping("/api/v1/photos/orders")
     ApiResponse<Map<String, List<UUID>>> listDisplayOrders() {
         UUID userId = currentUserContext.requireCurrentUserId();
-        Map<String, List<UUID>> orders = new LinkedHashMap<>();
-        for (PhotoDisplayOrder record : displayOrderRepository.findByOwnerUserId(userId)) {
-            orders.put(record.getContextKey(), record.getOrderedPhotoIds() == null ? List.of() : List.copyOf(record.getOrderedPhotoIds()));
-        }
-        return ApiResponse.success(orders);
+        return ApiResponse.success(displayOrderService.listDisplayOrders(userId));
     }
 
     @Operation(summary = "保存指定上下文的照片排序", description = "创建或更新指定上下文键的照片展示顺序")

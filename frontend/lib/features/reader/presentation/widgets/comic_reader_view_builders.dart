@@ -151,6 +151,93 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
     );
   }
 
+  /// 客户端首帧解码实测像素尺寸回填：无元数据宽图在回填后自动重算双页槽位，
+  /// 且在首次获得内页（`i >= 1`）真实比例时收敛一次 Book 宽高比，
+  /// 避免沿用较宽封面比例导致内页两侧露边，同时杜绝后续翻页反复重建闪烁。
+  void _onPageIntrinsicSizeResolved(int pageIndex, Size size) {
+    if (!mounted || pageIndex < 0 || pageIndex >= _totalPages) return;
+    if (size.width <= 0 || size.height <= 0) return;
+    final page = _pages[pageIndex];
+    final prev = _resolvedPageSizes[page.id];
+    if (prev != null &&
+        (prev.width - size.width).abs() < 1.0 &&
+        (prev.height - size.height).abs() < 1.0) {
+      return;
+    }
+    final wasWide = _isWideSpreadPage(page);
+    final hadInteriorAspect =
+        _readingMode == ComicReadingMode.book && _hasKnownInteriorAspect();
+    _resolvedPageSizes[page.id] = size;
+    final nowWide = _isWideSpreadPage(page);
+    final gainedInteriorAspect =
+        _readingMode == ComicReadingMode.book &&
+        !hadInteriorAspect &&
+        pageIndex > 0 &&
+        !nowWide;
+    final gainedCoverOnlyAspect =
+        _readingMode == ComicReadingMode.book &&
+        !hadInteriorAspect &&
+        _totalPages == 1 &&
+        prev == null &&
+        (page.width == null || page.height == null);
+    if (wasWide != nowWide || gainedInteriorAspect || gainedCoverOnlyAspect) {
+      _update(() {});
+    }
+  }
+
+  bool _hasKnownInteriorAspect() {
+    for (var i = 1; i < _pages.length; i++) {
+      final page = _pages[i];
+      if (!_isWideSpreadPage(page) && _resolvePageAspect(page) != null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 按整卷漫画内页（跳过通常偏宽的 `i = 0` 封面页）非宽图单页宽高比的中位数计算
+  /// 仿真 Book 书壳固定比例：既紧密贴合整卷漫画内页消除左右多余色边，又确保翻页
+  /// 过程中书壳尺寸恒定，不触发快照清空与闪烁重建。
+  double _resolveBookAspect({required bool useSpread}) {
+    final interiorAspects = <double>[];
+    for (var i = 1; i < _pages.length; i++) {
+      final page = _pages[i];
+      if (!_isWideSpreadPage(page)) {
+        final aspect = _resolvePageAspect(page);
+        if (aspect != null) {
+          interiorAspects.add(aspect);
+        }
+      }
+    }
+    double? singleAspect;
+    if (interiorAspects.isNotEmpty) {
+      interiorAspects.sort();
+      singleAspect = interiorAspects[interiorAspects.length ~/ 2];
+    } else if (_pages.isNotEmpty && !_isWideSpreadPage(_pages.first)) {
+      singleAspect = _resolvePageAspect(_pages.first);
+    }
+    if (singleAspect == null) {
+      return useSpread ? 1.28 : 0.64;
+    }
+    if (useSpread) {
+      return (singleAspect * 2.0).clamp(1.05, 1.85);
+    }
+    return singleAspect.clamp(0.55, 0.95);
+  }
+
+  double? _resolvePageAspect(ComicPage page) {
+    final resolved = _resolvedPageSizes[page.id];
+    final rawW = resolved?.width ?? page.width?.toDouble();
+    final rawH = resolved?.height ?? page.height?.toDouble();
+    if (rawW == null || rawH == null || rawW <= 0 || rawH <= 0) {
+      return null;
+    }
+    final oddTurn = _quarterTurnsForPage(page).isOdd;
+    final w = oddTurn ? rawH : rawW;
+    final h = oddTurn ? rawW : rawH;
+    return w / h;
+  }
+
   /// Book 3D 仿真翻页模式：
   /// - 双页模式直接走 `ReaderPageView(spread: true, seamlessSpine: true, bookmarkOnLeft: _isRtl, fullSurfaceDrag: true)`，
   ///   将 `_ComicSpreadSlot` 映射为 `slots.length * 2` 虚拟叶序列，实现真半页 3D 卷翻、封面封里与宽图左右无缝拆分；
@@ -173,12 +260,13 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
         );
         final horizontalInset =
             viewport.width >= 960 ? 88.0 : (useSpread ? 32.0 : 16.0);
+        // 宽屏顶部留出 68px，避开 64px 顶栏并杜绝右侧抽屉打开时顶部露白条。
         final verticalInset =
-            viewport.width >= 960 ? 52.0 : (useSpread ? 36.0 : 24.0);
+            viewport.width >= 960 ? 68.0 : (useSpread ? 36.0 : 24.0);
         final availW = math.max(240.0, viewport.width - horizontalInset * 2);
         final availH = math.max(320.0, viewport.height - verticalInset * 2);
         final maxBookW = useSpread ? 1280.0 : 720.0;
-        final targetAspect = useSpread ? 1.44 : 0.72;
+        final targetAspect = _resolveBookAspect(useSpread: useSpread);
         var bookW = math.min(availW, maxBookW);
         var bookH = bookW / targetAspect;
         if (bookH > availH) {
@@ -202,18 +290,21 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
           int pageIndex, {
           required AlignmentGeometry alignment,
           required bool forSnapshot,
+          required String slotTag,
           BoxFit? fitOverride,
           String keySuffix = '',
         }) {
           final page = _pages[pageIndex];
           final tracker = forSnapshot ? _ComicSnapshotSlotTracker(1) : null;
+          // 实景页使用稳定槽位 Key（不绑定 page.id），翻页时复用同一 State 与
+          // Image.memory(gaplessPlayback: true)，彻底消除翻页落地瞬间卸载重建闪烁。
           return Builder(
             builder:
                 (leafContext) => ComicPageImage(
                   key: ValueKey(
-                    'comic-book-page-${page.id}'
-                    '$keySuffix'
-                    '${forSnapshot ? '-snap' : ''}',
+                    forSnapshot
+                        ? 'comic-book-snap-${page.id}$keySuffix'
+                        : 'comic-book-slot-$slotTag$keySuffix',
                   ),
                   page: page,
                   itemId: widget.itemId,
@@ -244,6 +335,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
           // LTR: leaf(0) 在物理左叶、leaf(1) 在物理右叶；
           // RTL: ReaderPageView 将 idx 放物理右叶、idx+1 放物理左叶。
           final isPhysicalLeft = _isRtl ? isSecondLeaf : !isSecondLeaf;
+          final slotTag = isPhysicalLeft ? 'left' : 'right';
           final spineAlignment =
               isPhysicalLeft ? Alignment.centerRight : Alignment.centerLeft;
 
@@ -264,6 +356,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
                     alignment: Alignment.center,
                     fitOverride: imageFit,
                     forSnapshot: forSnapshot,
+                    slotTag: slotTag,
                     keySuffix: isPhysicalLeft ? '-wide-l' : '-wide-r',
                   ),
                 ),
@@ -279,6 +372,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
               pageIndex,
               alignment: spineAlignment,
               forSnapshot: forSnapshot,
+              slotTag: slotTag,
             );
           }
 
@@ -294,6 +388,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
             slot.pageIndices.first,
             alignment: spineAlignment,
             forSnapshot: forSnapshot,
+            slotTag: slotTag,
           );
         }
 
@@ -317,6 +412,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
               slot.pageIndices.first,
               alignment: Alignment.center,
               forSnapshot: forSnapshot,
+              slotTag: 'single',
             ),
           );
         }
@@ -420,7 +516,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
           behavior: HitTestBehavior.translucent,
           onDoubleTapDown:
               (details) => _lastDoubleTapLocalPosition = details.localPosition,
-          onDoubleTap: () => _toggleDoubleTapZoom(activeSlotIndex, viewport),
+          onDoubleTap: () => _handlePagedDoubleTap(activeSlotIndex, viewport),
           child: InteractiveViewer(
             transformationController: zoomController,
             minScale: 1.0,
@@ -530,6 +626,23 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
     );
   }
 
+  /// 桌面端顶部边框区域双击切换窗口最大化/还原，其余区域双击切换页面缩放。
+  void _handlePagedDoubleTap(int slotIndex, Size viewport) {
+    final pos = _lastDoubleTapLocalPosition;
+    if (isDesktopPlatform &&
+        pos != null &&
+        !ref.read(windowChromeControllerProvider).isFullscreen) {
+      final topBorderHeight = viewport.width >= 960 ? 46.0 : 28.0;
+      if (pos.dy < topBorderHeight) {
+        unawaited(
+          ref.read(windowChromeControllerProvider.notifier).toggleMaximize(),
+        );
+        return;
+      }
+    }
+    _toggleDoubleTapZoom(slotIndex, viewport);
+  }
+
   /// 构建 Swipe 模式的单页或双页跨页内容（支持 LTR/RTL 拼合顺序、0px 无缝跨页、图片适应模式、旋转与独立缩放）。
   Widget _buildSlotPage({
     required int slotIndex,
@@ -597,7 +710,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
             onDoubleTapDown:
                 (details) =>
                     _lastDoubleTapLocalPosition = details.localPosition,
-            onDoubleTap: () => _toggleDoubleTapZoom(slotIndex, slotSize),
+            onDoubleTap: () => _handlePagedDoubleTap(slotIndex, slotSize),
             child: InteractiveViewer(
               transformationController: controller,
               minScale: 1.0,

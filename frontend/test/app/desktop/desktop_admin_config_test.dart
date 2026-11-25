@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/features/admin/domain/admin_operations.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_operations_pages.dart';
 
@@ -106,6 +107,83 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
 
     // 取消不丢草稿：保存条仍在。
+    expect(find.textContaining('unsaved'), findsOneWidget);
+  });
+
+  testWidgets('配置分组整合统一归口，有界视口下底部保存条固定悬浮', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final consolidated = AdminConfigManagementView.fromJson({
+      'items': [
+        {
+          'key': 'music.musicbrainz.enabled',
+          'category': 'music',
+          'valueType': 'BOOLEAN',
+          'value': 'true',
+          'defaultValue': 'false',
+          'modifiedFromDefault': true,
+          'refreshScope': 'HOT_RELOAD',
+          'editable': true,
+          'sensitive': false,
+        },
+        {
+          'key': 'music.platform.netease.base-url',
+          'category': 'music',
+          'valueType': 'URL',
+          'value': 'http://netease:3000',
+          'defaultValue': '',
+          'modifiedFromDefault': true,
+          'refreshScope': 'HOT_RELOAD',
+          'editable': true,
+          'sensitive': false,
+        },
+        {
+          'key': 'upload.rate.enabled',
+          'category': 'storage',
+          'valueType': 'BOOLEAN',
+          'value': 'false',
+          'defaultValue': 'false',
+          'modifiedFromDefault': false,
+          'refreshScope': 'HOT_RELOAD',
+          'editable': true,
+          'sensitive': false,
+        },
+      ],
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: wrapDesktop(
+          DesktopShellScope(
+            hosted: true,
+            child: SizedBox(
+              width: 1200,
+              height: 700,
+              child: AdminConfigPage(view: consolidated),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AdminConfigPage)),
+    );
+    // 同模块多提供方整合到统一分组，不再拆分 MusicBrainz / Netease。
+    expect(find.text(l10n.adminConfigGroupMusic), findsWidgets);
+    expect(find.text(l10n.adminConfigProviderMusicBrainz), findsNothing);
+    expect(find.text(l10n.adminConfigProviderNetease), findsNothing);
+    expect(find.text(l10n.adminConfigGroupStorage), findsWidgets);
+
+    await tester.tap(find.byType(DesktopToggle).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
     expect(find.textContaining('unsaved'), findsOneWidget);
   });
 }

@@ -4,6 +4,7 @@ import 'package:omninest/app/desktop/widgets/desktop_chart_tooltip.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
@@ -77,10 +78,7 @@ class _ReaderStatsOverviewSectionState
     if (overviewAsync.hasError) {
       return const SizedBox.shrink();
     }
-    return const SizedBox(
-      height: 120,
-      child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
-    );
+    return const SizedBox(height: 120, child: AppLoading());
   }
 
   /// 连续阅读天数：以后端按 365 天窗口算好的权威值为准。

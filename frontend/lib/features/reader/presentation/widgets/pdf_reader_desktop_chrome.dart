@@ -11,6 +11,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_comfort_filter.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
@@ -449,7 +450,7 @@ class PdfDesktopBottomBar extends StatelessWidget {
                             enabledThumbRadius: 6,
                           ),
                         ),
-                        child: Slider(
+                        child: AppSlider(
                           value: currentPage.clamp(1, totalPages).toDouble(),
                           min: 1,
                           max: totalPages.toDouble(),

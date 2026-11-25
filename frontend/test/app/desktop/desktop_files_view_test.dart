@@ -3,8 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/pages/desktop_files_page.dart';
+import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 
 import 'desktop_test_harness.dart';
@@ -65,25 +69,44 @@ final FileNode seededVideo = FileNode(
   favorited: true,
 );
 
+final FileNode seededAudio = FileNode(
+  id: 'f-3',
+  parentId: null,
+  name: 'Night session.flac',
+  isFolder: false,
+  nodeType: 'AUDIO',
+  normalizedPath: '/OmniCloud/Night session.flac',
+  sizeBytes: 32000000,
+  mimeType: 'audio/flac',
+  updatedAt: DateTime(2026, 10, 18),
+  spaceType: SpaceType.personal,
+);
+
 FileBrowserState seededFilesState({FileManagerSection? section}) =>
     FileBrowserState(
       section: section ?? FileManagerSection.allFiles,
-      files: [seededFolder, seededPdf, seededVideo],
+      files: [seededFolder, seededPdf, seededVideo, seededAudio],
       recycleBin:
           section == FileManagerSection.recycleBin
               ? [seededPdf]
               : const <FileNode>[],
       recentFiles: [seededPdf, seededVideo],
-      favoriteFiles: [seededVideo],
+      favoriteFiles: [seededVideo, seededAudio],
       breadcrumbs: const <FileNode>[],
-      fileTotalElements: 3,
+      fileTotalElements: 4,
       fileTotalPages: 1,
     );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> pumpFiles(WidgetTester tester, {FileBrowserState? state}) async {
+  Future<void> pumpFiles(
+    WidgetTester tester, {
+    FileBrowserState? state,
+    SeededFileBrowser? fileController,
+    bool hosted = false,
+    bool dark = true,
+  }) async {
     tester.view.physicalSize = kDesktopViewport;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -95,10 +118,13 @@ void main() {
         overrides: [
           ...desktopSeedOverrides(),
           fileBrowserControllerProvider.overrideWith(
-            () => SeededFileBrowser(seed),
+            () => fileController ?? SeededFileBrowser(seed),
           ),
         ],
-        child: wrapDesktop(const DesktopFilesPage()),
+        child: wrapDesktop(
+          DesktopShellScope(hosted: hosted, child: const DesktopFilesPage()),
+          dark: dark,
+        ),
       ),
     );
     await tester.pump();
@@ -223,12 +249,22 @@ void main() {
     expect(find.text('Move to Recycle'), findsOneWidget);
   });
 
-  testWidgets('工具栏给 5 颗 chip，点文件夹只留下目录', (tester) async {
+  testWidgets('工具栏给 6 颗 chip，点文件夹只留下目录', (tester) async {
     await pumpFiles(tester);
 
-    // 样例 `Files.tsx:334`：All / Folders / Documents / Images / Media。
-    for (final label in ['All', 'Folders', 'Documents', 'Images', 'Media']) {
-      expect(find.text(label), findsOneWidget, reason: '缺少 $label chip');
+    for (final label in [
+      'All',
+      'Folders',
+      'Documents',
+      'Images',
+      'Media',
+      'Audio',
+    ]) {
+      expect(
+        find.widgetWithText(DesktopChipButton, label),
+        findsOneWidget,
+        reason: '缺少 $label chip',
+      );
     }
 
     await tester.tap(find.text('Folders'));
@@ -239,6 +275,67 @@ void main() {
     expect(find.text('Studio archive'), findsNWidgets(2));
     expect(find.text('Budget review.pdf'), findsNothing);
     expect(find.text('Studio reel.mov'), findsNothing);
+  });
+
+  testWidgets('音频 chip 在收藏分区就地过滤并保留当前分区', (tester) async {
+    await pumpFiles(
+      tester,
+      state: seededFilesState(section: FileManagerSection.favorites),
+    );
+
+    final audioChip = find.widgetWithText(DesktopChipButton, 'Audio');
+    await tester.tap(audioChip);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    expect(tester.widget<DesktopChipButton>(audioChip).selected, isTrue);
+    expect(find.text('Night session.flac'), findsOneWidget);
+    expect(find.text('Studio reel.mov'), findsNothing);
+    expect(find.text('Favorites'), findsWidgets);
+  });
+
+  testWidgets('右键菜单暴露保存到个人空间入口', (tester) async {
+    await pumpFiles(tester, hosted: true);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Budget review.pdf')),
+      buttons: kSecondaryMouseButton,
+    );
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DesktopFilesPage)),
+      listen: false,
+    );
+    final item = container
+        .read(desktopShellProvider)
+        .menu!
+        .items
+        .firstWhere((item) => item.label == 'Save to my files');
+    expect(item.onPressed, isNotNull);
+  });
+
+  testWidgets('右键菜单暴露原文件媒体重处理入口', (tester) async {
+    await pumpFiles(tester, hosted: true);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Studio reel.mov')),
+      buttons: kSecondaryMouseButton,
+    );
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(DesktopFilesPage)),
+      listen: false,
+    );
+    final item = container
+        .read(desktopShellProvider)
+        .menu!
+        .items
+        .firstWhere((item) => item.label == 'Import media');
+    expect(item.onPressed, isNotNull);
   });
 
   testWidgets('视图切换在工具栏右侧，与搜索框同一行', (tester) async {
@@ -520,6 +617,32 @@ void main() {
     expect(
       find.text('This folder is empty. Drop files here or press Upload.'),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('浅色模式下 Files 吸顶表头对齐柔白磨砂面且带底线无圆角', (tester) async {
+    await pumpFiles(tester, dark: false);
+
+    final backdrop = find.ancestor(
+      of: find.text('Title'),
+      matching: find.byType(BackdropFilter),
+    );
+    expect(backdrop, findsOneWidget);
+
+    final headBox = tester.widget<Container>(
+      find.descendant(of: backdrop, matching: find.byType(Container)).first,
+    );
+    final decoration = headBox.decoration! as BoxDecoration;
+    final lightSkin = DesktopSkin.resolve(
+      isDark: false,
+      accent: DesktopAccent.sage,
+    );
+
+    expect(decoration.color, DesktopPalette.filesHeadSurfaceLight);
+    expect(decoration.borderRadius, BorderRadius.zero);
+    expect(
+      decoration.border,
+      Border(bottom: BorderSide(color: lightSkin.line2)),
     );
   });
 }

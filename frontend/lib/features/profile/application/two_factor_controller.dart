@@ -19,6 +19,17 @@ class TwoFactorController {
 
   Future<TwoFactorStatusData> status() => _api.twoFactorStatus();
 
+  Future<TwoFactorBackupCodesData> backupCodesStatus() {
+    return _api.twoFactorBackupCodesStatus();
+  }
+
+  Future<List<String>> regenerateBackupCodes({
+    required String password,
+    required String code,
+  }) {
+    return _api.regenerateTwoFactorBackupCodes(password: password, code: code);
+  }
+
   Future<TwoFactorSetupData> setup({required String password}) {
     return _api.twoFactorSetup(password: password);
   }

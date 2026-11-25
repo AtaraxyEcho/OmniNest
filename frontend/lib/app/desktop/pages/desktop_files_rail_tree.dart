@@ -10,16 +10,41 @@ bool _matchesFileCategory(FileNode node, FileBrowserFileCategory category) {
   final ext = dot >= 0 && dot < name.length - 1 ? name.substring(dot + 1) : '';
   bool isImage() =>
       mime.startsWith('image/') ||
-      const {'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp', 'svg', 'avif'}
-          .contains(ext);
+      const {
+        'jpg',
+        'jpeg',
+        'png',
+        'gif',
+        'webp',
+        'heic',
+        'bmp',
+        'svg',
+        'avif',
+      }.contains(ext);
   bool isVideo() =>
       mime.startsWith('video/') ||
-      const {'mp4', 'mkv', 'mov', 'avi', 'webm', 'flv', 'm4v', 'ts'}
-          .contains(ext);
+      const {
+        'mp4',
+        'mkv',
+        'mov',
+        'avi',
+        'webm',
+        'flv',
+        'm4v',
+        'ts',
+      }.contains(ext);
   bool isAudio() =>
       mime.startsWith('audio/') ||
-      const {'mp3', 'flac', 'wav', 'aac', 'ogg', 'm4a', 'opus', 'ape'}
-          .contains(ext);
+      const {
+        'mp3',
+        'flac',
+        'wav',
+        'aac',
+        'ogg',
+        'm4a',
+        'opus',
+        'ape',
+      }.contains(ext);
   bool isNovel() => const {'epub', 'mobi', 'azw3', 'txt', 'fb2'}.contains(ext);
   bool isComic() => const {'cbz', 'cbr', 'cb7'}.contains(ext);
   bool isArchive() =>
@@ -33,8 +58,17 @@ bool _matchesFileCategory(FileNode node, FileBrowserFileCategory category) {
       mime.contains('document') ||
       mime.contains('spreadsheet') ||
       mime.contains('presentation') ||
-      const {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'md', 'csv'}
-          .contains(ext);
+      const {
+        'pdf',
+        'doc',
+        'docx',
+        'xls',
+        'xlsx',
+        'ppt',
+        'pptx',
+        'md',
+        'csv',
+      }.contains(ext);
   return switch (category) {
     FileBrowserFileCategory.all => true,
     FileBrowserFileCategory.folders => node.isFolder,

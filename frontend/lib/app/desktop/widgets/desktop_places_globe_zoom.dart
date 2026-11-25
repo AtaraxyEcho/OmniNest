@@ -49,18 +49,14 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
     final skin = DesktopSkin.of(context);
     final isDark = skin.isDark;
     final fg =
-        widget.heroTheme
-            ? (isDark ? Colors.white : skin.text)
-            : skin.text;
+        widget.heroTheme ? (isDark ? Colors.white : skin.text) : skin.text;
     final fg2 =
         widget.heroTheme
             ? (isDark ? Colors.white.withValues(alpha: 0.72) : skin.text2)
             : skin.text2;
     final glass2 =
         widget.heroTheme
-            ? (isDark
-                ? Colors.white.withValues(alpha: 0.16)
-                : Colors.white)
+            ? (isDark ? Colors.white.withValues(alpha: 0.16) : Colors.white)
             : skin.raise2;
     final line =
         widget.heroTheme
@@ -170,9 +166,7 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
                   const SizedBox(width: 2),
                   _BarPillButton(
                     icon:
-                        widget.flying
-                            ? DesktopIcons.pause
-                            : DesktopIcons.play,
+                        widget.flying ? DesktopIcons.pause : DesktopIcons.play,
                     label:
                         widget.isZh
                             ? (widget.flying ? '停止' : '飞越路线')
@@ -200,9 +194,7 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
                 ),
                 Tooltip(
                   message:
-                      widget.isZh
-                          ? '重置为 1.0× 并居中'
-                          : 'Reset to 1.0× and center',
+                      widget.isZh ? '重置为 1.0× 并居中' : 'Reset to 1.0× and center',
                   child: MouseRegion(
                     cursor: SystemMouseCursors.click,
                     child: GestureDetector(
@@ -214,9 +206,7 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
                           '${widget.zoom.toStringAsFixed(1)}×',
                           textAlign: TextAlign.center,
                           style: DesktopType.caption(fg2).copyWith(
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
@@ -10,8 +11,9 @@ import 'package:omninest/features/music/presentation/widgets/music_platform_logi
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
-/// 平台登录底部弹出面板（跟随宿主主题：浅色实体、深色实体、浅色 + 动态壁纸的
-/// 烟熏玻璃三种场景都使用 Music 已解析色阶）。
+/// 平台登录面板（跟随宿主主题：浅色实体、深色实体、浅色 + 动态壁纸的
+/// 烟熏玻璃三种场景都使用 Music 已解析色阶）。移动端使用底部弹窗，桌面端
+/// 通过 [PlatformLoginSheet.showDesktop] 使用右侧抽屉。
 ///
 /// 只保留扫码登录：手机号（密码 / 短信验证码）与邮箱登录已下线。
 /// 面板不再承载文本输入，无需处理键盘占位。
@@ -49,6 +51,14 @@ class PlatformLoginSheet extends ConsumerWidget {
     );
   }
 
+  static Future<void> showDesktop(BuildContext context) async {
+    await showDesktopDrawer<void>(
+      context,
+      width: 480,
+      builder: (_) => const _DesktopPlatformLoginDrawer(),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
@@ -80,6 +90,23 @@ class PlatformLoginSheet extends ConsumerWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// 桌面登录复用扫码业务组件，但交由右侧抽屉承载，避免移动端拖拽条与
+/// BottomSheet 尺寸语义进入宽屏 Settings。
+class _DesktopPlatformLoginDrawer extends ConsumerWidget {
+  const _DesktopPlatformLoginDrawer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final state = ref.watch(musicCenterControllerProvider).asData?.value;
+    return DesktopDrawerFrame(
+      title: l10n.musicPlatformNeteaseName,
+      subtitle: l10n.musicPlatformNeteaseQrHint,
+      child: NeteaseLoginSection(userInfo: state?.neteaseUserInfo),
     );
   }
 }

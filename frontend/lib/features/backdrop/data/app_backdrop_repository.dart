@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:omninest/core/storage/local_database.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/features/backdrop/data/app_backdrop_api.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 
@@ -8,7 +9,6 @@ class AppBackdropRepository {
   const AppBackdropRepository(this._db);
 
   static const settingsId = 'application';
-  static const _legacyDefaultDimAmount = 0.34;
 
   final LocalDatabase _db;
 
@@ -81,7 +81,7 @@ class AppBackdropRepository {
             ..where((table) => table.id.equals(settingsId))).getSingleOrNull();
       if (settingsRow == null) {
         await saveSettings(
-          AppBackdropSettings(
+          _defaultSettings.copyWith(
             enabled: true,
             selectedBackdropId: backdrop.id,
             desktopBackdropId: backdrop.id,
@@ -340,9 +340,14 @@ class AppBackdropRepository {
     );
   }
 
+  AppBackdropSettings get _defaultSettings =>
+      usesDesktopBackdropDefaults
+          ? AppBackdropSettings.desktopDefaults
+          : const AppBackdropSettings();
+
   AppBackdropSettings _mapSettings(AppBackdropSettingRow? row) {
     if (row == null) {
-      return const AppBackdropSettings();
+      return _defaultSettings;
     }
     return AppBackdropSettings(
       enabled: row.enabled,
@@ -352,17 +357,10 @@ class AppBackdropRepository {
       mobileBackdropId: row.mobileBackdropId,
       fit: AppBackdropFit.fromValue(row.fit),
       alignment: AppBackdropAlignment.fromValue(row.alignment),
-      dimAmount: _normalizeDimAmount(row.dimAmount),
+      dimAmount: row.dimAmount,
       blurAmount: row.blurAmount,
       videoMuted: row.videoMuted,
     );
-  }
-
-  double _normalizeDimAmount(double value) {
-    if ((value - _legacyDefaultDimAmount).abs() < 0.0001) {
-      return const AppBackdropSettings().dimAmount;
-    }
-    return value;
   }
 
   AppBackdropAssetsCompanion _toBackdropCompanion(AppBackdropAsset backdrop) {

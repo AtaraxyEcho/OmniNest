@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/route/app_route_surface.dart';
 
-/// 路由内容槽的环境底策略：壳层自持页与不透明沉浸页直接透传，其余按模块套环境面。
+/// 路由内容槽的环境底策略：壳层自持页与不透明沉浸页保留透明外观，其余按模块套环境面。
 Widget routeSurface(String path, Widget child) {
   if (_shellOwnedPaths.contains(path) || _opaqueImmersivePaths.contains(path)) {
-    return child;
+    // 跳过环境底时仍由当前路由面吸收空白区命中，防止外边距、加载态或错误占位点击
+    // 穿透到 Navigator 底层的不可关闭 ModalBarrier 触发系统提示音。
+    return MetaData(behavior: HitTestBehavior.opaque, child: child);
   }
 
   // 移动壳层按全局环境模式继承（媒体 ambient/阅读 focus/其余 utility）；

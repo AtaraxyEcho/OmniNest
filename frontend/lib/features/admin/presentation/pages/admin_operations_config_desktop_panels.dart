@@ -614,3 +614,90 @@ extension _DesktopConfigPanels on _DesktopConfigPanelState {
     await _save(changes);
   }
 }
+
+/// 配置中心底部/顶部悬浮保存操作条，统一复用保证悬浮形态与内嵌态视觉一致。
+class _DesktopConfigSaveBar extends StatelessWidget {
+  const _DesktopConfigSaveBar({
+    required this.dirtyCount,
+    required this.hasRestartRequired,
+    required this.saving,
+    required this.onDiscard,
+    required this.onReview,
+    required this.onSave,
+  });
+
+  final int dirtyCount;
+  final bool hasRestartRequired;
+  final bool saving;
+  final VoidCallback onDiscard;
+  final VoidCallback onReview;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: skin.pop,
+        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+        border: Border.all(color: skin.line2),
+        boxShadow: skin.shadow,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: skin.warm,
+              boxShadow: [
+                BoxShadow(
+                  color: skin.warm.withValues(alpha: 0.25),
+                  blurRadius: 0,
+                  spreadRadius: 4,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  l10n.desktopConfigUnsaved(dirtyCount),
+                  style: DesktopType.denseStrong(skin.text),
+                ),
+                if (hasRestartRequired)
+                  DesktopChip(l10n.adminRestartRequired, tone: skin.warm),
+              ],
+            ),
+          ),
+          DesktopButton(
+            label: l10n.desktopConfigDiscard,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: saving ? null : onDiscard,
+          ),
+          const SizedBox(width: 8),
+          DesktopButton(
+            label: l10n.desktopConfigReview,
+            variant: DesktopButtonVariant.soft,
+            onPressed: saving ? null : onReview,
+          ),
+          const SizedBox(width: 8),
+          DesktopButton(
+            label: l10n.desktopConfigSaveChanges,
+            variant: DesktopButtonVariant.primary,
+            busy: saving,
+            onPressed: saving ? null : onSave,
+          ),
+        ],
+      ),
+    );
+  }
+}

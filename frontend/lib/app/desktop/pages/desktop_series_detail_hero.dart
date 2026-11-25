@@ -1,5 +1,166 @@
 part of 'desktop_series_detail_page.dart';
 
+class _SeriesMetaStrip extends StatelessWidget {
+  const _SeriesMetaStrip({
+    required this.series,
+    required this.seasons,
+    this.onOpenEpisodes,
+  });
+
+  final MovieSeries series;
+  final List<MovieSeason> seasons;
+  final VoidCallback? onOpenEpisodes;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final episodeCount = seasons.fold<int>(
+      0,
+      (sum, season) => sum + (season.episodeCount ?? 0),
+    );
+    final hasEpisodeCount = seasons.any(
+      (season) => season.episodeCount != null,
+    );
+    final cells = <(String, String, String, VoidCallback?)>[
+      (
+        l10n.videoRating,
+        series.rating != null ? '★ ${series.rating!.toStringAsFixed(1)}' : '—',
+        'TMDB',
+        null,
+      ),
+      (
+        l10n.videoYear,
+        series.firstAirDate?.year.toString() ?? '—',
+        series.seriesType,
+        null,
+      ),
+      (
+        l10n.desktopSeriesEpisodes,
+        hasEpisodeCount ? '$episodeCount' : '—',
+        l10n.desktopSeriesSeasonCount(seasons.length),
+        onOpenEpisodes,
+      ),
+      (
+        l10n.videoGenre,
+        series.genres.isEmpty ? '—' : series.genres.take(2).join(' · '),
+        '',
+        null,
+      ),
+      (
+        l10n.videoContentRating,
+        series.contentRating?.isNotEmpty == true ? series.contentRating! : '—',
+        '',
+        null,
+      ),
+    ];
+    final radius = BorderRadius.circular(16);
+    return DesktopGlassSurface(
+      borderRadius: radius,
+      child: Container(
+        decoration: BoxDecoration(
+          color: skin.panel,
+          borderRadius: radius,
+          border: Border.all(color: skin.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          children: [
+            for (var index = 0; index < cells.length; index++)
+              Expanded(
+                child: _MetaStripCell(
+                  first: index == 0,
+                  eyebrow: cells[index].$1.toUpperCase(),
+                  value: cells[index].$2,
+                  subtext: cells[index].$3,
+                  onTap: cells[index].$4,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaStripCell extends StatelessWidget {
+  const _MetaStripCell({
+    required this.first,
+    required this.eyebrow,
+    required this.value,
+    required this.subtext,
+    this.onTap,
+  });
+
+  final bool first;
+  final String eyebrow;
+  final String value;
+  final String subtext;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        border: first ? null : Border(left: BorderSide(color: skin.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  eyebrow,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DesktopType.eyebrow(skin.text3),
+                ),
+              ),
+              if (onTap != null)
+                Icon(DesktopIcons.chevron, size: 12, color: skin.accent),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DesktopType.sectionTitle(
+              skin.text,
+            ).copyWith(letterSpacing: -24 * 0.01),
+          ),
+          if (subtext.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtext,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.caption(
+                onTap != null ? skin.accent : skin.text3,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    if (onTap == null) {
+      return content;
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: content,
+      ),
+    );
+  }
+}
+
 /// 样例 `FilmDetail` 的剧集分支与影片共用 `.fd-hero` 构图。
 ///
 /// 这里沿用影视详情的圆角卡：双层 `.cin-shade`、左下文案、右下 2° 海报，
@@ -13,6 +174,7 @@ class _SeriesHero extends StatefulWidget {
     required this.onBack,
     required this.onPlay,
     required this.onToggleFavorite,
+    this.onOpenEpisodes,
     this.resumeProgress = 0,
     this.onFromStart,
   });
@@ -24,6 +186,7 @@ class _SeriesHero extends StatefulWidget {
   final VoidCallback onBack;
   final VoidCallback onPlay;
   final VoidCallback onToggleFavorite;
+  final VoidCallback? onOpenEpisodes;
   final double resumeProgress;
   final VoidCallback? onFromStart;
 
@@ -134,9 +297,25 @@ class _SeriesHeroState extends State<_SeriesHero> {
                                   solid: true,
                                 ),
                                 DesktopChip(series.year),
-                                DesktopChip(
-                                  l10n.desktopSeriesSeasonCount(widget.seasons),
-                                ),
+                                if (widget.onOpenEpisodes != null)
+                                  MouseRegion(
+                                    cursor: SystemMouseCursors.click,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: widget.onOpenEpisodes,
+                                      child: DesktopChip(
+                                        l10n.desktopSeriesSeasonCount(
+                                          widget.seasons,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  DesktopChip(
+                                    l10n.desktopSeriesSeasonCount(
+                                      widget.seasons,
+                                    ),
+                                  ),
                                 if ((series.contentRating ?? '').isNotEmpty)
                                   DesktopChip(series.contentRating!),
                                 if (series.rating != null)
@@ -178,7 +357,6 @@ class _SeriesHeroState extends State<_SeriesHero> {
                             Text(
                               [
                                 series.year,
-                                l10n.desktopSeriesSeasonCount(widget.seasons),
                                 if (series.genres.isNotEmpty)
                                   series.genres.take(2).join(' · '),
                               ].join(' · '),
@@ -320,4 +498,107 @@ class _SeriesHeroState extends State<_SeriesHero> {
 bool _seriesNotScraped(MovieSeries series) {
   final status = series.metadataStatus.toUpperCase();
   return status.isEmpty || status == 'PENDING' || status == 'FAILED';
+}
+
+class _SeriesFactsCard extends StatelessWidget {
+  const _SeriesFactsCard({
+    required this.series,
+    required this.seasons,
+    this.onOpenEpisodes,
+  });
+
+  final MovieSeries series;
+  final List<MovieSeason> seasons;
+  final VoidCallback? onOpenEpisodes;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: skin.panel,
+        border: Border.all(color: skin.line),
+        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                l10n.videoHeroInfo.toUpperCase(),
+                style: DesktopType.eyebrow(skin.text3),
+              ),
+              const Spacer(),
+              if (seasons.isNotEmpty && onOpenEpisodes != null)
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpenEpisodes,
+                    child: Icon(
+                      DesktopIcons.chevron,
+                      size: 14,
+                      color: skin.accent,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          DesktopKeyValues(
+            entries: [
+              MapEntry(l10n.videoType, series.seriesType),
+              MapEntry(
+                l10n.videoYear,
+                series.firstAirDate?.year.toString() ?? '—',
+              ),
+              MapEntry(l10n.desktopSeriesSeasonCountLabel, '${seasons.length}'),
+              if (series.contentRating?.isNotEmpty == true)
+                MapEntry(l10n.videoContentRating, series.contentRating!),
+              MapEntry(l10n.videoScrapeStatus, series.metadataStatus),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 卡片与详情共用同一剧集编辑器；卡片先补齐演员数据，不复制表单实现。
+Future<void> showDesktopSeriesMetadataDialog(
+  BuildContext context,
+  WidgetRef ref,
+  MovieSeries series,
+) async {
+  final l10n = AppLocalizations.of(context);
+  try {
+    final detail = await ref.read(movieSeriesDetailProvider(series.id).future);
+    if (!context.mounted) return;
+    if (!detail.writable) {
+      showDesktopToast(
+        context,
+        l10n.errorForbidden,
+        kind: DesktopToastKind.error,
+        icon: DesktopIcons.info,
+      );
+      return;
+    }
+    await showDesktopDrawer<void>(
+      context,
+      width: 520,
+      builder:
+          (_) => _SeriesEditDialog(series: detail.series, cast: detail.cast),
+    );
+  } on Object catch (error) {
+    if (!context.mounted) return;
+    showDesktopToast(
+      context,
+      failureToast(l10n, l10n.desktopMoviesEditDetails, error),
+      kind: DesktopToastKind.error,
+      icon: DesktopIcons.info,
+    );
+  }
 }

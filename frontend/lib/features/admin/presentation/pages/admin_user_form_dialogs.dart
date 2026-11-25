@@ -515,3 +515,232 @@ class _CreateUserDialogState extends ConsumerState<_CreateUserDialog> {
 
   String? _nullable(String value) => value.trim().isEmpty ? null : value.trim();
 }
+
+/// 桌面用户编辑抽屉中的密码重置确认：新密码只保存在当前表单状态中。
+class _ResetUserPasswordDialog extends ConsumerStatefulWidget {
+  const _ResetUserPasswordDialog({required this.user});
+
+  final AdminUser user;
+
+  @override
+  ConsumerState<_ResetUserPasswordDialog> createState() =>
+      _ResetUserPasswordDialogState();
+}
+
+class _ResetUserPasswordDialogState
+    extends ConsumerState<_ResetUserPasswordDialog> {
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _obscurePassword = true;
+  bool _requirePasswordChange = true;
+  bool _submitting = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final passwordError =
+        _errorMessage == l10n.changePasswordEnterNew ||
+                _errorMessage == l10n.changePasswordMinLength ||
+                _errorMessage == l10n.loginInitialPasswordLength
+            ? _errorMessage
+            : null;
+    final confirmError =
+        _errorMessage == l10n.loginInitialPasswordMismatch
+            ? _errorMessage
+            : null;
+    return WorkstationDialogFrame(
+      title: l10n.adminResetPassword,
+      width: 460,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.adminResetPasswordConfirmMessage(widget.user.title),
+            style: DesktopType.body(skin.text2).copyWith(height: 1.55),
+          ),
+          const SizedBox(height: 16),
+          DesktopTextField(
+            keyName: 'admin-reset-password',
+            controller: _passwordController,
+            label: l10n.changePasswordNewPassword,
+            obscure: _obscurePassword,
+            autofocus: true,
+            maxLength: 64,
+            error: passwordError,
+            trailing: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: DesktopIconButton(
+                icon:
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                size: 28,
+                tooltip:
+                    _obscurePassword
+                        ? l10n.adminShowPassword
+                        : l10n.adminHidePassword,
+                onPressed:
+                    () => setState(() => _obscurePassword = !_obscurePassword),
+              ),
+            ),
+            onChanged: (_) {
+              if (_errorMessage != null) {
+                setState(() => _errorMessage = null);
+              }
+            },
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            keyName: 'admin-reset-password-confirm',
+            controller: _confirmController,
+            label: l10n.changePasswordConfirmNew,
+            obscure: _obscurePassword,
+            maxLength: 64,
+            error: confirmError,
+            trailing: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: DesktopIconButton(
+                icon:
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                size: 28,
+                tooltip:
+                    _obscurePassword
+                        ? l10n.adminShowPassword
+                        : l10n.adminHidePassword,
+                onPressed:
+                    () => setState(() => _obscurePassword = !_obscurePassword),
+              ),
+            ),
+            onChanged: (_) {
+              if (_errorMessage != null) {
+                setState(() => _errorMessage = null);
+              }
+            },
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: skin.line)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.adminRequirePasswordChangeLabel,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        l10n.adminRequirePasswordChangeHint,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                    ],
+                  ),
+                ),
+                DesktopToggle(
+                  value: _requirePasswordChange,
+                  label: l10n.adminRequirePasswordChangeLabel,
+                  onChanged: (value) {
+                    if (!_submitting) {
+                      setState(() => _requirePasswordChange = value);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          if (_errorMessage != null &&
+              passwordError == null &&
+              confirmError == null) ...[
+            const SizedBox(height: 14),
+            Text(_errorMessage!, style: DesktopType.caption(skin.bad)),
+          ],
+        ],
+      ),
+      actions: [
+        DesktopButton(
+          label: l10n.coreCancel,
+          variant: DesktopButtonVariant.ghost,
+          onPressed: _submitting ? null : () => closeDesktopModal(context),
+        ),
+        DesktopButton(
+          key: const Key('adminResetPasswordConfirmButton'),
+          label: l10n.adminResetPassword,
+          icon: DesktopIcons.key,
+          variant: DesktopButtonVariant.danger,
+          busy: _submitting,
+          onPressed: _submitting ? null : _submit,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context);
+    final password = _passwordController.text;
+    if (password.isEmpty) {
+      setState(() => _errorMessage = l10n.changePasswordEnterNew);
+      return;
+    }
+    if (password.length < 8) {
+      setState(() => _errorMessage = l10n.changePasswordMinLength);
+      return;
+    }
+    if (password.length > 64) {
+      setState(() => _errorMessage = l10n.loginInitialPasswordLength);
+      return;
+    }
+    if (_confirmController.text != password) {
+      setState(() => _errorMessage = l10n.loginInitialPasswordMismatch);
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _errorMessage = null;
+    });
+    try {
+      await ref
+          .read(adminUserControllerProvider.notifier)
+          .resetUserPassword(
+            userId: widget.user.id,
+            newPassword: password,
+            requirePasswordChange: _requirePasswordChange,
+          );
+      if (!mounted) {
+        return;
+      }
+      _passwordController.clear();
+      _confirmController.clear();
+      closeDesktopModal(context);
+      showOmniFeedback(
+        context,
+        l10n.adminResetPasswordSuccess(widget.user.title),
+        severity: OmniFeedbackSeverity.success,
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = userFacingErrorText(error, l10n: l10n));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
+  }
+}

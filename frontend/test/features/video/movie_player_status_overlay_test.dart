@@ -6,8 +6,13 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_center_controls.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_status_overlay.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
+
+Finder _findPlayerGlyph(MoviePlayerGlyphKind kind) => find.byWidgetPredicate(
+  (widget) => widget is MoviePlayerGlyph && widget.kind == kind,
+);
 
 void main() {
   testWidgets('播放计划不可用时保留返回操作', (tester) async {
@@ -52,14 +57,14 @@ void main() {
       ),
     );
 
-    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    expect(_findPlayerGlyph(MoviePlayerGlyphKind.play), findsOneWidget);
+    await tester.tap(_findPlayerGlyph(MoviePlayerGlyphKind.play));
     expect(toggled, isTrue);
 
     playing.add(true);
     await tester.pump();
 
-    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+    expect(_findPlayerGlyph(MoviePlayerGlyphKind.play), findsNothing);
   });
 
   testWidgets('缓冲覆盖层显示进度指示器', (tester) async {

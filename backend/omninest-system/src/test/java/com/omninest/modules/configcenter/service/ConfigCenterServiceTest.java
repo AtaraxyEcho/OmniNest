@@ -101,6 +101,27 @@ class ConfigCenterServiceTest {
     }
 
     @Test
+    void listOrdersEntriesByCatalogDefinitionOrderAndMergesUploadIntoStorage() {
+        ConfigEntry adult = entry("media.tmdb.adult", "false", "BOOLEAN", "media", "HOT");
+        ConfigEntry tmdbEnabled = entry("media.tmdb.enabled", "true", "BOOLEAN", "media", "HOT");
+        ConfigEntry mediaImport = entry("media.import.enabled", "true", "BOOLEAN", "media", "HOT");
+        ConfigEntry uploadRate = entry("upload.rate.enabled", "true", "BOOLEAN", "upload", "HOT");
+        when(configEntryRepository.findAll(Sort.by(Sort.Direction.ASC, "configKey")))
+                .thenReturn(List.of(adult, mediaImport, tmdbEnabled, uploadRate));
+
+        var entries = service.list();
+
+        assertThat(entries).extracting(dto -> dto.key())
+                .containsExactly(
+                        "upload.rate.enabled",
+                        "media.import.enabled",
+                        "media.tmdb.enabled",
+                        "media.tmdb.adult"
+                );
+        assertThat(entries.get(0).category()).isEqualTo("storage");
+    }
+
+    @Test
     void updatePersistsEntryHistoryAndPublishesRefreshEvent() {
         ConfigEntry entry = entry("share.max-bytes", "120", "NUMBER", "storage", "HOT");
         UUID changedBy = UUID.randomUUID();

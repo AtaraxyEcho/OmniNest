@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/utils/route_exit.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_detail_action_controller.dart';
@@ -39,10 +40,7 @@ class MovieDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(movieDetailProvider(videoItemId));
     return detail.when(
-      loading:
-          () => const _DarkScaffold(
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          ),
+      loading: () => const _DarkScaffold(child: AppLoading()),
       error:
           (error, _) => _DarkScaffold(
             child: Center(

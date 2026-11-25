@@ -165,8 +165,7 @@ class _VisualFilmStripState extends ConsumerState<_VisualFilmStrip> {
                         dense ? 40 : 52,
                       ),
                       contentScale:
-                          hovered &&
-                                  !MediaQuery.disableAnimationsOf(context)
+                          hovered && !MediaQuery.disableAnimationsOf(context)
                               ? 1.05
                               : 1.0,
                     ),

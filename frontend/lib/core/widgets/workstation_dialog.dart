@@ -712,7 +712,8 @@ class _WorkstationDialogCloseButton extends StatelessWidget {
       message: l10n.closeButtonTooltip,
       waitDuration: const Duration(milliseconds: 400),
       child: InkWell(
-        onTap: () => Navigator.of(context).maybePop(),
+        // 显式点击弹窗右上角关闭钮时直接退栈，避免 dismissible: false 的 PopScope 把 X 一并拦死。
+        onTap: () => Navigator.of(context).pop(),
         customBorder: RoundedRectangleBorder(borderRadius: radius),
         child: Container(
           width: 28,

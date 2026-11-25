@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/core/storage/local_database.dart';
@@ -260,6 +261,8 @@ void main() {
     });
 
     test('首次安装内置壁纸时默认启用且后续安装不覆盖用户设置', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final database = LocalDatabase(NativeDatabase.memory());
       final repository = AppBackdropRepository(database);
       addTearDown(database.close);
@@ -280,6 +283,7 @@ void main() {
 
       expect(initial.settings.enabled, isTrue);
       expect(initial.selectedBackdrop?.id, bundled.id);
+      expect(initial.settings.dimAmount, 0.35);
 
       final custom = _backdrop('custom');
       await repository.upsertBackdrops([custom]);
@@ -292,6 +296,18 @@ void main() {
 
       expect(preserved.settings.enabled, isFalse);
       expect(preserved.settings.selectedBackdropId, custom.id);
+    });
+
+    test('用户保存的 0.34 暗化值原样往返且不被默认值重写', () async {
+      final database = LocalDatabase(NativeDatabase.memory());
+      final repository = AppBackdropRepository(database);
+      addTearDown(database.close);
+
+      await repository.saveSettings(
+        const AppBackdropSettings(enabled: true, dimAmount: 0.34),
+      );
+
+      expect((await repository.loadSettings()).dimAmount, 0.34);
     });
 
     test('删除和清空操作保留内置壁纸', () async {

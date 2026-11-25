@@ -7,6 +7,7 @@ import com.omninest.common.security.PayloadAuthenticator;
 import com.omninest.modules.user.domain.AuthBackupCode;
 import com.omninest.modules.user.domain.AuthTotpCredential;
 import com.omninest.modules.user.domain.AuthUser;
+import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorBackupCodesResponse;
 import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorSetupResponse;
 import com.omninest.modules.user.repository.AuthBackupCodeRepository;
 import com.omninest.modules.user.repository.AuthTotpCredentialRepository;
@@ -208,6 +209,46 @@ public class TwoFactorService {
         credential.setLastUsedStep(step);
         totpCredentialRepository.save(credential);
         return resetBackupCodes(userId);
+    }
+
+    /**
+     * 返回备用码库存数量，绝不加载或返回明文与摘要。
+     *
+     * @param userId 用户标识
+     * @return 启用状态与当前批次数量
+     */
+    @Transactional(readOnly = true)
+    public TwoFactorBackupCodesResponse backupCodeStatus(UUID userId) {
+        boolean enabled = isEnabled(userId);
+        if (!enabled) {
+            return new TwoFactorBackupCodesResponse(false, 0, 0);
+        }
+        return new TwoFactorBackupCodesResponse(
+                true,
+                Math.toIntExact(backupCodeRepository.countByUserIdAndUsedAtIsNull(userId)),
+                Math.toIntExact(backupCodeRepository.countByUserId(userId)));
+    }
+
+    /**
+     * 复核密码与 TOTP 或已有备用码后原子轮换备用码。
+     *
+     * <p>密码比对放在事务外；验证码消费、旧码删除与新码写入共享一个事务，
+     * 任一环节失败都会回滚，已用于复核的旧备用码也不会被提前核销。
+     *
+     * @param userId 用户标识
+     * @param password 登录密码
+     * @param code 当前 TOTP 或已有一次性备用码
+     * @return 新备用码明文，仅此一次返回
+     */
+    public List<String> regenerateBackupCodes(UUID userId, String password, String code) {
+        AuthUser user = requireUser(userId);
+        requirePassword(user, password);
+        List<String> backupCodes = transactionTemplate.execute(status -> {
+            verifyCode(userId, code);
+            return resetBackupCodes(userId);
+        });
+        log.info("两步验证备用码已轮换: userId={}", userId);
+        return backupCodes;
     }
 
     /**

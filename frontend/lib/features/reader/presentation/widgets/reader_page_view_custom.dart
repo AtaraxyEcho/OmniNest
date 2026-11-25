@@ -9,8 +9,6 @@ extension _ReaderPageViewCustom on _ReaderPageViewState {
     return MouseRegion(
       cursor:
           _isDragging ? SystemMouseCursors.grabbing : SystemMouseCursors.basic,
-      onHover: _onHoverPeek,
-      onExit: (_) => _clearHoverPeek(),
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: _onPointerDown,
@@ -21,64 +19,6 @@ extension _ReaderPageViewCustom on _ReaderPageViewState {
         child: _buildAnimationContent(),
       ),
     );
-  }
-
-  /// 对齐样例 `ReaderView.tsx:194-199`：Book 卷页模式下，鼠标悬停外侧下角 12% 区域
-  /// 自动掀起 0.065 卷角提示可拖翻。
-  void _onHoverPeek(PointerHoverEvent event) {
-    if (widget.turnMode != PageTurnMode.cover ||
-        !widget.dragEnabled ||
-        _isDragging ||
-        _isAnimating ||
-        ReaderInteractionGate.blocksInput(_blockReason)) {
-      return;
-    }
-    final size = context.size;
-    if (size == null || size.width <= 0 || size.height <= 0) {
-      return;
-    }
-    final fx = event.localPosition.dx / size.width;
-    final fy = event.localPosition.dy / size.height;
-    final inBottomCorner = fy >= 0.84;
-    final inRight = fx >= 0.88;
-    final inLeft = fx <= 0.12;
-    if (inBottomCorner && (inRight || inLeft)) {
-      final wantForward = widget.reverse ? inLeft : inRight;
-      final canTurn =
-          wantForward
-              ? (!widget.state.isLastPage ||
-                  widget.state.hasMore ||
-                  widget.state.hasNextChapter)
-              : (!widget.state.isFirstPage || widget.state.hasPreviousChapter);
-      if (!canTurn) {
-        _clearHoverPeek();
-        return;
-      }
-      final dir = _curlDirectionFor(wantForward);
-      final current = _curlFrameNotifier.value;
-      if (current.isPeek && current.direction == dir) {
-        return;
-      }
-      _activeCurlConfig = CurlGrabConfig.hoverPeek;
-      _prepareCurlCapture(dir);
-      _curlFrameNotifier.value = CurlFrame(
-        progress: 0.065,
-        direction: dir,
-        config: CurlGrabConfig.hoverPeek,
-        isPeek: true,
-      );
-      if (mounted) _updateState(() {});
-      return;
-    }
-    _clearHoverPeek();
-  }
-
-  void _clearHoverPeek() {
-    if (_isDragging || _isAnimating) return;
-    if (_curlFrameNotifier.value.isPeek) {
-      _curlFrameNotifier.value = CurlFrame.idle;
-      if (mounted) _updateState(() {});
-    }
   }
 
   void _onDragStart(DragStartDetails details) {

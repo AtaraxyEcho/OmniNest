@@ -136,7 +136,9 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
                     width: tileWidth,
                     child: _BackdropAddTile(
                       label: l10n.portalLocalBackdropDropHint,
+                      busy: library.uploading,
                       onTap: () => unawaited(notifier.addBackdropFiles()),
+                      onFilesDropped: notifier.addDroppedBackdropFiles,
                     ),
                   ),
                   for (final asset in items)
@@ -148,8 +150,7 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
                         removable: isMine(asset),
                         onSelect:
                             () => unawaited(notifier.selectBackdrop(asset.id)),
-                        onRemove:
-                            () => unawaited(notifier.removeBackdrop(asset.id)),
+                        onRemove: () => _confirmRemove(context, asset.id),
                       ),
                     ),
                 ],
@@ -188,6 +189,24 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
     );
   }
 
+  Future<void> _confirmRemove(BuildContext context, String assetId) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDesktopConfirm(
+      context,
+      title: l10n.portalLocalBackdropRemoveConfirmTitle,
+      message: l10n.portalLocalBackdropRemoveConfirmMessage,
+      confirmLabel: l10n.portalLocalBackdropRemove,
+      cancelLabel: l10n.desktopCancel,
+      destructive: true,
+    );
+    if (!mounted || confirmed != true) {
+      return;
+    }
+    await ref
+        .read(appBackdropControllerProvider.notifier)
+        .removeBackdrop(assetId);
+  }
+
   Future<void> _confirmClear(
     BuildContext context,
     WidgetRef ref,
@@ -223,58 +242,105 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
   }
 }
 
-class _BackdropAddTile extends StatelessWidget {
-  const _BackdropAddTile({required this.label, required this.onTap});
+class _BackdropAddTile extends StatefulWidget {
+  const _BackdropAddTile({
+    required this.label,
+    required this.busy,
+    required this.onTap,
+    required this.onFilesDropped,
+  });
 
   final String label;
+  final bool busy;
   final VoidCallback onTap;
+  final Future<void> Function(List<XFile> files) onFilesDropped;
+
+  @override
+  State<_BackdropAddTile> createState() => _BackdropAddTileState();
+}
+
+class _BackdropAddTileState extends State<_BackdropAddTile> {
+  bool _dragging = false;
+
+  void _setDragging(bool value) {
+    if (!mounted || _dragging == value) {
+      return;
+    }
+    setState(() => _dragging = value);
+  }
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    return AspectRatio(
+    final content = AspectRatio(
       aspectRatio: 16 / 10,
       child: DesktopHover(
-        builder:
-            (context, hovered) => GestureDetector(
-              onTap: onTap,
-              behavior: HitTestBehavior.opaque,
-              child: AnimatedContainer(
-                duration: DesktopMotion.of(context, DesktopMotion.fast),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-                  border: Border.all(
-                    color: hovered ? skin.accent : skin.line2,
-                    width: 1.5,
-                  ),
-                  color: hovered ? skin.raise : Colors.transparent,
+        builder: (context, hovered) {
+          final active = hovered || _dragging;
+          return GestureDetector(
+            onTap: widget.busy ? null : widget.onTap,
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+                border: Border.all(
+                  color: active ? skin.accent : skin.line2,
+                  width: 1.5,
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      DesktopIcons.plus,
-                      size: 22,
-                      color: hovered ? skin.accent : skin.text3,
-                    ),
-                    const SizedBox(height: 6),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.micro(
-                          hovered ? skin.accent : skin.text3,
-                        ),
+                color: active ? skin.raise : Colors.transparent,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    DesktopIcons.plus,
+                    size: 22,
+                    color: active ? skin.accent : skin.text3,
+                  ),
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      widget.label,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.micro(
+                        active ? skin.accent : skin.text3,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
+          );
+        },
       ),
+    );
+    if (isWebPlatform) {
+      return BrowserFileDropTarget(
+        enabled: !widget.busy,
+        onFilesDropped: widget.onFilesDropped,
+        onDragChanged: _setDragging,
+        child: content,
+      );
+    }
+    return DropTarget(
+      enable: !widget.busy,
+      onDragEntered: (_) => _setDragging(true),
+      onDragExited: (_) => _setDragging(false),
+      onDragDone: (details) {
+        _setDragging(false);
+        final files = details.files
+            .whereType<DropItemFile>()
+            .cast<XFile>()
+            .toList(growable: false);
+        if (files.isNotEmpty) {
+          unawaited(widget.onFilesDropped(files));
+        }
+      },
+      child: content,
     );
   }
 }

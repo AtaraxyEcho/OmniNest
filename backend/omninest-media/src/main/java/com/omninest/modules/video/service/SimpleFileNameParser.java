@@ -215,13 +215,19 @@ public class SimpleFileNameParser {
         if (text == null || text.isBlank()) {
             return 1;
         }
-        try {
-            return Integer.parseInt(text);
-        } catch (NumberFormatException ignored) {
-            log.debug("忽略: {}", ignored.getMessage());
+        String trimmed = text.trim();
+        Integer mapped = CN_DIGITS.get(trimmed);
+        if (mapped != null) {
+            return mapped;
         }
-        Integer mapped = CN_DIGITS.get(text);
-        return mapped != null ? mapped : 1;
+        if (trimmed.chars().allMatch(Character::isDigit)) {
+            try {
+                return Integer.parseInt(trimmed);
+            } catch (NumberFormatException ignored) {
+                log.debug("忽略超长数字季号: {}", trimmed);
+            }
+        }
+        return 1;
     }
 
     private String removeExtension(String fileName) {

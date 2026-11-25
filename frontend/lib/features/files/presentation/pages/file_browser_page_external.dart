@@ -237,18 +237,7 @@ class _ExternalBrowseLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 144,
-      child: Center(
-        child: SizedBox.square(
-          dimension: 28,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.5,
-            color: context.filesColors.primary,
-          ),
-        ),
-      ),
-    );
+    return const SizedBox(height: 144, child: AppLoading());
   }
 }
 

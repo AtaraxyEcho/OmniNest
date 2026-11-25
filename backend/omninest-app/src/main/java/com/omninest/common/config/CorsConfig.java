@@ -28,6 +28,7 @@ public class CorsConfig {
             "Authorization",
             "Content-Type",
             "Range",
+            "If-None-Match",
             "X-CSRF-TOKEN",
             "X-Client-Platform",
             "X-Device-Id",

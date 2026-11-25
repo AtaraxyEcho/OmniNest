@@ -1,6 +1,7 @@
 package com.omninest.modules.file.repository;
 
 import com.omninest.modules.file.domain.ShareLink;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -41,6 +43,16 @@ public interface ShareLinkRepository extends JpaRepository<ShareLink, UUID> {
     List<ShareLink> findByOwnerUserIdOrderByCreatedAtDesc(UUID ownerUserId);
 
     Optional<ShareLink> findByIdAndOwnerUserId(UUID id, UUID ownerUserId);
+
+    /**
+     * 锁定分享行，供转存串联状态校验、能力校验与访问次数消费。
+     *
+     * <p>所有者修改下载能力或撤销链接必须与转存线性化，避免转存读到旧能力后
+     * 在设置已关闭的情况下继续落盘。</p>
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select share from ShareLink share where share.id = :id")
+    Optional<ShareLink> findByIdForUpdate(@Param("id") UUID id);
 
     List<ShareLink> findByOwnerUserIdAndResourceIdIn(UUID ownerUserId, Collection<UUID> resourceIds);
 

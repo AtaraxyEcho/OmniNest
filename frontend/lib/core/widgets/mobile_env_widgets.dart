@@ -222,10 +222,7 @@ Future<bool> showMobileConfirmSheet(
                   child: OmniIcon(
                     icon: destructive ? OmniIcons.close : OmniIcons.check,
                     size: 22,
-                    color:
-                        destructive
-                            ? env.statusDanger
-                            : env.accentInk,
+                    color: destructive ? env.statusDanger : env.accentInk,
                   ),
                 ),
                 const SizedBox(height: 13),
@@ -272,9 +269,7 @@ Future<bool> showMobileConfirmSheet(
                                 ? StatusTintColors.dangerInk
                                 : env.actionFill,
                         foreground:
-                            destructive
-                                ? _dangerForeground
-                                : env.actionFillInk,
+                            destructive ? _dangerForeground : env.actionFillInk,
                         onTap: () => Navigator.of(sheetContext).pop(true),
                       ),
                     ),

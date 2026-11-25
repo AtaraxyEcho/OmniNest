@@ -465,8 +465,10 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   /// 桌面端顶栏副标题（样例 `Movies.tsx` 播放器顶栏）：剧集显示季/集号，电影显示年份·类型·画质。
   String? _topBarSubtitle(MovieVideoItem? item, {required PlaybackPlan plan}) {
     final episodeLabel = _episodeContext(item);
+    final episodeTitle = item?.cleanEpisodeTitle;
     final parts = <String>[
       if (episodeLabel != null) episodeLabel,
+      if (episodeTitle != null) episodeTitle,
       if (episodeLabel == null && item?.releaseDate != null)
         '${item!.releaseDate!.year}',
       if (episodeLabel == null && item != null && item.genres.isNotEmpty)

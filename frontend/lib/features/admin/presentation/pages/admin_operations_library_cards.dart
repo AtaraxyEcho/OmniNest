@@ -1,139 +1,5 @@
 part of 'admin_operations_pages.dart';
 
-class _DesktopLibraryMetrics extends StatelessWidget {
-  const _DesktopLibraryMetrics({required this.sources});
-
-  final List<VideoLibrarySource> sources;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final indexed = sources.fold<int>(
-      0,
-      (total, source) => total + source.indexedItemCount,
-    );
-    final awaitingReview =
-        sources.where((source) => source.scanStatus == 'READY').length;
-    final scanning =
-        sources
-            .where(
-              (source) => const <String>{
-                'QUEUED',
-                'DISCOVERING',
-                'APPLYING',
-              }.contains(source.scanStatus),
-            )
-            .length;
-    final issues =
-        sources
-            .where(
-              (source) =>
-                  source.enabled &&
-                  source.healthStatus.toUpperCase() != 'AVAILABLE',
-            )
-            .length;
-    final metrics = [
-      (
-        l10n.adminLibraryMetricSources,
-        sources.length.toString(),
-        l10n.adminLibraryMetricSourcesHint,
-      ),
-      (
-        l10n.adminLibraryMetricIndexedTitles,
-        indexed.toString(),
-        l10n.adminLibraryMetricIndexedTitlesHint,
-      ),
-      (
-        l10n.adminLibraryMetricAwaitingReview,
-        awaitingReview.toString(),
-        l10n.adminLibraryMetricAwaitingReviewHint,
-      ),
-      (
-        l10n.adminLibraryMetricScansRunning,
-        scanning.toString(),
-        l10n.adminLibraryMetricScansRunningHint,
-      ),
-      (
-        l10n.adminLibraryMetricStorageIssues,
-        issues.toString(),
-        l10n.adminLibraryMetricStorageIssuesHint,
-      ),
-    ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns =
-            constraints.maxWidth >= 1200
-                ? 5
-                : constraints.maxWidth >= 850
-                ? 3
-                : 2;
-        final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
-        return Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final metric in metrics)
-              SizedBox(
-                width: width,
-                child: _DesktopLibraryMetricCard(
-                  label: metric.$1,
-                  value: metric.$2,
-                  hint: metric.$3,
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// 媒体库统计使用原型的紧凑 `.lib-stats` 几何；管理总览的统计卡
-/// 更高更大，直接复用会把媒体库首屏撑得过长。
-class _DesktopLibraryMetricCard extends StatelessWidget {
-  const _DesktopLibraryMetricCard({
-    required this.label,
-    required this.value,
-    required this.hint,
-  });
-
-  final String label;
-  final String value;
-  final String hint;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: skin.panel,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-        border: Border.all(color: skin.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label.toUpperCase(), style: DesktopType.micro(skin.text3)),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: DesktopType.statValue(
-              skin.text,
-            ).copyWith(fontSize: 24), // ignore: font_size_whitelist
-          ),
-          Text(
-            hint,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DesktopType.caption(skin.text3),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _DesktopLibrarySourceCard extends ConsumerWidget {
   const _DesktopLibrarySourceCard({
     required this.source,
@@ -146,6 +12,8 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
     required this.onAccess,
     required this.onEdit,
     required this.onDelete,
+    required this.onPolicyChanged,
+    required this.policyBusy,
   });
 
   final VideoLibrarySource source;
@@ -158,6 +26,9 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
   final VoidCallback onAccess;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final Future<void> Function(VideoLibrarySource source, String importPolicy)
+  onPolicyChanged;
+  final bool policyBusy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -169,10 +40,6 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
     final indexed = NumberFormat.decimalPattern(
       l10n.localeName,
     ).format(source.indexedItemCount);
-    final policy =
-        source.importPolicy == 'MANUAL_REVIEW'
-            ? l10n.adminLibraryPolicyManualReview
-            : l10n.adminLibraryPolicyAutomaticImport;
     final status = active ? run!.status : source.scanStatus;
     return DesktopHover(
       builder:
@@ -204,7 +71,7 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
-                          DesktopIcons.film,
+                          _libraryTypeIcon(source.libraryType),
                           size: 18,
                           color: skin.accent,
                         ),
@@ -254,7 +121,15 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
                                     source.visibility,
                                   ),
                                 ),
-                                _DesktopLibraryPill(label: policy),
+                                _DesktopLibraryPill(
+                                  key: ValueKey<String>(
+                                    'admin-library-policy-${source.id}',
+                                  ),
+                                  label: _desktopImportPolicyLabel(
+                                    l10n,
+                                    source.importPolicy,
+                                  ),
+                                ),
                                 _DesktopLibraryPill(
                                   label:
                                       '$indexed ${l10n.adminLibraryIndexedUnit}',
@@ -308,6 +183,14 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
                               side: BorderSide(color: skin.line2),
                             ),
                             onSelected: (action) {
+                              if (action == 'policy') {
+                                _showLibrarySourcePolicyDialog(
+                                  context: context,
+                                  l10n: l10n,
+                                  source: source,
+                                  onPolicyChanged: onPolicyChanged,
+                                ).ignore();
+                              }
                               if (action == 'edit') onEdit();
                               if (action == 'access') onAccess();
                               if (action == 'review') onReview();
@@ -315,6 +198,24 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
                             },
                             itemBuilder:
                                 (_) => [
+                                  if (canManage)
+                                    PopupMenuItem<String>(
+                                      value: 'policy',
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            DesktopIcons.settings,
+                                            size: 14,
+                                            color: skin.text2,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            l10n.adminLibraryAdjustReviewMode,
+                                            style: DesktopType.dense(skin.text),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   PopupMenuItem<String>(
                                     value: 'edit',
                                     child: Row(
@@ -597,7 +498,7 @@ class _DesktopLibraryStep extends StatelessWidget {
 }
 
 class _DesktopLibraryPill extends StatelessWidget {
-  const _DesktopLibraryPill({required this.label});
+  const _DesktopLibraryPill({required this.label, super.key});
 
   final String label;
 
@@ -642,6 +543,73 @@ class _DesktopLibraryStatusPill extends StatelessWidget {
       child: Text(label, style: DesktopType.caption(color)),
     );
   }
+}
+
+Future<void> _showLibrarySourcePolicyDialog({
+  required BuildContext context,
+  required AppLocalizations l10n,
+  required VideoLibrarySource source,
+  required void Function(VideoLibrarySource source, String importPolicy)
+  onPolicyChanged,
+}) async {
+  var selected = source.importPolicy;
+  final items = [
+    for (final policy in _desktopImportPolicies)
+      DesktopOptionCardItem<String>(
+        value: policy,
+        title: _desktopPolicyOptionTitle(l10n, policy),
+        hint: _desktopPolicyOptionHint(l10n, policy),
+      ),
+  ];
+  final confirmed = await showDesktopDialog<String>(
+    context,
+    builder:
+        (dialogContext) => StatefulBuilder(
+          builder:
+              (modalContext, setState) => DesktopDialog(
+                eyebrow: l10n.adminLibrarySourcesSection,
+                title: l10n.adminLibraryAdjustReviewMode,
+                content: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: DesktopOptionCardList<String>(
+                    items: items,
+                    value: selected,
+                    onChanged: (value) => setState(() => selected = value),
+                  ),
+                ),
+                actions: [
+                  DesktopButton(
+                    label: l10n.filesCancel,
+                    onPressed: () => closeDesktopModal(dialogContext),
+                  ),
+                  DesktopButton(
+                    label: l10n.adminSave,
+                    variant: DesktopButtonVariant.primary,
+                    onPressed: () => closeDesktopModal(dialogContext, selected),
+                  ),
+                ],
+              ),
+        ),
+  );
+  if (confirmed != null && confirmed != source.importPolicy) {
+    onPolicyChanged(source, confirmed);
+  }
+}
+
+String _desktopPolicyOptionTitle(AppLocalizations l10n, String policy) {
+  return switch (policy) {
+    'AUTO_ADD_CONFIDENT' => l10n.adminLibraryReviewAutoTitle,
+    'AUTO_ADD_ALL_MATCHED' => l10n.adminLibraryReviewMetadataOnlyTitle,
+    _ => l10n.adminLibraryReviewManualTitle,
+  };
+}
+
+String _desktopPolicyOptionHint(AppLocalizations l10n, String policy) {
+  return switch (policy) {
+    'AUTO_ADD_CONFIDENT' => l10n.adminLibraryReviewAutoHint,
+    'AUTO_ADD_ALL_MATCHED' => l10n.adminLibraryReviewMetadataOnlyHint,
+    _ => l10n.adminLibraryReviewManualHint,
+  };
 }
 
 class _DesktopLibrarySourcesSkeleton extends StatelessWidget {

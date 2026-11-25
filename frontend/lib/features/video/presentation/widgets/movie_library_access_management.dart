@@ -11,10 +11,7 @@ class MediaLibraryAccessPanel extends ConsumerWidget {
     final access = ref.watch(mediaLibraryAccessProvider(source.id));
     return access.when(
       loading:
-          () => const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          () => const Padding(padding: EdgeInsets.all(32), child: AppLoading()),
       error:
           (error, _) => SingleChildScrollView(
             padding: const EdgeInsets.all(16),

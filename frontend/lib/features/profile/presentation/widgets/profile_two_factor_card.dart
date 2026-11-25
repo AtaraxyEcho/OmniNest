@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/features/profile/application/two_factor_controller.dart';
+import 'package:omninest/features/profile/presentation/widgets/profile_two_factor_backup_codes_dialog.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -126,7 +127,7 @@ class ProfileTwoFactorCard extends ConsumerWidget {
                           : DesktopButtonVariant.primary,
                   onPressed:
                       value.enabled
-                          ? () => _showDisableDialog(context, ref)
+                          ? () => _showManageDialog(context)
                           : () => _showEnableDialog(context, ref),
                 )
               else
@@ -153,6 +154,14 @@ class ProfileTwoFactorCard extends ConsumerWidget {
 
   Future<void> _showDisableDialog(BuildContext context, WidgetRef ref) {
     return showDisableWizard(context);
+  }
+
+  Future<void> _showManageDialog(BuildContext context) async {
+    final disableRequested = await showTwoFactorBackupCodesDialog(context);
+    if (!context.mounted || disableRequested != true) {
+      return;
+    }
+    await showDisableWizard(context);
   }
 
   /// 开启向导（密码复核 → 扫码 → 备份码）：供移动行开关等外部入口复用。

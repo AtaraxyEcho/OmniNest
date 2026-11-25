@@ -21,6 +21,7 @@ import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_press.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
+import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
@@ -29,18 +30,21 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/photos/photo_dashboard.dart';
 import 'package:omninest/features/photos/application/photo_display_order_controller.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_motion_player.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_share_panel.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_video_player.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_slideshow_overlays.dart';
-
 part 'desktop_photo_viewer_current.dart';
 part 'desktop_photo_viewer_filmstrip.dart';
 part 'desktop_photo_viewer_nav.dart';
 part 'desktop_photo_viewer_info.dart';
+part 'desktop_photo_viewer_actions.dart';
 
 /// 桌面照片查看器（样例 `PhotoViewer`）：柔和模糊背景 + 上下暗纱渐变 + 顶栏 +
 /// 左右翻页 + 缩放/旋转舞台 + 底部胶片条/幻灯片分段进度 + 右侧信息面板。
@@ -93,6 +97,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   bool _pointerInsideViewer = false;
   bool _shareOpen = false;
   bool _shareScrimMounted = false;
+  bool _motionPlaying = false;
   bool _loadingMoreBrowsePhotos = false;
 
   Duration get _kenBurnsDuration =>
@@ -120,6 +125,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
       _infoMounted = false;
       _shareOpen = false;
       _shareScrimMounted = false;
+      _motionPlaying = false;
       if (_slideshow) _slideProgress.forward(from: 0);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _rememberCurrentPhotoAmbient();
@@ -243,6 +249,16 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     final fallback = index >= 0 ? list[index] : null;
     final detailAsync = ref.watch(photoDetailProvider(_currentId));
     final photo = detailAsync.asData?.value ?? fallback;
+    final apiBaseUrl = ref.watch(appEnvironmentProvider)?.apiBaseUrl ?? '';
+    final sourceUrl = photo?.sourceUrl?.trim() ?? '';
+    final motionUrl =
+        photo?.isMotionReady == true
+            ? resolveServerApiUrl(apiBaseUrl, photo!.motionVideoUrl!)
+            : null;
+    final videoUrl =
+        photo?.isVideo == true && sourceUrl.isNotEmpty
+            ? resolveServerApiUrl(apiBaseUrl, sourceUrl)
+            : null;
     _syncTransitionStage(photo);
     final chromeVisible =
         !_slideshow || (_pointerInsideViewer && !_slideshowIdle);
@@ -410,6 +426,12 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
                   onDoubleTap: _toggleZoom,
                   onWheel: _onWheel,
                   onImageError: _onPhotoImageError,
+                  videoUrl: videoUrl,
+                  motionUrl: motionUrl,
+                  motionPlaying: _motionPlaying && motionUrl != null,
+                  onToggleMotion: _toggleMotion,
+                  onVideoError: _handleVideoPlayError,
+                  onMotionError: _handleMotionPlayError,
                 ),
                 Positioned.fill(
                   child: FadeTransition(
@@ -514,75 +536,27 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
                     ),
                   ),
                 ),
-                // 信息面板关闭时彻底卸载其 BackdropFilter(24)，消除每次进出过渡的常驻离屏模糊开销。
-                if (_info || _infoMounted)
-                  _InfoPanel(
-                    open: _info,
-                    photo: photo,
-                    scale: _scale,
-                    onClose: () => _setInfoOpen(false),
-                    onDismissed: () {
-                      if (!_info && _infoMounted && mounted) {
-                        setState(() => _infoMounted = false);
-                      }
-                    },
-                    onZoom: _setScale,
-                  ),
-                // 分享遮罩仅在打开及退场动画期间挂载，不可见时彻底卸载全屏 BackdropFilter。
-                if (_shareOpen || _shareScrimMounted)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      ignoring: !_shareOpen,
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween<double>(
-                          begin: _shareOpen ? 0.0 : 1.0,
-                          end: _shareOpen ? 1.0 : 0.0,
-                        ),
-                        duration: DesktopMotion.of(
-                          context,
-                          _shareOpen
-                              ? DesktopMotion.drawerScrim
-                              : DesktopMotion.drawerOut,
-                        ),
-                        curve:
-                            _shareOpen
-                                ? DesktopMotion.ease
-                                : DesktopMotion.exitCurve,
-                        onEnd: () {
-                          if (!_shareOpen && _shareScrimMounted && mounted) {
-                            setState(() => _shareScrimMounted = false);
-                          }
-                        },
-                        builder: (context, t, _) {
-                          final progress = t.clamp(0.0, 1.0);
-                          if (progress <= 0.001) {
-                            return const SizedBox.shrink();
-                          }
-                          final sigma = 4.0 * progress;
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => setState(() => _shareOpen = false),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(
-                                sigmaX: sigma,
-                                sigmaY: sigma,
-                              ),
-                              child: ColoredBox(
-                                color: DesktopPalette.scrim.withValues(
-                                  alpha: DesktopPalette.scrim.a * progress,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                PhotoSharePanel(
-                  visible: _shareOpen,
+                _ViewerPanels(
+                  infoOpen: _info,
+                  infoMounted: _infoMounted,
                   photo: photo,
-                  desktopStyle: true,
-                  onDone: () => setState(() => _shareOpen = false),
+                  scale: _scale,
+                  onCloseInfo: () => _setInfoOpen(false),
+                  onInfoDismissed: () {
+                    if (!_info && _infoMounted && mounted) {
+                      setState(() => _infoMounted = false);
+                    }
+                  },
+                  onZoom: _setScale,
+                  shareOpen: _shareOpen,
+                  shareScrimMounted: _shareScrimMounted,
+                  onCloseShare: () => setState(() => _shareOpen = false),
+                  onShareScrimDismissed: () {
+                    if (!_shareOpen && _shareScrimMounted && mounted) {
+                      setState(() => _shareScrimMounted = false);
+                    }
+                  },
+                  onShareDone: () => setState(() => _shareOpen = false),
                 ),
               ],
             ],
@@ -592,17 +566,13 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     );
   }
 
-  // ── 导航 ────────────────────────────────────────────────────────────
-
   void _step(int delta) {
     final browseScope = ref.read(photoBrowseScopeProvider);
     final libraryPhotos =
         ref.read(photoListProvider).asData?.value.items ?? const <PhotoItem>[];
     final list =
         browseScope.contains(_currentId) ? browseScope.photos : libraryPhotos;
-    if (list.isEmpty) {
-      return;
-    }
+    if (list.isEmpty) return;
     final index = list.indexWhere((photo) => photo.id == _currentId);
     final source =
         browseScope.contains(_currentId)
@@ -623,8 +593,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
         return;
       }
     }
-    final next = list[(math.max(index, 0) + delta + list.length) % list.length];
-    _select(next.id);
+    _select(_nextBrowsePhoto(list, index, delta).id);
   }
 
   Future<void> _loadMoreBrowsePhotos({
@@ -679,12 +648,11 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
       _currentId = id;
       _rotation = 0;
       _scale = 1;
+      _motionPlaying = false;
       _zoom.value = Matrix4.identity();
     });
     _rememberCurrentPhotoAmbient();
-    if (_slideshow) {
-      _slideProgress.forward(from: 0);
-    }
+    if (_slideshow) _slideProgress.forward(from: 0);
   }
 
   void _close() {
@@ -692,8 +660,6 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     // 覆盖层只 push 不 go：直接 go 会把来路换成照片页，系统返回即退出应用。
     exitDetailRoute(context, fallbackRoute: '/photos');
   }
-
-  // ── 缩放 ────────────────────────────────────────────────────────────
 
   void _toggleZoom() {
     if (_scale > 1.05) {
@@ -737,28 +703,27 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
     _setScale(_scale - event.scrollDelta.dy * 0.002);
   }
 
-  // ── 动作 ────────────────────────────────────────────────────────────
-
   void _toggleSlideshow() {
+    final start = !_slideshow;
     setState(() {
-      _slideshow = !_slideshow;
+      _slideshow = start;
       _slideshowPaused = false;
       _slideshowIdle = false;
-      if (_slideshow) {
+      if (start) {
         _info = false;
+        _motionPlaying = false;
         _scale = 1;
         _zoom.value = Matrix4.identity();
       }
     });
-    if (_slideshow) {
+    if (start) {
       _slideProgress
         ..duration = Duration(seconds: _slideshowIntervalSeconds)
         ..forward(from: 0);
       _bumpSlideshowIdle();
-      final l10n = AppLocalizations.of(context);
       showDesktopToast(
         context,
-        l10n.desktopSlideshowStarted,
+        AppLocalizations.of(context).desktopSlideshowStarted,
         icon: DesktopIcons.play,
       );
     } else {
@@ -787,11 +752,55 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
         _slideshowIntervalOptions[(idx + 1) % _slideshowIntervalOptions.length];
     setState(() => _slideshowIntervalSeconds = next);
     _slideProgress.duration = Duration(seconds: next);
-    if (_slideshow && !_slideshowPaused) {
-      _slideProgress.forward(from: 0);
-    }
+    if (_slideshow && !_slideshowPaused) _slideProgress.forward(from: 0);
     _bumpSlideshowIdle();
     showDesktopToast(context, '${next}s', icon: DesktopIcons.clock);
+  }
+
+  void _toggleMotion() {
+    final photo = _currentPhoto();
+    if (photo?.isMotionReady != true) return;
+    final play = !_motionPlaying;
+    setState(() {
+      _motionPlaying = play;
+      if (play) {
+        _slideshow = false;
+        _slideshowPaused = false;
+        _slideshowIdle = false;
+        _info = false;
+        _rotation = 0;
+        _scale = 1;
+        _zoom.value = Matrix4.identity();
+      }
+    });
+    if (play) {
+      _slideshowIdleTimer?.cancel();
+      _slideshowIdleTimer = null;
+      _slideProgress
+        ..stop()
+        ..reset();
+    }
+  }
+
+  void _handleVideoPlayError() {
+    if (!mounted) return;
+    showDesktopToast(
+      context,
+      AppLocalizations.of(context).filesCannotLoadVideo,
+      kind: DesktopToastKind.error,
+      icon: DesktopIcons.info,
+    );
+  }
+
+  void _handleMotionPlayError() {
+    if (!mounted) return;
+    setState(() => _motionPlaying = false);
+    showDesktopToast(
+      context,
+      AppLocalizations.of(context).photosMotionPlayFailed,
+      kind: DesktopToastKind.error,
+      icon: DesktopIcons.info,
+    );
   }
 
   Future<void> _toggleFavorite(PhotoItem photo) async {

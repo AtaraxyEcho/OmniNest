@@ -12,12 +12,27 @@ Stack excludeExitingSemanticsStack(
   AlignmentGeometry alignment = AlignmentDirectional.topStart,
   StackFit fit = StackFit.loose,
 }) {
+  // 对在场与退场子树统一维持相同层级深度的 `ExcludeSemantics`：
+  // 必须使用 `child.key`（AnimatedSwitcher 为每个 `_ChildEntry` 生成的稳定唯一键）
+  // 而不是 `ObjectKey(child)`；否则父组件每次 rebuild 产生新的 `KeyedSubtree`
+  // 包装实例时 `ObjectKey` 都会失配，导致在场子树被误拆重建、单订阅 Stream 二次监听
+  // 或在退场切换帧引发 Windows `ui::AXTree` 父子断链。
   return Stack(
     alignment: alignment,
     fit: fit,
     children: <Widget>[
-      for (final child in previousChildren) ExcludeSemantics(child: child),
-      if (currentChild != null) currentChild,
+      for (final child in previousChildren)
+        ExcludeSemantics(
+          key: child.key ?? ObjectKey(child),
+          excluding: true,
+          child: child,
+        ),
+      if (currentChild != null)
+        ExcludeSemantics(
+          key: currentChild.key ?? ObjectKey(currentChild),
+          excluding: false,
+          child: currentChild,
+        ),
     ],
   );
 }

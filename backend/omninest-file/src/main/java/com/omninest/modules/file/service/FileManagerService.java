@@ -31,7 +31,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -150,29 +149,76 @@ public class FileManagerService {
      */
     @Transactional(rollbackFor = Exception.class)
     public FileNodeDto copyNode(UUID userId, UUID sourceId, UUID targetParentId) {
+        return copyNode(userId, sourceId, targetParentId, null);
+    }
+
+    /**
+     * 复制文件或文件夹到目标位置，允许显式选择个人或共享空间。
+     *
+     * @param userId         用户 ID
+     * @param sourceId       源文件/文件夹 ID
+     * @param targetParentId 目标父文件夹 ID，null 表示目标空间根目录
+     * @param targetSpace    目标空间；null 时保持旧调用语义
+     * @return 新创建的文件节点
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public FileNodeDto copyNode(UUID userId, UUID sourceId, UUID targetParentId, SpaceType targetSpace) {
         // 共享空间内的文件可能由其他成员上传：复制按共享可见性判定，不能只认所有者。
         FileNode source = fileNodeSupport.findVisibleNode(userId, sourceId);
-        fileNodeSupport.requireShareable(source);
         FileNode targetParent = fileNodeSupport.resolveCopyTargetParent(userId, targetParentId);
-        UUID resolvedParentId = targetParent != null ? targetParent.getId() : null;
+        return copyNode(userId, source, targetParent, targetSpace, null);
+    }
 
-        // 共享空间节点的所有者仍是上传者本人：复制必须重新校验共享空间开关与
-        // CAN_UPLOAD 权限矩阵。targetParent 为 null 表示复制到源空间根目录，
-        // copyNodeShape 保持源空间不变，因此这里就是共享空间根目录。
-        if (source.getSpaceType() == SpaceType.SHARED) {
-            sharedSpaceService.requireSharedWrite(userId);
-            // 复制他人上传的共享内容会生成自己名下的副本；没有下载权限时
-            // 该路径等同于绕过 CAN_DOWNLOAD 获取原始内容。
-            if (!userId.equals(source.getOwnerUserId()) && !sharedSpaceService.canDownload(userId)) {
-                throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权限下载该共享文件");
-            }
+    /**
+     * 将已完成定向分享授权的个人空间节点复制到接收者个人空间。
+     *
+     * <p>调用方必须凭真实接收关系校验分享状态、下载能力与访问次数；本方法只负责
+     * 已授权源的复制落地，不接受分享令牌，也不根据 shareId 自行放大权限。</p>
+     *
+     * @param userId         接收者用户 ID
+     * @param source         分享所有者个人空间中的存活节点
+     * @param targetParentId 接收者个人空间目标目录，null 表示根目录
+     * @return 接收者新建的副本
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public FileNodeDto copyNodeFromShare(UUID userId, FileNode source, UUID targetParentId) {
+        if (source == null || source.isDeleted() || source.getSpaceType() != SpaceType.PERSONAL) {
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在或已被删除");
         }
+        fileNodeSupport.requireShareable(source);
+        FileNode targetParent = resolvePersonalCopyTargetParent(userId, targetParentId);
+        return copyNode(userId, source, targetParent, SpaceType.PERSONAL, SourceType.SHARE);
+    }
 
-        // 校验源文件和目标在同一空间
-        if (targetParent != null && source.getSpaceType() != targetParent.getSpaceType()) {
+    private FileNodeDto copyNode(
+            UUID userId,
+            FileNode source,
+            FileNode targetParent,
+            SpaceType targetSpace,
+            SourceType copySourceType
+    ) {
+        fileNodeSupport.requireShareable(source);
+        UUID resolvedParentId = targetParent != null ? targetParent.getId() : null;
+        SpaceType resolvedSpace = targetSpace != null
+                ? targetSpace
+                : (targetParent != null ? targetParent.getSpaceType() : source.getSpaceType());
+
+        if (targetSpace == null && targetParent != null && source.getSpaceType() != targetParent.getSpaceType()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "不能在不同空间之间复制文件");
         }
-        String copyName = resolveAvailableName(userId, source.getSpaceType(), resolvedParentId, source.getName());
+        if (targetSpace != null && targetParent != null && targetSpace != targetParent.getSpaceType()) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "目标空间与目标文件夹不一致");
+        }
+        if (resolvedSpace == SpaceType.SHARED) {
+            sharedSpaceService.requireSharedWrite(userId);
+        }
+        // 复制他人上传的共享内容会生成本人名下的副本；没有下载权限时不能借复制取得正文。
+        if (source.getSpaceType() == SpaceType.SHARED
+                && !userId.equals(source.getOwnerUserId()) && !sharedSpaceService.canDownload(userId)) {
+            throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权限下载该共享文件");
+        }
+
+        String copyName = resolveAvailableName(userId, resolvedSpace, resolvedParentId, source.getName());
         boolean isFolder = NodeType.FOLDER.getValue().equals(source.getNodeType());
         if (isFolder && targetParent != null && isInsideSubtree(source, targetParent)) {
             throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "不能把文件夹复制到自身内部");
@@ -203,6 +249,11 @@ public class FileManagerService {
             throw new BusinessException(ErrorCode.PARAM_ERROR,
                     "单次复制目录包含节点过多（上限 " + MAX_SYNC_COPY_NODES + " 个），请分批复制");
         }
+        if (source.getSpaceType() == SpaceType.SHARED && resolvedSpace == SpaceType.PERSONAL
+                && !sharedSpaceService.canDownload(userId)
+                && subtree.stream().anyMatch(node -> !userId.equals(node.getOwnerUserId()))) {
+            throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权限下载该共享文件");
+        }
 
         // 先按“实际会创建副本的节点”生成复制计划，再按计划计费：
         // 历史数据可能存在父节点缺失或软删除状态不一致的孤儿分支，它们会被跳过；
@@ -218,8 +269,8 @@ public class FileManagerService {
                 // 祖先被回收站或跨空间过滤掉时整条分支一并跳过，避免生成挂空父级的孤儿节点
                 continue;
             }
-            FileNode copy = copyNodeShape(node, userId, newParent, source.getSpaceType(),
-                    node == source ? copyName : node.getName());
+            FileNode copy = copyNodeShape(node, userId, newParent, resolvedSpace,
+                    node == source ? copyName : node.getName(), copySourceType);
             if (node == source) {
                 copiedRoot = copy;
             }
@@ -230,13 +281,16 @@ public class FileManagerService {
                 fileCount++;
             }
         }
-        chargeQuotaForCopy(userId, source.getSpaceType(), totalBytes, fileCount);
+        if (copySourceType == SourceType.SHARE) {
+            requireReadableShareSubtree(copies);
+        }
+        chargeQuotaForCopy(userId, resolvedSpace, totalBytes, fileCount);
         // 预生成主键后整棵子树一次 saveAll：逐节点 save 会为每行单独 flush。
         fileNodeRepository.saveAll(copies);
         // 副本沿用同一 currentObjectId，正文早已索引在本人目录，复制不需要任何索引写入。
         recordFileEvent(userId, copiedRoot.getId(), SyncAction.CREATED);
         log.info("文件复制完成: sourceId={}, copyId={}, ownerUserId={}, 复制节点数={}",
-                sourceId, copiedRoot.getId(), userId, copies.size());
+                source.getId(), copiedRoot.getId(), userId, copies.size());
         return fileNodeSupport.toNodeDto(copiedRoot);
     }
 
@@ -250,7 +304,7 @@ public class FileManagerService {
      * @param name 副本名称；顶层副本可能带 {@code (n)} 序号，子节点沿用自身名称
      */
     private FileNode copyNodeShape(FileNode source, UUID userId, FileNode targetParent, SpaceType spaceType,
-            String name) {
+            String name, SourceType copySourceType) {
         FileNode copy = new FileNode();
         copy.setId(UUID.randomUUID());
         copy.setOwnerUserId(userId);
@@ -262,10 +316,54 @@ public class FileManagerService {
         copy.setSizeBytes(source.getSizeBytes());
         copy.setCurrentObjectId(source.getCurrentObjectId());
         copy.setSpaceType(spaceType);
+        if (copySourceType != null) {
+            copy.setSourceType(copySourceType.getValue());
+        }
         if (spaceType == SpaceType.SHARED) {
             copy.setUploadedBy(userId);
         }
         return copy;
+    }
+
+    /**
+     * 转存只校验对象元数据与内容引用，不发起对象存储或本地文件 IO。
+     *
+     * <p>副本复用同一 currentObjectId，真正可读性由统一内容提供者在下载时复核；
+     * 若在事务里逐个打开远程流，会把大目录转存变成长时间占用数据库连接的操作。</p>
+     */
+    private void requireReadableShareSubtree(List<FileNode> subtree) {
+        List<UUID> objectIds = subtree.stream()
+                .filter(node -> NodeType.FILE.getValue().equals(node.getNodeType()))
+                .map(FileNode::getCurrentObjectId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (subtree.stream().anyMatch(node -> NodeType.FILE.getValue().equals(node.getNodeType())
+                && node.getCurrentObjectId() == null)) {
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享源文件没有可读取内容");
+        }
+        if (objectIds.isEmpty()) {
+            return;
+        }
+        Set<UUID> readableObjectIds = fileObjectRepository.findAllById(objectIds).stream()
+                .map(FileObject::getId)
+                .collect(Collectors.toSet());
+        if (!readableObjectIds.containsAll(objectIds)) {
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享源文件内容不存在或已被删除");
+        }
+    }
+
+    private FileNode resolvePersonalCopyTargetParent(UUID userId, UUID targetParentId) {
+        if (targetParentId == null) {
+            return null;
+        }
+        FileNode parent = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(targetParentId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "目标文件夹不存在"));
+        if (parent.getSpaceType() != SpaceType.PERSONAL
+                || !NodeType.FOLDER.getValue().equals(parent.getNodeType())) {
+            throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "目标必须是个人空间文件夹");
+        }
+        return parent;
     }
 
     /**

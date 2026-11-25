@@ -123,11 +123,7 @@ void main() {
       );
       expect(bordered, isNotEmpty);
       for (final decoration in bordered) {
-        expect(
-          decoration.borderRadius,
-          isNotNull,
-          reason: '描边容器不得再退回直角',
-        );
+        expect(decoration.borderRadius, isNotNull, reason: '描边容器不得再退回直角');
       }
       expect(
         decorations.any((decoration) => decoration.shape == BoxShape.circle),

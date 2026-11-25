@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_view.dart';
@@ -139,4 +140,98 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Book 仿真模式鼠标悬停页脚四角不自动掀角', (tester) async {
+    tester.view.physicalSize = const Size(900, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ReaderPageView(
+            state: PagedState(
+              chapterId: 'c-1',
+              pageIndex: 0,
+              pageCount: 6,
+              hasMore: false,
+            ),
+            spread: true,
+            turnMode: PageTurnMode.cover,
+            surfaceColor: const Color(0xFFF6F1E4),
+            callbacks: _NoopCallbacks(),
+            pageBuilder: (i) => Center(child: Text('page-$i')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: const Offset(450, 320));
+    await tester.pump();
+
+    // 悬停右下角与左下角均不得触发自动卷角叠加层。
+    await gesture.moveTo(const Offset(860, 610));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(ReaderPageCurl), findsNothing);
+
+    await gesture.moveTo(const Offset(30, 610));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(ReaderPageCurl), findsNothing);
+
+    await gesture.removePointer();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('渐进页脊阴影在首末帧及无缝漫画模式下均正常渲染', (tester) async {
+    final front = await tester.runAsync(
+      () => _pageImage(const Color(0xFF14181B), const Color(0xFF4A6A8A)),
+    );
+    final back = await tester.runAsync(
+      () => _pageImage(const Color(0xFF14181B), const Color(0xFF8A6A4A)),
+    );
+    for (final seamless in [false, true]) {
+      for (final progress in [0.002, 0.05, 0.25, 0.5, 0.85, 0.998]) {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 800,
+              height: 600,
+              child: ReaderPageCurl(
+                front: front!,
+                back: back!,
+                progress: progress,
+                spread: true,
+                seamlessSpine: seamless,
+                paper: const Color(0xFF14181B),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'seamless=$seamless p=$progress',
+        );
+      }
+    }
+  });
+}
+
+class _NoopCallbacks implements PageTurnCallbacks {
+  @override
+  void onNextChapter() {}
+
+  @override
+  void onPageChanged(int pageIndex) {}
+
+  @override
+  void onPreviousChapter() {}
+
+  @override
+  void onToggleControls() {}
 }

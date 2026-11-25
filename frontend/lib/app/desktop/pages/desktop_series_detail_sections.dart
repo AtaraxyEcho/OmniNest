@@ -1,117 +1,10 @@
 part of 'desktop_series_detail_page.dart';
 
-class _SeriesMetaStrip extends StatelessWidget {
-  const _SeriesMetaStrip({required this.series, required this.seasons});
-
-  final MovieSeries series;
-  final List<MovieSeason> seasons;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final episodeCount = seasons.fold<int>(
-      0,
-      (sum, season) => sum + (season.episodeCount ?? 0),
-    );
-    final hasEpisodeCount = seasons.any(
-      (season) => season.episodeCount != null,
-    );
-    final cells = <(String, String, String)>[
-      (
-        l10n.videoRating,
-        series.rating != null ? '★ ${series.rating!.toStringAsFixed(1)}' : '—',
-        'TMDB',
-      ),
-      (
-        l10n.videoYear,
-        series.firstAirDate?.year.toString() ?? '—',
-        series.seriesType,
-      ),
-      (
-        l10n.desktopSeriesEpisodes,
-        hasEpisodeCount ? '$episodeCount' : '—',
-        l10n.desktopSeriesSeasonCount(seasons.length),
-      ),
-      (
-        l10n.videoGenre,
-        series.genres.isEmpty ? '—' : series.genres.take(2).join(' · '),
-        '',
-      ),
-      (
-        l10n.videoContentRating,
-        series.contentRating?.isNotEmpty == true ? series.contentRating! : '—',
-        '',
-      ),
-    ];
-    final radius = BorderRadius.circular(16);
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      child: Container(
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: radius,
-          border: Border.all(color: skin.line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Row(
-          children: [
-            for (var index = 0; index < cells.length; index++)
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    border:
-                        index == 0
-                            ? null
-                            : Border(left: BorderSide(color: skin.line)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        cells[index].$1.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.eyebrow(skin.text3),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        cells[index].$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.sectionTitle(
-                          skin.text,
-                        ).copyWith(letterSpacing: -24 * 0.01),
-                      ),
-                      if (cells[index].$3.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          cells[index].$3,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.caption(skin.text3),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _OverviewTab extends StatelessWidget {
-  const _OverviewTab({required this.detail});
+  const _OverviewTab({required this.detail, required this.onSelectSeason});
 
   final MovieSeriesDetail detail;
+  final ValueChanged<int> onSelectSeason;
 
   @override
   Widget build(BuildContext context) {
@@ -145,6 +38,13 @@ class _OverviewTab extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         _SeriesSynopsis(text: synopsis),
+        if (detail.seasons.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          _SeriesOverviewSeasonJumpBar(
+            seasons: detail.seasons,
+            onSelectSeason: onSelectSeason,
+          ),
+        ],
         if (credits.isNotEmpty) ...[
           const SizedBox(height: 24),
           Text(
@@ -174,7 +74,14 @@ class _OverviewTab extends StatelessWidget {
         ],
       ],
     );
-    final right = _SeriesFactsCard(series: series, seasons: detail.seasons);
+    final right = _SeriesFactsCard(
+      series: series,
+      seasons: detail.seasons,
+      onOpenEpisodes:
+          detail.seasons.isNotEmpty
+              ? () => onSelectSeason(detail.seasons.first.seasonNumber)
+              : null,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 900) {
@@ -265,50 +172,6 @@ class _SeriesSynopsisState extends State<_SeriesSynopsis> {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _SeriesFactsCard extends StatelessWidget {
-  const _SeriesFactsCard({required this.series, required this.seasons});
-
-  final MovieSeries series;
-  final List<MovieSeason> seasons;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: skin.panel,
-        border: Border.all(color: skin.line),
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.videoHeroInfo.toUpperCase(),
-            style: DesktopType.eyebrow(skin.text3),
-          ),
-          const SizedBox(height: 12),
-          DesktopKeyValues(
-            entries: [
-              MapEntry(l10n.videoType, series.seriesType),
-              MapEntry(
-                l10n.videoYear,
-                series.firstAirDate?.year.toString() ?? '—',
-              ),
-              MapEntry(l10n.desktopSeriesSeasonCountLabel, '${seasons.length}'),
-              if (series.contentRating?.isNotEmpty == true)
-                MapEntry(l10n.videoContentRating, series.contentRating!),
-              MapEntry(l10n.videoScrapeStatus, series.metadataStatus),
-            ],
-          ),
-        ],
       ),
     );
   }

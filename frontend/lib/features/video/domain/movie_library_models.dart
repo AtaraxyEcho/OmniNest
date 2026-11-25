@@ -70,12 +70,15 @@ class MovieVideoItem {
     this.seasonId,
     this.seasonNumber,
     this.episodeNumber,
+    this.episodeTitle,
     this.movieId,
     this.episodeId,
     this.versionLabel,
     this.isDefaultVersion = false,
     this.availabilityStatus = 'AVAILABLE',
     this.writable = true,
+    this.librarySourceName,
+    this.libraryVisibility,
   });
 
   final String id;
@@ -111,11 +114,14 @@ class MovieVideoItem {
   final String? seasonId;
   final int? seasonNumber;
   final int? episodeNumber;
+  final String? episodeTitle;
   final String? movieId;
   final String? episodeId;
   final String? versionLabel;
   final bool isDefaultVersion;
   final String availabilityStatus;
+  final String? librarySourceName;
+  final String? libraryVisibility;
 
   /// 服务端判定的元数据可写性：所有者或具备媒体库管理权限的管理员。
   final bool writable;
@@ -185,12 +191,15 @@ class MovieVideoItem {
           json['episodeNumber'] == null
               ? null
               : MovieJson.asInt(json['episodeNumber']),
+      episodeTitle: json['episodeTitle']?.toString(),
       movieId: json['movieId']?.toString(),
       episodeId: json['episodeId']?.toString(),
       versionLabel: json['versionLabel']?.toString(),
       isDefaultVersion: json['isDefaultVersion'] == true,
       availabilityStatus: json['availabilityStatus']?.toString() ?? 'AVAILABLE',
       writable: json['writable'] != false,
+      librarySourceName: json['librarySourceName']?.toString(),
+      libraryVisibility: json['libraryVisibility']?.toString(),
     );
   }
 
@@ -218,6 +227,8 @@ class MovieVideoItem {
 
   String? get backdropImageUrl =>
       _firstNonBlank([backdropUrl, assets['BACKDROP']?.url]);
+
+  String? get cleanEpisodeTitle => _firstNonBlank([episodeTitle]);
 
   /// Hero 大图：背景图缺失时回退海报，保证封面可回显。
   String? get heroImageUrl => backdropImageUrl ?? posterImageUrl;
@@ -336,6 +347,8 @@ class MovieWatchHistory {
     this.playedAt,
     this.mediaType,
     this.seriesId,
+    this.seasonNumber,
+    this.episodeNumber,
   });
 
   final String id;
@@ -354,6 +367,10 @@ class MovieWatchHistory {
   /// 分集所属系列 id；电影为空。
   final String? seriesId;
 
+  /// 分集季号 / 集号；电影为空。
+  final int? seasonNumber;
+  final int? episodeNumber;
+
   factory MovieWatchHistory.fromJson(Map<String, dynamic> json) {
     return MovieWatchHistory(
       id: json['id']?.toString() ?? '',
@@ -368,6 +385,14 @@ class MovieWatchHistory {
           DateTime.tryParse(json['playedAt']?.toString() ?? '')?.toLocal(),
       mediaType: json['mediaType']?.toString(),
       seriesId: json['seriesId']?.toString(),
+      seasonNumber:
+          json['seasonNumber'] == null
+              ? null
+              : MovieJson.asInt(json['seasonNumber']),
+      episodeNumber:
+          json['episodeNumber'] == null
+              ? null
+              : MovieJson.asInt(json['episodeNumber']),
     );
   }
 

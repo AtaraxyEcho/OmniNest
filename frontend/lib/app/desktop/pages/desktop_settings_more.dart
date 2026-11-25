@@ -588,7 +588,8 @@ class _ServicesSection extends ConsumerWidget {
                           label: l10n.musicPlatformQrAction,
                           icon: DesktopIcons.link,
                           variant: DesktopButtonVariant.primary,
-                          onPressed: () => PlatformLoginSheet.show(context),
+                          onPressed:
+                              () => PlatformLoginSheet.showDesktop(context),
                         )
                         : DesktopButton(
                           label: l10n.musicPlatformLogout,

@@ -144,7 +144,7 @@ class _CastAndCrew extends StatelessWidget {
           final job = '${member.job} ${member.department}'.toLowerCase();
           return job.contains('writer') || job.contains('screenplay');
         }).firstOrNull;
-    final cards = <(String, String, bool)>[
+    final cards = <(String, String, bool, String?)>[
       for (var index = 0; index < item.castMembers.length && index < 8; index++)
         (
           item.castMembers[index].name,
@@ -154,11 +154,12 @@ class _CastAndCrew extends StatelessWidget {
                   ? l10n.desktopMoviesLead
                   : l10n.desktopMoviesCastMember),
           false,
+          item.castMembers[index].profilePath,
         ),
       if (director != null && director.name.trim().isNotEmpty)
-        (director.name, l10n.desktopMoviesDirector, true),
+        (director.name, l10n.desktopMoviesDirector, true, director.profilePath),
       if (writer != null && writer.name.trim().isNotEmpty)
-        (writer.name, l10n.desktopMoviesWriter, true),
+        (writer.name, l10n.desktopMoviesWriter, true, writer.profilePath),
     ];
     if (cards.isEmpty) {
       return Padding(
@@ -203,7 +204,7 @@ class _CastAndCrew extends StatelessWidget {
 class _CastCard extends StatelessWidget {
   const _CastCard({required this.card});
 
-  final (String, String, bool) card;
+  final (String, String, bool, String?) card;
 
   @override
   Widget build(BuildContext context) {
@@ -217,18 +218,30 @@ class _CastCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color:
-                  card.$3 ? skin.raise2 : skin.accent.withValues(alpha: 0.16),
-            ),
-            child: Text(
-              _initials(card.$1),
-              style: DesktopType.caption(card.$3 ? skin.text2 : skin.accent),
+          ClipOval(
+            child: DesktopCover(
+              url: card.$4,
+              fallback: Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color:
+                      card.$3
+                          ? skin.raise2
+                          : skin.accent.withValues(alpha: 0.16),
+                ),
+                child: Text(
+                  _initials(card.$1),
+                  style: DesktopType.caption(
+                    card.$3 ? skin.text2 : skin.accent,
+                  ),
+                ),
+              ),
+              cacheKey: 'desktop-cast-${card.$1}',
+              cacheWidth: 96,
+              cacheHeight: 96,
             ),
           ),
           const SizedBox(width: 12),
@@ -519,7 +532,7 @@ class _RelatedRail extends StatelessWidget {
               SizedBox(
                 width: cardWidth,
                 child: DesktopHoverLift(
-                  onTap: () => desktopPush(context, '/video/${item.id}'),
+                  onTap: () => desktopPush(context, movieDetailRoute(item)),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -586,11 +599,20 @@ class _SpecCard extends ConsumerWidget {
         item.containerFormat!.trim(),
     ].join(' · ');
     final studio = (item.metadata['studio'] ?? '').toString().trim();
+    final libraryName = (item.librarySourceName ?? '').trim();
+    final visibilityLabel = switch (item.libraryVisibility) {
+      'PUBLIC' || 'MEMBERS' => l10n.videoLibraryVisibilityMembers,
+      'SELECTED' => l10n.videoLibraryVisibilitySelected,
+      _ => l10n.videoLibraryVisibilityPrivate,
+    };
     final subtitles = ref.watch(movieSubtitlesProvider(item.id)).asData?.value;
     final rows = <(String, String)>[
       (l10n.videoStudio, studio.isEmpty ? '—' : studio),
-      (l10n.desktopMoviesDetailLibrary, '/Library/Movies'),
-      (l10n.desktopMoviesDetailVisibility, l10n.videoLibraryVisibilityMembers),
+      (
+        l10n.desktopMoviesDetailLibrary,
+        libraryName.isEmpty ? l10n.filesLocalLibrary : libraryName,
+      ),
+      (l10n.desktopMoviesDetailVisibility, visibilityLabel),
       (l10n.videoVideo, video.isEmpty ? '—' : video),
       (
         l10n.videoAudio,

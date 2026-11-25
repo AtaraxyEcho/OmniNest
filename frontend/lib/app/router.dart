@@ -232,7 +232,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state, navigationShell) {
               final shell = MobileAppShell(navigationShell: navigationShell);
               if (_isDesktopRouteContext(context)) {
-                return NoTransitionPage<void>(key: state.pageKey, child: shell);
+                return _desktopWorkspaceTransitionPage(
+                  context,
+                  state.pageKey,
+                  shell,
+                );
               }
               return buildAppRoutePage(key: state.pageKey, child: shell);
             },
@@ -377,8 +381,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           _desktopDetailRoute('/video/series/:seriesId', (state) {
             final seriesId = state.pathParameters['seriesId'] ?? '';
+            final query = state.uri.queryParameters;
             return DesktopFormSwitch(
-              desktop: DesktopSeriesDetailPage(seriesId: seriesId),
+              desktop: DesktopSeriesDetailPage(
+                seriesId: seriesId,
+                initialTab: query['tab'],
+                initialSeasonNumber: int.tryParse(query['season'] ?? ''),
+                initialEpisodeId: query['episode'],
+              ),
               mobile: MobileHostedRoute(
                 child: SeriesDetailPage(seriesId: seriesId),
               ),
@@ -689,7 +699,7 @@ Page<void> _desktopRoutePage(
     return buildAppRoutePage(key: key, child: child);
   }
   if (desktopShellModeForPath(state.uri.path) == DesktopShellMode.chrome) {
-    return NoTransitionPage<void>(key: key, child: child);
+    return _desktopWorkspaceTransitionPage(context, key, child);
   }
   return CustomTransitionPage<void>(
     key: key,
@@ -808,7 +818,7 @@ Page<void> _materialTransition(
 }) {
   final key = pageKey ?? state.pageKey;
   if (desktopNoTransition && _isDesktopRouteContext(context)) {
-    return NoTransitionPage<void>(key: key, child: child);
+    return _desktopWorkspaceTransitionPage(context, key, child);
   }
   return buildAppRoutePage(key: key, child: child);
 }

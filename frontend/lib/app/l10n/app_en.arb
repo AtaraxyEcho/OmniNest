@@ -384,6 +384,9 @@
   "profileTwoFactorEnableAction": "Enable",
   "profileTwoFactorDisableAction": "Disable",
   "profileTwoFactorDisableConfirm": "Disable it",
+  "profileTwoFactorBackupRemaining": "{remaining} of {total} remaining",
+  "profileTwoFactorRegenerateAction": "Regenerate backup codes",
+  "profileTwoFactorRegenerateHint": "Regenerating invalidates old codes immediately. New codes are shown only once; save them now.",
   "profileTwoFactorLoadFailed": "Failed to load status",
   "changePasswordMismatch": "Passwords do not match",
   "changePasswordCancel": "Cancel",
@@ -1821,6 +1824,9 @@
       "name": {}
     }
   },
+  "adminResetPassword": "Reset password",
+  "adminResetPasswordConfirmMessage": "Resetting {name}'s password immediately revokes all their sessions. Share the new password privately.",
+  "adminResetPasswordSuccess": "{name}'s password was reset and all their sessions were revoked.",
   "adminRequirePasswordChangeLabel": "Require a new password at first sign-in",
   "adminRequirePasswordChangeHint": "The user must replace this temporary password before accessing OmniNest.",
   "adminEditRolesHint": "Assign one or more system roles. Changing roles immediately updates the user's permissions and visible menus.",
@@ -7229,6 +7235,7 @@
   "desktopMoviesTranscodeQueued": "Transcode queued",
   "desktopMoviesFileUnavailable": "Media file details unavailable",
   "desktopSeriesEpisodesEmpty": "No episodes available",
+  "desktopSeriesSpecials": "Specials",
   "desktopSeriesSeasonTitle": "Season {season}",
   "@desktopSeriesSeasonTitle": {
     "placeholders": {
@@ -7764,5 +7771,37 @@
   "desktopMusicBrowseTracks": "Browse tracks",
   "desktopMusicPlaylistEmptyTitle": "This playlist is empty",
   "desktopFilesSaveToMyFiles": "Save to My files",
-  "desktopMetaLocalOnlyNote": "Changes apply to this library only. The original file is never modified."
+  "desktopMetaLocalOnlyNote": "Changes apply to this library only. The original file is never modified.",
+  "desktopSeriesSeasonWatched": "{watched}/{total} watched",
+  "@desktopSeriesSeasonWatched": {
+    "placeholders": {
+      "watched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopSeriesEpisodesCount": "{count} episodes",
+  "@desktopSeriesEpisodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminLibraryAdjustReviewMode": "Adjust review mode",
+  "adminLibraryReviewManualTitle": "Manual review",
+  "adminLibraryReviewManualHint": "New scans enter a pending queue so an admin can review metadata matches first.",
+  "adminLibraryReviewAutoTitle": "Auto-match & publish",
+  "adminLibraryReviewAutoHint": "Automatically accept confident matches and publish directly to the library.",
+  "adminLibraryReviewMetadataOnlyTitle": "Auto-add all matches",
+  "adminLibraryReviewMetadataOnlyHint": "Publish all matched candidates directly to the library without manual review.",
+  "desktopMusicEmptyAlbums": "No albums yet",
+  "desktopMusicEmptyAlbumsHint": "Albums will appear here once tracks with album metadata are scanned or imported.",
+  "desktopMusicEmptyPlaylists": "No playlists yet",
+  "desktopMusicEmptyPlaylistsHint": "Create a playlist to collect your favorite tracks in one place.",
+  "desktopMusicEmptyQueue": "Up next is empty",
+  "desktopMusicEmptyQueueHint": "Double-click any track or start an album to line up upcoming songs here."
 }

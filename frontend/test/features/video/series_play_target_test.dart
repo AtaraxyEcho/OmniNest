@@ -216,4 +216,74 @@ void main() {
     ]);
     expect(sorted.map((e) => e.id), ['a1', 'a2', 'b']);
   });
+
+  group('extractSeriesSeasonSubtitle', () {
+    test('过滤与默认季号重复的中文/英文占位标题', () {
+      expect(
+        extractSeriesSeasonSubtitle(seasonNumber: 2, rawTitle: '第 2 季'),
+        isNull,
+      );
+      expect(
+        extractSeriesSeasonSubtitle(seasonNumber: 2, rawTitle: '第2季'),
+        isNull,
+      );
+      expect(
+        extractSeriesSeasonSubtitle(seasonNumber: 2, rawTitle: 'Season 2'),
+        isNull,
+      );
+      expect(
+        extractSeriesSeasonSubtitle(seasonNumber: 2, rawTitle: 'S02'),
+        isNull,
+      );
+      expect(
+        extractSeriesSeasonSubtitle(seasonNumber: 0, rawTitle: '特别篇'),
+        isNull,
+      );
+    });
+
+    test('保留真正的季副标题并剥离重复前缀', () {
+      expect(
+        extractSeriesSeasonSubtitle(seasonNumber: 2, rawTitle: '死灭回游'),
+        '死灭回游',
+      );
+      expect(
+        extractSeriesSeasonSubtitle(seasonNumber: 2, rawTitle: '第 2 季 · 死灭回游'),
+        '死灭回游',
+      );
+      expect(
+        extractSeriesSeasonSubtitle(
+          seasonNumber: 2,
+          rawTitle: 'Season 2 - Shibuya Arc',
+        ),
+        'Shibuya Arc',
+      );
+    });
+  });
+
+  group('resolveInitialSeriesSeasonNumber', () {
+    const seasons = [
+      MovieSeason(id: 's0', seasonNumber: 0, title: '特别篇'),
+      MovieSeason(id: 's1', seasonNumber: 1, title: '第 1 季'),
+      MovieSeason(id: 's2', seasonNumber: 2, title: '第 2 季'),
+    ];
+
+    test('优先级：显式季号 > 续播意图季 > 首个正片季', () {
+      expect(
+        resolveInitialSeriesSeasonNumber(
+          seasons: seasons,
+          preferredSeasonNumber: 0,
+          resumeSeasonNumber: 2,
+        ),
+        0,
+      );
+      expect(
+        resolveInitialSeriesSeasonNumber(
+          seasons: seasons,
+          resumeSeasonNumber: 2,
+        ),
+        2,
+      );
+      expect(resolveInitialSeriesSeasonNumber(seasons: seasons), 1);
+    });
+  });
 }

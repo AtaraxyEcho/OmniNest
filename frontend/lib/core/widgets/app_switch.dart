@@ -73,8 +73,8 @@ class AppSwitchTrack extends StatelessWidget {
   Widget build(BuildContext context) {
     final duration = MotionToken.resolve(context, MotionToken.fast);
     // 圆点直径随轨道高度等比推导，调用方改尺寸时几何不会散。
-    final thumbSize = height * (AppSwitchGeometry.thumbSize /
-        AppSwitchGeometry.trackHeight);
+    final thumbSize =
+        height * (AppSwitchGeometry.thumbSize / AppSwitchGeometry.trackHeight);
     final inset = (height - thumbSize) / 2;
     return AnimatedContainer(
       key: trackKey,

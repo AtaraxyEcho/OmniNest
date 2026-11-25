@@ -110,8 +110,8 @@ class _SharesSection extends StatelessWidget {
   }
 }
 
-/// 别人分享给我的文件（支持预览、下载与右键菜单）。
-class _WithMeSection extends ConsumerWidget {
+/// 别人分享给我的文件（支持选择、单条/批量转存、预览与下载）。
+class _WithMeSection extends ConsumerStatefulWidget {
   const _WithMeSection({
     required this.state,
     required this.controller,
@@ -122,12 +122,17 @@ class _WithMeSection extends ConsumerWidget {
   final FileBrowserController controller;
   final ValueChanged<FileNode> onDownload;
 
-  void _openMenu(
-    BuildContext context,
-    WidgetRef ref,
-    SharedFileItem item,
-    Offset position,
-  ) {
+  @override
+  ConsumerState<_WithMeSection> createState() => _WithMeSectionState();
+}
+
+class _WithMeSectionState extends ConsumerState<_WithMeSection> {
+  final Set<String> _selectedShareIds = <String>{};
+
+  List<SharedFileItem> get _items =>
+      widget.state?.sharedWithMe ?? const <SharedFileItem>[];
+
+  void _openMenu(BuildContext context, SharedFileItem item, Offset position) {
     final l10n = AppLocalizations.of(context);
     ref.read(desktopShellProvider.notifier).openMenu(position, [
       DesktopMenuItem(
@@ -140,16 +145,48 @@ class _WithMeSection extends ConsumerWidget {
         DesktopMenuItem(
           label: l10n.filesDownload,
           icon: DesktopIcons.download,
-          onPressed: () => onDownload(item.file),
+          onPressed: () => widget.onDownload(item.file),
+        ),
+      if (item.canTransfer)
+        DesktopMenuItem(
+          label: l10n.filesSaveToMyFiles,
+          icon: DesktopIcons.copy,
+          onPressed:
+              () => unawaited(
+                _saveSharedItemToMyFiles(context, widget.controller, item),
+              ),
         ),
     ]);
   }
 
+  Future<void> _saveSelectedItems() async {
+    final items = _items
+        .where(
+          (item) =>
+              item.canTransfer && _selectedShareIds.contains(item.shareId),
+        )
+        .toList(growable: false);
+    if (items.isEmpty) {
+      return;
+    }
+    await _saveSharedItemsToMyFiles(context, widget.controller, items);
+    if (!mounted) {
+      return;
+    }
+    setState(_selectedShareIds.clear);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final items = state?.sharedWithMe ?? const <SharedFileItem>[];
+    final items = _items;
+    final transferableItems = items
+        .where((item) => item.canTransfer)
+        .toList(growable: false);
+    final selectedItems = transferableItems
+        .where((item) => _selectedShareIds.contains(item.shareId))
+        .toList(growable: false);
     if (items.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
@@ -163,6 +200,49 @@ class _WithMeSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (transferableItems.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Checkbox(
+                  value: transferableItems.every(
+                    (item) => _selectedShareIds.contains(item.shareId),
+                  ),
+                  onChanged:
+                      (checked) => setState(() {
+                        _selectedShareIds.clear();
+                        if (checked ?? false) {
+                          _selectedShareIds.addAll(
+                            transferableItems.map((item) => item.shareId),
+                          );
+                        }
+                      }),
+                  visualDensity: VisualDensity.compact,
+                ),
+                Text(
+                  l10n.filesSelectAll,
+                  style: DesktopType.caption(skin.text2),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  l10n.filesSelectedCount(selectedItems.length),
+                  style: DesktopType.caption(skin.text3),
+                ),
+                const Spacer(),
+                DesktopButton(
+                  label: l10n.filesSaveToMyFiles,
+                  icon: DesktopIcons.copy,
+                  variant: DesktopButtonVariant.soft,
+                  busy: widget.state?.isBusy ?? false,
+                  onPressed:
+                      selectedItems.isEmpty
+                          ? null
+                          : () => unawaited(_saveSelectedItems()),
+                ),
+              ],
+            ),
+          ),
         for (var i = 0; i < items.length; i++)
           DesktopStagger(
             index: i,
@@ -177,7 +257,6 @@ class _WithMeSection extends ConsumerWidget {
                     onSecondaryTapDown:
                         (details) => _openMenu(
                           context,
-                          ref,
                           items[i],
                           details.globalPosition,
                         ),
@@ -194,6 +273,26 @@ class _WithMeSection extends ConsumerWidget {
                       ),
                       child: Row(
                         children: [
+                          Checkbox(
+                            value:
+                                items[i].canTransfer &&
+                                _selectedShareIds.contains(items[i].shareId),
+                            onChanged:
+                                items[i].canTransfer
+                                    ? (checked) => setState(() {
+                                      if (checked ?? false) {
+                                        _selectedShareIds.add(items[i].shareId);
+                                      } else {
+                                        _selectedShareIds.remove(
+                                          items[i].shareId,
+                                        );
+                                      }
+                                    })
+                                    : null,
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
                           Icon(
                             _fileIcon(items[i].file),
                             size: 16,
@@ -246,7 +345,9 @@ class _WithMeSection extends ConsumerWidget {
                                         iconSize: 14,
                                         tooltip: l10n.filesDownload,
                                         onPressed:
-                                            () => onDownload(items[i].file),
+                                            () => widget.onDownload(
+                                              items[i].file,
+                                            ),
                                       ),
                                     )
                                     : null,
@@ -257,7 +358,7 @@ class _WithMeSection extends ConsumerWidget {
                   ),
             ),
           ),
-        if (state?.sharedWithMeMeta.hasMore ?? false)
+        if (widget.state?.sharedWithMeMeta.hasMore ?? false)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Align(
@@ -265,116 +366,11 @@ class _WithMeSection extends ConsumerWidget {
               child: DesktopButton(
                 label: l10n.desktopFilesLoadMore(
                   items.length,
-                  state!.sharedWithMeMeta.totalElements,
+                  widget.state!.sharedWithMeMeta.totalElements,
                 ),
                 variant: DesktopButtonVariant.ghost,
-                onPressed: () => unawaited(controller.loadMoreSharedWithMe()),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// 外部存储连接器：只做"测活/停用"，挂载向导仍在移动页。
-class _ExternalSection extends StatelessWidget {
-  const _ExternalSection({required this.state, required this.controller});
-
-  final FileBrowserState? state;
-  final FileBrowserController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final accounts =
-        state?.externalAccounts ?? const <ExternalStorageAccount>[];
-    if (accounts.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40),
-        child: DesktopEmpty(
-          icon: DesktopIcons.server,
-          message: l10n.filesExternalEmptyMessage,
-          actionLabel: null,
-        ),
-      );
-    }
-    return Wrap(
-      spacing: 14,
-      runSpacing: 14,
-      children: [
-        for (var i = 0; i < accounts.length; i++)
-          DesktopStagger(
-            index: i,
-            child: SizedBox(
-              width: 340,
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: skin.raise,
-                  borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-                  border: Border.all(color: skin.line),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(DesktopIcons.cloud, size: 18, color: skin.accent),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            accounts[i].displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.cardTitle(skin.text),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      accounts[i].provider,
-                      style: DesktopType.caption(skin.text3),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      accounts[i].status,
-                      style: DesktopType.nano(
-                        accounts[i].status.toUpperCase() == 'CONNECTED'
-                            ? skin.accent
-                            : skin.text3,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        DesktopButton(
-                          label: l10n.filesTestConnection,
-                          icon: DesktopIcons.check,
-                          variant: DesktopButtonVariant.ghost,
-                          onPressed: () async {
-                            await controller.testExternalStorageConnection(
-                              accounts[i].id,
-                            );
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        DesktopButton(
-                          label: l10n.desktopFilesDisable,
-                          icon: DesktopIcons.close,
-                          variant: DesktopButtonVariant.ghost,
-                          onPressed: () async {
-                            await controller.disableExternalStorage(
-                              accounts[i],
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                onPressed:
+                    () => unawaited(widget.controller.loadMoreSharedWithMe()),
               ),
             ),
           ),

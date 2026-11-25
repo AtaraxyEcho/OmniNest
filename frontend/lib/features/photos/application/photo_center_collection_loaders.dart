@@ -196,9 +196,7 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
       final latest = state.asData?.value;
       if (latest != null) {
         state = AsyncData(
-          latest.copyWith(
-            timelinePageError: userFacingErrorText(e),
-          ),
+          latest.copyWith(timelinePageError: userFacingErrorText(e)),
         );
       }
     }

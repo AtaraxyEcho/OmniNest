@@ -19,12 +19,14 @@ class MoviePlayerProgressBar extends StatefulWidget {
     required this.onSeekEnd,
     required this.onMouseActivity,
     required this.formatDuration,
+    this.previewFrameUrlTemplate,
     super.key,
   });
 
   final ValueNotifier<Duration> polledPosition;
   final int durationSeconds;
   final Duration playerDuration;
+  final String? previewFrameUrlTemplate;
   final ValueListenable<double> bufferProgress;
   final bool isSeeking;
   final double seekValue;
@@ -99,6 +101,11 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
                       _TimePreview(
                         fraction: previewFraction,
                         availableWidth: constraints.maxWidth,
+                        previewSecond: _quantizePreviewSecond(
+                          (duration.inSeconds * previewFraction).round(),
+                          duration.inSeconds,
+                        ),
+                        previewFrameUrlTemplate: widget.previewFrameUrlTemplate,
                         label: widget.formatDuration(
                           Duration(
                             milliseconds:
@@ -259,44 +266,102 @@ class _TimelineTrack extends StatelessWidget {
   }
 }
 
+int _quantizePreviewSecond(int hoveredSecond, int durationSeconds) {
+  if (durationSeconds <= 2) {
+    return 1;
+  }
+  final step =
+      durationSeconds >= 1800
+          ? 10
+          : durationSeconds >= 240
+          ? 5
+          : 2;
+  final bucket = (hoveredSecond ~/ step) * step;
+  return bucket.clamp(1, durationSeconds - 1);
+}
+
 class _TimePreview extends StatelessWidget {
   const _TimePreview({
     required this.fraction,
     required this.availableWidth,
+    required this.previewSecond,
     required this.label,
+    this.previewFrameUrlTemplate,
   });
 
   final double fraction;
   final double availableWidth;
+  final int previewSecond;
   final String label;
+  final String? previewFrameUrlTemplate;
 
   @override
   Widget build(BuildContext context) {
-    const previewWidth = 62.0;
+    final template = previewFrameUrlTemplate?.trim();
+    final hasFrame = template != null && template.isNotEmpty;
+    final frameUrl = hasFrame ? '$template&t=$previewSecond' : null;
+    final previewWidth = hasFrame ? 160.0 : 62.0;
+    final maxLeft = (availableWidth - previewWidth).clamp(0.0, double.infinity);
     final rawLeft = availableWidth * fraction - previewWidth / 2;
-    final left = rawLeft.clamp(0.0, availableWidth - previewWidth);
+    final left = rawLeft.clamp(0.0, maxLeft);
+    final panelColor = context.videoColors.playerPanelSurface;
     return Positioned(
       left: left,
-      top: -4,
+      bottom: 30,
       width: previewWidth,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.videoColors.playerPanelSurface,
-          borderRadius: BorderRadius.circular(5),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            style: TextStyle(
-              color: context.videoColors.playerControlForeground,
-              fontSize: AppTypography.labelSmall,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
+      child: IgnorePointer(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (frameUrl != null)
+              Container(
+                width: 160,
+                height: 90,
+                margin: const EdgeInsets.only(bottom: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Image.network(
+                  frameUrl,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => const SizedBox.expand(),
+                ),
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: panelColor.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: context.videoColors.playerControlForeground,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

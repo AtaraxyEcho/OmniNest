@@ -97,7 +97,24 @@ public class LocalFileContentProvider implements FileContentProvider {
     public FileProcessInput createProcessInput(FileNode node) {
         ResolvedContent content = resolve(node);
         String processPath = pathResolver.resolveProcessPath(content.location(), content.reference().getRelativePath());
-        return new FileProcessInput(node.getId(), PROVIDER_TYPE, processPath);
+        // ffmpeg 已统一在后端本机进程内执行；开发环境若 process-path 仍保留容器挂载默认路径
+        // （如 /mnt/local-media）而本机实际位于 host-path，则回退到已校验的真实本机路径。
+        String effectivePath = isReadableLocalPath(processPath)
+                ? processPath
+                : content.path().toAbsolutePath().toString();
+        return new FileProcessInput(node.getId(), PROVIDER_TYPE, effectivePath);
+    }
+
+    private boolean isReadableLocalPath(String candidate) {
+        if (candidate == null || candidate.isBlank()) {
+            return false;
+        }
+        try {
+            Path path = Path.of(candidate);
+            return Files.isRegularFile(path) && Files.isReadable(path);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 
     @Override

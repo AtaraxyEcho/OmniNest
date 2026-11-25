@@ -9,7 +9,7 @@ class BackdropPickedFile {
     required this.name,
     required this.size,
     this.path,
-    this.readStream,
+    this.readStreamFactory,
   });
 
   /// 文件名(含扩展名)。
@@ -21,18 +21,21 @@ class BackdropPickedFile {
   /// 本机绝对路径;仅桌面/移动可用。
   final String? path;
 
-  /// 分块读取流;Web 平台上传使用,避免整载内存。
-  final Stream<List<int>>? readStream;
+  /// 分块读取流工厂；每次上传尝试取新流，重试不消费旧订阅。
+  final Stream<List<int>> Function()? readStreamFactory;
+
+  Stream<List<int>>? get readStream => readStreamFactory?.call();
 
   /// 是否基于流上传(Web)。
   bool get isStreamBased => path == null || path!.isEmpty;
 
-  /// 由系统拖放条目构造待上传文件。拖放入口仅在非 Web 平台启用,路径为真实文件路径。
+  /// 由系统拖放条目构造待上传文件；Web 保留 Blob 分块流，桌面使用真实路径。
   static Future<BackdropPickedFile> fromDroppedFile(XFile file) async {
     return BackdropPickedFile(
       name: file.name,
       size: await file.length(),
-      path: file.path,
+      path: isWebPlatform ? null : file.path,
+      readStreamFactory: isWebPlatform ? file.openRead : null,
     );
   }
 }
@@ -62,10 +65,8 @@ class DefaultBackdropFilePicker implements BackdropFilePicker {
           name: file.name,
           size: size,
           path: isWebPlatform ? null : file.path,
-          // 只有 Web 需要流式上传（那里没有路径可用，必须整段读）。
-          // 桌面/移动走 MultipartFile.fromFile，这个流永远不会被消费，
-          // 无谓地为一个几百 MB 的 4K 视频持有文件流。
-          readStream: isWebPlatform ? file.readAsByteStream() : null,
+          // Web 无本地路径，按分块流上传；桌面/移动直接用 MultipartFile.fromFile。
+          readStreamFactory: isWebPlatform ? file.readAsByteStream : null,
         );
       }),
     );

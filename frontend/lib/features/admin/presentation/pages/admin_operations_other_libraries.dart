@@ -31,20 +31,12 @@ class _DesktopOtherMediaLibrariesCardState
       }
     });
     try {
-      final response = await ref
-          .read(apiClientProvider)
-          .dio
-          .post<Map<String, dynamic>>(endpoint);
-      final raw = response.data;
-      final data =
-          raw?['data'] is Map
-              ? Map<String, dynamic>.from(raw!['data'] as Map)
-              : const <String, dynamic>{};
-      final status = data['status']?.toString().trim();
-      final jobId = (data['id'] ?? data['jobId'])?.toString().trim();
+      final result = await ref
+          .read(adminOperationsActionsProvider)
+          .startMediaScan(endpoint);
       final note = [
-        if (status != null && status.isNotEmpty) status,
-        if (jobId != null && jobId.isNotEmpty) '#$jobId',
+        if (result.status.isNotEmpty) result.status,
+        if (result.jobId != null) '#${result.jobId}',
       ].join(' · ');
       if (!mounted) return;
       setState(() {

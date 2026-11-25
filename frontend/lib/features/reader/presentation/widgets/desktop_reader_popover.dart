@@ -40,10 +40,21 @@ class DesktopReaderPopover extends StatelessWidget {
             ? const BorderRadius.only(topRight: Radius.circular(18))
             : const BorderRadius.only(topLeft: Radius.circular(18));
 
+    final scrimColor = Colors.black.withValues(alpha: 0.34);
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 外部点击关闭遮罩从 top: 64 开始，让出顶部 64px 顶栏热区，同时提供柔和暗纱。
+        // 顶部 64px 同步铺设非拦截暗纱，消除顶栏下方出现未遮盖亮条的视觉断层，
+        // 同时保持顶栏按钮可一步点击切换抽屉。
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 64,
+          child: IgnorePointer(child: ColoredBox(color: scrimColor)),
+        ),
+        // 外部点击关闭遮罩从 top: 64 开始，让出顶部 64px 顶栏热区，同时与顶部暗纱无缝衔接。
         Positioned(
           top: 64,
           left: 0,
@@ -52,7 +63,7 @@ class DesktopReaderPopover extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onDismissOutside,
-            child: ColoredBox(color: Colors.black.withValues(alpha: 0.34)),
+            child: ColoredBox(color: scrimColor),
           ),
         ),
         Positioned(

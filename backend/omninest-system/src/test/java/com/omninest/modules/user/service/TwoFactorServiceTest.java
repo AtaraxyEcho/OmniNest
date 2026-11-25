@@ -10,15 +10,18 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.json.JsonSupport;
 import com.omninest.common.security.CredentialCipher;
 import com.omninest.common.security.PayloadAuthenticator;
 import com.omninest.modules.user.domain.AuthBackupCode;
 import com.omninest.modules.user.domain.AuthTotpCredential;
 import com.omninest.modules.user.domain.AuthUser;
+import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorBackupCodesResponse;
 import com.omninest.modules.user.repository.AuthBackupCodeRepository;
 import com.omninest.modules.user.repository.AuthTotpCredentialRepository;
 import com.omninest.modules.user.repository.AuthUserRepository;
@@ -268,6 +271,142 @@ class TwoFactorServiceTest {
     }
 
     @Test
+    @DisplayName("备用码库存：未启用时返回零且不查询备份码")
+    void backupCodeStatusReturnsZeroWhenDisabled() {
+        TwoFactorBackupCodesResponse response = service.backupCodeStatus(userId);
+
+        assertThat(response.enabled()).isFalse();
+        assertThat(response.remainingCount()).isZero();
+        assertThat(response.totalCount()).isZero();
+        verifyNoInteractions(backupCodeRepository);
+    }
+
+    @Test
+    @DisplayName("备用码库存：只序列化启用状态和数量，不泄露明文或摘要")
+    void backupCodeStatusExposesCountsWithoutSecrets() {
+        when(totpCredentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(true);
+        when(backupCodeRepository.countByUserIdAndUsedAtIsNull(userId)).thenReturn(7L);
+        when(backupCodeRepository.countByUserId(userId)).thenReturn(10L);
+
+        TwoFactorBackupCodesResponse response = service.backupCodeStatus(userId);
+
+        assertThat(response.enabled()).isTrue();
+        assertThat(response.remainingCount()).isEqualTo(7);
+        assertThat(response.totalCount()).isEqualTo(10);
+        assertThat(JsonSupport.toJson(response))
+                .contains("\"enabled\":true", "\"remainingCount\":7", "\"totalCount\":10")
+                .doesNotContain("backupCodes", "codeHash", "mac-");
+        verify(backupCodeRepository, never()).findByUserIdAndUsedAtIsNull(any());
+    }
+
+    @Test
+    @DisplayName("备用码轮换：未启用时拒绝且不生成新码")
+    void regenerateBackupCodesRejectsWhenDisabled() {
+        when(totpCredentialRepository.findByUserIdAndEnabledTrue(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.regenerateBackupCodes(userId, "secret123", "123456"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("两步验证未配置");
+        verify(backupCodeRepository, never()).deleteByUserId(any());
+        verify(backupCodeRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("备用码轮换：错误密码在触碰验证码与仓储前被拒绝")
+    void regenerateBackupCodesRejectsWrongPassword() {
+        assertThatThrownBy(() -> service.regenerateBackupCodes(userId, "wrong-pass", "123456"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("密码错误");
+        verifyNoInteractions(totpCredentialRepository, backupCodeRepository);
+    }
+
+    @Test
+    @DisplayName("备用码轮换：错误验证码不作废旧码")
+    void regenerateBackupCodesRejectsWrongCode() {
+        String secret = TotpUtil.generateSecret();
+        AuthTotpCredential credential = pendingCredential(secret);
+        credential.setEnabled(true);
+        when(totpCredentialRepository.findByUserIdAndEnabledTrue(userId)).thenReturn(Optional.of(credential));
+        when(backupCodeRepository.findByUserIdAndUsedAtIsNull(userId)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.regenerateBackupCodes(
+                userId, "secret123", TotpUtil.currentCode(secret, Instant.now().plusSeconds(600))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("两步验证码错误");
+        verify(backupCodeRepository, never()).deleteByUserId(any());
+        verify(backupCodeRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("备用码轮换：已有备用码可复核，旧码失效且新码只存摘要并可用")
+    void regenerateBackupCodesUsingOldCodeInvalidatesOldAndStoresHashedNewCodes() {
+        String secret = TotpUtil.generateSecret();
+        AuthTotpCredential credential = pendingCredential(secret);
+        credential.setEnabled(true);
+        credential.setLastUsedStep(Long.MAX_VALUE / 2);
+        when(totpCredentialRepository.findByUserIdAndEnabledTrue(userId)).thenReturn(Optional.of(credential));
+        AuthBackupCode oldCode = new AuthBackupCode();
+        oldCode.setId(UUID.randomUUID());
+        oldCode.setUserId(userId);
+        oldCode.setCodeHash(payloadAuthenticator.sign("ABCD2345"));
+        when(backupCodeRepository.findByUserIdAndUsedAtIsNull(userId)).thenReturn(List.of(oldCode));
+        when(backupCodeRepository.consume(eq(oldCode.getId()), any(Instant.class))).thenReturn(1);
+        when(backupCodeRepository.saveAll(anyList()))
+                .thenAnswer(invocation -> {
+                    List<AuthBackupCode> entities = invocation.getArgument(0);
+                    entities.forEach(entity -> entity.setId(UUID.randomUUID()));
+                    return entities;
+                });
+
+        List<String> newCodes = service.regenerateBackupCodes(userId, "secret123", "abcd-2345");
+
+        assertThat(newCodes).hasSize(TwoFactorService.BACKUP_CODE_COUNT).doesNotHaveDuplicates();
+        verify(backupCodeRepository).consume(eq(oldCode.getId()), any(Instant.class));
+        verify(backupCodeRepository).deleteByUserId(userId);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<AuthBackupCode>> captor = ArgumentCaptor.forClass((Class) List.class);
+        verify(backupCodeRepository).saveAll(captor.capture());
+        List<AuthBackupCode> storedCodes = captor.getValue();
+        assertThat(storedCodes).hasSize(TwoFactorService.BACKUP_CODE_COUNT);
+        for (int index = 0; index < newCodes.size(); index++) {
+            String plain = newCodes.get(index);
+            assertThat(storedCodes.get(index).getCodeHash())
+                    .isEqualTo(payloadAuthenticator.sign(plain.replace("-", "")))
+                    .isNotEqualTo(plain)
+                    .isNotEqualTo(plain.replace("-", ""));
+        }
+
+        when(backupCodeRepository.findByUserIdAndUsedAtIsNull(userId)).thenReturn(List.of());
+        assertThatThrownBy(() -> service.verifyCode(userId, "abcd-2345"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("两步验证码错误");
+
+        when(backupCodeRepository.findByUserIdAndUsedAtIsNull(userId)).thenReturn(storedCodes);
+        when(backupCodeRepository.consume(eq(storedCodes.getFirst().getId()), any(Instant.class)))
+                .thenReturn(1);
+        assertThatCode(() -> service.verifyCode(userId, newCodes.getFirst())).doesNotThrowAnyException();
+        verify(backupCodeRepository).consume(eq(storedCodes.getFirst().getId()), any(Instant.class));
+    }
+
+    @Test
+    @DisplayName("备用码轮换：有效 TOTP 可复核并生成全新批次")
+    void regenerateBackupCodesWithTotpCreatesNewBatch() {
+        String secret = TotpUtil.generateSecret();
+        AuthTotpCredential credential = pendingCredential(secret);
+        credential.setEnabled(true);
+        when(totpCredentialRepository.findByUserIdAndEnabledTrue(userId)).thenReturn(Optional.of(credential));
+        when(totpCredentialRepository.consumeStep(eq(userId), anyLong(), any(Instant.class))).thenReturn(1);
+
+        List<String> codes = service.regenerateBackupCodes(
+                userId, "secret123", TotpUtil.currentCode(secret, Instant.now()));
+
+        assertThat(codes).hasSize(TwoFactorService.BACKUP_CODE_COUNT);
+        verify(totpCredentialRepository).consumeStep(eq(userId), anyLong(), any(Instant.class));
+        verify(backupCodeRepository).deleteByUserId(userId);
+        verify(backupCodeRepository).saveAll(anyList());
+    }
+
+    @Test
     @DisplayName("新用户直落凭据：验证码正确时直接启用并返回备份码")
     void provisionForNewUserConfirmsCredentialDirectly() {
         String secret = TotpUtil.generateSecret();
@@ -401,7 +540,7 @@ class TwoFactorServiceTest {
 
         @Override
         public String encrypt(String plaintext) {
-            String payload = "v1:" + java.util.UUID.randomUUID();
+            String payload = "v1:" + UUID.randomUUID();
             plaintextByPayload.put(payload, plaintext);
             return payload;
         }

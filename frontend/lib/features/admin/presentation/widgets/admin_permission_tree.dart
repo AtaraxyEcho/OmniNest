@@ -173,7 +173,10 @@ class _AdminPermissionTreePickerState extends State<AdminPermissionTreePicker> {
                         const SizedBox(width: 10),
                         DesktopChipButton(
                           soft: true,
-                          label: allSelected ? l10n.desktopFilesClear : l10n.adminAll,
+                          label:
+                              allSelected
+                                  ? l10n.desktopFilesClear
+                                  : l10n.adminAll,
                           selected: allSelected,
                           onTap: () => widget.onToggleModule(entry.key),
                         ),

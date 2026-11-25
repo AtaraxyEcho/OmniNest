@@ -10,6 +10,7 @@ import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/features/reader/application/reader_book_provider.dart';
@@ -664,7 +665,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
                           Text('${current.brightness}%'),
                         ],
                       ),
-                      Slider(
+                      AppSlider(
                         value: current.brightness.toDouble(),
                         min: 30,
                         max: 100,
@@ -680,7 +681,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
                           Text('${current.warmth}%'),
                         ],
                       ),
-                      Slider(
+                      AppSlider(
                         value: current.warmth.toDouble(),
                         min: 0,
                         max: 60,

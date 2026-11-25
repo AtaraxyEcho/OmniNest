@@ -61,6 +61,28 @@ mixin FileApiShares on FileApiBase {
     return FilesSubPage.fromJson(parseData(response.data), ShareChild.fromJson);
   }
 
+  /// 转存定向给当前用户的分享；只传分享标识与可选目标目录，不涉及公开令牌。
+  Future<ShareTransferResult> transferShare({
+    required String shareId,
+    String? targetParentId,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/files/shares/${Uri.encodeComponent(shareId)}/transfer',
+      data: {
+        if (targetParentId != null && targetParentId.isNotEmpty)
+          'targetParentId': targetParentId,
+      },
+    );
+    final result = ShareTransferResult.fromJson(parseData(response.data));
+    if (result.targetNodeId.isEmpty) {
+      throw const AppException(
+        code: AppErrorCodes.invalidResponse,
+        message: AppErrorCodes.invalidResponse,
+      );
+    }
+    return result;
+  }
+
   Future<List<FileShareLink>> listMyShares() async {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/files/shares',

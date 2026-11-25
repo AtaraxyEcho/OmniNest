@@ -13,11 +13,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// 2. `CircularProgressIndicator` 总数只降不升。基线取实测值，新增必须走
 ///    "接完一个面就把常数降到新值"的棘轮口径，和字号/时长棘轮同一形态。
 ///
-/// 分档说明：整屏档 `AppLoading()` 34 处、区级档 `MobileLoadingLine` 5 文件、
-/// 内联档 `CircularProgressIndicator` 124 处。只有前两档计入"每屏一处"约束——
-/// 按钮内联 spinner 与沉浸浮层的进度环属内容节奏，不是页面级反馈，不在此列。
+/// 分档说明：整屏档 `AppLoading()`、区级档 `MobileLoadingLine` 与内联档
+/// `CircularProgressIndicator` 分开计数。2026-11-26 将 17 处整块加载收敛到
+/// `AppLoading` 后，内联构造器实测 118 处；注释中的名称不计入。
 void main() {
-  const inlineSpinnerCeiling = 124;
+  const inlineSpinnerCeiling = 118;
 
   List<File> dartFiles() {
     return Directory('lib')
@@ -47,11 +47,11 @@ void main() {
 
   test('内联转圈总数不再增长', () {
     var total = 0;
+    final constructor = RegExp(
+      r'\bCircularProgressIndicator(?:\.adaptive)?\s*\(',
+    );
     for (final file in dartFiles()) {
-      total +=
-          'CircularProgressIndicator'
-              .allMatches(file.readAsStringSync())
-              .length;
+      total += constructor.allMatches(file.readAsStringSync()).length;
     }
     expect(
       total,

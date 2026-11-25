@@ -25,6 +25,7 @@ export 'package:omninest/features/files/data/file_providers.dart';
 export 'package:omninest/features/files/application/file_browser_models.dart';
 
 part 'file_browser_selection_actions.dart';
+part 'file_browser_copy_actions.dart';
 part 'file_browser_folder_actions.dart';
 part 'file_browser_upload_actions.dart';
 part 'file_browser_upload_runtime.dart';
@@ -37,12 +38,6 @@ final fileBrowserControllerProvider =
     AsyncNotifierProvider<FileBrowserController, FileBrowserState>(
       FileBrowserController.new,
     );
-
-/// 提供文件模块的存储摘要只读视图。
-final fileStorageStatsProvider = FutureProvider<FileStorageStats>((ref) {
-  ref.watch(sessionEpochProvider);
-  return ref.watch(fileApiProvider).storageStats();
-});
 
 class FileBrowserController extends AsyncNotifier<FileBrowserState>
     with _UploadQueueGuards {

@@ -57,10 +57,9 @@ extension _PhotoDetailStage on _PhotoDetailBodyState {
                                     key: ValueKey('photo-video-${photo.id}'),
                                     url: resolveServerApiUrl(
                                       ref
-                                          .read(apiClientProvider)
-                                          .dio
-                                          .options
-                                          .baseUrl,
+                                              .read(appEnvironmentProvider)
+                                              ?.apiBaseUrl ??
+                                          '',
                                       imageUrl,
                                     ),
                                     onError: _handlePhotoVideoPlayError,

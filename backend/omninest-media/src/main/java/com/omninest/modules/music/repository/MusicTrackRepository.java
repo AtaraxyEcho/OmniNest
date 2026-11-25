@@ -162,6 +162,22 @@ public interface MusicTrackRepository extends JpaRepository<MusicTrack, UUID> {
             @Param("albumId") UUID albumId
     );
 
+    @Query("""
+            select track from MusicTrack track
+            join FileNode file on track.fileNodeId = file.id
+            where track.albumId in :albumIds and file.deleted = false
+              and (
+                track.ownerUserId = :userId
+                or (:sharedType is not null and file.spaceType = :sharedType)
+              )
+            order by track.albumId asc, track.discNumber asc, track.trackNumber asc, track.title asc
+            """)
+    List<MusicTrack> findVisibleTracksForAlbums(
+            @Param("userId") UUID userId,
+            @Param("sharedType") SpaceType sharedType,
+            @Param("albumIds") Collection<UUID> albumIds
+    );
+
     @Query(value = """
             select track from MusicTrack track
             join FileNode file on track.fileNodeId = file.id

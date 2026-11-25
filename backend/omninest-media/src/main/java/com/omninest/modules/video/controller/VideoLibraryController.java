@@ -38,6 +38,7 @@ import com.omninest.modules.video.dto.MovieDtos.SubtitleTrackDto;
 import com.omninest.modules.video.dto.MovieDtos.SubtitleUpdateRequest;
 import com.omninest.modules.video.dto.MovieDtos.SubtitleUploadRequest;
 import com.omninest.modules.video.dto.MovieDtos.VideoPosterUploadDto;
+import com.omninest.modules.video.dto.MovieDtos.VideoPreviewFramesDto;
 import com.omninest.modules.video.service.MediaPlaybackTokenService;
 import com.omninest.modules.video.service.MovieEngagementService;
 import com.omninest.modules.video.service.MovieLibraryService;
@@ -464,6 +465,34 @@ public class VideoLibraryController {
     @GetMapping("/api/v1/video/items/{videoItemId}/playback")
     ApiResponse<PlaybackPlanDto> playbackPlan(@PathVariable UUID videoItemId) {
         return ApiResponse.success(moviePlaybackService.playbackPlan(currentUserContext.requirePrincipal(), videoItemId));
+    }
+
+    @Operation(summary = "获取视频悬停预览关键帧清单", description = "返回用于悬停帧预览的时间点与带令牌抽帧地址")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
+    @GetMapping("/api/v1/video/items/{videoItemId}/preview-frames")
+    ApiResponse<VideoPreviewFramesDto> itemPreviewFrames(
+            @PathVariable UUID videoItemId,
+            @RequestParam(defaultValue = "6") int count
+    ) {
+        return ApiResponse.success(moviePlaybackService.previewFrames(
+                currentUserContext.requireCurrentUserId(),
+                videoItemId,
+                count
+        ));
+    }
+
+    @Operation(summary = "获取剧集悬停预览关键帧清单", description = "按剧集代表分集返回用于悬停帧预览的时间点与带令牌抽帧地址")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
+    @GetMapping("/api/v1/video/series/{seriesId}/preview-frames")
+    ApiResponse<VideoPreviewFramesDto> seriesPreviewFrames(
+            @PathVariable UUID seriesId,
+            @RequestParam(defaultValue = "6") int count
+    ) {
+        return ApiResponse.success(moviePlaybackService.seriesPreviewFrames(
+                currentUserContext.requireCurrentUserId(),
+                seriesId,
+                count
+        ));
     }
 
     @Operation(summary = "更新播放进度", description = "更新指定视频的播放进度与观看历史；播放计划请按 GET 播放计划接口获取")

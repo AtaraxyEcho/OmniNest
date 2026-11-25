@@ -13,6 +13,7 @@ import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/pages/desktop_movie_detail_actions.dart';
 import 'package:omninest/app/desktop/pages/desktop_series_detail_actions.dart';
+import 'package:omninest/app/desktop/pages/desktop_series_detail_page.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
@@ -40,6 +41,8 @@ import 'package:omninest/features/files/application/media_import_queue_controlle
 import 'package:omninest/features/files/application/media_import_service.dart'
     show MediaImportBatchResult;
 import 'package:omninest/features/video/application/media_import_task_waiter.dart';
+import 'package:omninest/features/video/domain/series_play_target.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_collections.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 
 // 一个页面三个部分：浏览骨架、影院轮播、海报与轨道。三块合起来超过
@@ -107,7 +110,19 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   bool _matchMetadataAfterImport = true;
 
   @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _ensureDesktopMoviesTabData(ref, _tab);
+    });
+  }
+
+  void _onScroll() => _handleDesktopMoviesScroll(ref, _scroll, _tab);
+
+  @override
   void dispose() {
+    _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
   }
@@ -118,7 +133,9 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
     if (oldWidget.initialTab != widget.initialTab) {
       _tab = widget.initialTab;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _scroll.hasClients) {
+        if (!mounted) return;
+        _ensureDesktopMoviesTabData(ref, _tab);
+        if (_scroll.hasClients) {
           _scroll.jumpTo(0);
         }
       });
@@ -127,6 +144,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
 
   void _openTab(DesktopMoviesTab tab) {
     setState(() => _tab = tab);
+    _ensureDesktopMoviesTabData(ref, tab);
     if (_scroll.hasClients) {
       _scroll.animateTo(
         0,
@@ -420,24 +438,32 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
     final recentMovies = dashboard?.recentlyAdded ?? const <MovieVideoItem>[];
     final continueWatching =
         dashboard?.continueWatching ?? const <MovieContinueWatching>[];
-    final series = dashboard?.series ?? const <MovieSeries>[];
     final centerState = ref.watch(movieCenterControllerProvider);
     final center = centerState.asData?.value;
-    final movies =
+    final series = center?.tvSeries ?? const <MovieSeries>[];
+    final allMovies =
         center != null && center.movies.isNotEmpty
             ? center.movies
             : recentMovies;
+    final movies = allMovies
+        .where((item) => item.mediaType == 'MOVIE')
+        .toList(growable: false);
     final favorites = center?.favoriteItems ?? const <MovieVideoItem>[];
     final favoriteSeries = center?.favoriteSeries ?? const <MovieSeries>[];
     final history = center?.watchHistory ?? const <MovieWatchHistory>[];
     final anime = center?.animeSeries ?? const <MovieSeries>[];
     final watchlistItems = ref.watch(movieWatchlistProvider);
-    final featured =
-        recentMovies.where((item) => item.backdropUrl != null).take(3).toList();
-    final heroItems = featured.isEmpty ? movies.take(3).toList() : featured;
+    final heroItems = _buildDesktopHeroItems(
+      recentItems: recentMovies,
+      movies: movies,
+      series: series,
+      anime: anime,
+    );
     final initialLoading =
         (dashboard == null && dashboardState.isLoading) ||
         (center == null && centerState.isLoading);
+    final tabLoading =
+        !initialLoading && _isDesktopMoviesTabLoading(center, _tab);
     final activeTabCount = switch (_tab) {
       DesktopMoviesTab.continueWatching => continueWatching.length,
       DesktopMoviesTab.movies => movies.length,
@@ -446,7 +472,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       DesktopMoviesTab.favorites => favorites.length + favoriteSeries.length,
       DesktopMoviesTab.watchlist => watchlistItems.length,
       DesktopMoviesTab.history => history.length,
-      DesktopMoviesTab.forYou => movies.length,
+      DesktopMoviesTab.forYou => movies.length + series.length + anime.length,
     };
     final activeTabTitle = switch (_tab) {
       DesktopMoviesTab.continueWatching => l10n.desktopContinueWatching,
@@ -481,10 +507,14 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
             importAction: _importAction(context, l10n),
             // 占位符顺序为 {titleCount} titles · {continueCount} in progress，
             // v16 补齐 @placeholders 后参数顺序以文案为准，不能沿用旧顺序。
-            subtitle: l10n.moviesModuleSubtitle(
-              dashboard?.stats.movieCount ?? movies.length,
-              continueWatching.length,
-            ),
+            subtitle: l10n.moviesModuleSubtitle(() {
+              final statsTotal =
+                  dashboard != null
+                      ? dashboard.stats.movieCount + dashboard.stats.seriesCount
+                      : 0;
+              final loadedTotal = movies.length + series.length + anime.length;
+              return statsTotal > 0 ? statsTotal : loadedTotal;
+            }(), continueWatching.length),
           ),
         ),
         SliverToBoxAdapter(
@@ -492,7 +522,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _SortRow(sort: _sort, onSort: (v) => setState(() => _sort = v)),
-              if (initialLoading)
+              if (initialLoading || tabLoading)
                 _MoviesLoadingTracks(tab: _tab)
               else if (_tab == DesktopMoviesTab.forYou) ...[
                 if (continueWatching.isNotEmpty)
@@ -533,6 +563,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                       items: _sortedSeries(anime).take(10).toList(),
                     ),
                   ),
+                const _DesktopCollectionsSection(),
               ] else ...[
                 if (_tab == DesktopMoviesTab.movies ||
                     _tab == DesktopMoviesTab.series ||
@@ -554,46 +585,50 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                   DesktopSection(
                     eyebrow: l10n.desktopMoviesTitlesCount(activeTabCount),
                     title: activeTabTitle,
+                    actionLabel:
+                        _tab == DesktopMoviesTab.history && history.isNotEmpty
+                            ? l10n.videoClearHistory
+                            : null,
+                    onAction:
+                        _tab == DesktopMoviesTab.history && history.isNotEmpty
+                            ? () async {
+                              final snapshot = List<MovieWatchHistory>.of(
+                                history,
+                              );
+                              try {
+                                await ref
+                                    .read(
+                                      movieCenterControllerProvider.notifier,
+                                    )
+                                    .clearHistory();
+                                if (!context.mounted) {
+                                  return;
+                                }
+                                showDesktopToast(
+                                  context,
+                                  l10n.videoClearHistory,
+                                  kind: DesktopToastKind.success,
+                                  actionLabel: l10n.desktopUndo,
+                                  onAction:
+                                      () =>
+                                          unawaited(_restoreHistory(snapshot)),
+                                );
+                              } on Exception catch (error) {
+                                if (!context.mounted) {
+                                  return;
+                                }
+                                showDesktopToast(
+                                  context,
+                                  userFacingErrorText(error),
+                                  kind: DesktopToastKind.error,
+                                );
+                              }
+                            }
+                            : null,
                     child:
                         _tab == DesktopMoviesTab.continueWatching
                             ? _WideGrid(items: continueWatching)
-                            : _HistoryGrid(
-                              entries: history,
-                              onClear: () async {
-                                final snapshot = List<MovieWatchHistory>.of(
-                                  history,
-                                );
-                                try {
-                                  await ref
-                                      .read(
-                                        movieCenterControllerProvider.notifier,
-                                      )
-                                      .clearHistory();
-                                  if (!context.mounted) {
-                                    return;
-                                  }
-                                  showDesktopToast(
-                                    context,
-                                    l10n.videoClearHistory,
-                                    kind: DesktopToastKind.success,
-                                    actionLabel: l10n.desktopUndo,
-                                    onAction:
-                                        () => unawaited(
-                                          _restoreHistory(snapshot),
-                                        ),
-                                  );
-                                } on Exception catch (error) {
-                                  if (!context.mounted) {
-                                    return;
-                                  }
-                                  showDesktopToast(
-                                    context,
-                                    userFacingErrorText(error),
-                                    kind: DesktopToastKind.error,
-                                  );
-                                }
-                              },
-                            ),
+                            : _HistoryGrid(entries: history),
                   )
                 else
                   Padding(
@@ -637,6 +672,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
         if (!initialLoading && _tab == DesktopMoviesTab.anime)
           _SeriesSliverGrid(items: _sortedSeries(anime)),
         if (!initialLoading &&
+            !tabLoading &&
             !dashboardState.isLoading &&
             !centerState.isLoading &&
             _isEmptyTab(
@@ -676,98 +712,5 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
         kind: DesktopToastKind.error,
       );
     }
-  }
-}
-
-/// 分档空态（样例 `Movies.tsx:83` 的 `Empty size="lg"`）。
-class _MoviesEmpty extends StatelessWidget {
-  const _MoviesEmpty({required this.tab});
-
-  final DesktopMoviesTab tab;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final l10nIcons = switch (tab) {
-      DesktopMoviesTab.favorites => DesktopIcons.heart,
-      DesktopMoviesTab.watchlist => DesktopIcons.plus,
-      DesktopMoviesTab.history ||
-      DesktopMoviesTab.continueWatching => DesktopIcons.history,
-      DesktopMoviesTab.anime => DesktopIcons.sparkle,
-      _ => DesktopIcons.film,
-    };
-    final title = switch (tab) {
-      DesktopMoviesTab.favorites => l10n.desktopMoviesEmptyFavoritesTitle,
-      DesktopMoviesTab.watchlist => l10n.desktopMoviesEmptyWatchlistTitle,
-      DesktopMoviesTab.series => l10n.desktopMoviesEmptySeriesTitle,
-      DesktopMoviesTab.anime => l10n.desktopMoviesEmptyAnimeTitle,
-      DesktopMoviesTab.history ||
-      DesktopMoviesTab.continueWatching => l10n.desktopMoviesEmptyHistoryTitle,
-      _ => l10n.libraryNoMovies,
-    };
-    final body = switch (tab) {
-      DesktopMoviesTab.favorites => l10n.desktopMoviesEmptyFavoritesBody,
-      DesktopMoviesTab.watchlist => l10n.desktopMoviesEmptyWatchlistBody,
-      DesktopMoviesTab.series => l10n.desktopMoviesEmptySeriesBody,
-      DesktopMoviesTab.anime => l10n.desktopMoviesEmptyAnimeBody,
-      DesktopMoviesTab.history ||
-      DesktopMoviesTab.continueWatching => l10n.desktopMoviesEmptyHistoryBody,
-      _ => l10n.desktopMoviesEmptyLibraryBody,
-    };
-    return DesktopEmpty(
-      icon: l10nIcons,
-      message: title,
-      description: body,
-      large: true,
-    );
-  }
-}
-
-enum _MoviesSort { recent, rating, year }
-
-class _Head extends StatelessWidget {
-  const _Head({
-    required this.tab,
-    required this.onChanged,
-    required this.importAction,
-    required this.subtitle,
-  });
-
-  final DesktopMoviesTab tab;
-  final ValueChanged<DesktopMoviesTab> onChanged;
-  final Widget importAction;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return DesktopPageHead(
-      eyebrow: subtitle.toUpperCase(),
-      title: l10n.moduleMoviesTitle,
-      sticky: true,
-      actionsRightAlignedWhenWrapped: true,
-      actions: [
-        importAction,
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DesktopSeg<DesktopMoviesTab>(
-            options: desktopMoviesSegTabs,
-            value: tab,
-            labelOf:
-                (value) => switch (value) {
-                  DesktopMoviesTab.forYou => l10n.desktopForYou,
-                  DesktopMoviesTab.movies => l10n.videoSectionFilms,
-                  DesktopMoviesTab.series => l10n.videoSectionSeries,
-                  DesktopMoviesTab.anime => l10n.videoSectionAnime,
-                  DesktopMoviesTab.favorites => l10n.photosTabFavorites,
-                  DesktopMoviesTab.watchlist => l10n.desktopWatchlist,
-                  DesktopMoviesTab.history => l10n.desktopHistory,
-                  DesktopMoviesTab.continueWatching => l10n.desktopForYou,
-                },
-            onChanged: onChanged,
-          ),
-        ),
-      ],
-    );
   }
 }

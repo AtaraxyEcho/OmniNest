@@ -376,19 +376,6 @@ extension FileBrowserSelectionActions on FileBrowserController {
     });
   }
 
-  /// 复制文件到目标目录（null 表示根目录）。
-  Future<void> copyFile(FileNode file, String? targetParentId) async {
-    registerFileEcho([file.id]);
-    await _runAction(FileOperation.copy, () async {
-      await _repository.copyFile(
-        fileId: file.id,
-        targetParentId: targetParentId,
-      );
-      _clearSelection();
-      await refreshFileNodesForCurrentSection();
-    });
-  }
-
   /// 恢复历史版本为当前内容。
   Future<void> restoreFileVersion(FileNode file, String versionId) async {
     await _runAction(FileOperation.restoreVersion, () async {

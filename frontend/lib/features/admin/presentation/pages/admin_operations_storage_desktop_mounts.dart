@@ -299,10 +299,7 @@ class _DesktopTrustedMountRow extends StatelessWidget {
                       style: DesktopType.rowTitle(skin.text),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      mount.mountKey,
-                      style: DesktopType.mono(skin.text3),
-                    ),
+                    Text(mount.mountKey, style: DesktopType.mono(skin.text3)),
                   ],
                 ),
               ),

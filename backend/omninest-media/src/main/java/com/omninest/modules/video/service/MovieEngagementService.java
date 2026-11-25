@@ -243,7 +243,9 @@ public class MovieEngagementService {
                                     h.isCompleted(),
                                     h.getPlayedAt(),
                                     item.mediaType(),
-                                    item.seriesId()
+                                    item.seriesId(),
+                                    item.seasonNumber(),
+                                    item.episodeNumber()
                             );
                         })
                         .stream())

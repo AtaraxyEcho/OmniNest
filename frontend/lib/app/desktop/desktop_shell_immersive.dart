@@ -63,8 +63,8 @@ class _DesktopImmersiveCanvas extends ConsumerWidget {
           Positioned(
             top: 0,
             left: isMacOS ? 80 : 0,
-            right: isMacOS ? 0 : 148,
-            height: 14,
+            right: 0,
+            height: 12,
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onPanStart:
@@ -72,6 +72,11 @@ class _DesktopImmersiveCanvas extends ConsumerWidget {
                       ref
                           .read(windowChromeControllerProvider.notifier)
                           .startDragging(),
+              onDoubleTap:
+                  () =>
+                      ref
+                          .read(windowChromeControllerProvider.notifier)
+                          .toggleMaximize(),
               child: const SizedBox.expand(),
             ),
           ),
@@ -121,8 +126,11 @@ class _AmbientLayer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
     final poolColor = _resolvePoolColor(ref);
-    final primaryAlpha = skin.isDark ? 0.17 : 0.22;
-    final counterAlpha = skin.isDark ? 0.07 : 0.16;
+    // 跟随 AnimatedTheme 中的 skin.ambientOpacity (1.0 -> 0.55) 连续过渡深浅光池强度，
+    // 避免主题切换跨越 t=0.5 时在 1 帧内突跳。
+    final lightBlend = skin.lightProgress;
+    final primaryAlpha = ui.lerpDouble(0.17, 0.22, lightBlend)!;
+    final counterAlpha = ui.lerpDouble(0.07, 0.16, lightBlend)!;
 
     return ExcludeSemantics(
       child: IgnorePointer(
@@ -134,39 +142,14 @@ class _AmbientLayer extends ConsumerWidget {
             curve: Curves.ease,
             builder: (context, animatedColor, _) {
               final resolved = animatedColor ?? poolColor;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  // 全屏绘制双光池，避免小矩形边界硬裁切产生浅色背景水平分层线。
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(0.72, -0.88),
-                        radius: 1.05,
-                        colors: [
-                          resolved.withValues(alpha: primaryAlpha),
-                          resolved.withValues(alpha: primaryAlpha * 0.35),
-                          resolved.withValues(alpha: 0),
-                        ],
-                        stops: const [0.0, 0.42, 1.0],
-                      ),
-                    ),
-                  ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(-0.82, 0.92),
-                        radius: 0.95,
-                        colors: [
-                          skin.warm.withValues(alpha: counterAlpha),
-                          skin.warm.withValues(alpha: counterAlpha * 0.32),
-                          skin.warm.withValues(alpha: 0),
-                        ],
-                        stops: const [0.0, 0.45, 1.0],
-                      ),
-                    ),
-                  ),
-                ],
+              return CustomPaint(
+                painter: _QuietAmbientPainter(
+                  primaryColor: resolved,
+                  primaryAlpha: primaryAlpha,
+                  warmColor: skin.warm,
+                  counterAlpha: counterAlpha,
+                ),
+                child: const SizedBox.expand(),
               );
             },
           ),
@@ -176,11 +159,112 @@ class _AmbientLayer extends ConsumerWidget {
   }
 }
 
-/// 页面入场（样例 `quiet.css:39-40` `.route`）：淡入 + 轻微 6px 上浮。
-/// 顶层 6 个工作区主分支之间切换由 `_DesktopBranchTransitionContainer` 同步承载
-/// 退场淡出 + 入场上升，此处避免重复叠动画；其余路由（管理台/设置/二级详情页）
-/// 统一由本组件承载平滑入场。
-class _RouteEnter extends StatefulWidget {
+/// 按样例 `quiet.css:15-17, 184, 187-188` 精确复现角部双椭圆光池：
+/// - 在全窗画布上绘制，避免子矩形边界裁切出水平分层线；
+/// - 使用 `farthest-corner` 椭圆衰减半径 (`66%` / `68%`) 与视口外中心偏移，
+///   消除正圆过大引起的屏幕中央交叠及浅/深色背景圆环色带。
+class _QuietAmbientPainter extends CustomPainter {
+  const _QuietAmbientPainter({
+    required this.primaryColor,
+    required this.primaryAlpha,
+    required this.warmColor,
+    required this.counterAlpha,
+  });
+
+  final Color primaryColor;
+  final double primaryAlpha;
+  final Color warmColor;
+  final double counterAlpha;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
+
+    // 右上主光池：`width: min(900px, 75vw); height: 640px; right: -120px; top: -260px`
+    // CSS `radial-gradient(ellipse, ..., transparent 66%)` 归零半轴 = 半宽高 * sqrt(2) * 0.66。
+    const primaryScale = math.sqrt2 * 0.66 * 0.5;
+    final primaryBoxW = math.min(900.0, size.width * 0.75);
+    const primaryBoxH = 640.0;
+    _drawEllipticalPool(
+      canvas,
+      cx: size.width + 120.0 - primaryBoxW * 0.5,
+      cy: -260.0 + primaryBoxH * 0.5,
+      rx: primaryBoxW * primaryScale,
+      ry: primaryBoxH * primaryScale,
+      color: primaryColor,
+      alpha: primaryAlpha,
+    );
+
+    // 左下暖平衡光池：`width: min(760px, 60vw); height: 560px; left: -200px; bottom: -280px`
+    // CSS `radial-gradient(ellipse, var(--warm), transparent 68%)` 归零半轴 = 半宽高 * sqrt(2) * 0.68。
+    const counterScale = math.sqrt2 * 0.68 * 0.5;
+    final counterBoxW = math.min(760.0, size.width * 0.60);
+    const counterBoxH = 560.0;
+    _drawEllipticalPool(
+      canvas,
+      cx: -200.0 + counterBoxW * 0.5,
+      cy: size.height + 280.0 - counterBoxH * 0.5,
+      rx: counterBoxW * counterScale,
+      ry: counterBoxH * counterScale,
+      color: warmColor,
+      alpha: counterAlpha,
+    );
+  }
+
+  static void _drawEllipticalPool(
+    Canvas canvas, {
+    required double cx,
+    required double cy,
+    required double rx,
+    required double ry,
+    required Color color,
+    required double alpha,
+  }) {
+    if (rx <= 1.0 || ry <= 1.0 || alpha <= 0.001) {
+      return;
+    }
+    final colors = <Color>[
+      color.withValues(alpha: alpha),
+      color.withValues(alpha: alpha * 0.72),
+      color.withValues(alpha: alpha * 0.42),
+      color.withValues(alpha: alpha * 0.16),
+      color.withValues(alpha: 0),
+    ];
+    const stops = <double>[0.0, 0.28, 0.56, 0.80, 1.0];
+    final paint =
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset.zero,
+            rx,
+            colors,
+            stops,
+            TileMode.clamp,
+          );
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.scale(1.0, ry / rx);
+    canvas.drawCircle(Offset.zero, rx * 1.02, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _QuietAmbientPainter oldDelegate) {
+    return primaryColor != oldDelegate.primaryColor ||
+        (primaryAlpha - oldDelegate.primaryAlpha).abs() > 0.0005 ||
+        warmColor != oldDelegate.warmColor ||
+        (counterAlpha - oldDelegate.counterAlpha).abs() > 0.0005;
+  }
+}
+
+/// 桌面工作区路由容器壳层。
+///
+/// 工作区各模块与详情页的交叉淡入淡出已统一由 `router.dart` 中的
+/// `_desktopWorkspaceTransitionPage` 与 `_DesktopBranchTransitionContainer`
+/// 在 `Navigator` 层同步驱动进场与退场，避免在此处再叠加一层 `Opacity(0→1)`
+/// 把退场旧页和进场新页一起闪黑。
+class _RouteEnter extends StatelessWidget {
   const _RouteEnter({
     required this.path,
     required this.child,
@@ -192,83 +276,12 @@ class _RouteEnter extends StatefulWidget {
   final bool suppressEnter;
 
   @override
-  State<_RouteEnter> createState() => _RouteEnterState();
-}
-
-class _RouteEnterState extends State<_RouteEnter>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: DesktopMotion.routeFade,
-    value: 1,
-  );
-  late final CurvedAnimation _curved = CurvedAnimation(
-    parent: _controller,
-    curve: DesktopMotion.ease,
-  );
-  int _routeEpoch = 0;
-
-  static int? _indexedBranchOf(String location) {
-    final p = Uri.tryParse(location)?.path ?? location.split('?').first;
-    if (p == '/' || p == '/portal') return 0;
-    if (p == '/movies' || p.startsWith('/movies/')) return 1;
-    if (p == '/photos' || p.startsWith('/photos/')) return 2;
-    if (p == '/music' || p.startsWith('/music/')) return 3;
-    if (p == '/reader' || p.startsWith('/reader/')) return 4;
-    if (p == '/files' || p.startsWith('/files/')) return 5;
-    return null;
-  }
-
-  @override
-  void didUpdateWidget(_RouteEnter oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.path == widget.path) {
-      return;
-    }
-    final oldBranch = _indexedBranchOf(oldWidget.path);
-    final newBranch = _indexedBranchOf(widget.path);
-    final switchedBetweenBranches =
-        oldBranch != null && newBranch != null && oldBranch != newBranch;
-    if (!switchedBetweenBranches) {
-      _routeEpoch++;
-    }
-    if (widget.suppressEnter ||
-        switchedBetweenBranches ||
-        (MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
-      _controller.value = 1;
-      return;
-    }
-    _controller.forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _curved.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return DesktopRouteContainer(
-      path: widget.path,
+      path: path,
       child: DesktopRouteEpochScope(
-        epoch: _routeEpoch,
-        child: AnimatedBuilder(
-          animation: _curved,
-          child: RepaintBoundary(child: widget.child),
-          builder: (context, child) {
-            final t = _curved.value.clamp(0.0, 1.0);
-            return Opacity(
-              opacity: t,
-              alwaysIncludeSemantics: true,
-              child: Transform.translate(
-                offset: Offset(0, (1 - t) * 5.0),
-                child: child,
-              ),
-            );
-          },
-        ),
+        epoch: 0,
+        child: RepaintBoundary(child: child),
       ),
     );
   }

@@ -31,6 +31,7 @@ export 'package:omninest/features/video/application/movie_providers.dart'
         seriesFavoriteProvider,
         seriesPlayIntentProvider,
         videoFavoriteStatusProvider;
+export 'package:omninest/features/video/domain/movie_detail_routes.dart';
 export 'package:omninest/features/video/domain/movie_library_models.dart'
     show MovieWatchHistory;
 export 'package:omninest/features/video/domain/movie_management_models.dart'

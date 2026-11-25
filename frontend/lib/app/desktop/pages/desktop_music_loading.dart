@@ -11,8 +11,11 @@ class _MusicLoadingSkeleton extends StatelessWidget {
     return switch (tab) {
       DesktopMusicTab.home => const _MusicHomeSkeleton(),
       DesktopMusicTab.tracks ||
-      DesktopMusicTab.favorites => const _MusicTracksSkeleton(),
+      DesktopMusicTab.favorites ||
+      DesktopMusicTab.history ||
+      DesktopMusicTab.daily => const _MusicTracksSkeleton(),
       DesktopMusicTab.albums ||
+      DesktopMusicTab.artists ||
       DesktopMusicTab.playlists => const _MusicGridSkeleton(),
     };
   }
@@ -146,6 +149,47 @@ class _MusicGridSkeleton extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// 首页“接下来播放”前五条队列行（无待播条目时展示紧凑空态占位）。
+class _QueueRows extends StatelessWidget {
+  const _QueueRows({required this.state, required this.onPlayAt});
+
+  final MusicCenterState? state;
+  final ValueChanged<int> onPlayAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = state?.playbackItems.take(5).toList() ?? const [];
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _TrackHead(),
+        if (items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: DesktopEmpty(
+              small: true,
+              icon: DesktopIcons.queue,
+              message: l10n.desktopMusicEmptyQueue,
+              description: l10n.desktopMusicEmptyQueueHint,
+            ),
+          )
+        else
+          for (var i = 0; i < items.length; i++)
+            _TrackRow(
+              index: i,
+              track: items[i].track,
+              current: items[i].playableKey == state?.currentItem?.playableKey,
+              playing: state?.isPlaying ?? false,
+              onPlay: (_) => onPlayAt(i),
+            ),
+        const SizedBox(height: 8),
+        Divider(height: 1, color: DesktopSkin.of(context).line),
+      ],
     );
   }
 }

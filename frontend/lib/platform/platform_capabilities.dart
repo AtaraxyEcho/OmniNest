@@ -39,7 +39,7 @@ class PlatformCapabilities {
 
   final bool supportsSystemTray;
 
-  /// 是否支持把文件拖放进窗口（`desktop_drop` 仅覆盖桌面原生端）。
+  /// 是否支持把文件拖放进窗口（Web 使用 Blob 流，原生端使用本地路径）。
   final bool supportsDragAndDropUpload;
 
   /// 是否存在可用的全屏切换入口。
@@ -87,7 +87,7 @@ class PlatformCapabilities {
       supportsSystemTray: false,
       supportsHoverPointer: !hostIsTouch,
       supportsPhysicalKeyboard: !hostIsTouch,
-      supportsDragAndDropUpload: false,
+      supportsDragAndDropUpload: true,
       supportsFullscreenToggle: true,
       supportsPictureInPicture: false,
       supportsVolumeKeyPageTurn: false,

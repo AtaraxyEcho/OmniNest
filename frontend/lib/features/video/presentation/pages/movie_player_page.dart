@@ -745,7 +745,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
               ),
             if (_autoplayNextEpisode case final next?)
               MoviePlayerAutoplayNotice(
-                episodeTitle: next.title,
+                episodeTitle: next.cleanEpisodeTitle ?? next.title,
                 secondsLeft: _autoplaySecondsLeft,
                 onPlayNow: _playNextEpisodeNow,
                 onCancel: _cancelEpisodeAutoplay,

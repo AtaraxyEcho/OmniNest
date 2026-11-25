@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.omninest.common.cache.ReadThroughCache;
+import com.omninest.common.sync.SyncAction;
+import com.omninest.common.sync.SyncScope;
 import com.omninest.modules.video.domain.MediaMovie;
 import com.omninest.modules.video.domain.MediaTvEpisode;
 import com.omninest.modules.video.domain.MediaTvSeason;
@@ -20,6 +22,7 @@ import com.omninest.modules.video.dto.MovieDtos.CastMemberDto;
 import com.omninest.modules.video.dto.MovieDtos.CrewMemberDto;
 import com.omninest.modules.video.dto.MovieDtos.ScrapeCandidateDto;
 import com.omninest.modules.video.event.MediaScrapeRequestedEvent;
+import com.omninest.modules.video.event.VideoProbeEvent;
 import com.omninest.modules.video.repository.MediaMovieRepository;
 import com.omninest.modules.video.repository.MediaTvEpisodeRepository;
 import com.omninest.modules.video.repository.MediaTvSeasonRepository;
@@ -37,6 +40,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.mockito.ArgumentCaptor;
@@ -308,7 +312,97 @@ class MovieScrapeExecutionServiceTest {
         assertThat(profileFileNames).anySatisfy(name ->
                 assertThat(name).matches("[0-9a-f]{8}_演员二\\.jpg"));
         verify(derivedAssetStorageService, times(3)).storeRemote(any(DerivedAssetRequest.class));
+        verify(syncEventService).record(
+                eq(OWNER_ID),
+                eq(SyncScope.VIDEO),
+                eq("VIDEO_SERIES"),
+                eq(SERIES_ID.toString()),
+                eq(SyncAction.UPDATED),
+                any(),
+                any()
+        );
         assertThat(item.getMetadataStatus()).isEqualTo("MATCHED");
+    }
+
+    @Test
+    void reloadsLatestVideoItemBeforeCompletionAndPublishesVideoProbeEventById() {
+        when(configService.metadataProvidersEnabled()).thenReturn(true);
+        MediaVideoItem initial = pendingItem();
+        initial.setVersion(1L);
+        MediaVideoItem refreshed = pendingItem();
+        refreshed.setVersion(3L);
+        when(videoItemRepository.findByFileNodeId(FILE_ID)).thenReturn(Optional.of(initial));
+        when(videoItemRepository.findById(initial.getId()))
+                .thenReturn(Optional.of(initial))
+                .thenReturn(Optional.of(refreshed));
+        when(videoItemRepository.save(any(MediaVideoItem.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(provider.providerName()).thenReturn("TMDB");
+        ScrapeCandidateDto candidate = new ScrapeCandidateDto(
+                "TMDB", "12345", "Inception", null, null, 2010, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null
+        );
+        when(provider.search(new FileNameGuess("Inception", 2010, null, null))).thenReturn(List.of(candidate));
+        when(movieRepository.findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(any(), eq(OWNER_ID)))
+                .thenReturn(Optional.empty());
+        when(movieRepository.save(any(MediaMovie.class))).thenAnswer(invocation -> {
+            MediaMovie m = invocation.getArgument(0);
+            if (m.getId() == null) {
+                m.setId(UUID.randomUUID());
+            }
+            return m;
+        });
+        when(contentAssetService.syncPrimaryMovieAssets(any(), eq(OWNER_ID), eq(candidate)))
+                .thenReturn(new ContentAssetService.MovieAssetResult(null, null));
+
+        executionService.execute(event("Inception", 2010));
+
+        verify(videoItemRepository).save(refreshed);
+        assertThat(refreshed.getMetadataStatus()).isEqualTo("MATCHED");
+        ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(applicationEventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue()).isEqualTo(new VideoProbeEvent(refreshed.getId()));
+    }
+
+    @Test
+    void recoversWhenSeasonInsertHitsUniqueConstraint() {
+        when(configService.metadataProvidersEnabled()).thenReturn(true);
+        MediaVideoItem item = pendingEpisodeItem();
+        item.setSeasonNumber(2);
+        when(videoItemRepository.findByFileNodeId(FILE_ID)).thenReturn(Optional.of(item));
+        when(provider.providerName()).thenReturn("TMDB");
+        ScrapeCandidateDto candidate = new ScrapeCandidateDto(
+                "TMDB", "209867", "葬送的芙莉莲", null, null, 2023, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null
+        );
+        when(provider.search(new FileNameGuess("葬送的芙莉莲", 2023, null, null))).thenReturn(List.of(candidate));
+        when(tvSeriesRepository.findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(209867, OWNER_ID))
+                .thenReturn(Optional.empty());
+        when(tvSeriesRepository.save(any(MediaTvSeries.class))).thenAnswer(invocation -> {
+            MediaTvSeries s = invocation.getArgument(0);
+            if (s.getId() == null) {
+                s.setId(SERIES_ID);
+            }
+            return s;
+        });
+        when(contentAssetService.syncPrimarySeriesAssets(any(), any(), eq(candidate)))
+                .thenReturn(new ContentAssetService.SeriesAssetResult(null, null));
+        MediaTvSeason concurrentSeason = new MediaTvSeason();
+        concurrentSeason.setId(UUID.fromString("80000000-0000-0000-0000-000000000002"));
+        concurrentSeason.setOwnerUserId(OWNER_ID);
+        concurrentSeason.setSeriesId(SERIES_ID);
+        concurrentSeason.setSeasonNumber(2);
+        when(tvSeasonRepository.findByOwnerUserIdAndSeriesIdAndSeasonNumber(OWNER_ID, SERIES_ID, 2))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(concurrentSeason));
+        when(tvSeasonRepository.save(any(MediaTvSeason.class)))
+                .thenThrow(new DataIntegrityViolationException("uniq_media_tv_seasons_series_number"))
+                .thenReturn(concurrentSeason);
+        when(episodeRepository.save(any(MediaTvEpisode.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        executionService.execute(event("葬送的芙莉莲", 2023));
+
+        assertThat(item.getSeasonId()).isEqualTo(concurrentSeason.getId());
     }
 
     private MediaScrapeRequestedEvent event(String title, Integer year) {

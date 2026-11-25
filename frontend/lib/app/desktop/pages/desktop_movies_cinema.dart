@@ -367,14 +367,14 @@ class _CinemaShade extends StatelessWidget {
   }
 }
 
-class _CinemaCopy extends StatelessWidget {
+class _CinemaCopy extends ConsumerWidget {
   const _CinemaCopy({required this.item, this.progress, super.key});
 
   final MovieVideoItem item;
   final MovieContinueWatching? progress;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final meta = _metaLine(item);
     final progressItem = progress;
@@ -472,11 +472,7 @@ class _CinemaCopy extends StatelessWidget {
                   icon: DesktopIcons.play,
                   variant: DesktopButtonVariant.primary,
                   large: true,
-                  onPressed:
-                      () => desktopPush(
-                        context,
-                        DesktopRoutes.moviePlay(item.id),
-                      ),
+                  onPressed: () => unawaited(_playHeroItem(context, ref, item)),
                 ),
                 const SizedBox(width: 10),
                 DesktopButton(
@@ -484,11 +480,7 @@ class _CinemaCopy extends StatelessWidget {
                   icon: DesktopIcons.info,
                   variant: DesktopButtonVariant.glass,
                   large: true,
-                  onPressed:
-                      () => desktopPush(
-                        context,
-                        DesktopRoutes.movieDetail(item.id),
-                      ),
+                  onPressed: () => desktopPush(context, movieDetailRoute(item)),
                 ),
               ],
             ),
@@ -536,6 +528,38 @@ String _resolutionLabel(MovieVideoItem item) {
     return '1080p';
   }
   return item.videoCodec?.toUpperCase() ?? 'HD';
+}
+
+Future<void> _playHeroItem(
+  BuildContext context,
+  WidgetRef ref,
+  MovieVideoItem item,
+) async {
+  if (item.id.isNotEmpty) {
+    desktopPush(context, DesktopRoutes.moviePlay(item.id));
+    return;
+  }
+  final seriesId = item.seriesId;
+  if (seriesId == null || seriesId.isEmpty) {
+    return;
+  }
+  try {
+    final episodes = await ref.read(
+      movieSeriesEpisodesProvider(seriesId).future,
+    );
+    if (!context.mounted) return;
+    if (episodes.isNotEmpty) {
+      final first = episodes.firstWhere(
+        (ep) => ep.available,
+        orElse: () => episodes.first,
+      );
+      desktopPush(context, DesktopRoutes.moviePlay(first.id));
+      return;
+    }
+  } on Exception {
+    if (!context.mounted) return;
+  }
+  desktopPush(context, movieSeriesDetailRoute(seriesId));
 }
 
 /// 样例 `desktop.css:310`：`.cin-slide.on .kb` 从 `scale(1.02)` 推到

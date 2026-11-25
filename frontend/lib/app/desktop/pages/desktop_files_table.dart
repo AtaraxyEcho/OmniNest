@@ -209,8 +209,8 @@ class _FilesToolbar extends StatelessWidget {
     );
   }
 
-  /// 样例 `Files.tsx:334` 的 5 颗 chip：All / Folders / Documents / Images /
-  /// Media。`folders` 只在桌面出现，其余四项复用既有的服务端分类值。
+  /// `folders` 只在桌面出现；音视频共用 Media 语义，但分别透传后端分类值，
+  /// 避免音频只能依赖客户端 MIME 过滤而漏掉未加载的分页内容。
   List<(FileBrowserFileCategory, String)> _filterOptions(
     AppLocalizations l10n,
   ) => [
@@ -219,6 +219,7 @@ class _FilesToolbar extends StatelessWidget {
     (FileBrowserFileCategory.document, l10n.desktopFilesFilterDocuments),
     (FileBrowserFileCategory.image, l10n.desktopFilesFilterImages),
     (FileBrowserFileCategory.video, l10n.desktopFilesFilterMedia),
+    (FileBrowserFileCategory.audio, l10n.filesCategoryAudio),
   ];
 
   bool _isActiveFilter(
@@ -750,10 +751,14 @@ class _FileTableHead extends StatelessWidget {
           : SizedBox(width: width, child: aligned);
     }
 
-    // 吸顶由 [_StickyFileTableHead] 提供：表头钉在列表视口顶部，行从它下方
-    // 滑过，模糊层才有可见对象，也才需要这层 70% 底色把穿透的字压下去。
+    // 吸顶表头：深色沿用 70% 底色加局部磨砂，浅色对齐样例 `polish.css:524, 552`
+    // 使用 `.fx-main .f-head` 柔白磨砂面 `rgba(247,249,246,.92)` 与底线分隔，消除暖米灰横条。
+    final radius =
+        skin.isDark
+            ? BorderRadius.circular(DesktopMetrics.radiusButton)
+            : BorderRadius.zero;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(DesktopMetrics.radiusButton),
+      borderRadius: radius,
       child: BackdropFilter.grouped(
         filterConfig: ImageFilterConfig(
           desktopGlassFilter(blur: 14, saturation: 1),
@@ -762,8 +767,15 @@ class _FileTableHead extends StatelessWidget {
           height: _StickyFileTableHead.headHeight,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: skin.bg.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(DesktopMetrics.radiusButton),
+            color:
+                skin.isDark
+                    ? skin.bg.withValues(alpha: 0.7)
+                    : DesktopPalette.filesHeadSurfaceLight,
+            borderRadius: radius,
+            border:
+                skin.isDark
+                    ? null
+                    : Border(bottom: BorderSide(color: skin.line2)),
           ),
           child: Row(
             children: [

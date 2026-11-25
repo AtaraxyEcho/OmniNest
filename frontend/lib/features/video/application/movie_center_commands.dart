@@ -2,6 +2,16 @@ part of 'movie_controller.dart';
 
 /// 影视中心的查询条件与条目、收藏、合集命令段；状态与加载留在主文件。
 extension MovieCenterCommands on MovieCenterController {
+  /// 桌面 For you 的合集入口只加载合集，不切换影视中心的当前分区。
+  Future<void> loadCollections() => _loadSection(MovieSection.collections);
+
+  /// 桌面端按需懒加载指定分区，不切换移动端影视中心当前分区。
+  Future<void> ensureSectionLoaded(MovieSection section) =>
+      _loadSection(section);
+
+  /// 桌面端独立加载下一页电影，不依赖移动端当前所处分区枚举。
+  Future<void> loadMoreMovies() => _loadPage(movies: true);
+
   void selectSection(MovieSection section) {
     _searchDebounce?.cancel();
     _searchKeyword = '';
@@ -201,12 +211,76 @@ extension MovieCenterCommands on MovieCenterController {
     }
   }
 
-  /// 仅刷新影视任务状态，不重载媒体列表或播放器数据。
+  /// 严格刷新实时事件涉及的影视数据并保留当前视图状态（并发实时事件单飞合并并在尾部补齐一次）。
+  Future<void> refreshForRealtime() async {
+    final active = _realtimeRefreshInFlight;
+    if (active != null) {
+      _realtimeRefreshPending = true;
+      return active;
+    }
+    final loop = _drainRealtimeRefresh();
+    _realtimeRefreshInFlight = loop;
+    try {
+      await loop;
+    } finally {
+      if (identical(_realtimeRefreshInFlight, loop)) {
+        _realtimeRefreshInFlight = null;
+      }
+    }
+  }
+
+  Future<void> _drainRealtimeRefresh() async {
+    do {
+      _realtimeRefreshPending = false;
+      final generation = ++_refreshGeneration;
+      _moviePageGeneration++;
+      _episodePageGeneration++;
+      final current = centerState.asData?.value;
+      final next = await _loadState();
+      if (!centerRef.mounted || generation != _refreshGeneration) {
+        return;
+      }
+      if (next.errorMessage != null) {
+        throw StateError(next.errorMessage!);
+      }
+      _applyRefreshedState(current, next);
+      // 分区同样以回写时刻的实况为准：await 期间页面可能已切栏。
+      final liveSection =
+          centerState.asData?.value.section ??
+          _pendingSection ??
+          current?.section ??
+          MovieSection.movies;
+      await _loadSection(liveSection, force: true);
+    } while (_realtimeRefreshPending && centerRef.mounted);
+  }
+
+  /// 仅刷新影视任务状态，不重载媒体列表或播放器数据（单飞合并并发调用）。
   Future<void> refreshTasksForRealtime() async {
-    final current = centerState.asData?.value;
-    if (current == null) return;
-    final tasks = await _api.tasks();
-    centerState = AsyncData(_liveOr(current).copyWith(tasks: tasks));
+    final active = _tasksRefreshInFlight;
+    if (active != null) {
+      _tasksRefreshPending = true;
+      return active;
+    }
+    final loop = _drainTasksRefresh();
+    _tasksRefreshInFlight = loop;
+    try {
+      await loop;
+    } finally {
+      if (identical(_tasksRefreshInFlight, loop)) {
+        _tasksRefreshInFlight = null;
+      }
+    }
+  }
+
+  Future<void> _drainTasksRefresh() async {
+    do {
+      _tasksRefreshPending = false;
+      final current = centerState.asData?.value;
+      if (current == null || !centerRef.mounted) return;
+      final tasks = await _api.tasks();
+      if (!centerRef.mounted) return;
+      centerState = AsyncData(_liveOr(current).copyWith(tasks: tasks));
+    } while (_tasksRefreshPending && centerRef.mounted);
   }
 
   Future<void> toggleFavorite(
@@ -561,6 +635,24 @@ extension MovieCenterCommands on MovieCenterController {
       _setError(userFacingErrorText(e));
       rethrow;
     }
+  }
+}
+
+/// 库源策略更新复用来源元数据，避免桌面卡片直接调用网络层。
+extension VideoLibrarySourcePolicyActions on VideoLibrarySourceActions {
+  Future<void> updateImportPolicy({
+    required VideoLibrarySource source,
+    required String importPolicy,
+  }) async {
+    await _api.updateLibrarySource(
+      sourceId: source.id,
+      name: source.name,
+      relativeRoot: source.relativeRoot,
+      libraryType: source.libraryType,
+      enabled: source.enabled,
+      importPolicy: importPolicy,
+    );
+    ref.invalidate(videoLibrarySourcesProvider);
   }
 }
 

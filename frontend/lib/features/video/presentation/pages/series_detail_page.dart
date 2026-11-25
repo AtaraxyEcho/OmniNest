@@ -8,12 +8,14 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/utils/route_exit.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_detail_action_controller.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 import 'package:omninest/features/video/domain/series_play_target.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
+import 'package:omninest/features/video/presentation/widgets/series_season_label.dart';
 import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
@@ -34,10 +36,7 @@ class SeriesDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(movieSeriesDetailProvider(seriesId));
     return detailAsync.when(
-      loading:
-          () => const _DarkScaffold(
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-          ),
+      loading: () => const _DarkScaffold(child: AppLoading()),
       error:
           (error, _) => _DarkScaffold(
             child: Center(

@@ -244,7 +244,8 @@ class _SeriesMatchCandidatesDialog extends ConsumerWidget {
             externalId: candidate.externalId,
           );
       if (!context.mounted) return;
-      ref.invalidate(seriesScrapeCandidatesProvider(series.id));
+      // 弹窗随即关闭且 candidate provider 为 autoDispose，此处不能再 invalidate，
+      // 否则会在提交刮削的同一秒多发一次无意义候选检索请求。
       ref.invalidate(movieSeriesDetailProvider(series.id));
       showDesktopToast(
         context,

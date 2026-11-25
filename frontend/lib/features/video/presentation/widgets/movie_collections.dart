@@ -5,7 +5,9 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
+import 'package:omninest/features/video/domain/movie_detail_routes.dart';
 import 'package:omninest/features/video/domain/movie_models.dart';
 import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_styles.dart';
@@ -310,6 +312,13 @@ Future<void> _showCollectionItems(
                                 itemBuilder: (context, index) {
                                   final item = items[index];
                                   return ListTile(
+                                    onTap: () {
+                                      final router = GoRouter.of(dialogContext);
+                                      Navigator.of(dialogContext).pop();
+                                      unawaited(
+                                        router.push(movieDetailRoute(item)),
+                                      );
+                                    },
                                     title: Text(item.title),
                                     subtitle: Text(item.year),
                                     trailing: IconButton(

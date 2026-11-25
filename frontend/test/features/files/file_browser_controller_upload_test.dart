@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:omninest/core/errors/app_exception.dart';
+import 'package:omninest/core/errors/error_codes.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/public_share.dart';
@@ -23,8 +24,11 @@ import 'package:omninest/features/tasks/domain/task_record.dart';
 
 part 'file_upload_test_paged_fakes.dart';
 part 'file_upload_test_repository_fakes.dart';
+part 'file_upload_test_capability_fakes.dart';
 
 void main() {
+  _registerNewFileCapabilityTests();
+
   test('paused upload resumes from next unfinished part', () async {
     final repository = _FakeFileRepository();
     final container = ProviderContainer.test(

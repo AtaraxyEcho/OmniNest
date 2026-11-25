@@ -600,6 +600,19 @@ class AdminOperationsApi {
     );
   }
 
+  Future<({String status, String? jobId})> startMediaScan(
+    String endpoint,
+  ) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(endpoint);
+    final data = parseData(response.data);
+    final status = data['status']?.toString().trim() ?? '';
+    final jobId = (data['id'] ?? data['jobId'])?.toString().trim();
+    return (
+      status: status,
+      jobId: jobId == null || jobId.isEmpty ? null : jobId,
+    );
+  }
+
   Future<AdminSystemLogPage> systemLogPage({
     required int page,
     required int size,

@@ -51,8 +51,12 @@ abstract interface class FileRepository {
 
   Future<FileNode> moveFile({required String fileId, required String parentId});
 
-  /// 复制文件节点到目标目录（null 表示根目录）。
-  Future<FileNode> copyFile({required String fileId, String? targetParentId});
+  /// 复制文件节点到目标目录（null 表示根目录）；可显式选择目标空间。
+  Future<FileNode> copyFile({
+    required String fileId,
+    String? targetParentId,
+    String? spaceType,
+  });
 
   /// 查询文件版本历史。
   Future<List<FileVersion>> listFileVersions(String fileId);
@@ -315,4 +319,17 @@ abstract interface class FileRepository {
 
   /// 获取共享空间使用情况
   Future<SharedSpaceUsage> getSharedSpaceUsage();
+}
+
+/// 重新处理能力独立声明，避免既有仅实现浏览能力的仓储替身被迫承担媒体动作。
+abstract interface class FileReprocessRepository {
+  Future<FileNode> reprocessFile(String fileId);
+}
+
+/// 定向分享转存能力独立声明，避免仅浏览文件的仓储替身承担分享写操作。
+abstract interface class FileShareTransferRepository {
+  Future<ShareTransferResult> transferShare({
+    required String shareId,
+    String? targetParentId,
+  });
 }

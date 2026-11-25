@@ -596,7 +596,7 @@ class _ComicDetailWrapperState extends ConsumerState<_ComicDetailWrapper> {
       }
     });
     if (manifest == null && monitor.asData?.value.refreshError == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const AppLoading();
     }
     if (manifest == null) {
       return AppErrorView(

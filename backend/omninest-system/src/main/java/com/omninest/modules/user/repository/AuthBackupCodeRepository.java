@@ -20,6 +20,12 @@ public interface AuthBackupCodeRepository extends JpaRepository<AuthBackupCode, 
     /** 查询用户所有未使用的备份码。 */
     List<AuthBackupCode> findByUserIdAndUsedAtIsNull(UUID userId);
 
+    /** 统计用户当前批次的备用码总数，包含已使用项。 */
+    long countByUserId(UUID userId);
+
+    /** 统计用户仍未使用的备用码数量。 */
+    long countByUserIdAndUsedAtIsNull(UUID userId);
+
     /**
      * 原子核销一枚备份码：并发请求只有一个能把 used_at 从 NULL 改为时间。
      *

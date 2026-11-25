@@ -152,7 +152,20 @@ void main() {
   });
 
   testWidgets('短简介不显示阅读更多', (tester) async {
-    await pumpDetail(tester);
+    const shortItem = MovieVideoItem(
+      id: 'v-1',
+      fileNodeId: 'f-1',
+      movieId: 'm-1',
+      mediaType: 'MOVIE',
+      title: 'Aperture',
+      metadataStatus: 'MATCHED',
+      nfoStatus: 'PRESENT',
+      updatedAt: null,
+      metadata: {},
+      posterUrl: 'https://example.test/aperture-poster.jpg',
+      overview: 'A short synopsis about returning to the coast.',
+    );
+    await pumpDetail(tester, item: shortItem);
     expect(find.text('Read more'), findsNothing);
   });
 
@@ -290,5 +303,27 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
+  });
+
+  testWidgets('规格卡片展示后端返回的库源名称与可见性', (tester) async {
+    await pumpDetail(
+      tester,
+      item: const MovieVideoItem(
+        id: 'v-1',
+        fileNodeId: 'f-1',
+        mediaType: 'MOVIE',
+        title: 'Aperture',
+        metadataStatus: 'MATCHED',
+        nfoStatus: 'PRESENT',
+        updatedAt: null,
+        metadata: {},
+        librarySourceName: 'Family Archive',
+        libraryVisibility: 'SELECTED',
+      ),
+    );
+
+    expect(find.text('Family Archive'), findsOneWidget);
+    expect(find.text('Selected users'), findsOneWidget);
+    expect(find.text('/Library/Movies'), findsNothing);
   });
 }

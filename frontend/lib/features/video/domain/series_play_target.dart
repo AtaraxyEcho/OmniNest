@@ -18,6 +18,7 @@ class SeriesPlayIntent {
     required this.kind,
     this.videoItemId,
     this.afterVideoItemId,
+    this.seasonNumber,
   });
 
   final SeriesPlayIntentKind kind;
@@ -27,6 +28,9 @@ class SeriesPlayIntent {
 
   /// nextEpisode 时的锚点分集 id（已看完）。
   final String? afterVideoItemId;
+
+  /// 目标或锚点分集所属季号，便于详情页直达对应季。
+  final int? seasonNumber;
 }
 
 /// 解析系列 PLAY 意图（不发起播放）。
@@ -44,6 +48,7 @@ SeriesPlayIntent resolveSeriesPlayIntent({
     return SeriesPlayIntent(
       kind: SeriesPlayIntentKind.resume,
       videoItemId: resume.id,
+      seasonNumber: resume.seasonNumber,
     );
   }
 
@@ -58,15 +63,67 @@ SeriesPlayIntent resolveSeriesPlayIntent({
     return SeriesPlayIntent(
       kind: SeriesPlayIntentKind.resume,
       videoItemId: latest.videoItemId,
+      seasonNumber: latest.seasonNumber,
     );
   }
   if (latest != null && latest.completed) {
     return SeriesPlayIntent(
       kind: SeriesPlayIntentKind.nextEpisode,
       afterVideoItemId: latest.videoItemId,
+      seasonNumber: latest.seasonNumber,
     );
   }
   return const SeriesPlayIntent(kind: SeriesPlayIntentKind.first);
+}
+
+/// 从数据库或刮削写入的季标题中剥离与「第 N 季 / Season N / SN / 特别篇」
+/// 重复的占位前缀，仅保留真正有区分度的副标题。
+String? extractSeriesSeasonSubtitle({
+  required int seasonNumber,
+  String? rawTitle,
+}) {
+  final trimmed = rawTitle?.trim() ?? '';
+  if (trimmed.isEmpty) {
+    return null;
+  }
+  if (seasonNumber == 0 &&
+      RegExp(
+        r'^(?:特别篇|特別篇|specials?|sp|ova|第\s*0+\s*季|season\s*0+|s0+)$',
+        caseSensitive: false,
+      ).hasMatch(trimmed)) {
+    return null;
+  }
+  final numPattern = '0*$seasonNumber';
+  final prefix = RegExp(
+    '^(?:第\\s*$numPattern\\s*季|season\\s*$numPattern|s$numPattern)'
+    r'(?:\s*[·:：\-—|/]\s*(.*))?$',
+    caseSensitive: false,
+  );
+  final match = prefix.firstMatch(trimmed);
+  if (match == null) {
+    return trimmed;
+  }
+  final rest = match.group(1)?.trim() ?? '';
+  return rest.isEmpty ? null : rest;
+}
+
+/// 解析详情页「剧集」栏目默认选中的季号：
+/// 显式参数 > 续播或当前意图季 > 正片首季（优先 > 0）> 列表中第一季。
+int resolveInitialSeriesSeasonNumber({
+  required List<MovieSeason> seasons,
+  int? preferredSeasonNumber,
+  int? resumeSeasonNumber,
+}) {
+  if (preferredSeasonNumber != null &&
+      seasons.any((s) => s.seasonNumber == preferredSeasonNumber)) {
+    return preferredSeasonNumber;
+  }
+  if (resumeSeasonNumber != null &&
+      seasons.any((s) => s.seasonNumber == resumeSeasonNumber)) {
+    return resumeSeasonNumber;
+  }
+  final regular = seasons.where((s) => s.seasonNumber > 0).firstOrNull;
+  return (regular ?? seasons.first).seasonNumber;
 }
 
 /// 在按季/集排序的分集列表中选出实际可播的 videoItemId。

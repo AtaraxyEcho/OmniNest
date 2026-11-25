@@ -131,10 +131,68 @@ GoRoute _desktopViewerRoute(
   );
 }
 
+/// 桌面工作区页面统一跨路由交叉淡入淡出过渡（用于 `ShellRoute` 内同级模块与详情页）。
+///
+/// 同时驱动 `animation`（新页淡入 + 10px 轻柔上浮 + 0.992→1.0 微缩放）与
+/// `secondaryAnimation`（旧页同步淡出 + 6px 上移退让），彻底消除 `NoTransitionPage`
+/// 造成的 0ms 硬切黑闪；退场期间自动屏蔽指针与语义，保持 Windows `ui::AXTree` 稳定。
+Page<void> _desktopWorkspaceTransitionPage(
+  BuildContext context,
+  LocalKey key,
+  Widget child,
+) {
+  return CustomTransitionPage<void>(
+    key: key,
+    transitionDuration: DesktopMotion.routeFade,
+    reverseTransitionDuration: DesktopMotion.routeExit,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        return child;
+      }
+      final merged = Listenable.merge([animation, secondaryAnimation]);
+      return AnimatedBuilder(
+        animation: merged,
+        child: RepaintBoundary(child: child),
+        builder: (context, inner) {
+          final enterT = DesktopMotion.ease
+              .transform(animation.value.clamp(0.0, 1.0))
+              .clamp(0.0, 1.0);
+          final exitT = Curves.easeOut
+              .transform(secondaryAnimation.value.clamp(0.0, 1.0))
+              .clamp(0.0, 1.0);
+          final isExiting = secondaryAnimation.value > 0.001;
+          final opacity = (enterT * (1.0 - exitT)).clamp(0.0, 1.0);
+          final dy = (1.0 - enterT) * 10.0 - exitT * 6.0;
+          final scale = (0.992 + 0.008 * enterT) * (1.0 - 0.006 * exitT);
+          return IgnorePointer(
+            ignoring: isExiting,
+            child: ExcludeSemantics(
+              excluding: isExiting,
+              child: Opacity(
+                opacity: opacity,
+                alwaysIncludeSemantics: true,
+                child: Transform.translate(
+                  offset: Offset(0, dy),
+                  child: Transform.scale(
+                    scale: scale,
+                    alignment: Alignment.topCenter,
+                    child: inner,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
 /// 桌面端工作区顶层分支切换过渡容器（样例 `quiet.css:39-40` `.route`）。
 ///
-/// 切换侧边栏主模块时，旧分支在 200ms 内平滑淡出（同时屏蔽指针与语义避免
-/// Windows AXTree 断链），新分支同步淡入并轻柔上浮 6px，其余分支保持
+/// 切换侧边栏主模块时，旧分支在 260ms 内平滑淡出（同时屏蔽指针与语义避免
+/// Windows AXTree 断链），新分支同步淡入并轻柔上浮 10px，其余分支保持
 /// Offstage + TickerMode(false) + ExcludeSemantics 零开销休眠。
 class _DesktopBranchTransitionContainer extends StatefulWidget {
   const _DesktopBranchTransitionContainer({
@@ -184,9 +242,8 @@ class _DesktopBranchTransitionContainerState
     if (oldWidget.currentIndex == widget.currentIndex) {
       return;
     }
-    if (widget.currentIndex >= 0 && widget.currentIndex < _branchEpochs.length) {
-      _branchEpochs[widget.currentIndex]++;
-    }
+    // 不再在分支切换时递增 `_branchEpochs`：已常驻挂载的页面无需重置为
+    // opacity 0 重播长达 ~1s 的区块级联入场，由当前容器的交叉淡入淡出直接承接。
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       _exitingIndex = null;
       _controller.value = 1;
@@ -216,63 +273,91 @@ class _DesktopBranchTransitionContainerState
         builder: (context, _) {
           final raw = _controller.value.clamp(0.0, 1.0);
           final enterT = DesktopMotion.ease.transform(raw).clamp(0.0, 1.0);
-          final exitT =
-              1.0 - Curves.easeOut.transform((raw / 0.65).clamp(0.0, 1.0));
+          final exitProgress = Curves.easeOut.transform(raw).clamp(0.0, 1.0);
+          final exitT = 1.0 - exitProgress;
           return Stack(
             fit: StackFit.expand,
             children: [
               for (var index = 0; index < widget.children.length; index++)
-                if (index == exiting && index != current)
-                  IgnorePointer(
-                    ignoring: true,
-                    child: ExcludeSemantics(
-                      excluding: true,
-                      child: Opacity(
-                        opacity: exitT,
-                        alwaysIncludeSemantics: true,
-                        child: Transform.translate(
-                          offset: Offset(0, -(1 - exitT) * 4.0),
-                          child: RepaintBoundary(
-                            child: DesktopRouteEpochScope(
-                              epoch: _branchEpochs[index],
-                              child: widget.children[index],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                else if (index == current)
-                  Opacity(
-                    opacity: enterT,
-                    alwaysIncludeSemantics: true,
-                    child: Transform.translate(
-                      offset: Offset(0, (1 - enterT) * 5.0),
-                      child: RepaintBoundary(
-                        child: DesktopRouteEpochScope(
-                          epoch: _branchEpochs[index],
-                          child: widget.children[index],
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  Offstage(
-                    offstage: true,
-                    child: TickerMode(
-                      enabled: false,
-                      child: ExcludeSemantics(
-                        excluding: true,
-                        child: DesktopRouteEpochScope(
-                          epoch: _branchEpochs[index],
-                          child: widget.children[index],
-                        ),
-                      ),
-                    ),
-                  ),
+                _DesktopBranchSlot(
+                  key: ValueKey<int>(index),
+                  isCurrent: index == current,
+                  isExiting: index == exiting && index != current,
+                  opacity:
+                      index == current
+                          ? enterT
+                          : (index == exiting ? exitT : 0.0),
+                  dy:
+                      index == current
+                          ? (1.0 - enterT) * 10.0
+                          : (index == exiting ? -exitProgress * 6.0 : 0.0),
+                  scale:
+                      index == current
+                          ? 0.992 + 0.008 * enterT
+                          : (index == exiting
+                              ? 1.0 - 0.006 * exitProgress
+                              : 1.0),
+                  epoch: _branchEpochs[index],
+                  child: widget.children[index],
+                ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// 顶层分支槽位：统一使用恒定树深（`IgnorePointer -> ExcludeSemantics ->
+/// Offstage -> TickerMode -> Opacity -> Transform -> RepaintBoundary`），
+/// 切页退场或休眠时绝不重排父节点或重挂载 StatefulShellBranch Navigator，
+/// 从根源消除 Windows `ui::AXTree` 节点父子断链报错。
+class _DesktopBranchSlot extends StatelessWidget {
+  const _DesktopBranchSlot({
+    required this.isCurrent,
+    required this.isExiting,
+    required this.opacity,
+    required this.dy,
+    required this.scale,
+    required this.epoch,
+    required this.child,
+    super.key,
+  });
+
+  final bool isCurrent;
+  final bool isExiting;
+  final double opacity;
+  final double dy;
+  final double scale;
+  final int epoch;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !isCurrent,
+      child: ExcludeSemantics(
+        excluding: !isCurrent,
+        child: Offstage(
+          offstage: !isCurrent && !isExiting,
+          child: TickerMode(
+            enabled: isCurrent || isExiting,
+            child: Opacity(
+              opacity: opacity,
+              alwaysIncludeSemantics: true,
+              child: Transform.translate(
+                offset: Offset(0, dy),
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.topCenter,
+                  child: RepaintBoundary(
+                    child: DesktopRouteEpochScope(epoch: epoch, child: child),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

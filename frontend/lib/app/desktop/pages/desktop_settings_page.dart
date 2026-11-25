@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
 import 'package:omninest/app/appearance/application/font_scale_controller.dart';
+import 'package:omninest/app/desktop/desktop_backdrop_contrast.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/desktop/desktop_brand.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
@@ -33,6 +35,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/config/file_size_thresholds.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/version/app_version_api.dart';
 import 'package:omninest/core/version/app_version_controller.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
@@ -53,6 +56,7 @@ import 'package:omninest/features/portal/application/weather_provider.dart'
     show weatherApiProvider;
 import 'package:omninest/features/portal/data/weather_api.dart'
     show WeatherCitySuggestion;
+import 'package:omninest/platform/browser_file_drop_target.dart';
 import 'package:omninest/platform/file_pick.dart';
 
 part 'desktop_settings_backdrop.dart';
@@ -188,110 +192,116 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
       ),
     );
 
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        // 样例 `.set-layout`：220px 固定侧栏 + 40px 间距 + 720px 主列，整体紧凑不拉伸。
-        constraints: const BoxConstraints(maxWidth: 1120),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            horizontal,
-            DesktopMetrics.pageTopPaddingCompact,
-            horizontal,
-            0,
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final narrow = constraints.maxWidth < 900;
-              if (narrow) {
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.only(
-                    bottom: DesktopMetrics.playerBarClearance,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      header,
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final section in DesktopSettingsSection.values)
-                            _NavRow(
-                              label: labels[section] ?? '',
-                              icon: icons[section]!,
-                              active: _section == section,
-                              liveDot:
-                                  section == DesktopSettingsSection.backdrop &&
-                                  backdropLive,
-                              onTap: () => setState(() => _section = section),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      sectionContent,
-                    ],
-                  ),
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  header,
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    // 在页面根兜底吸收页边距与导航栏下方空白点击，避免独立挂载时穿透到 ModalBarrier。
+    return MetaData(
+      behavior: HitTestBehavior.opaque,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          // 样例 `.set-layout`：220px 固定侧栏 + 40px 间距 + 720px 主列，整体紧凑不拉伸。
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontal,
+              DesktopMetrics.pageTopPaddingCompact,
+              horizontal,
+              0,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final narrow = constraints.maxWidth < 900;
+                if (narrow) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.only(
+                      bottom: DesktopMetrics.playerBarClearance,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(
-                          width: 220,
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.only(
-                              bottom: DesktopMetrics.playerBarClearance,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final section
-                                    in DesktopSettingsSection.values)
-                                  _NavRow(
-                                    label: labels[section] ?? '',
-                                    icon: icons[section]!,
-                                    active: _section == section,
-                                    liveDot:
-                                        section ==
-                                            DesktopSettingsSection.backdrop &&
-                                        backdropLive,
-                                    onTap:
-                                        () =>
-                                            setState(() => _section = section),
-                                  ),
-                              ],
-                            ),
-                          ),
+                        header,
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final section in DesktopSettingsSection.values)
+                              _NavRow(
+                                label: labels[section] ?? '',
+                                icon: icons[section]!,
+                                active: _section == section,
+                                liveDot:
+                                    section ==
+                                        DesktopSettingsSection.backdrop &&
+                                    backdropLive,
+                                onTap: () => setState(() => _section = section),
+                              ),
+                          ],
                         ),
-                        const SizedBox(width: 40),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.only(
-                              bottom: DesktopMetrics.playerBarClearance,
-                            ),
-                            child: Align(
-                              alignment: Alignment.topLeft,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 720,
-                                ),
-                                child: sectionContent,
+                        const SizedBox(height: 16),
+                        sectionContent,
+                      ],
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header,
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 220,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.only(
+                                bottom: DesktopMetrics.playerBarClearance,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (final section
+                                      in DesktopSettingsSection.values)
+                                    _NavRow(
+                                      label: labels[section] ?? '',
+                                      icon: icons[section]!,
+                                      active: _section == section,
+                                      liveDot:
+                                          section ==
+                                              DesktopSettingsSection.backdrop &&
+                                          backdropLive,
+                                      onTap:
+                                          () => setState(
+                                            () => _section = section,
+                                          ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 40),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.only(
+                                bottom: DesktopMetrics.playerBarClearance,
+                              ),
+                              child: Align(
+                                alignment: Alignment.topLeft,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 720,
+                                  ),
+                                  child: sectionContent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

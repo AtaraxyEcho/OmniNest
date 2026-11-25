@@ -29,6 +29,7 @@ public class VideoFfmpegRuntime {
 
     private final VideoProcessExecutor processExecutor;
     private volatile Mode mode;
+    private volatile Boolean animatedWebpSupported;
 
     public VideoFfmpegRuntime(VideoProcessExecutor processExecutor) {
         this.processExecutor = processExecutor;
@@ -54,6 +55,51 @@ public class VideoFfmpegRuntime {
 
     public boolean isDisabled() {
         return mode() == Mode.DISABLED;
+    }
+
+    /**
+     * 探测当前 ffmpeg 是否内置 {@code libwebp_anim} 动图编码器。
+     *
+     * <p>延迟到首次使用探测并缓存结果；若自定义精简 ffmpeg 未编入 libwebp，
+     * 调用方自动降级到关键帧轮播而不报错。</p>
+     *
+     * @return 支持 Animated WebP 编码时返回 true
+     */
+    public boolean supportsAnimatedWebp() {
+        if (isDisabled()) {
+            return false;
+        }
+        Boolean current = animatedWebpSupported;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (animatedWebpSupported == null) {
+                animatedWebpSupported = detectAnimatedWebpEncoder();
+            }
+            return animatedWebpSupported;
+        }
+    }
+
+    private boolean detectAnimatedWebpEncoder() {
+        try {
+            VideoProcessExecutor.Result result = processExecutor.execute(
+                    List.of("ffmpeg", "-hide_banner", "-encoders"),
+                    PROBE_TIMEOUT
+            );
+            boolean supported = result.succeeded()
+                    && result.output() != null
+                    && result.output().contains("libwebp_anim");
+            if (!supported) {
+                log.info("ffmpeg 未启用 libwebp_anim，卡片悬停预览将回退到关键帧轮播");
+            }
+            return supported;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException exception) {
+            return false;
+        }
     }
 
     private Mode detect() {

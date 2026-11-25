@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
@@ -301,6 +301,80 @@ class _ToastItemState extends State<_ToastItem> with TickerProviderStateMixin {
     final skin = DesktopSkin.of(context);
     final toast = widget.toast;
     final tint = toast.kind.color(skin);
+    // 60fps 倒计时进度条置于独立 RepaintBoundary，且主体内容与 BackdropFilter
+    // 拆分同级图层，避免显示期间持续重绘触发 Skia/ANGLE 离屏模糊表面反复重建。
+    final body = Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
+          child: Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  toast.icon ?? toast.kind.icon(),
+                  size: 15,
+                  color: tint,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  toast.message,
+                  style: DesktopType.dense(skin.text).copyWith(height: 1.35),
+                ),
+              ),
+              if (toast.actionLabel != null) ...[
+                const SizedBox(width: 6),
+                _ToastAction(
+                  label: toast.actionLabel!,
+                  color: tint,
+                  onTap: () {
+                    toast.onAction?.call();
+                    _dismiss();
+                  },
+                ),
+              ],
+              const SizedBox(width: 2),
+              _ToastClose(
+                onTap: () {
+                  _dismiss();
+                },
+              ),
+            ],
+          ),
+        ),
+        // 生命条：置于未裁切的底边，线性缩到 0，悬停时暂停（样例 polish.css:29-33）。
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _life,
+              builder: (context, _) {
+                final remaining = 1 - _life.value;
+                return Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: remaining.clamp(0.0, 1.0),
+                    child: Container(
+                      height: 2,
+                      color: tint.withValues(alpha: 0.65),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
     return MouseRegion(
       onEnter: (_) => _setHovered(true),
       onExit: (_) => _setHovered(false),
@@ -312,107 +386,57 @@ class _ToastItemState extends State<_ToastItem> with TickerProviderStateMixin {
           final opacity = (_enter.value * (1 - leave)).clamp(0.0, 1.0);
           final dy = (1 - enter) * 18 + leave * 8;
           final scale = 0.92 + 0.08 * enter - 0.06 * leave;
+          // 进/退场 Opacity < 1 时挂 BackdropFilter 会每帧分配额外离屏 saveLayer，
+          // 仅在稳态停驻时启用与壳层共享取样的 BackdropFilter.grouped。
+          final settled = opacity >= 0.999 && !_leaving;
+          final surface = DecoratedBox(
+            decoration: BoxDecoration(
+              color: settled ? skin.pop : skin.panelSolid,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: skin.line2),
+            ),
+            child: RepaintBoundary(child: child),
+          );
           return Opacity(
             opacity: opacity,
             alwaysIncludeSemantics: true,
             child: Transform.translate(
               offset: Offset(0, dy),
-              child: Transform.scale(scale: scale, child: child),
-            ),
-          );
-        },
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: skin.shadow,
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 260),
-                decoration: BoxDecoration(
-                  color: skin.pop,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: skin.line2),
-                ),
-                child: Stack(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              color: tint.withValues(alpha: 0.18),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              toast.icon ?? toast.kind.icon(),
-                              size: 15,
-                              color: tint,
-                            ),
-                          ),
-                          const SizedBox(width: 11),
-                          Expanded(
-                            child: Text(
-                              toast.message,
-                              style: DesktopType.dense(
-                                skin.text,
-                              ).copyWith(height: 1.35),
-                            ),
-                          ),
-                          if (toast.actionLabel != null) ...[
-                            const SizedBox(width: 6),
-                            _ToastAction(
-                              label: toast.actionLabel!,
-                              color: tint,
-                              onTap: () {
-                                toast.onAction?.call();
-                                _dismiss();
-                              },
-                            ),
-                          ],
-                          const SizedBox(width: 2),
-                          _ToastClose(
-                            onTap: () {
-                              _dismiss();
-                            },
-                          ),
-                        ],
-                      ),
+              child: Transform.scale(
+                scale: scale,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: skin.shadow,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 260),
+                      child:
+                          settled
+                              ? Stack(
+                                children: [
+                                  Positioned.fill(
+                                    child: BackdropFilter.grouped(
+                                      filterConfig: ImageFilterConfig(
+                                        desktopGlassFilter(blur: 24),
+                                      ),
+                                      child: const SizedBox.expand(),
+                                    ),
+                                  ),
+                                  surface,
+                                ],
+                              )
+                              : surface,
                     ),
-                    // 生命条：置于未裁切的底边，线性缩到 0，悬停时暂停（样例 polish.css:29-33）。
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: AnimatedBuilder(
-                        animation: _life,
-                        builder: (context, _) {
-                          final remaining = 1 - _life.value;
-                          return Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: remaining.clamp(0.0, 1.0),
-                              child: Container(
-                                height: 2,
-                                color: tint.withValues(alpha: 0.65),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+        },
+        child: body,
       ),
     );
   }

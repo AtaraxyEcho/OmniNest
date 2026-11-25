@@ -1,11 +1,15 @@
 package com.omninest.modules.video.service;
 
 import com.omninest.common.enums.ErrorCode;
-import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.json.JsonSupport;
+import com.omninest.common.sync.SyncAction;
+import com.omninest.common.sync.SyncScope;
 import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.service.FileProbeSourceService;
 import com.omninest.modules.file.service.MediaProbeSourceStager;
+import com.omninest.modules.media.service.MediaSyncEventService;
+import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.modules.video.domain.MediaSubtitleTrack;
 import com.omninest.modules.video.domain.MediaVideoItem;
@@ -14,7 +18,7 @@ import com.omninest.modules.video.event.VideoProbeEvent;
 import com.omninest.modules.video.event.VideoSubtitleExtractEvent;
 import com.omninest.modules.video.repository.MediaSubtitleTrackRepository;
 import com.omninest.modules.video.repository.MediaVideoItemRepository;
-import com.omninest.common.json.JsonSupport;
+import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,20 +34,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
-import tools.jackson.databind.JsonNode;
-import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 视频媒体信息探测与内嵌字幕提取服务。
@@ -52,10 +55,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class VideoProbeService {
     private static final Duration COMMAND_CHECK_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(60);
+    private static final int MAX_PROBE_SAVE_ATTEMPTS = 3;
     /** 同一时刻允许并行的 ffprobe 进程上限。 */
     @Value("${omninest.concurrency.video-probe:2}")
     private int probeConcurrency = 2;
@@ -75,6 +78,69 @@ public class VideoProbeService {
     private final PlatformTransactionManager transactionManager;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final MediaLibraryAccessService mediaLibraryAccessService;
+    private final MediaSyncEventService syncEventService;
+
+    VideoProbeService(
+            FileProbeSourceService fileProbeSourceService,
+            MediaVideoItemRepository videoItemRepository,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            TaskRecordService taskRecordService,
+            MovieTaskService movieTaskService,
+            MediaRuntimeConfigService mediaRuntimeConfigService,
+            VideoTranscodeService videoTranscodeService,
+            VideoProcessExecutor processExecutor,
+            DerivedAssetStorageService derivedAssetStorageService,
+            PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher applicationEventPublisher,
+            MediaLibraryAccessService mediaLibraryAccessService
+    ) {
+        this(
+                fileProbeSourceService,
+                videoItemRepository,
+                subtitleTrackRepository,
+                taskRecordService,
+                movieTaskService,
+                mediaRuntimeConfigService,
+                videoTranscodeService,
+                processExecutor,
+                derivedAssetStorageService,
+                transactionManager,
+                applicationEventPublisher,
+                mediaLibraryAccessService,
+                null
+        );
+    }
+
+    @Autowired
+    public VideoProbeService(
+            FileProbeSourceService fileProbeSourceService,
+            MediaVideoItemRepository videoItemRepository,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            TaskRecordService taskRecordService,
+            MovieTaskService movieTaskService,
+            MediaRuntimeConfigService mediaRuntimeConfigService,
+            VideoTranscodeService videoTranscodeService,
+            VideoProcessExecutor processExecutor,
+            DerivedAssetStorageService derivedAssetStorageService,
+            PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher applicationEventPublisher,
+            MediaLibraryAccessService mediaLibraryAccessService,
+            MediaSyncEventService syncEventService
+    ) {
+        this.fileProbeSourceService = fileProbeSourceService;
+        this.videoItemRepository = videoItemRepository;
+        this.subtitleTrackRepository = subtitleTrackRepository;
+        this.taskRecordService = taskRecordService;
+        this.movieTaskService = movieTaskService;
+        this.mediaRuntimeConfigService = mediaRuntimeConfigService;
+        this.videoTranscodeService = videoTranscodeService;
+        this.processExecutor = processExecutor;
+        this.derivedAssetStorageService = derivedAssetStorageService;
+        this.transactionManager = transactionManager;
+        this.applicationEventPublisher = applicationEventPublisher;
+        this.mediaLibraryAccessService = mediaLibraryAccessService;
+        this.syncEventService = syncEventService;
+    }
 
     /**
      * 字幕提取槽位。
@@ -117,15 +183,21 @@ public class VideoProbeService {
     @Async("mediaAsyncExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onScrapeComplete(VideoProbeEvent event) {
-        if (!probeAvailable) {
+        if (!probeAvailable || event == null || event.videoItemId() == null) {
             return;
         }
+        UUID videoItemId = event.videoItemId();
         try {
-            probe(event.item());
+            MediaVideoItem item = videoItemRepository.findById(videoItemId).orElse(null);
+            if (item == null) {
+                log.debug("视频条目已不存在，跳过刮削后探测: itemId={}", videoItemId);
+                return;
+            }
+            probe(item);
             // 探测完成后，将内嵌字幕提取为 WebVTT 并存储到 MinIO
-            extractEmbeddedSubtitles(event.item());
+            extractEmbeddedSubtitles(videoItemId);
         } catch (Exception e) {
-            log.warn("视频探测失败: itemId={}", event.item().getId(), e);
+            log.warn("视频探测失败: itemId={}", videoItemId, e);
         }
     }
 
@@ -136,10 +208,13 @@ public class VideoProbeService {
     @Async("mediaAsyncExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onSubtitleExtractRequest(VideoSubtitleExtractEvent event) {
+        if (event == null || event.videoItemId() == null) {
+            return;
+        }
         try {
-            extractEmbeddedSubtitles(event.item());
+            extractEmbeddedSubtitles(event.videoItemId());
         } catch (Exception e) {
-            log.warn("异步字幕提取失败: itemId={}", event.item().getId(), e);
+            log.warn("异步字幕提取失败: itemId={}", event.videoItemId(), e);
         }
     }
 
@@ -162,11 +237,11 @@ public class VideoProbeService {
         // 每路字幕提取都要在容器内跑一遍 ffmpeg demux（上限 180 分钟且无 Range 支持），
         // 不得占用请求线程；轻量 ffprobe 保持同步，提取经既有 @Async + AFTER_COMMIT
         // 机制发布事件在提交后异步执行。
-        applicationEventPublisher.publishEvent(new VideoSubtitleExtractEvent(item));
+        applicationEventPublisher.publishEvent(new VideoSubtitleExtractEvent(item.getId()));
     }
 
     public void probe(MediaVideoItem item) {
-        if (!probeAvailable) {
+        if (!probeAvailable || item == null) {
             return;
         }
         UUID ownerUserId = item.getOwnerUserId();
@@ -216,22 +291,71 @@ public class VideoProbeService {
             if (probeResult == null) {
                 return;
             }
-            // 仅结果落库置于独立事务内。
-            JsonNode result = probeResult;
-            TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
-            writeTx.executeWithoutResult(status -> {
-                applyProbeResult(item, result);
-                videoItemRepository.save(item);
-                triggerAudioExtractIfNeeded(item);
-            });
-            log.info("视频探测完成: itemId={}, videoCodec={}, audioCodec={}, resolution={}x{}",
-                    item.getId(), item.getVideoCodec(), item.getAudioCodec(),
-                    item.getResolutionWidth(), item.getResolutionHeight());
+            MediaVideoItem persisted = persistProbeResult(item, probeResult);
+            if (persisted != null) {
+                log.info("视频探测完成: itemId={}, videoCodec={}, audioCodec={}, resolution={}x{}",
+                        persisted.getId(), persisted.getVideoCodec(), persisted.getAudioCodec(),
+                        persisted.getResolutionWidth(), persisted.getResolutionHeight());
+            }
         } catch (Exception e) {
             log.warn("视频探测处理异常: itemId={}", item.getId(), e);
         } finally {
             probeSlots().release();
         }
+    }
+
+    /**
+     * 在短事务中按主键重读最新实体再回写探测字段；若探测耗时窗口内发生并发更新，
+     * 捕获乐观锁冲突后重加载再试，避免浪费前置 ffprobe 计算结果。
+     */
+    private MediaVideoItem persistProbeResult(MediaVideoItem fallbackItem, JsonNode result) {
+        TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
+        OptimisticLockingFailureException lastConflict = null;
+        for (int attempt = 1; attempt <= MAX_PROBE_SAVE_ATTEMPTS; attempt++) {
+            try {
+                return writeTx.execute(status -> {
+                    MediaVideoItem target = fallbackItem.getId() == null
+                            ? fallbackItem
+                            : videoItemRepository.findById(fallbackItem.getId()).orElse(fallbackItem);
+                    applyProbeResult(target, result);
+                    MediaVideoItem saved = videoItemRepository.save(target);
+                    MediaVideoItem effective = saved != null ? saved : target;
+                    triggerAudioExtractIfNeeded(effective);
+                    recordProbeSyncEvent(effective);
+                    return effective;
+                });
+            } catch (OptimisticLockingFailureException conflict) {
+                lastConflict = conflict;
+                log.debug("视频探测结果落库遇到乐观锁冲突，准备重试: itemId={}, attempt={}",
+                        fallbackItem.getId(), attempt);
+            }
+        }
+        throw lastConflict;
+    }
+
+    private void recordProbeSyncEvent(MediaVideoItem item) {
+        if (syncEventService == null || item.getOwnerUserId() == null || item.getId() == null) {
+            return;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (item.getMetadataStatus() != null) {
+            payload.put("metadataStatus", item.getMetadataStatus());
+        }
+        if (item.getVideoCodec() != null) {
+            payload.put("videoCodec", item.getVideoCodec());
+        }
+        if (item.getAudioCodec() != null) {
+            payload.put("audioCodec", item.getAudioCodec());
+        }
+        syncEventService.record(
+                item.getOwnerUserId(),
+                SyncScope.VIDEO,
+                "VIDEO_ITEM",
+                item.getId().toString(),
+                SyncAction.UPDATED,
+                item.getVersion(),
+                payload
+        );
     }
 
     /**
@@ -289,6 +413,14 @@ public class VideoProbeService {
      * 提取后的字幕作为外挂文件使用，前端可直接通过 URL 加载。
      * 仅处理有 streamIndex 且无 fileNodeId 的内嵌字幕轨道。
      */
+    private void extractEmbeddedSubtitles(UUID videoItemId) {
+        MediaVideoItem item = videoItemRepository.findById(videoItemId).orElse(null);
+        if (item == null) {
+            return;
+        }
+        extractEmbeddedSubtitles(item);
+    }
+
     private void extractEmbeddedSubtitles(MediaVideoItem item) {
         UUID ownerUserId = item.getOwnerUserId();
         UUID videoItemId = item.getId();
@@ -356,12 +488,15 @@ public class VideoProbeService {
             TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
             writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             writeTx.executeWithoutResult(status -> {
-                track.setFileNodeId(subtitleFileId);
-                track.setTrackKind("EXTERNAL");
-                if (track.getLabel() != null && !track.getLabel().contains("[提取]")) {
-                    track.setLabel(track.getLabel() + " [提取]");
+                MediaSubtitleTrack targetTrack = track.getId() == null
+                        ? track
+                        : subtitleTrackRepository.findById(track.getId()).orElse(track);
+                targetTrack.setFileNodeId(subtitleFileId);
+                targetTrack.setTrackKind("EXTERNAL");
+                if (targetTrack.getLabel() != null && !targetTrack.getLabel().contains("[提取]")) {
+                    targetTrack.setLabel(targetTrack.getLabel() + " [提取]");
                 }
-                subtitleTrackRepository.save(track);
+                subtitleTrackRepository.save(targetTrack);
             });
 
             log.info("字幕提取完成: videoItemId={}, streamIndex={}, sizeBytes={}",

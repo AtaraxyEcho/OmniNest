@@ -186,8 +186,10 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
         // chrome 首次显示时继续左右翻页、上下滚动；正文的中心点击由
         // ReaderPageView/ReaderViewContent 统一切换 chrome，避免一个全屏遮罩
         // 把手势截断后只能先隐藏栏再翻页。
-        // 顶部栏
-        _buildTopBar(detail, content, sampleChrome: sampleChrome),
+        // 桌面宽窗展开右侧毛玻璃抽屉时，顶栏须压在抽屉暗纱之上，
+        // 保持顶栏清晰高亮并支持一步切换面板；窄屏/移动端面板全屏盖顶栏。
+        if (sampleChrome || !readerLayout.usesSidePanel)
+          _buildTopBar(detail, content, sampleChrome: sampleChrome),
         // 底部栏
         _buildBottomBar(detail, content, sampleChrome: sampleChrome),
         // Positioned 必须是 Stack 的直接子节点。控件原先自己返回 Positioned，
@@ -289,6 +291,8 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
           readerLayout,
           sampleChrome: sampleChrome,
         ),
+        if (!sampleChrome && readerLayout.usesSidePanel)
+          _buildTopBar(detail, content, sampleChrome: sampleChrome),
       ],
     );
   }
@@ -337,62 +341,80 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
             : const Duration(milliseconds: 240);
     final badgeCount =
         (_annotationHandler?.annotations.length ?? 0) + _bookmarks.length;
+    final topBarVisible =
+        _showControls || (!sampleChrome && _panelCoordinator.isOpen);
+    final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
-      child: AnimatedSlide(
-        offset: _showControls ? Offset.zero : const Offset(0, -0.15),
-        duration: dur,
-        curve: MotionToken.curve,
-        child: AnimatedOpacity(
-          opacity: _showControls ? 1.0 : 0.0,
-          duration: dur,
-          alwaysIncludeSemantics: true,
-          child: IgnorePointer(
-            ignoring: !_showControls,
-            child: MouseRegion(
-              onEnter: (_) => onHoverControls(true),
-              onExit: (_) => onHoverControls(false),
-              child: ReaderViewTopBar(
-                settings: _settings,
-                bookTitle: detail.item.title,
-                chapterTitle: content.title,
-                sampleChrome: sampleChrome,
-                onBack: handleReaderExit,
-                onSearch: () => _toggleReaderPanel(ReaderPanelType.search),
-                onShowShortcuts:
-                    () => _toggleReaderPanel(ReaderPanelType.shortcuts),
-                onAddBookmark:
-                    _bookmarkBusy
-                        ? null
-                        : () => toggleBookmark(detail, content),
-                onToggleBookshelf: () => toggleBookshelf(detail),
-                onToggleTts: () {
-                  _hideTimer?.cancel();
-                  _updateState(() {
-                    _panelCoordinator.close();
-                    _showTts = !_showTts;
-                  });
-                },
-                onShowAnnotations:
-                    () => _toggleReaderPanel(ReaderPanelType.annotations),
-                isBookmarked: _isBookmarked,
-                isInBookshelf:
-                    _bookshelfOverride ?? detail.item.addedToBookshelf,
-                desktopPrototypeChrome: !sampleChrome,
-                pageModeEnabled: supportsPageMode,
-                activePanel: _panelCoordinator.active,
-                annotationBadgeCount: badgeCount,
-                onSettingsChanged: onSettingsChanged,
-                onShowContents:
-                    () => _toggleReaderPanel(ReaderPanelType.contents),
-                onShowSettings:
-                    () => _toggleReaderPanel(ReaderPanelType.settings),
+      child: Stack(
+        children: [
+          if (isDesktopPlatform && !topBarVisible)
+            Positioned(
+              top: 0,
+              left: isMacOS ? 80 : 0,
+              right: 0,
+              height: 46,
+              child: const DesktopWindowDragRegion(
+                behavior: HitTestBehavior.translucent,
+                child: SizedBox.expand(),
+              ),
+            ),
+          AnimatedSlide(
+            offset: topBarVisible ? Offset.zero : const Offset(0, -0.15),
+            duration: dur,
+            curve: MotionToken.curve,
+            child: AnimatedOpacity(
+              opacity: topBarVisible ? 1.0 : 0.0,
+              duration: dur,
+              alwaysIncludeSemantics: true,
+              child: IgnorePointer(
+                ignoring: !topBarVisible,
+                child: MouseRegion(
+                  onEnter: (_) => onHoverControls(true),
+                  onExit: (_) => onHoverControls(false),
+                  child: ReaderViewTopBar(
+                    settings: _settings,
+                    bookTitle: detail.item.title,
+                    chapterTitle: content.title,
+                    sampleChrome: sampleChrome,
+                    onBack: handleReaderExit,
+                    onSearch: () => _toggleReaderPanel(ReaderPanelType.search),
+                    onShowShortcuts:
+                        () => _toggleReaderPanel(ReaderPanelType.shortcuts),
+                    onAddBookmark:
+                        _bookmarkBusy
+                            ? null
+                            : () => toggleBookmark(detail, content),
+                    onToggleBookshelf: () => toggleBookshelf(detail),
+                    onToggleTts: () {
+                      _hideTimer?.cancel();
+                      _updateState(() {
+                        _panelCoordinator.close();
+                        _showTts = !_showTts;
+                      });
+                    },
+                    onShowAnnotations:
+                        () => _toggleReaderPanel(ReaderPanelType.annotations),
+                    isBookmarked: _isBookmarked,
+                    isInBookshelf:
+                        _bookshelfOverride ?? detail.item.addedToBookshelf,
+                    desktopPrototypeChrome: !sampleChrome,
+                    pageModeEnabled: supportsPageMode,
+                    activePanel: _panelCoordinator.active,
+                    annotationBadgeCount: badgeCount,
+                    onSettingsChanged: onSettingsChanged,
+                    onShowContents:
+                        () => _toggleReaderPanel(ReaderPanelType.contents),
+                    onShowSettings:
+                        () => _toggleReaderPanel(ReaderPanelType.settings),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

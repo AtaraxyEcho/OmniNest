@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/features/reader/presentation/widgets/comic_reader_overlays.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
@@ -7,10 +9,12 @@ import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 void main() {
   Widget buildApp(Widget child) {
-    return MaterialApp(
-      localizationsDelegates: kOmniNestLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: Stack(children: [child])),
+    return ProviderScope(
+      child: MaterialApp(
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: Stack(children: [child])),
+      ),
     );
   }
 
@@ -170,4 +174,49 @@ void main() {
     expect(find.byIcon(Icons.view_stream_outlined), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    '桌面端漫画顶栏在显隐两种状态下均保留顶部窗口双击最大化热区',
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    (tester) async {
+      await tester.pumpWidget(
+        buildApp(
+          ComicReaderTopBar(
+            visible: true,
+            catalogTitle: '第一卷',
+            isPageMode: true,
+            readingMode: 'book',
+            settings: ReaderViewSettings(paletteId: 'dark'),
+            onBack: () {},
+            onShowContents: () {},
+            onShowSettings: () {},
+            onShowShortcuts: () {},
+          ),
+        ),
+      );
+      final visibleDrag = tester.widget<DesktopWindowDragRegion>(
+        find.byType(DesktopWindowDragRegion),
+      );
+      expect(visibleDrag.behavior, HitTestBehavior.opaque);
+
+      await tester.pumpWidget(
+        buildApp(
+          ComicReaderTopBar(
+            visible: false,
+            catalogTitle: '第一卷',
+            isPageMode: true,
+            readingMode: 'book',
+            settings: ReaderViewSettings(paletteId: 'dark'),
+            onBack: () {},
+            onShowContents: () {},
+            onShowSettings: () {},
+            onShowShortcuts: () {},
+          ),
+        ),
+      );
+      // 顶栏隐藏时仍保留顶部 46px 窗口拖拽与双击最大化热区，防止穿透触发内容缩放。
+      expect(find.byType(DesktopWindowDragRegion), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

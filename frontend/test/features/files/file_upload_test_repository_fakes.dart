@@ -3,8 +3,11 @@ part of 'file_browser_controller_upload_test.dart';
 /// 上传/回收站/批量操作测试的 fake 仓储实现：从主测试文件拆出以满足
 /// 1200 行源码上限；分页行为由 UploadTestPagedRepositoryFakes 提供。
 class _FakeFileRepository
-    with UploadTestPagedRepositoryFakes
-    implements FileRepository {
+    with UploadTestPagedRepositoryFakes, _NewFileCapabilityFakes
+    implements
+        FileRepository,
+        FileReprocessRepository,
+        FileShareTransferRepository {
   @override
   Future<FileMediaInfo> mediaInfo(String fileId) async => const FileMediaInfo();
 
@@ -24,6 +27,7 @@ class _FakeFileRepository
       );
   @override
   List<FileUploadQueueItem> uploadQueue = const [];
+  @override
   List<ExternalStorageAccount> externalAccounts = const [];
   @override
   List<ExternalFileItem> externalFiles = const [];
@@ -79,6 +83,7 @@ class _FakeFileRepository
   final secondUploadResult = Completer<String>();
   final List<Completer<String>> uploadResults = <Completer<String>>[];
   Completer<void>? deleteFileCompleter;
+  @override
   Completer<List<ExternalFileItem>>? externalBrowseCompleter;
   Object? deleteFileError;
   @override
@@ -321,25 +326,12 @@ class _FakeFileRepository
   Future<FileNode> addFavorite(String fileId) => throw UnimplementedError();
 
   @override
-  Future<ExternalStorageAccount> createExternalStorage({
-    required String provider,
-    required String displayName,
-    required String encryptedCredentials,
-  }) => throw UnimplementedError();
-
-  @override
   Future<FileNode> createFolder({String? parentId, required String name}) =>
       throw UnimplementedError();
 
   @override
   Future<void> testExternalStorageConnection(String accountId) =>
       throw UnimplementedError();
-
-  @override
-  Future<String> startExternalOAuth({
-    required String connectorCode,
-    required String accountId,
-  }) async => 'https://example.com/oauth';
 
   @override
   Future<FileShareLink> createShareLink({
@@ -397,10 +389,6 @@ class _FakeFileRepository
   }) => throw UnimplementedError();
 
   @override
-  Future<FileNode> copyFile({required String fileId, String? targetParentId}) =>
-      throw UnimplementedError();
-
-  @override
   Future<List<FileVersion>> listFileVersions(String fileId) =>
       throw UnimplementedError();
 
@@ -423,13 +411,6 @@ class _FakeFileRepository
   @override
   Future<void> deleteExternalStorage(String accountId) =>
       throw UnimplementedError();
-
-  @override
-  Future<ExternalStorageAccount> updateExternalStorage({
-    required String accountId,
-    required String displayName,
-    required String encryptedCredentials,
-  }) => throw UnimplementedError();
 
   @override
   Future<List<ExternalStorageAccount>> listExternalStorages() =>
@@ -511,19 +492,6 @@ class _FakeFileRepository
     }
     return externalFiles;
   }
-
-  @override
-  Future<ImportTask> createImportTask(
-    String accountId, {
-    required String sourcePath,
-    required String sourceKind,
-    String? targetParentId,
-    String? spaceType,
-    String? asVersionOfFileId,
-  }) => throw UnimplementedError();
-
-  @override
-  Future<List<ImportTask>> listImportTasks() => throw UnimplementedError();
 
   @override
   Future<void> cancelImportTask(String taskId) => throw UnimplementedError();

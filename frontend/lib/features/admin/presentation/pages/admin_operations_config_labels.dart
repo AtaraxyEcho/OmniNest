@@ -27,60 +27,20 @@ bool _isRemovedConfigKey(String key) {
 }
 
 String _configGroup(AppLocalizations l10n, AdminConfigEntry entry) {
-  if (_startsWithAny(entry.key, const [
-    'music.musicbrainz',
-    'music.metadata-provider.musicbrainz',
-  ])) {
-    return l10n.adminConfigProviderMusicBrainz;
-  }
-  if (_startsWithAny(entry.key, const [
-    'media.tmdb',
-    'media.metadata-provider.tmdb',
-  ])) {
-    return l10n.adminConfigProviderTmdb;
-  }
-  if (_startsWithAny(entry.key, const [
-    'reader.gbooks',
-    'reader.metadata-provider.google-books',
-  ])) {
-    return l10n.adminConfigProviderGoogleBooks;
-  }
-  if (_startsWithAny(entry.key, const [
-    'reader.openlib',
-    'reader.metadata-provider.open-library',
-  ])) {
-    return l10n.adminConfigProviderOpenLibrary;
-  }
-  if (entry.key.startsWith('photo.ai')) {
-    return l10n.adminConfigProviderPhotoAi;
-  }
-  if (_startsWithAny(entry.key, const [
-    'music.netease',
-    'music.platform.netease',
-  ])) {
-    return l10n.adminConfigProviderNetease;
-  }
-  if (entry.key.startsWith('weather.qweather')) {
-    return l10n.adminConfigProviderQWeather;
-  }
   return switch (entry.category) {
     'media' => l10n.adminConfigGroupMedia,
     'reader' => l10n.adminConfigGroupReader,
     'music' => l10n.adminConfigGroupMusic,
     'photo' => l10n.adminConfigGroupPhotos,
-    'storage' => l10n.adminConfigGroupStorage,
-    'upload' => l10n.adminConfigGroupUpload,
+    'storage' || 'upload' => l10n.adminConfigGroupStorage,
     'security' => l10n.adminConfigGroupSecurity,
     'auth' => l10n.adminConfigGroupAuth,
     'weather' => l10n.adminConfigGroupWeather,
     'backdrop' => l10n.adminConfigGroupBackdrop,
+    'notification' => l10n.settingsEmailNotification,
     'general' => l10n.adminConfigGroupSystem,
     _ => l10n.adminConfigGroupOther,
   };
-}
-
-bool _startsWithAny(String value, List<String> prefixes) {
-  return prefixes.any(value.startsWith);
 }
 
 String _configTitle(AppLocalizations l10n, AdminConfigEntry entry) {

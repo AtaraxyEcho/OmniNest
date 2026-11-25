@@ -85,7 +85,7 @@ class ReaderReadingPalette {
     accent: Color(0xFF246D62),
     accentSoft: Color(0x1C246D62),
     controlSurface: Color(0xFFFAF6EC),
-    bookDesk: Color(0xFF1B1F22),
+    bookDesk: Color(0xFF181A1E),
     bookDeskText: Color(0xFFE8ECEA),
     paperEdge: Color(0xFFE4DCC8),
     glass: Color(0xD6FFFFFF),
@@ -95,7 +95,7 @@ class ReaderReadingPalette {
     annotation: Color(0xFFFFD65A),
   );
 
-  /// 稿子 `.reader` 基线（index.css:52），也是稿子的默认档。
+  /// 稿子 `.reader` 基线（index.css:52），护眼米黄纸配中性深炭灰书桌背景（避免棕配棕发闷）。
   static const eyeCare = ReaderReadingPalette(
     id: 'eyeCare',
     surface: Color(0xFFEAD9B6),
@@ -107,7 +107,7 @@ class ReaderReadingPalette {
     accent: Color(0xFF337F70),
     accentSoft: Color(0x1F337F70),
     controlSurface: Color(0xFFF0E1C2),
-    bookDesk: Color(0xFF2A2118),
+    bookDesk: Color(0xFF181A1E),
     bookDeskText: Color(0xFFE8ECEA),
     paperEdge: Color(0xFFD6C196),
     glass: Color(0xD1FAF7EF),
@@ -117,45 +117,45 @@ class ReaderReadingPalette {
     annotation: Color(0xFFEBCB62),
   );
 
-  /// 暮色主题：柔和暖暮灰纸与高可读暖白正文。
+  /// 暮色主题：清透冷靛灰暮蓝纸面与深暮石板书桌（去棕去浊，高对比柔目）。
   static const dusk = ReaderReadingPalette(
     id: 'dusk',
-    surface: Color(0xFF3B3631),
-    elevated: Color(0xFF453F39),
-    onSurface: Color(0xFFECE6DC),
-    onSurfaceVariant: Color(0xFFB7ADA1),
-    faint: Color(0xFF8A8075),
-    line: Color(0x1FF5EFE6),
-    accent: Color(0xFFD6A86E),
-    accentSoft: Color(0x24D6A86E),
-    controlSurface: Color(0xFF433D37),
-    bookDesk: Color(0xFF1E1C19),
-    bookDeskText: Color(0xFFEBE6DF),
-    paperEdge: Color(0xFF4A443D),
-    glass: Color(0xDB322D28),
-    glassSolid: Color(0xFF38332E),
+    surface: Color(0xFF232834),
+    elevated: Color(0xFF2B3140),
+    onSurface: Color(0xFFE6EAF2),
+    onSurfaceVariant: Color(0xFFA0A9BC),
+    faint: Color(0xFF6F7A90),
+    line: Color(0x1FE6EAF2),
+    accent: Color(0xFF7FA8E8),
+    accentSoft: Color(0x247FA8E8),
+    controlSurface: Color(0xFF282E3C),
+    bookDesk: Color(0xFF13161E),
+    bookDeskText: Color(0xFFE6EAF2),
+    paperEdge: Color(0xFF32394A),
+    glass: Color(0xDB1D222D),
+    glassSolid: Color(0xFF222734),
     shadow: Color(0x47000000),
-    selection: Color(0x667CA9C8),
+    selection: Color(0x667FA8E8),
     annotation: Color(0xFFE3C05A),
   );
 
-  /// 夜间主题（柔暖炭灰纸，非死黑，纸叠边缘清晰可见）。
+  /// 夜间主题（中性深炭灰纸面与纯暗石墨书桌，无发棕偏色）。
   static const dark = ReaderReadingPalette(
     id: 'dark',
-    surface: Color(0xFF2A2826),
-    elevated: Color(0xFF32302D),
-    onSurface: Color(0xFFD8D4CE),
-    onSurfaceVariant: Color(0xFFA09C96),
-    faint: Color(0xFF706C67),
-    line: Color(0x1AEFECE6),
+    surface: Color(0xFF1E2024),
+    elevated: Color(0xFF26292E),
+    onSurface: Color(0xFFDCE0E6),
+    onSurfaceVariant: Color(0xFF9AA1AC),
+    faint: Color(0xFF6A717D),
+    line: Color(0x1AE8ECF2),
     accent: Color(0xFF8CC5B2),
     accentSoft: Color(0x1F8CC5B2),
-    controlSurface: Color(0xFF302E2B),
-    bookDesk: Color(0xFF15171A),
+    controlSurface: Color(0xFF24272C),
+    bookDesk: Color(0xFF111316),
     bookDeskText: Color(0xFFE8ECEA),
-    paperEdge: Color(0xFF3A3632),
-    glass: Color(0xDB242220),
-    glassSolid: Color(0xFF282624),
+    paperEdge: Color(0xFF2C2F36),
+    glass: Color(0xDB181A1E),
+    glassSolid: Color(0xFF1D2024),
     shadow: Color(0x52000000),
     selection: Color(0x665F9FCE),
     annotation: Color(0xFFD8B94F),
@@ -173,7 +173,7 @@ class ReaderReadingPalette {
     accent: Color(0xFF39765E),
     accentSoft: Color(0x1F39765E),
     controlSurface: Color(0xFFEDF2EA),
-    bookDesk: Color(0xFF1B1F22),
+    bookDesk: Color(0xFF181A1E),
     bookDeskText: Color(0xFFE8ECEA),
     paperEdge: Color(0xFFD5DED0),
     glass: Color(0xD6EDF2EA),
@@ -207,9 +207,9 @@ class ReaderReadingPalette {
   /// 护眼暖色滤镜的暖色基色；强度由 `warmth` 调制。
   static const comfortWarmTint = Color(0xFFFF9628);
 
-  /// 仿真硬壳书封的皮革基色与书脊阴影：与纸张主题无关，由书桌色派生。
-  static const bookShellLeather = Color(0xFF5B4636);
-  static const bookSpineShadow = Color(0xFF1C1612);
+  /// 仿真硬壳书封的哑光深炭灰外框与书脊阴影（中性色，不发棕）。
+  static const bookShellLeather = Color(0xFF2A2D32);
+  static const bookSpineShadow = Color(0xFF0E1013);
 
   static const values = [light, eyeCare, dusk, dark];
 

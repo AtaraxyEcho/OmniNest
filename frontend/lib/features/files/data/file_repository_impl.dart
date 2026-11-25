@@ -8,7 +8,11 @@ import 'package:omninest/features/files/domain/file_media_import_task.dart';
 import 'package:omninest/features/files/domain/public_share.dart';
 import 'package:omninest/features/tasks/domain/task_record.dart';
 
-class FileRepositoryImpl implements FileRepository {
+class FileRepositoryImpl
+    implements
+        FileRepository,
+        FileReprocessRepository,
+        FileShareTransferRepository {
   const FileRepositoryImpl(this.fileApi);
 
   final FileApi fileApi;
@@ -111,8 +115,32 @@ class FileRepositoryImpl implements FileRepository {
   }
 
   @override
-  Future<FileNode> copyFile({required String fileId, String? targetParentId}) {
-    return fileApi.copyFile(fileId: fileId, targetParentId: targetParentId);
+  Future<FileNode> copyFile({
+    required String fileId,
+    String? targetParentId,
+    String? spaceType,
+  }) {
+    return fileApi.copyFile(
+      fileId: fileId,
+      targetParentId: targetParentId,
+      spaceType: spaceType,
+    );
+  }
+
+  @override
+  Future<FileNode> reprocessFile(String fileId) {
+    return fileApi.reprocessFile(fileId);
+  }
+
+  @override
+  Future<ShareTransferResult> transferShare({
+    required String shareId,
+    String? targetParentId,
+  }) {
+    return fileApi.transferShare(
+      shareId: shareId,
+      targetParentId: targetParentId,
+    );
   }
 
   @override

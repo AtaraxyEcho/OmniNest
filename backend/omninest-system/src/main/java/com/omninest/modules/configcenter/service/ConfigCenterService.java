@@ -25,6 +25,7 @@ import com.omninest.modules.configcenter.repository.ConfigEntryRepository;
 import com.omninest.modules.configcenter.repository.ConfigHistoryRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -117,6 +118,8 @@ public class ConfigCenterService implements RuntimeConfigCommand {
                         .orElse(null))
                 .filter(Objects::nonNull)
                 .filter(item -> surface == null || item.definition().surface() == surface)
+                // 按受控目录定义的逻辑顺序排列，而不是按配置键 ASCII 字典序打乱开关与依赖字段。
+                .sorted(Comparator.comparingInt(item -> ConfigDefinitionCatalog.orderIndex(item.definition().key())))
                 .map(item -> toDto(item.entry(), item.definition()))
                 .toList();
     }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show compute, kDebugMode, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/features/reader/presentation/widgets/scroll_restore.dart';
@@ -82,16 +83,13 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
         ReaderViewPageMixin,
         ReaderViewPageInteractionMixin {
   void _updateState(VoidCallback update) {
-    if (mounted) {
-      setState(update);
-    }
+    if (mounted) setState(update);
   }
 
   // ── 核心组件 ──
   final _positionTracker = ReaderPositionTracker();
   ReaderContentLoader? _contentLoader;
-  final ReaderPageTurnController _pageTurnController =
-      ReaderPageTurnController();
+  final _pageTurnController = ReaderPageTurnController();
   final ReaderPanelCoordinator _panelCoordinator = ReaderPanelCoordinator();
   final ReaderCommandGate _readerCommandGate = ReaderCommandGate();
 

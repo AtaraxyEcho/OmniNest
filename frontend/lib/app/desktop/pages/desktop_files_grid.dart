@@ -567,10 +567,25 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
           ),
         );
       }
+      if (!sharedSpace && !node.isFolder) {
+        items.add(
+          DesktopMenuItem(
+            label: l10n.filesOpImportMedia,
+            icon: DesktopIcons.retry,
+            onPressed: () => unawaited(_reprocessNode(controller, node)),
+          ),
+        );
+      }
+      items.add(
+        DesktopMenuItem(
+          label: l10n.filesSaveToMyFiles,
+          icon: DesktopIcons.copy,
+          onPressed: () => unawaited(_saveCopyToMyFiles(controller, node)),
+        ),
+      );
       items.add(const DesktopMenuItem.separator());
       items.add(
         DesktopMenuItem(
-          label: l10n.filesRename,
           icon: DesktopIcons.edit,
           shortcut: 'F2',
           onPressed: () => _showRenameDialog(context, controller, node),

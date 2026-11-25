@@ -1046,6 +1046,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileTwoFactorDisableConfirm => 'Disable it';
 
   @override
+  String profileTwoFactorBackupRemaining(Object remaining, Object total) {
+    return '$remaining of $total remaining';
+  }
+
+  @override
+  String get profileTwoFactorRegenerateAction => 'Regenerate backup codes';
+
+  @override
+  String get profileTwoFactorRegenerateHint =>
+      'Regenerating invalidates old codes immediately. New codes are shown only once; save them now.';
+
+  @override
   String get profileTwoFactorLoadFailed => 'Failed to load status';
 
   @override
@@ -4032,6 +4044,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String adminResetTwoFactorConfirmMessage(Object name) {
     return 'Clear $name\'s authenticator secret and backup codes, then end all of their sessions. Use this after a lost authenticator or a credential-key rotation; the user can enrol again with their password.';
+  }
+
+  @override
+  String get adminResetPassword => 'Reset password';
+
+  @override
+  String adminResetPasswordConfirmMessage(Object name) {
+    return 'Resetting $name\'s password immediately revokes all their sessions. Share the new password privately.';
+  }
+
+  @override
+  String adminResetPasswordSuccess(Object name) {
+    return '$name\'s password was reset and all their sessions were revoked.';
   }
 
   @override
@@ -15084,6 +15109,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopSeriesEpisodesEmpty => 'No episodes available';
 
   @override
+  String get desktopSeriesSpecials => 'Specials';
+
+  @override
   String desktopSeriesSeasonTitle(Object season) {
     return 'Season $season';
   }
@@ -16243,4 +16271,59 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopMetaLocalOnlyNote =>
       'Changes apply to this library only. The original file is never modified.';
+
+  @override
+  String desktopSeriesSeasonWatched(int watched, int total) {
+    return '$watched/$total watched';
+  }
+
+  @override
+  String desktopSeriesEpisodesCount(int count) {
+    return '$count episodes';
+  }
+
+  @override
+  String get adminLibraryAdjustReviewMode => 'Adjust review mode';
+
+  @override
+  String get adminLibraryReviewManualTitle => 'Manual review';
+
+  @override
+  String get adminLibraryReviewManualHint =>
+      'New scans enter a pending queue so an admin can review metadata matches first.';
+
+  @override
+  String get adminLibraryReviewAutoTitle => 'Auto-match & publish';
+
+  @override
+  String get adminLibraryReviewAutoHint =>
+      'Automatically accept confident matches and publish directly to the library.';
+
+  @override
+  String get adminLibraryReviewMetadataOnlyTitle => 'Auto-add all matches';
+
+  @override
+  String get adminLibraryReviewMetadataOnlyHint =>
+      'Publish all matched candidates directly to the library without manual review.';
+
+  @override
+  String get desktopMusicEmptyAlbums => 'No albums yet';
+
+  @override
+  String get desktopMusicEmptyAlbumsHint =>
+      'Albums will appear here once tracks with album metadata are scanned or imported.';
+
+  @override
+  String get desktopMusicEmptyPlaylists => 'No playlists yet';
+
+  @override
+  String get desktopMusicEmptyPlaylistsHint =>
+      'Create a playlist to collect your favorite tracks in one place.';
+
+  @override
+  String get desktopMusicEmptyQueue => 'Up next is empty';
+
+  @override
+  String get desktopMusicEmptyQueueHint =>
+      'Double-click any track or start an album to line up upcoming songs here.';
 }

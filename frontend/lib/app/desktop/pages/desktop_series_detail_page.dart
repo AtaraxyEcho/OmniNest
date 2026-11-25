@@ -30,7 +30,8 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/features/video/domain/series_play_target.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart'
-    show MovieCastMember;
+    show MovieCastMember, MovieSeason;
+import 'package:omninest/features/video/presentation/widgets/series_season_label.dart';
 import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 import 'package:omninest/platform/file_pick.dart';
@@ -38,13 +39,24 @@ import 'package:omninest/platform/file_pick.dart';
 part 'desktop_series_detail_hero.dart';
 part 'desktop_series_detail_sections.dart';
 part 'desktop_series_detail_episode_sections.dart';
+part 'desktop_series_detail_season_card.dart';
+part 'desktop_series_detail_files_sections.dart';
 part 'desktop_series_detail_subtitle_sections.dart';
 
 /// 桌面剧集详情使用 series/season/episode 真实数据，不复用移动详情的黑金画布。
 class DesktopSeriesDetailPage extends ConsumerStatefulWidget {
-  const DesktopSeriesDetailPage({required this.seriesId, super.key});
+  const DesktopSeriesDetailPage({
+    required this.seriesId,
+    this.initialTab,
+    this.initialSeasonNumber,
+    this.initialEpisodeId,
+    super.key,
+  });
 
   final String seriesId;
+  final String? initialTab;
+  final int? initialSeasonNumber;
+  final String? initialEpisodeId;
 
   @override
   ConsumerState<DesktopSeriesDetailPage> createState() =>
@@ -53,9 +65,20 @@ class DesktopSeriesDetailPage extends ConsumerStatefulWidget {
 
 enum _SeriesTab { overview, episodes, files, subtitles }
 
+_SeriesTab _parseSeriesTab(String? rawTab) {
+  return switch (rawTab?.trim().toLowerCase()) {
+    'episodes' => _SeriesTab.episodes,
+    'files' => _SeriesTab.files,
+    'subtitles' => _SeriesTab.subtitles,
+    _ => _SeriesTab.overview,
+  };
+}
+
 class _DesktopSeriesDetailPageState
     extends ConsumerState<DesktopSeriesDetailPage> {
-  _SeriesTab _tab = _SeriesTab.overview;
+  late _SeriesTab _tab = _parseSeriesTab(widget.initialTab);
+  late int? _selectedSeasonNumber = widget.initialSeasonNumber;
+  late String? _focusEpisodeId = widget.initialEpisodeId;
   bool _playing = false;
   bool _savingFavorite = false;
   String? _lastSyncedAmbientCover;
@@ -65,7 +88,34 @@ class _DesktopSeriesDetailPageState
     super.didUpdateWidget(oldWidget);
     if (oldWidget.seriesId != widget.seriesId) {
       _lastSyncedAmbientCover = null;
+      _tab = _parseSeriesTab(widget.initialTab);
+      _selectedSeasonNumber = widget.initialSeasonNumber;
+      _focusEpisodeId = widget.initialEpisodeId;
+      return;
     }
+    if (oldWidget.initialTab != widget.initialTab &&
+        widget.initialTab != null) {
+      _tab = _parseSeriesTab(widget.initialTab);
+    }
+    if (oldWidget.initialSeasonNumber != widget.initialSeasonNumber &&
+        widget.initialSeasonNumber != null) {
+      _selectedSeasonNumber = widget.initialSeasonNumber;
+    }
+    if (oldWidget.initialEpisodeId != widget.initialEpisodeId) {
+      _focusEpisodeId = widget.initialEpisodeId;
+    }
+  }
+
+  void _openEpisodes({int? seasonNumber, String? episodeId}) {
+    setState(() {
+      _tab = _SeriesTab.episodes;
+      if (seasonNumber != null) {
+        _selectedSeasonNumber = seasonNumber;
+      }
+      if (episodeId != null) {
+        _focusEpisodeId = episodeId;
+      }
+    });
   }
 
   void _syncAmbientCover(String? url) {
@@ -153,9 +203,15 @@ class _DesktopSeriesDetailPageState
                 ? (activeResume.progressPercent / 100).clamp(0.0, 1.0)
                 : 0.0;
         _syncAmbientCover(series.backdropImageUrl ?? series.posterImageUrl);
+        final center = ref.watch(movieCenterControllerProvider).asData?.value;
+        final seenSeriesIds = <String>{series.id};
         final related = <MovieSeries>[
-          for (final candidate in dashboard?.series ?? const <MovieSeries>[])
-            if (candidate.id != series.id &&
+          for (final candidate in [
+            ...?center?.tvSeries,
+            ...?center?.animeSeries,
+            ...?dashboard?.series,
+          ])
+            if (seenSeriesIds.add(candidate.id) &&
                 (candidate.genres.any(series.genres.contains) ||
                     candidate.seriesType == series.seriesType))
               candidate,
@@ -178,6 +234,7 @@ class _DesktopSeriesDetailPageState
                 busy: _playing || _savingFavorite,
                 resumeProgress: resumeProgress,
                 onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
+                onOpenEpisodes: () => _openEpisodes(),
                 onPlay: _play,
                 onFromStart:
                     activeResume == null
@@ -192,7 +249,11 @@ class _DesktopSeriesDetailPageState
                 onToggleFavorite: () => _toggleFavorite(favorite),
               ),
               const SizedBox(height: 22),
-              _SeriesMetaStrip(series: series, seasons: detail.seasons),
+              _SeriesMetaStrip(
+                series: series,
+                seasons: detail.seasons,
+                onOpenEpisodes: () => _openEpisodes(),
+              ),
               const SizedBox(height: 22),
               Align(
                 alignment: Alignment.centerLeft,
@@ -210,9 +271,21 @@ class _DesktopSeriesDetailPageState
                 child: KeyedSubtree(
                   key: ValueKey(_tab),
                   child: switch (_tab) {
-                    _SeriesTab.overview => _OverviewTab(detail: detail),
+                    _SeriesTab.overview => _OverviewTab(
+                      detail: detail,
+                      onSelectSeason:
+                          (seasonNumber) =>
+                              _openEpisodes(seasonNumber: seasonNumber),
+                    ),
                     _SeriesTab.episodes => _EpisodesTab(
                       detail: detail,
+                      selectedSeasonNumber: _selectedSeasonNumber,
+                      focusEpisodeId: _focusEpisodeId,
+                      onSelectSeason:
+                          (seasonNumber) => setState(() {
+                            _selectedSeasonNumber = seasonNumber;
+                            _focusEpisodeId = null;
+                          }),
                       onPlay: (episode) => _playEpisode(episode.id),
                     ),
                     _SeriesTab.files => _FilesTab(seriesId: series.id),

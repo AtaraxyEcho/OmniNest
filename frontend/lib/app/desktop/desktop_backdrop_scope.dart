@@ -33,7 +33,7 @@ class DesktopBackdropScopeController extends Notifier<DesktopBackdropScope> {
     _userSelected = false;
     ref.onDispose(() => _disposed = true);
     unawaited(_restore());
-    return DesktopBackdropScope.homeMusic;
+    return DesktopBackdropScope.everywhere;
   }
 
   Future<void> _restore() async {
@@ -42,8 +42,11 @@ class DesktopBackdropScopeController extends Notifier<DesktopBackdropScope> {
       if (_disposed || _userSelected) {
         return;
       }
-      if (prefs.getString(_scopeKey) == DesktopBackdropScope.everywhere.name) {
+      final saved = prefs.getString(_scopeKey);
+      if (saved == DesktopBackdropScope.everywhere.name) {
         state = DesktopBackdropScope.everywhere;
+      } else if (saved == DesktopBackdropScope.homeMusic.name) {
+        state = DesktopBackdropScope.homeMusic;
       }
     } on Object {
       // 偏好后端不可用（比如测试环境还没注册插件）时保持默认值，

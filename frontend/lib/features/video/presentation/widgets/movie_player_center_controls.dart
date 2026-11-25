@@ -6,6 +6,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 
 /// 播放器中央的触控操作区。
 class MoviePlayerCenterControls extends StatelessWidget {
@@ -45,43 +46,42 @@ class MoviePlayerCenterControls extends StatelessWidget {
                   children: [
                     if (isMobile) ...[
                       MoviePlayerIconButton(
-                        // 样例打磨轮：±10s 用双三角快进/快退字形（主流视频语言），
-                        // 秒数只由读屏与 tooltip 承担，不再画进图标里。
-                        icon: Icons.fast_rewind_rounded,
+                        // ±10s 用线性双三角快进/快退字形，秒数由读屏与 tooltip 承担。
+                        glyph: MoviePlayerGlyphKind.seekBack10,
                         tooltip: AppLocalizations.of(
                           context,
                         ).videoSeekBackwardSeconds(10),
                         onPressed: onSeekBackward,
                         size: 52,
-                        iconSize: 28,
+                        iconSize: 26,
                         filled: true,
                       ),
                       const SizedBox(width: 24),
                     ],
                     MoviePlayerIconButton(
-                      icon:
+                      glyph:
                           isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
+                              ? MoviePlayerGlyphKind.pause
+                              : MoviePlayerGlyphKind.play,
                       tooltip:
                           isPlaying
                               ? AppLocalizations.of(context).videoPause
                               : AppLocalizations.of(context).videoPlay,
                       onPressed: onPlayPause,
                       size: isMobile ? 68 : 72,
-                      iconSize: isMobile ? 40 : 42,
+                      iconSize: isMobile ? 34 : 36,
                       filled: true,
                     ),
                     if (isMobile) ...[
                       const SizedBox(width: 24),
                       MoviePlayerIconButton(
-                        icon: Icons.fast_forward_rounded,
+                        glyph: MoviePlayerGlyphKind.seekForward10,
                         tooltip: AppLocalizations.of(
                           context,
                         ).videoSeekForwardSeconds(10),
                         onPressed: onSeekForward,
                         size: 52,
-                        iconSize: 28,
+                        iconSize: 26,
                         filled: true,
                       ),
                     ],

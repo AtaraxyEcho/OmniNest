@@ -134,14 +134,15 @@ class BackdropApi {
         ),
       );
     } else {
-      if (file.readStream == null) {
+      final readStreamFactory = file.readStreamFactory;
+      if (readStreamFactory == null) {
         throw const AppException(code: '8002', message: '所选文件不可读');
       }
       formData.files.add(
         MapEntry(
           'file',
           MultipartFile.fromStream(
-            () => file.readStream!,
+            readStreamFactory,
             file.size,
             filename: file.name,
           ),

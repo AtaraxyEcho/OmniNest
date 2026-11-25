@@ -7,11 +7,13 @@ import 'package:omninest/features/tasks/application/task_controller.dart';
 /// application 层，数据层类型由任务模块自己持有。
 final mediaImportTaskWaiterProvider = Provider<MediaImportTaskWaiter>((ref) {
   return MediaImportTaskWaiter(
-    (taskId) => ref.read(taskApiProvider).waitForTerminal(
-      taskId,
-      timeout: const Duration(minutes: 2),
-      interval: const Duration(seconds: 2),
-    ),
+    (taskId) => ref
+        .read(taskApiProvider)
+        .waitForTerminal(
+          taskId,
+          timeout: const Duration(minutes: 2),
+          interval: const Duration(seconds: 2),
+        ),
   );
 });
 

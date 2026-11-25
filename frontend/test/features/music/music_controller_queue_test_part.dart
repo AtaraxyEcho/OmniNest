@@ -274,7 +274,10 @@ void registerMusicQueueTests() {
     expect(state.isPlaying, isTrue);
     expect(state.currentItem?.track.lyricsRaw, isNull);
     // 展示层文案必须是本地化结果，内部错误码不得透出。
-    expect(state.errorMessage, lookupAppLocalizations(const Locale('zh')).musicLyricsLoadFailed);
+    expect(
+      state.errorMessage,
+      lookupAppLocalizations(const Locale('zh')).musicLyricsLoadFailed,
+    );
     expect(state.errorMessage, isNot('MUSIC_LYRICS_LOAD_FAILED'));
   });
 
@@ -309,7 +312,10 @@ void registerMusicQueueTests() {
     expect(state.isPlaying, isTrue);
     expect(state.currentTrack?.lyricsRaw, isNull);
     // 展示层文案必须是本地化结果，内部错误码不得透出。
-    expect(state.errorMessage, lookupAppLocalizations(const Locale('zh')).musicLyricsLoadFailed);
+    expect(
+      state.errorMessage,
+      lookupAppLocalizations(const Locale('zh')).musicLyricsLoadFailed,
+    );
     expect(state.errorMessage, isNot('MUSIC_LYRICS_LOAD_FAILED'));
     expect(state.currentItem?.lyricsLoadFailed, isTrue);
   });

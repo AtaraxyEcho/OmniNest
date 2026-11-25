@@ -168,7 +168,11 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       _recentQueries.removeRange(8, _recentQueries.length);
     }
     unawaited(
-      _persistRecentQueries(store, storageKey, List<String>.from(_recentQueries)),
+      _persistRecentQueries(
+        store,
+        storageKey,
+        List<String>.from(_recentQueries),
+      ),
     );
   }
 

@@ -364,6 +364,9 @@
   "profileTwoFactorEnableAction": "开启",
   "profileTwoFactorDisableAction": "关闭",
   "profileTwoFactorDisableConfirm": "确认关闭",
+  "profileTwoFactorBackupRemaining": "剩余 {remaining} / 共 {total} 个",
+  "profileTwoFactorRegenerateAction": "重生备份码",
+  "profileTwoFactorRegenerateHint": "重生后旧备份码立即失效；新码仅显示一次，请保存。",
   "profileTwoFactorLoadFailed": "状态加载失败",
   "changePasswordMismatch": "两次密码不一致",
   "changePasswordCancel": "取消",
@@ -1622,6 +1625,9 @@
   "adminResetTwoFactor": "重置两步验证",
   "adminResetTwoFactorSuccess": "已重置两步验证，并结束该用户的全部会话。",
   "adminResetTwoFactorConfirmMessage": "清除 {name} 的动态口令秘钥与备份码，并退出其全部会话。用于认证器丢失或凭据加密密钥轮换后的恢复；该用户之后可用密码登录并重新开启两步验证。",
+  "adminResetPassword": "重置密码",
+  "adminResetPasswordConfirmMessage": "重置 {name} 密码将立即撤销其全部会话，请私下告知新密码。",
+  "adminResetPasswordSuccess": "已重置 {name} 密码并撤销其全部会话。",
   "adminRequirePasswordChangeLabel": "首次登录时要求修改密码",
   "adminRequirePasswordChangeHint": "用户必须先替换管理员生成的临时密码，才能访问 OmniNest。",
   "adminEditRolesHint": "可多选分配系统角色。变更角色将立即调整该用户的权限策略与可见菜单。",
@@ -6606,6 +6612,7 @@
   "desktopMoviesTranscodeQueued": "已加入转码队列",
   "desktopMoviesFileUnavailable": "媒体文件详情暂不可用",
   "desktopSeriesEpisodesEmpty": "暂无可用剧集",
+  "desktopSeriesSpecials": "特别篇",
   "desktopSeriesSeasonTitle": "第 {season} 季",
   "@desktopSeriesSeasonTitle": {
     "placeholders": {
@@ -7075,5 +7082,37 @@
   "desktopMusicBrowseTracks": "浏览曲目",
   "desktopMusicPlaylistEmptyTitle": "该歌单为空",
   "desktopFilesSaveToMyFiles": "保存到我的文件",
-  "desktopMetaLocalOnlyNote": "修改仅作用于当前媒体库，原始文件不会被改动。"
+  "desktopMetaLocalOnlyNote": "修改仅作用于当前媒体库，原始文件不会被改动。",
+  "desktopSeriesSeasonWatched": "{watched}/{total} 集已看",
+  "@desktopSeriesSeasonWatched": {
+    "placeholders": {
+      "watched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopSeriesEpisodesCount": "{count} 集",
+  "@desktopSeriesEpisodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminLibraryAdjustReviewMode": "调整审阅模式",
+  "adminLibraryReviewManualTitle": "人工审阅入库",
+  "adminLibraryReviewManualHint": "扫描后先进入待确认清单，由管理员审核刮削结果后再入库。",
+  "adminLibraryReviewAutoTitle": "自动匹配并入库",
+  "adminLibraryReviewAutoHint": "自动采纳高置信度刮削结果并直接发布到媒体库。",
+  "adminLibraryReviewMetadataOnlyTitle": "全部识别即入库",
+  "adminLibraryReviewMetadataOnlyHint": "只要在线刮削命中候选结果即自动入库，无需逐条人工确认。",
+  "desktopMusicEmptyAlbums": "暂无专辑",
+  "desktopMusicEmptyAlbumsHint": "扫描或导入带专辑标签的音乐文件后将展示在这里。",
+  "desktopMusicEmptyPlaylists": "暂无歌单",
+  "desktopMusicEmptyPlaylistsHint": "点击上方新建歌单，把常听曲目收拢到一起。",
+  "desktopMusicEmptyQueue": "播放队列为空",
+  "desktopMusicEmptyQueueHint": "双击任意曲目或点击播放专辑，接下来要播的歌曲会列在这里。"
 }

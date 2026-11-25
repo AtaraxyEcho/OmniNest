@@ -262,8 +262,8 @@ class _CurlGeometry {
       mid.dx + n.dx * (c + rho - m),
       mid.dy + n.dy * (c + rho - m),
     );
-    final shadowOpacity = (math.min(1.0, pp * 9.0) *
-            math.min(1.0, (1.0 - pp) * 7.0))
+    final shadowOpacity = (_curlSmoothstep(0.0, 0.24, pp) *
+            _curlSmoothstep(1.0, 0.74, pp))
         .clamp(0.0, 1.0);
 
     return _CurlGeometry(
@@ -281,6 +281,11 @@ class _CurlGeometry {
       shadowOpacity: shadowOpacity,
     );
   }
+}
+
+double _curlSmoothstep(double edge0, double edge1, double x) {
+  final t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
 }
 
 /// Sutherland–Hodgman 半平面裁剪：保留 `keep * n·(q - p) >= 0`。
@@ -495,12 +500,22 @@ class _CurlPainter extends CustomPainter {
       canvas.scale(-1.0, 1.0);
     }
 
-    // 实时动态阴影弧高曲线：起手 0% 平滑渐入 -> 半空最饱满 -> 落页 0% 消散，彻底告别突变黑影。
-    final arch = math.sin(frame.progress * math.pi).clamp(0.0, 1.0);
-    final frontShadeFactor = math.pow(arch, 0.6).toDouble();
-    final backShadeFactor = (math.min(1.0, frame.progress * 3.5) *
-            math.min(1.0, (1.0 - frame.progress) * 3.0))
+    // 实时动态阴影弧高曲线：起手与落页双端 Hermite 缓入缓出，消除首帧瞬时变暗。
+    final p = frame.progress.clamp(0.0, 1.0);
+    final arch = math.sin(p * math.pi).clamp(0.0, 1.0);
+    final curlEnvelope = (_curlSmoothstep(0.0, 0.18, p) *
+            _curlSmoothstep(1.0, 0.82, p))
         .clamp(0.0, 1.0);
+    final frontShadeFactor = (arch *
+            _curlSmoothstep(0.0, 0.20, p) *
+            _curlSmoothstep(1.0, 0.82, p))
+        .clamp(0.0, 1.0);
+    final backShadeFactor = (arch *
+            _curlSmoothstep(0.06, 0.28, p) *
+            _curlSmoothstep(1.0, 0.76, p))
+        .clamp(0.0, 1.0);
+    final isDarkPaper =
+        ThemeData.estimateBrightnessForColor(paper) == Brightness.dark;
 
     // 1. 正面平铺段（front 截图已烘焙 _SpreadPage 纸纹与圆角，严禁再叠 paperPaint / grainPaint）
     canvas.save();
@@ -526,20 +541,19 @@ class _CurlPainter extends CustomPainter {
           ),
       );
     }
-    // 动态书脊阴影：p=0 时 100% 衔接静止 70px 中缝，离脊掀起时自然变浅透光。
+    // 动态书脊阴影：与静止 70px 暖暗中缝同源同色，起手零跳变、掀起时柔和透光。
     if (spread) {
-      final frontSpineIntensity = (1.0 - frame.progress * 0.68).clamp(
-        0.32,
-        1.0,
-      );
+      final frontSpineIntensity = (1.0 - 0.45 * _curlSmoothstep(0.0, 0.85, p))
+          .clamp(0.55, 1.0);
       _drawSpineHalfShadow(
         canvas,
         imageRect,
         spineOnLeft: !isPrev,
+        isDarkPaper: isDarkPaper,
         intensity: frontSpineIntensity,
       );
     }
-    _drawPaperRim(canvas, imageRect, isRightLeaf: !isPrev, arch: arch);
+    _drawPaperRim(canvas, imageRect, isRightLeaf: !isPrev, arch: curlEnvelope);
     canvas.restore();
 
     // 2. 折线投射在下层纸面的软阴影条带（.cu-strip）
@@ -566,7 +580,7 @@ class _CurlPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // 3. 28 片圆柱卷曲条带（内部关闭抗锯齿杜绝 1px 白缝；按对应 leafRadius 裁切不露直角）
+    // 3. 28 片圆柱卷曲条带（随 curlEnvelope 渐入渐出，消除起翻与落页瞬间突兀黑脊）
     for (final slice in geometry.slices) {
       canvas.save();
       canvas.transform(slice.transform.storage);
@@ -581,33 +595,33 @@ class _CurlPainter extends CustomPainter {
         imageRect,
         imgPaint,
       );
-      if (slice.dark > 0.001) {
+      final sliceDarkAlpha = (slice.dark * curlEnvelope).clamp(0.0, 1.0);
+      if (sliceDarkAlpha > 0.001) {
         canvas.drawRect(
           imageRect,
-          Paint()
-            ..color = Colors.black.withValues(alpha: slice.dark.clamp(0, 1)),
+          Paint()..color = Colors.black.withValues(alpha: sliceDarkAlpha),
         );
       }
       if (slice.light > 0.001) {
-        final isDarkPaper =
-            ThemeData.estimateBrightnessForColor(paper) == Brightness.dark;
         final specColor =
             isDarkPaper ? const Color(0xFFD8DEE9) : const Color(0xFFFFFBEE);
-        final specAlpha = (slice.light * (isDarkPaper ? 0.36 : 1.0)).clamp(
-          0.0,
-          1.0,
-        );
-        canvas.drawRect(
-          imageRect,
-          Paint()..color = specColor.withValues(alpha: specAlpha),
-        );
+        final specAlpha = (slice.light *
+                (isDarkPaper ? 0.36 : 1.0) *
+                curlEnvelope)
+            .clamp(0.0, 1.0);
+        if (specAlpha > 0.001) {
+          canvas.drawRect(
+            imageRect,
+            Paint()..color = specColor.withValues(alpha: specAlpha),
+          );
+        }
       }
       canvas.restore();
     }
 
-    // 4. 背面平铺段（.cu-wrap > .cu-flat）：浮空投影偏移与深度随翻页弧高实时伸缩
-    if (frame.progress >= 0.002) {
-      final flatShadowAlpha = (0.22 * arch).clamp(0.0, 0.22);
+    // 4. 背面平铺段（.cu-wrap > .cu-flat）：浮空投影偏移与深度随翻页弧高渐进伸缩
+    if (p >= 0.002) {
+      final flatShadowAlpha = (0.20 * arch * curlEnvelope).clamp(0.0, 0.20);
       if (flatShadowAlpha > 0.002) {
         final dx1 = -1.2 - 2.6 * arch;
         final dy1 = 1.2 + 3.2 * arch;
@@ -653,36 +667,41 @@ class _CurlPainter extends CustomPainter {
             ),
         );
       }
-      // 背面动态书脊阴影：刚翻过时轻柔透光，落定到对侧（p->1.0）时平滑加深无缝合龙静止中缝。
+      // 背面动态书脊阴影：浮空阶段从 0 渐进显影，落定到对侧（p->1.0）无缝合龙静止中缝。
       if (spread) {
-        final backSpineIntensity = (0.25 + frame.progress * 0.75).clamp(
-          0.25,
-          1.0,
-        );
-        _drawSpineHalfShadow(
-          canvas,
-          imageRect,
-          spineOnLeft: isPrev,
-          intensity: backSpineIntensity,
-        );
+        final backSpineIntensity = _curlSmoothstep(0.28, 1.0, p);
+        if (backSpineIntensity > 0.002) {
+          _drawSpineHalfShadow(
+            canvas,
+            imageRect,
+            spineOnLeft: isPrev,
+            isDarkPaper: isDarkPaper,
+            intensity: backSpineIntensity,
+          );
+        }
       }
-      _drawPaperRim(canvas, imageRect, isRightLeaf: isPrev, arch: arch);
+      _drawPaperRim(canvas, imageRect, isRightLeaf: isPrev, arch: curlEnvelope);
       canvas.restore();
     }
 
     canvas.restore();
   }
 
-  /// 与 ReaderPageSpread 70px 静态中缝完全同源的单侧 35px 书脊阴影，
+  /// 与 ReaderPageSpread 70px 静态暖暗中缝完全同源的单侧 35px 书脊阴影，
   /// 仅画在贴底正/背纸面上，绝不压在浮空的 28 片圆柱纸筒上方。
   void _drawSpineHalfShadow(
     Canvas canvas,
     Rect rect, {
     required bool spineOnLeft,
+    required bool isDarkPaper,
     double intensity = 1.0,
   }) {
     const halfGutter = 35.0;
     final k = intensity.clamp(0.0, 1.0);
+    if (k <= 0.001) return;
+    final strongAlpha = isDarkPaper ? 0.13 : 0.10;
+    final weakAlpha = isDarkPaper ? 0.045 : 0.03;
+    const warmSpineShadow = ReaderReadingPalette.bookSpineShadow;
     final shadowRect =
         spineOnLeft
             ? Rect.fromLTWH(rect.left, rect.top, halfGutter, rect.height)
@@ -699,8 +718,8 @@ class _CurlPainter extends CustomPainter {
           begin: spineOnLeft ? Alignment.centerLeft : Alignment.centerRight,
           end: spineOnLeft ? Alignment.centerRight : Alignment.centerLeft,
           colors: [
-            Colors.black.withValues(alpha: 0.15 * k),
-            Colors.black.withValues(alpha: 0.05 * k),
+            warmSpineShadow.withValues(alpha: strongAlpha * k),
+            warmSpineShadow.withValues(alpha: weakAlpha * k),
             Colors.transparent,
           ],
           stops: const [0.0, 0.40, 1.0],

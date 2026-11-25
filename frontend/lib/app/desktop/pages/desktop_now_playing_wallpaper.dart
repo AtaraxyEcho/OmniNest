@@ -274,11 +274,13 @@ class _NpBackdropState extends ConsumerState<_NpBackdrop>
       );
     }
 
-    return Stack(
+    final adaptiveContrast = ref.watch(desktopBackdropAdaptiveContrastProvider);
+    final skin = DesktopSkin.of(context);
+    final background = Stack(
       fit: StackFit.expand,
       children: [
         base,
-        // 遮罩层叠顺序：base → style.mask → np-orb → np-veil。
+        // 遮罩层叠顺序：base → style.mask → np-orb → 自适应可读性层。
         if (style.mask > 0)
           IgnorePointer(
             child: ColoredBox(
@@ -296,39 +298,62 @@ class _NpBackdropState extends ConsumerState<_NpBackdrop>
               ),
             ),
           ),
-        // `np-veil`：Alignment(0, -0.2) 径向暗角 + 底部 55% → 100% 线性暗幕。
-        IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0, -0.2),
-                radius: 0.95,
-                colors: [
-                  Colors.transparent,
-                  const Color(0xFF040608).withValues(alpha: 0.70),
-                ],
-                stops: const [0.0, 1.0],
-              ),
-            ),
-          ),
-        ),
-        const IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.transparent,
-                  Colors.transparent,
-                  Color(0x8C040608),
-                ],
-                stops: [0.0, 0.55, 1.0],
-              ),
-            ),
-          ),
-        ),
       ],
+    );
+    return DesktopBackdropContrastLayer(
+      enabled: adaptiveContrast,
+      active: true,
+      foreground: DesktopPalette.onStage,
+      secondaryForeground: skin.text3,
+      sampleKey: (
+        style.background,
+        style.wallId,
+        style.mask,
+        style.blur,
+        widget.cover,
+        widget.hueColor,
+      ),
+      child:
+          adaptiveContrast
+              ? background
+              : Stack(
+                fit: StackFit.expand,
+                children: [
+                  background,
+                  // 关闭自适应时保留样例的径向暗角与底部线性暗幕。
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0, -0.2),
+                          radius: 0.95,
+                          colors: [
+                            Colors.transparent,
+                            const Color(0xFF040608).withValues(alpha: 0.70),
+                          ],
+                          stops: const [0.0, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.transparent,
+                            const Color(0x8C040608),
+                          ],
+                          stops: const [0.0, 0.55, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
     );
   }
 

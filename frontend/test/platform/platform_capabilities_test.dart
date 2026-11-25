@@ -24,6 +24,13 @@ void main() {
       expect(PlatformCapabilities.web().supportsVolumeKeyPageTurn, isFalse);
     });
 
+    test('桌面与 Web 都支持文件拖放上传', () {
+      expect(PlatformCapabilities.desktop().supportsDragAndDropUpload, isTrue);
+      expect(PlatformCapabilities.web().supportsDragAndDropUpload, isTrue);
+      expect(PlatformCapabilities.android().supportsDragAndDropUpload, isFalse);
+      expect(PlatformCapabilities.ios().supportsDragAndDropUpload, isFalse);
+    });
+
     test('仅桌面支持系统保存对话框，移动端走系统分享', () {
       expect(
         PlatformCapabilities.desktop().supportsFileSystemSaveDialog,

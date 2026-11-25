@@ -107,6 +107,18 @@ class VideoSyncHandler implements RealtimeScopeHandler {
     if (ref.exists(series)) {
       refreshes.add(ref.refresh(series.future));
     }
+    final seriesFavorite = seriesFavoriteProvider(resourceId);
+    if (ref.exists(seriesFavorite)) {
+      refreshes.add(ref.refresh(seriesFavorite.future));
+    }
+    final seriesEpisodes = movieSeriesEpisodesProvider(resourceId);
+    if (ref.exists(seriesEpisodes)) {
+      refreshes.add(ref.refresh(seriesEpisodes.future));
+    }
+    final seriesHistory = movieSeriesHistoryProvider(resourceId);
+    if (ref.exists(seriesHistory)) {
+      refreshes.add(ref.refresh(seriesHistory.future));
+    }
   }
 }
 

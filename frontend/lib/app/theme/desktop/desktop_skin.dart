@@ -122,7 +122,37 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
   final List<BoxShadow> shadow;
 
   /// 标题栏与侧边栏的静谧底色（`quiet.css:18, 25, 185`）。
-  Color get chrome => isDark ? bg : Color.lerp(bg, Colors.white, 0.30)!;
+  Color get chrome {
+    final t = lightProgress;
+    if (t == 0.0) {
+      return bg;
+    }
+    if (t == 1.0) {
+      return Color.lerp(bg, Colors.white, 0.30)!;
+    }
+    return Color.lerp(bg, Colors.white, 0.30 * t)!;
+  }
+
+  /// 深色 → 浅色连续进度（0 = 深色、1 = 浅色），在 AnimatedTheme 插值期平滑变化。
+  double get lightProgress =>
+      ambientOpacity <= 0.55
+          ? 1.0
+          : ambientOpacity >= 1.0
+          ? 0.0
+          : ((1.0 - ambientOpacity) / 0.45).clamp(0.0, 1.0);
+
+  /// 标题栏与侧边栏统一背景色：深色按 `polish.css:657` 保持 38% 透底以承接
+  /// 角落光池与壁纸，浅色按 `quiet.css:185` 保持暖白实体（含壁纸开启态）。
+  Color get shellChromeSurface {
+    final t = lightProgress;
+    if (t == 0.0) {
+      return bg.withValues(alpha: 0.38);
+    }
+    if (t == 1.0) {
+      return chrome;
+    }
+    return Color.lerp(bg.withValues(alpha: 0.38), chrome, t)!;
+  }
 
   /// 浮动播放条玻璃表面色（`motion.css:55`: `panel-solid @ 88%`）。
   Color get playerBarSurface => panelSolid.withValues(alpha: 0.88);

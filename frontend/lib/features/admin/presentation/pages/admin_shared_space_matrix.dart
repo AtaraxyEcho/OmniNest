@@ -269,9 +269,7 @@ class _SharedSpacePermissionSectionState
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  isZh
-                      ? '${changed.length} 项未保存'
-                      : '${changed.length} unsaved',
+                  isZh ? '${changed.length} 项未保存' : '${changed.length} unsaved',
                   style: DesktopType.caption(skin.accent),
                 ),
               ],
@@ -299,8 +297,7 @@ class _SharedSpacePermissionSectionState
       loading: () => const DesktopSkeletonRows(count: 4),
       error:
           (error, _) => DesktopErrorView(
-            message:
-                describeUserFacingError(error, l10n: l10n).displayMessage,
+            message: describeUserFacingError(error, l10n: l10n).displayMessage,
             onRetry: () => ref.invalidate(sharedSpacePermissionsProvider),
             minHeightFactor: 0.2,
           ),
@@ -495,8 +492,7 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
         color: highlighted ? skin.accentWash(0.08) : skin.raise,
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
         border: Border.all(
-          color:
-              (roleDirty || highlighted) ? skin.accentWash(0.42) : skin.line,
+          color: (roleDirty || highlighted) ? skin.accentWash(0.42) : skin.line,
         ),
       ),
       child: Column(
@@ -607,7 +603,8 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
                     label: capability.label,
                     checked: capability.read(permission),
                     dirty:
-                        capability.read(permission) != capability.read(original),
+                        capability.read(permission) !=
+                        capability.read(original),
                     enabled: !saving,
                     onTap: () => onToggleCapability(capability),
                   ),

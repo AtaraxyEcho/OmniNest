@@ -227,14 +227,18 @@ mixin FileApiBrowse on FileApiBase {
     return parseFileNodeResponse(response.data);
   }
 
-  /// 复制文件节点到目标目录（null 表示根目录）。
+  /// 复制文件节点到目标目录（null 表示根目录），可选目标空间。
   Future<FileNode> copyFile({
     required String fileId,
     String? targetParentId,
+    String? spaceType,
   }) async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(
       '/files/$fileId/copy',
-      data: {'targetParentId': targetParentId},
+      data: {
+        'targetParentId': targetParentId,
+        if (spaceType != null) 'spaceType': spaceType,
+      },
     );
     return parseFileNodeResponse(response.data);
   }

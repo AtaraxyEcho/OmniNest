@@ -74,6 +74,16 @@ class _AlbumCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
+    final resolvedCoverUrl =
+        _firstMusicCover(album.listCoverUrl, album.coverUrl) ??
+        ref.watch(
+          musicCenterControllerProvider.select(
+            (async) => _resolveAlbumCoverUrl(
+              album,
+              async.asData?.value.tracks ?? const <MusicTrack>[],
+            ),
+          ),
+        );
     final subtitle =
         album.trackCount > 0
             ? '${album.artistName} · ${l10n.musicDeckTrackCount(album.trackCount)}'
@@ -157,7 +167,7 @@ class _AlbumCard extends ConsumerWidget {
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(14),
                                   child: DesktopCover(
-                                    url: album.listCoverUrl,
+                                    url: resolvedCoverUrl,
                                     kind: DesktopCoverKind.music,
                                     fallbackIcon: DesktopIcons.music,
                                     cacheKey: 'desktop-album-${album.id}',
@@ -329,6 +339,7 @@ class _UnifiedTrackEntry {
     }
     return 0;
   }
+
   bool get isFavorite => local?.favorite ?? true;
 }
 
@@ -472,7 +483,9 @@ class _TracksViewState extends State<_TracksView> {
                         label: l10n.desktopPinnedFavorites,
                         selected: _favoritesOnly,
                         count:
-                            allEntries.where((entry) => entry.isFavorite).length,
+                            allEntries
+                                .where((entry) => entry.isFavorite)
+                                .length,
                         onTap:
                             () => setState(() {
                               _favoritesOnly = true;
@@ -564,11 +577,13 @@ class _TracksViewState extends State<_TracksView> {
                 _TrackRow(
                   index: widget.showControls ? start + i : i,
                   track: local,
-                  current: 'local:${local.id}' == widget.currentId ||
+                  current:
+                      'local:${local.id}' == widget.currentId ||
                       local.id == widget.currentId,
                   playing: widget.playing,
                   onPlay: widget.onPlay,
-                  sourceBadge: showSourceBadges ? l10n.musicDeckSourceLocal : null,
+                  sourceBadge:
+                      showSourceBadges ? l10n.musicDeckSourceLocal : null,
                 )
               else if (visible[i].online case final online?)
                 _DesktopOnlineTrackRow(
@@ -593,7 +608,8 @@ class _TracksViewState extends State<_TracksView> {
                         : 'Load more',
                 variant: DesktopButtonVariant.soft,
                 busy: widget.loadingMoreOnline,
-                onPressed: widget.loadingMoreOnline ? null : widget.onLoadMoreOnline,
+                onPressed:
+                    widget.loadingMoreOnline ? null : widget.onLoadMoreOnline,
               ),
             ),
           ),

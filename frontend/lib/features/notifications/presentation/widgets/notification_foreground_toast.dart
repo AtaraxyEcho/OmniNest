@@ -23,31 +23,37 @@ import 'package:omninest/features/notifications/presentation/utils/notification_
 /// 通知由门面按键合并并重置计时，不同通知按门面堆叠上限共存。通知页
 /// 打开期间抑制（同屏冗余）。是否弹出、是否带正文、是否出声一律取服务端
 /// 通知偏好，本地快照仅作首帧缓存。
-class NotificationForegroundToast extends ConsumerWidget {
+class NotificationForegroundToast extends ConsumerStatefulWidget {
   const NotificationForegroundToast({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationForegroundToast> createState() =>
+      _NotificationForegroundToastState();
+}
+
+class _NotificationForegroundToastState
+    extends ConsumerState<NotificationForegroundToast> {
+  static const Duration _soundCooldown = Duration(milliseconds: 1500);
+  DateTime? _lastSoundAt;
+
+  @override
+  Widget build(BuildContext context) {
     ref.listen(notificationForegroundEventsStreamProvider, (previous, next) {
       final notification = next.asData?.value;
       if (notification == null) {
         return;
       }
-      if (!context.mounted) {
+      if (!mounted) {
         return;
       }
-      unawaited(_present(context, ref, notification));
+      unawaited(_present(notification));
     });
-    return child;
+    return widget.child;
   }
 
-  Future<void> _present(
-    BuildContext context,
-    WidgetRef ref,
-    NotificationDto notification,
-  ) async {
+  Future<void> _present(NotificationDto notification) async {
     // 横幅真值取服务端通知偏好：必须等偏好读出再判定，读不到才按默认放行。
     // 本地快照只是首帧缓存，不能用设备级 SharedPreferences 另立一套开关。
     NotificationPreferences? prefs;
@@ -56,7 +62,7 @@ class NotificationForegroundToast extends ConsumerWidget {
     } on Object {
       prefs = null;
     }
-    if (!context.mounted) {
+    if (!mounted) {
       return;
     }
     if (prefs != null &&
@@ -82,9 +88,14 @@ class NotificationForegroundToast extends ConsumerWidget {
     if (title.isEmpty) {
       return;
     }
-    // 提示音跟随通知偏好（默认开启）；用系统提示声，Web 平台为静音空实现。
+    // 提示音跟随通知偏好（默认开启），并做短冷却避免批量任务连续完成轰炸系统音效。
     if (prefs?.sound ?? true) {
-      unawaited(SystemSound.play(SystemSoundType.alert));
+      final now = DateTime.now();
+      if (_lastSoundAt == null ||
+          now.difference(_lastSoundAt!) >= _soundCooldown) {
+        _lastSoundAt = now;
+        unawaited(SystemSound.play(SystemSoundType.alert));
+      }
     }
     showOmniFeedback(
       context,

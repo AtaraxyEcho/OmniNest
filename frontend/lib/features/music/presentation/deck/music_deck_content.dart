@@ -9,6 +9,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -79,7 +80,7 @@ class MusicDeckContent extends ConsumerWidget {
         ref.watch(musicPlatformLibraryProvider).asData?.value ??
         const MusicPlatformLibraryState();
     if (center == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const AppLoading();
     }
     final selectedCollection = collection;
     if (selectedCollection != null) {

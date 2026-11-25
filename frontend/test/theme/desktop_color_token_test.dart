@@ -40,4 +40,46 @@ void main() {
     expect(skin.warm, const Color(0xFF85582C));
     expect(skin.veil, const Color(0xFFEEF0EC).withValues(alpha: 0.80));
   });
+
+  test('壳层 chrome 与连续过渡令牌对齐 CSS 极性', () {
+    final dark = DesktopSkin.resolve(isDark: true, accent: DesktopAccent.sage);
+    final light = DesktopSkin.resolve(
+      isDark: false,
+      accent: DesktopAccent.sage,
+    );
+
+    expect(dark.lightProgress, 0.0);
+    expect(dark.shellChromeSurface, dark.bg.withValues(alpha: 0.38));
+
+    expect(light.lightProgress, 1.0);
+    expect(light.shellChromeSurface, light.chrome);
+
+    final quarter = dark.lerp(light, 0.25);
+    final mid = dark.lerp(light, 0.5);
+    final threeQuarter = dark.lerp(light, 0.75);
+    expect(mid.lightProgress, closeTo(0.5, 0.001));
+    expect(
+      mid.shellChromeSurface,
+      Color.lerp(mid.bg.withValues(alpha: 0.38), mid.chrome, mid.lightProgress),
+    );
+    expect(quarter.shellChromeSurface.a, closeTo(0.38 + 0.62 * 0.25, 0.005));
+    expect(mid.shellChromeSurface.a, closeTo(0.69, 0.005));
+    expect(
+      threeQuarter.shellChromeSurface.a,
+      closeTo(0.38 + 0.62 * 0.75, 0.005),
+    );
+    expect(
+      quarter.shellChromeSurface.computeLuminance(),
+      lessThan(mid.shellChromeSurface.computeLuminance()),
+    );
+    expect(
+      mid.shellChromeSurface.computeLuminance(),
+      lessThan(threeQuarter.shellChromeSurface.computeLuminance()),
+    );
+  });
+
+  test('浅色 Files 主容器与吸顶表头令牌与样例一致', () {
+    expect(DesktopPalette.filesMainSurfaceLight, const Color(0xCCF7F9F6));
+    expect(DesktopPalette.filesHeadSurfaceLight, const Color(0xEBF7F9F6));
+  });
 }

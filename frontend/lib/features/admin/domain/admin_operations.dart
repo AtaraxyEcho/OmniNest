@@ -123,79 +123,44 @@ class AdminConfigManagementView {
   const AdminConfigManagementView({required this.items});
 
   factory AdminConfigManagementView.fromJson(Map<String, dynamic> json) {
-    // provider 前缀分组在前，其余按模块类别顺序；同组内按配置键升序。
-    final items =
-        _list(json['items']).map(AdminConfigEntry.fromJson).toList()
-          ..sort((left, right) {
-            final groupOrder = adminConfigGroupOrder(
-              left,
-            ).compareTo(adminConfigGroupOrder(right));
-            if (groupOrder != 0) {
-              return groupOrder;
-            }
-            return left.key.compareTo(right.key);
-          });
+    // 按合并后的配置分组顺序排列；同组内严格保留后端 Catalog 定义的逻辑参数顺序。
+    final rawItems =
+        _list(json['items']).map(AdminConfigEntry.fromJson).toList();
+    final indexed = <({int index, AdminConfigEntry entry})>[
+      for (var i = 0; i < rawItems.length; i++) (index: i, entry: rawItems[i]),
+    ]..sort((left, right) {
+      final groupOrder = adminConfigGroupOrder(
+        left.entry,
+      ).compareTo(adminConfigGroupOrder(right.entry));
+      if (groupOrder != 0) {
+        return groupOrder;
+      }
+      return left.index.compareTo(right.index);
+    });
+    final items = [for (final item in indexed) item.entry];
     return AdminConfigManagementView(items: items);
   }
 
   final List<AdminConfigEntry> items;
 }
 
-bool _startsWithAny(String value, List<String> prefixes) {
-  return prefixes.any(value.startsWith);
-}
-
 int adminConfigGroupOrder(AdminConfigEntry entry) {
-  final key = entry.key;
-  if (_startsWithAny(key, const [
-    'music.musicbrainz',
-    'music.metadata-provider.musicbrainz',
-  ])) {
-    return 0;
-  }
-  if (_startsWithAny(key, const [
-    'media.tmdb',
-    'media.metadata-provider.tmdb',
-  ])) {
-    return 1;
-  }
-  if (_startsWithAny(key, const [
-    'reader.gbooks',
-    'reader.metadata-provider.google-books',
-  ])) {
-    return 2;
-  }
-  if (_startsWithAny(key, const [
-    'reader.openlib',
-    'reader.metadata-provider.open-library',
-  ])) {
-    return 3;
-  }
-  if (key.startsWith('photo.ai')) {
-    return 4;
-  }
-  if (_startsWithAny(key, const ['music.netease', 'music.platform.netease'])) {
-    return 5;
-  }
-  if (key.startsWith('weather.qweather')) {
-    return 7;
-  }
-  return 9 + _adminConfigCategoryOrder(entry.category);
+  return _adminConfigCategoryOrder(entry.category);
 }
 
 int _adminConfigCategoryOrder(String category) {
   return switch (category) {
-    'media' => 0,
-    'reader' => 1,
-    'music' => 2,
-    'photo' => 3,
-    'storage' => 4,
-    'upload' => 5,
-    'security' => 6,
-    'auth' => 7,
+    'general' => 0,
+    'security' => 1,
+    'storage' || 'upload' => 2,
+    'media' => 3,
+    'music' => 4,
+    'photo' => 5,
+    'reader' => 6,
+    'backdrop' => 7,
     'weather' => 8,
-    'backdrop' => 9,
-    'general' => 10,
+    'notification' => 9,
+    'auth' => 10,
     _ => 11,
   };
 }

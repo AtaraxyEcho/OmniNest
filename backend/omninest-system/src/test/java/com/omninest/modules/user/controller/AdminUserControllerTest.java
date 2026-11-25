@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.omninest.modules.user.dto.AdminResetPasswordRequest;
 import com.omninest.modules.user.service.AdminUserDeletionService;
 import com.omninest.modules.user.service.AdminUserService;
 import java.lang.reflect.Method;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PutMapping;
 
 /**
  * 管理端用户接口契约测试：锁定搜索过滤参数透传与删除端点权限。
@@ -41,6 +43,26 @@ class AdminUserControllerTest {
         controller.deleteUser(userId);
 
         verify(adminUserDeletionService).deleteUser(userId);
+    }
+
+    @Test
+    void resetUserPasswordDelegatesToService() {
+        UUID userId = UUID.fromString("10000000-0000-0000-0000-000000000001");
+        var request = new AdminResetPasswordRequest("NewSecret123", true);
+
+        controller.resetUserPassword(userId, request);
+
+        verify(adminUserService).resetPassword(userId, "NewSecret123", true);
+    }
+
+    @Test
+    void resetPasswordEndpointUsesPutAndUserManagePermission() throws NoSuchMethodException {
+        Method method = AdminUserController.class.getDeclaredMethod(
+                "resetUserPassword", UUID.class, AdminResetPasswordRequest.class);
+
+        assertThat(method.getAnnotation(PutMapping.class).value())
+                .containsExactly("/api/v1/admin/users/{userId}/password");
+        assertThat(preAuthorizeOf("resetUserPassword")).contains("system:user:manage");
     }
 
     @Test

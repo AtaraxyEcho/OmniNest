@@ -413,46 +413,49 @@ class _Card extends ConsumerWidget {
       desktopAppearanceProvider.select((appearance) => appearance.compact),
     );
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
-    final box = AnimatedContainer(
-      duration: DesktopMotion.of(context, DesktopMotion.soft),
-      curve: DesktopMotion.ease,
-      padding:
-          compact
-              ? const EdgeInsets.fromLTRB(20, 16, 20, 16)
-              : const EdgeInsets.fromLTRB(24, 22, 24, 22),
+    // 仅对密度内边距做 AnimatedPadding；容器底色直接随 AnimatedTheme 同步插值，避免滞后发灰。
+    final box = Container(
       decoration: BoxDecoration(
         // 对齐 polish.css:660-661 `.main .card`：深色深黑 58%，浅色 55% --bg。
         color: skin.card,
         borderRadius: radius,
         border: Border.all(color: skin.line),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title != null && title!.isNotEmpty) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title!, style: DesktopType.panelTitle(skin.text)),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          subtitle!,
-                          style: DesktopType.caption(skin.text3),
-                        ),
+      child: AnimatedPadding(
+        duration: DesktopMotion.of(context, DesktopMotion.soft),
+        curve: DesktopMotion.ease,
+        padding:
+            compact
+                ? const EdgeInsets.fromLTRB(20, 16, 20, 16)
+                : const EdgeInsets.fromLTRB(24, 22, 24, 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (title != null && title!.isNotEmpty) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title!, style: DesktopType.panelTitle(skin.text)),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitle!,
+                            style: DesktopType.caption(skin.text3),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            child,
           ],
-          child,
-        ],
+        ),
       ),
     );
     return Padding(

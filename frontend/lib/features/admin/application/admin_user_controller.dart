@@ -4,11 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/providers.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/errors/app_exception.dart';
+import 'package:omninest/core/errors/error_codes.dart';
 import 'package:omninest/features/admin/data/admin_user_api.dart';
 import 'package:omninest/features/admin/domain/admin_user.dart';
 
 final adminUserApiProvider = Provider<AdminUserApi>((ref) {
   return AdminUserApi(ref.watch(apiClientProvider));
+});
+
+final adminCurrentUserIdProvider = Provider<String?>((ref) {
+  return ref.watch(authSessionProvider).value?.user?.id;
 });
 
 final adminUserControllerProvider =
@@ -149,6 +155,9 @@ class AdminUserController extends AsyncNotifier<AdminUserState> {
     bool resetSelection = false,
     bool pruneSelection = false,
   }) async {
+    if (!ref.mounted) {
+      return;
+    }
     if (_fetching) {
       final latest = state.asData?.value;
       _droppedFetch = (
@@ -185,6 +194,9 @@ class AdminUserController extends AsyncNotifier<AdminUserState> {
         sort: targetSortField,
         dir: targetAscending ? 'asc' : 'desc',
       );
+      if (!ref.mounted) {
+        return;
+      }
       // 回写基于 await 返回后的最新状态：copyWith 未传 selectedIds 时保留
       // 最新选择，避免飞行期间的勾选被 await 前快照回滚。
       final latest = state.asData?.value ?? const AdminUserState(users: []);
@@ -374,6 +386,29 @@ class AdminUserController extends AsyncNotifier<AdminUserState> {
   /// （行的两步验证标记随之消失，选择集不受影响）。
   Future<void> resetTwoFactor(String userId) async {
     await _api.resetTwoFactor(userId);
+    await _fetch();
+  }
+
+  /// 重置目标用户密码并刷新列表；应用层再次拦截自重置，避免其他入口绕过 UI 隐藏。
+  Future<void> resetUserPassword({
+    required String userId,
+    required String newPassword,
+    required bool requirePasswordChange,
+  }) async {
+    if (userId == ref.read(adminCurrentUserIdProvider)) {
+      throw const AppException(
+        code: AppErrorCodes.forbidden,
+        message: '不能重置当前登录用户的密码',
+      );
+    }
+    await _api.resetUserPassword(
+      userId: userId,
+      newPassword: newPassword,
+      requirePasswordChange: requirePasswordChange,
+    );
+    if (!ref.mounted) {
+      return;
+    }
     await _fetch();
   }
 

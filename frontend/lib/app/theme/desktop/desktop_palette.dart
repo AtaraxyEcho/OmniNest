@@ -55,6 +55,8 @@ abstract final class DesktopPalette {
   static const Color warmLight = Color(0xFF85582C);
   static const Color veilLight = Color(0xFFEEF0EC);
   static const Color backdropDimLight = Color(0xFFF4F6F2);
+  static const Color filesMainSurfaceLight = Color(0xCCF7F9F6);
+  static const Color filesHeadSurfaceLight = Color(0xEBF7F9F6);
   static const Color raiseBaseLight = Color(0xFF18241E);
   static const Color lineBaseLight = Color(0xFF363E2B);
   static const Color shadowLight = Color(0x59283730);

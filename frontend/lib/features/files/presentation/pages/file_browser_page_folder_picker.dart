@@ -95,9 +95,7 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
       setState(() {
         _loading = false;
         _loadingMore = false;
-        _error = l10n.filesLoadFailed(
-          userFacingErrorText(error, l10n: l10n),
-        );
+        _error = l10n.filesLoadFailed(userFacingErrorText(error, l10n: l10n));
       });
     }
   }
@@ -203,7 +201,7 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
               Expanded(
                 child:
                     _loading && _folders.isEmpty
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const AppLoading()
                         : _error != null && _folders.isEmpty
                         ? Center(
                           child: Column(

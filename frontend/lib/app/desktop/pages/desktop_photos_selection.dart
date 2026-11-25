@@ -241,10 +241,10 @@ class _PhotoTile extends StatelessWidget {
                             ),
                           ),
                         if (showCaption && !dragging)
-                          // 样例 `.ph-cap`：标题只在悬停时淡入，右下预留给详情按钮。
+                          // 顶部已承担操作胶囊，底部全幅留白给照片标题，避免窄图裁切标题。
                           Positioned(
                             left: 12,
-                            right: onInspect != null ? 44 : 16,
+                            right: 16,
                             bottom: 10,
                             child: AnimatedOpacity(
                               duration: DesktopMotion.of(
@@ -262,17 +262,25 @@ class _PhotoTile extends StatelessWidget {
                             ),
                           ),
                         if (showFavorite && photo.favorite && !dragging)
-                          // 收藏心形置于右上角，避免与右下角详情按钮重叠。
-                          Positioned(
+                          // 收藏心形常驻右上角，悬停展开详情胶囊时顺滑左移避让。
+                          AnimatedPositioned(
+                            duration: DesktopMotion.of(
+                              context,
+                              DesktopMotion.fast,
+                            ),
+                            curve: DesktopMotion.ease,
                             top: 10,
-                            right: 10,
-                            child: Icon(
-                              DesktopIcons.heartFilled,
-                              size: 15,
-                              color: Colors.white,
-                              shadows: const [
-                                Shadow(blurRadius: 4, color: Colors.black54),
-                              ],
+                            right: onInspect != null && hovered ? 42 : 10,
+                            height: 26,
+                            child: Center(
+                              child: Icon(
+                                DesktopIcons.heartFilled,
+                                size: 15,
+                                color: Colors.white,
+                                shadows: const [
+                                  Shadow(blurRadius: 4, color: Colors.black54),
+                                ],
+                              ),
                             ),
                           ),
                         if (selected && !dragging)
@@ -303,7 +311,7 @@ class _PhotoTile extends StatelessWidget {
                           ),
                         if (onInspect != null && !dragging)
                           Positioned(
-                            bottom: 8,
+                            top: 10,
                             right: 10,
                             child: AnimatedOpacity(
                               opacity: hovered ? 1 : 0,
@@ -329,24 +337,32 @@ class _PhotoTile extends StatelessWidget {
                                     child: GestureDetector(
                                       behavior: HitTestBehavior.opaque,
                                       onTap: () => onInspect!(photo),
-                                      child: Container(
-                                        width: 26,
-                                        height: 26,
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.56,
+                                      child: ClipOval(
+                                        child: BackdropFilter(
+                                          filter: ImageFilter.blur(
+                                            sigmaX: 8,
+                                            sigmaY: 8,
                                           ),
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.30,
+                                          child: Container(
+                                            width: 26,
+                                            height: 26,
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.46,
+                                              ),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.28,
+                                                ),
+                                              ),
+                                            ),
+                                            child: const Icon(
+                                              DesktopIcons.info,
+                                              size: 13,
+                                              color: Colors.white,
                                             ),
                                           ),
-                                        ),
-                                        child: const Icon(
-                                          DesktopIcons.info,
-                                          size: 13,
-                                          color: Colors.white,
                                         ),
                                       ),
                                     ),

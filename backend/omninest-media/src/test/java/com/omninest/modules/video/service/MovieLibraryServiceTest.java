@@ -32,6 +32,7 @@ import com.omninest.modules.media.service.MediaSyncEventService;
 import com.omninest.modules.video.repository.ContentAssetRepository;
 import com.omninest.modules.video.domain.MediaMovie;
 import com.omninest.modules.video.domain.MediaSeriesFavorite;
+import com.omninest.modules.video.domain.MediaTvEpisode;
 import com.omninest.modules.video.domain.MediaTvSeries;
 import com.omninest.modules.video.domain.MediaVideoItem;
 import com.omninest.modules.video.dto.MovieDtos.MovieMetadataUpdateRequest;
@@ -510,6 +511,39 @@ class MovieLibraryServiceTest {
     }
 
     @Test
+    @DisplayName("剧集手动海报置空时同步清除主海报资产关联")
+    void updateSeriesMetadataClearsPrimaryPosterAssetWhenPosterUrlBlank() {
+        MediaTvSeries series = new MediaTvSeries();
+        series.setId(SERIES_ID);
+        series.setOwnerUserId(OWNER_ID);
+        series.setTitle("Series");
+        series.setPosterFileId(UUID.fromString("70000000-0000-0000-0000-000000000099"));
+        series.setMetadata(new java.util.LinkedHashMap<>(java.util.Map.of(
+                "manualPosterUrl", "https://example.test/poster.jpg")));
+        when(tvSeriesRepository.findById(SERIES_ID)).thenReturn(Optional.of(series));
+        when(tvSeriesRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(contentAssetService.primarySeriesAssets(OWNER_ID, List.of(SERIES_ID)))
+                .thenReturn(Map.of());
+        when(seriesFavoriteRepository.findByOwnerUserIdAndSeriesIdIn(eq(OWNER_ID), any()))
+                .thenReturn(List.of());
+
+        movieLibraryService.updateSeriesMetadata(
+                OWNER_ID,
+                SERIES_ID,
+                new UpdateSeriesMetadataRequest(
+                        "Series", null, null, null, null, null, null, null, "   ")
+        );
+
+        verify(contentAssetService).clearPrimaryAsset(
+                OWNER_ID,
+                SERIES_ID,
+                ResourceType.TV_SERIES.getValue(),
+                AssetType.POSTER.getValue());
+        assertThat(series.getPosterFileId()).isNull();
+        assertThat(series.getMetadata()).doesNotContainKey("manualPosterUrl");
+    }
+
+    @Test
     @DisplayName("共享影视库的可读成员不得改掉别人创建的剧集元数据")
     void updateSeriesMetadataRejectsSeriesOwnedByAnotherUser() {
         MediaTvSeries foreignSeries = new MediaTvSeries();
@@ -532,6 +566,71 @@ class MovieLibraryServiceTest {
                 .isInstanceOf(BusinessException.class);
         verify(tvSeriesRepository, never()).save(any());
         verifyNoInteractions(syncEventService);
+    }
+
+    @Test
+    @DisplayName("可读系列尚无分集时返回空列表而非 404，不存在的系列返回 404")
+    void episodesReturnsEmptyListForReadableEmptySeriesAndThrowsWhenMissing() {
+        MediaTvSeries series = new MediaTvSeries();
+        series.setId(SERIES_ID);
+        series.setOwnerUserId(OWNER_ID);
+        series.setTitle("仙剑奇侠传");
+        when(mediaLibraryAccessService.visibilityScope(OWNER_ID)).thenReturn(SCOPE);
+        when(tvSeriesRepository.findActiveReadableById(
+                eq(SERIES_ID), eq(OWNER_ID), eq(false), eq(SpaceType.SHARED), eq(Set.of())))
+                .thenReturn(Optional.of(series));
+        when(videoItemRepository.findReadableBySeriesId(
+                eq(OWNER_ID), eq(false), eq(SpaceType.SHARED), eq(Set.of()), eq(SERIES_ID)))
+                .thenReturn(List.of());
+
+        assertThat(movieLibraryService.episodes(OWNER_ID, SERIES_ID)).isEmpty();
+
+        UUID missingSeriesId = UUID.randomUUID();
+        when(tvSeriesRepository.findActiveReadableById(
+                eq(missingSeriesId), eq(OWNER_ID), eq(false), eq(SpaceType.SHARED), eq(Set.of())))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> movieLibraryService.episodes(OWNER_ID, missingSeriesId))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("分集与库源信息在 DTO 中保留单集标题与库源可见性摘要")
+    void episodesPopulateEpisodeTitleAndLibrarySourceSummary() {
+        UUID sourceId = UUID.fromString("80000000-0000-0000-0000-000000000001");
+        UUID episodeEntityId = UUID.fromString("90000000-0000-0000-0000-000000000001");
+        MediaTvSeries series = new MediaTvSeries();
+        series.setId(SERIES_ID);
+        series.setOwnerUserId(OWNER_ID);
+        series.setTitle("仙剑奇侠传");
+        MediaVideoItem epItem = episodeItem(UUID.randomUUID(), SERIES_ID, 3);
+        epItem.setLibrarySourceId(sourceId);
+        epItem.setEpisodeId(episodeEntityId);
+        MediaTvEpisode epEntity = new MediaTvEpisode();
+        epEntity.setId(episodeEntityId);
+        epEntity.setTitle("林家堡比武招亲");
+
+        when(mediaLibraryAccessService.visibilityScope(OWNER_ID)).thenReturn(SCOPE);
+        when(tvSeriesRepository.findActiveReadableById(
+                eq(SERIES_ID), eq(OWNER_ID), eq(false), eq(SpaceType.SHARED), eq(Set.of())))
+                .thenReturn(Optional.of(series));
+        when(videoItemRepository.findReadableBySeriesId(
+                eq(OWNER_ID), eq(false), eq(SpaceType.SHARED), eq(Set.of()), eq(SERIES_ID)))
+                .thenReturn(List.of(epItem));
+        when(tvSeriesRepository.findAllById(any())).thenReturn(List.of(series));
+        when(episodeRepository.findAllById(any())).thenReturn(List.of(epEntity));
+        when(mediaLibraryAccessService.sourceSummaries(any())).thenReturn(Map.of(
+                sourceId,
+                new MediaLibraryAccessService.LibrarySourceSummary("家庭剧集库", "MEMBERS")
+        ));
+
+        var result = movieLibraryService.episodes(OWNER_ID, SERIES_ID);
+
+        assertThat(result).singleElement().satisfies(dto -> {
+            assertThat(dto.title()).isEqualTo("仙剑奇侠传");
+            assertThat(dto.episodeTitle()).isEqualTo("林家堡比武招亲");
+            assertThat(dto.librarySourceName()).isEqualTo("家庭剧集库");
+            assertThat(dto.libraryVisibility()).isEqualTo("MEMBERS");
+        });
     }
 
     private MediaVideoItem movie(String title, String mediaType) {

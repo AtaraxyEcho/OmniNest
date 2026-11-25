@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/features/admin/application/admin_operations_controller.dart';
+import 'package:omninest/features/admin/domain/admin_operations.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_operations_pages.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/domain/movie_management_models.dart';
@@ -89,6 +93,30 @@ void main() {
     expect(find.text('14'), findsOneWidget);
     expect(find.text('等待审阅'), findsOneWidget);
     expect(find.text('审阅候选项'), findsOneWidget);
+    expect(find.byIcon(DesktopIcons.film), findsOneWidget);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AdminMediaLibraryPage)),
+    );
+    // 审阅模式已从卡片表面下拉改为胶囊展示，通过右上更多菜单弹窗调整。
+    expect(find.byType(DesktopSelect<String>), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('admin-library-policy-source')),
+      findsOneWidget,
+    );
+    expect(
+      find.text('REVIEW · ${l10n.adminLibraryPolicyManualReview}'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byIcon(DesktopIcons.more));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.adminLibraryAdjustReviewMode));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.adminLibraryReviewManualTitle), findsOneWidget);
+    expect(find.text(l10n.adminLibraryReviewAutoTitle), findsOneWidget);
+    expect(find.text(l10n.adminLibraryReviewMetadataOnlyTitle), findsOneWidget);
+    await tester.tap(find.text(l10n.filesCancel));
+    await tester.pumpAndSettle();
     expect(find.text('其他媒体库'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -103,6 +131,20 @@ void main() {
       ProviderScope(
         overrides: [
           authSessionProvider.overrideWith(_ProvisionAdminSession.new),
+          adminConfigsProvider.overrideWith(
+            (ref) async => const AdminConfigManagementView(
+              items: [
+                AdminConfigEntry(
+                  key: 'media.tmdb.enabled',
+                  value: 'false',
+                  valueType: 'BOOLEAN',
+                  category: 'media',
+                  refreshScope: 'MEDIA',
+                  updatedAt: '',
+                ),
+              ],
+            ),
+          ),
           videoLibrarySourcesProvider.overrideWith(
             (ref) async => const <VideoLibrarySource>[],
           ),
@@ -136,6 +178,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('初始化默认媒体库'), findsOneWidget);
+    expect(find.text('启用 TMDB · 停用'), findsOneWidget);
     expect(find.text('本机影视库'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

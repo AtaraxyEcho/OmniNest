@@ -998,6 +998,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileTwoFactorDisableConfirm => '确认关闭';
 
   @override
+  String profileTwoFactorBackupRemaining(Object remaining, Object total) {
+    return '剩余 $remaining / 共 $total 个';
+  }
+
+  @override
+  String get profileTwoFactorRegenerateAction => '重生备份码';
+
+  @override
+  String get profileTwoFactorRegenerateHint => '重生后旧备份码立即失效；新码仅显示一次，请保存。';
+
+  @override
   String get profileTwoFactorLoadFailed => '状态加载失败';
 
   @override
@@ -3908,6 +3919,19 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String adminResetTwoFactorConfirmMessage(Object name) {
     return '清除 $name 的动态口令秘钥与备份码，并退出其全部会话。用于认证器丢失或凭据加密密钥轮换后的恢复；该用户之后可用密码登录并重新开启两步验证。';
+  }
+
+  @override
+  String get adminResetPassword => '重置密码';
+
+  @override
+  String adminResetPasswordConfirmMessage(Object name) {
+    return '重置 $name 密码将立即撤销其全部会话，请私下告知新密码。';
+  }
+
+  @override
+  String adminResetPasswordSuccess(Object name) {
+    return '已重置 $name 密码并撤销其全部会话。';
   }
 
   @override
@@ -14580,6 +14604,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopSeriesEpisodesEmpty => '暂无可用剧集';
 
   @override
+  String get desktopSeriesSpecials => '特别篇';
+
+  @override
   String desktopSeriesSeasonTitle(Object season) {
     return '第 $season 季';
   }
@@ -15666,4 +15693,54 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopMetaLocalOnlyNote => '修改仅作用于当前媒体库，原始文件不会被改动。';
+
+  @override
+  String desktopSeriesSeasonWatched(int watched, int total) {
+    return '$watched/$total 集已看';
+  }
+
+  @override
+  String desktopSeriesEpisodesCount(int count) {
+    return '$count 集';
+  }
+
+  @override
+  String get adminLibraryAdjustReviewMode => '调整审阅模式';
+
+  @override
+  String get adminLibraryReviewManualTitle => '人工审阅入库';
+
+  @override
+  String get adminLibraryReviewManualHint => '扫描后先进入待确认清单，由管理员审核刮削结果后再入库。';
+
+  @override
+  String get adminLibraryReviewAutoTitle => '自动匹配并入库';
+
+  @override
+  String get adminLibraryReviewAutoHint => '自动采纳高置信度刮削结果并直接发布到媒体库。';
+
+  @override
+  String get adminLibraryReviewMetadataOnlyTitle => '全部识别即入库';
+
+  @override
+  String get adminLibraryReviewMetadataOnlyHint =>
+      '只要在线刮削命中候选结果即自动入库，无需逐条人工确认。';
+
+  @override
+  String get desktopMusicEmptyAlbums => '暂无专辑';
+
+  @override
+  String get desktopMusicEmptyAlbumsHint => '扫描或导入带专辑标签的音乐文件后将展示在这里。';
+
+  @override
+  String get desktopMusicEmptyPlaylists => '暂无歌单';
+
+  @override
+  String get desktopMusicEmptyPlaylistsHint => '点击上方新建歌单，把常听曲目收拢到一起。';
+
+  @override
+  String get desktopMusicEmptyQueue => '播放队列为空';
+
+  @override
+  String get desktopMusicEmptyQueueHint => '双击任意曲目或点击播放专辑，接下来要播的歌曲会列在这里。';
 }

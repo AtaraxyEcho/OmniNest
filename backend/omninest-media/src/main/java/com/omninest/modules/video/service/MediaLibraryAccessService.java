@@ -19,8 +19,11 @@ import com.omninest.modules.video.dto.MediaLibraryAccessDtos.UpdateMediaLibraryA
 import com.omninest.modules.video.repository.MediaLibraryAccessRepository;
 import com.omninest.modules.video.repository.VideoLibrarySourceRepository;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -152,6 +155,28 @@ public class MediaLibraryAccessService {
             Set<UUID> librarySourceIds,
             boolean sharedSpaceReadable
     ) {
+    }
+
+    /** 影视详情展示所需的媒体库来源摘要。 */
+    public record LibrarySourceSummary(
+            String name,
+            String visibilityType
+    ) {
+    }
+
+    /** 批量读取媒体库来源名称与可见性，供 DTO 展示真实库归属。 */
+    @Transactional(readOnly = true)
+    public Map<UUID, LibrarySourceSummary> sourceSummaries(Collection<UUID> sourceIds) {
+        if (sourceIds == null || sourceIds.isEmpty()) {
+            return Map.of();
+        }
+        return sourceRepository.findAllById(sourceIds).stream()
+                .collect(Collectors.toMap(
+                        VideoLibrarySource::getId,
+                        source -> new LibrarySourceSummary(source.getName(), source.getVisibilityType()),
+                        (left, right) -> left,
+                        LinkedHashMap::new
+                ));
     }
 
     /** 查询媒体库当前访问设置。 */

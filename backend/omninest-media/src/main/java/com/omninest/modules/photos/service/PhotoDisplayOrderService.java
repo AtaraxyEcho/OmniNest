@@ -3,7 +3,9 @@ package com.omninest.modules.photos.service;
 import com.omninest.modules.photos.domain.PhotoDisplayOrder;
 import com.omninest.modules.photos.repository.PhotoDisplayOrderRepository;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class PhotoDisplayOrderService {
 
     private final PhotoDisplayOrderRepository displayOrderRepository;
+
+    @Transactional(readOnly = true)
+    public Map<String, List<UUID>> listDisplayOrders(UUID ownerUserId) {
+        Map<String, List<UUID>> orders = new LinkedHashMap<>();
+        for (PhotoDisplayOrder record : displayOrderRepository.findByOwnerUserId(ownerUserId)) {
+            orders.put(
+                    record.getContextKey(),
+                    record.getOrderedPhotoIds() == null ? List.of() : List.copyOf(record.getOrderedPhotoIds())
+            );
+        }
+        return orders;
+    }
 
     @Transactional(rollbackFor = Exception.class)
     public List<UUID> saveDisplayOrder(UUID ownerUserId, String contextKey, List<UUID> dedupedPhotoIds) {

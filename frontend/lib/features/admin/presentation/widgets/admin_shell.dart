@@ -43,11 +43,12 @@ import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
+part 'admin_shell_body.dart';
 part 'admin_shell_desktop.dart';
 part 'admin_shell_navigation.dart';
 
-/// 分区切换的纯淡入时长；系统要求减少动态效果时由 `MotionToken.reduced` 归零。
-const Duration _sectionFadeDuration = Duration(milliseconds: 160);
+/// 分区切换的平滑过渡时长；系统要求减少动态效果时由 `MotionToken.reduced` 归零。
+const Duration _sectionFadeDuration = MotionToken.pageSwitch;
 
 /// 管理控制台工位外壳。
 ///
@@ -174,72 +175,6 @@ class AdminShell extends ConsumerWidget {
         },
       ),
     );
-  }
-}
-
-class _AdminShellBody extends StatelessWidget {
-  const _AdminShellBody({
-    required this.section,
-    required this.isWide,
-    required this.isUltraWide,
-    required this.child,
-  });
-
-  final AdminSection section;
-  final bool isWide;
-  final bool isUltraWide;
-  final Widget child;
-
-  /// 需要填满剩余空间的页面（如带 TabBarView 的日志中心）。
-  static const Set<AdminSection> _fillSections = {
-    AdminSection.logs,
-    AdminSection.tasks,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final padding = EdgeInsets.fromLTRB(
-      isWide ? 40 : 18,
-      32,
-      isWide ? 40 : 18,
-      isWide ? DesktopMetrics.playerBarClearance : 92,
-    );
-    // 规范：侧栏切换联动主区 160ms 纯淡入，不做位移动画。
-    final content = AnimatedSwitcher(
-      duration: MotionToken.reduced(context, _sectionFadeDuration),
-      switchInCurve: MotionToken.curve,
-      switchOutCurve: MotionToken.curveIn,
-      // 分区切换会整棵替换内容，退场子树排除语义。
-      layoutBuilder: excludeExitingSemanticsStack,
-      transitionBuilder: (child, animation) {
-        return FadeTransition(
-          opacity: animation,
-          alwaysIncludeSemantics: true,
-          child: child,
-        );
-      },
-      child: Align(
-        key: ValueKey(section),
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          // 超宽屏（≥1920）解除内容宽度上限，充分利用 4K 全屏空间；
-          // 常规宽度仍居中限宽 1920，宽屏下高密表格优先铺满工作区，
-          // 避免两侧大块空白（旧 1600 上限与表格 maxTableWidth 双重收窄
-          // 曾导致列表居中且两侧留白）。
-          constraints: BoxConstraints(
-            maxWidth: isUltraWide ? double.infinity : 1920,
-          ),
-          child: child,
-        ),
-      ),
-    );
-    // 桌面统一壳下 6 个分区全部由外层统一滚动，卡片随内容自然自适应高度（对齐样例 Admin.tsx）；
-    // 仅移动/独立工位下带 TabBarView 的日志中心与任务队列沿用 fill 模式。
-    if (!DesktopShellScope.isHosted(context) &&
-        _fillSections.contains(section)) {
-      return Padding(padding: padding, child: content);
-    }
-    return SingleChildScrollView(padding: padding, child: content);
   }
 }
 

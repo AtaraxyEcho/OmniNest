@@ -15,6 +15,8 @@ import com.omninest.modules.video.domain.MediaVideoItem;
 import com.omninest.modules.video.dto.MovieDtos.PlaybackPlanDto;
 import com.omninest.modules.video.dto.MovieDtos.PlaybackProgressRequest;
 import com.omninest.modules.video.dto.MovieDtos.PlaybackSubtitleDto;
+import com.omninest.modules.video.dto.MovieDtos.VideoPreviewFrameDto;
+import com.omninest.modules.video.dto.MovieDtos.VideoPreviewFramesDto;
 import com.omninest.modules.video.repository.MediaSubtitleTrackRepository;
 import com.omninest.modules.video.repository.MediaMovieRepository;
 import com.omninest.modules.video.repository.MediaTvEpisodeRepository;
@@ -25,13 +27,17 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MoviePlaybackService {
 
 
@@ -61,6 +66,81 @@ public class MoviePlaybackService {
     private final VideoTranscodeService videoTranscodeService;
     private final MediaContentAccessService mediaContentAccessService;
     private final MediaPlaybackTokenService mediaPlaybackTokenService;
+    private final VideoPreviewThumbnailService videoPreviewThumbnailService;
+    private final VideoPreviewClipService videoPreviewClipService;
+
+    MoviePlaybackService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaMovieRepository movieRepository,
+            MediaTvEpisodeRepository episodeRepository,
+            MediaPlaybackProgressService progressService,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            FileQueryService fileQueryService,
+            MediaWatchHistoryRepository historyRepository,
+            MovieTaskService movieTaskService,
+            MediaProcessingLimitsProperties processingLimits,
+            MediaRuntimeConfigService mediaRuntimeConfigService,
+            PlatformTransactionManager transactionManager,
+            VideoTranscodeService videoTranscodeService,
+            MediaContentAccessService mediaContentAccessService,
+            MediaPlaybackTokenService mediaPlaybackTokenService
+    ) {
+        this(
+                videoItemRepository,
+                movieRepository,
+                episodeRepository,
+                progressService,
+                subtitleTrackRepository,
+                fileQueryService,
+                historyRepository,
+                movieTaskService,
+                processingLimits,
+                mediaRuntimeConfigService,
+                transactionManager,
+                videoTranscodeService,
+                mediaContentAccessService,
+                mediaPlaybackTokenService,
+                null,
+                null
+        );
+    }
+
+    @Autowired
+    public MoviePlaybackService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaMovieRepository movieRepository,
+            MediaTvEpisodeRepository episodeRepository,
+            MediaPlaybackProgressService progressService,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            FileQueryService fileQueryService,
+            MediaWatchHistoryRepository historyRepository,
+            MovieTaskService movieTaskService,
+            MediaProcessingLimitsProperties processingLimits,
+            MediaRuntimeConfigService mediaRuntimeConfigService,
+            PlatformTransactionManager transactionManager,
+            VideoTranscodeService videoTranscodeService,
+            MediaContentAccessService mediaContentAccessService,
+            MediaPlaybackTokenService mediaPlaybackTokenService,
+            VideoPreviewThumbnailService videoPreviewThumbnailService,
+            VideoPreviewClipService videoPreviewClipService
+    ) {
+        this.videoItemRepository = videoItemRepository;
+        this.movieRepository = movieRepository;
+        this.episodeRepository = episodeRepository;
+        this.progressService = progressService;
+        this.subtitleTrackRepository = subtitleTrackRepository;
+        this.fileQueryService = fileQueryService;
+        this.historyRepository = historyRepository;
+        this.movieTaskService = movieTaskService;
+        this.processingLimits = processingLimits;
+        this.mediaRuntimeConfigService = mediaRuntimeConfigService;
+        this.transactionManager = transactionManager;
+        this.videoTranscodeService = videoTranscodeService;
+        this.mediaContentAccessService = mediaContentAccessService;
+        this.mediaPlaybackTokenService = mediaPlaybackTokenService;
+        this.videoPreviewThumbnailService = videoPreviewThumbnailService;
+        this.videoPreviewClipService = videoPreviewClipService;
+    }
 
     public PlaybackPlanDto playbackPlan(RequestPrincipal requester, UUID videoItemId) {
         UUID requesterUserId = requester.userId();
@@ -128,6 +208,7 @@ public class MoviePlaybackService {
                 .toList();
         long safeDur = safeDuration(item);
         long progressDur = progress == null ? 0 : progress.getDurationSeconds();
+        String previewFrameUrlTemplate = previewFrameUrlTemplate(item.getId(), mediaToken.token());
         return new PlaybackPlanDto(
                 item.getId(),
                 mode,
@@ -140,8 +221,132 @@ public class MoviePlaybackService {
                 audioCodec,
                 subtitles,
                 streamUrl,
-                hasAudioCache
+                hasAudioCache,
+                previewFrameUrlTemplate
         );
+    }
+
+    /**
+     * 为影片或分集卡片生成悬停预览关键帧清单（含带短期令牌的抽帧地址）。
+     *
+     * @param requesterUserId 请求者用户 ID
+     * @param videoItemId 视频条目 ID
+     * @param requestedCount 期望采样的关键帧数（钳制到 1..10）
+     * @return 预览关键帧清单
+     */
+    @Transactional(readOnly = true)
+    public VideoPreviewFramesDto previewFrames(UUID requesterUserId, UUID videoItemId, int requestedCount) {
+        MediaVideoItem item = findVideo(requesterUserId, videoItemId);
+        return buildPreviewFrames(requesterUserId, item, requestedCount);
+    }
+
+    /**
+     * 为剧集系列选取代表分集并生成悬停预览关键帧清单。
+     *
+     * @param requesterUserId 请求者用户 ID
+     * @param seriesId 剧集系列 ID
+     * @param requestedCount 期望采样的关键帧数（钳制到 1..10）
+     * @return 预览关键帧清单
+     */
+    @Transactional(readOnly = true)
+    public VideoPreviewFramesDto seriesPreviewFrames(UUID requesterUserId, UUID seriesId, int requestedCount) {
+        MediaVideoItem item = mediaContentAccessService.findRepresentativeSeriesVideo(requesterUserId, seriesId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "剧集暂无可预览的视频条目"));
+        return buildPreviewFrames(requesterUserId, item, requestedCount);
+    }
+
+    /**
+     * 通过短期媒体令牌按需抽取并返回指定时间点的视频缩略图。
+     *
+     * <p>刻意不开启数据库事务：ffmpeg 抽帧属于外部子进程执行，不能在等待期间持有数据库连接。</p>
+     */
+    public Optional<byte[]> loadPreviewFrameByToken(String token, UUID videoItemId, long positionSeconds) {
+        if (videoPreviewThumbnailService == null) {
+            return Optional.empty();
+        }
+        MediaContentAccessService.TokenVideoAccess access =
+                mediaContentAccessService.requireTokenVideoAccess(token, videoItemId);
+        return videoPreviewThumbnailService.loadOrExtractFrame(access.item(), positionSeconds);
+    }
+
+    /**
+     * 通过短期媒体令牌读取已缓存的 Animated WebP 预览动图；未就绪时异步触发生成并返回空。
+     */
+    public Optional<byte[]> loadPreviewClipByToken(String token, UUID videoItemId) {
+        if (videoPreviewClipService == null) {
+            return Optional.empty();
+        }
+        MediaContentAccessService.TokenVideoAccess access =
+                mediaContentAccessService.requireTokenVideoAccess(token, videoItemId);
+        Optional<byte[]> cached = videoPreviewClipService.loadCachedClip(access.item());
+        if (cached.isEmpty()) {
+            videoPreviewClipService.triggerAsyncGeneration(access.item(), safeDuration(access.item()));
+        }
+        return cached;
+    }
+
+    private VideoPreviewFramesDto buildPreviewFrames(
+            UUID requesterUserId,
+            MediaVideoItem item,
+            int requestedCount
+    ) {
+        int count = Math.clamp(requestedCount, 1, 10);
+        MediaPlaybackProgress progress = progressService
+                .find(requesterUserId, MediaPlaybackType.VIDEO, item.getId().toString())
+                .orElse(null);
+        long safeDur = safeDuration(item);
+        long progressDur = progress == null ? 0L : progress.getDurationSeconds();
+        long duration = Math.max(safeDur, progressDur);
+
+        MediaPlaybackTokenService.IssuedMediaToken mediaToken = mediaPlaybackTokenService.issue(
+                requesterUserId,
+                item.getId()
+        );
+        String template = previewFrameUrlTemplate(item.getId(), mediaToken.token());
+        String previewClipUrl = previewClipUrl(item.getId(), mediaToken.token());
+        boolean previewClipReady = videoPreviewClipService != null && videoPreviewClipService.isClipReady(item);
+        if (!previewClipReady && videoPreviewClipService != null) {
+            videoPreviewClipService.triggerAsyncGeneration(item, duration);
+        }
+        List<Long> positions = samplePreviewPositions(duration, count);
+        List<VideoPreviewFrameDto> frames = new ArrayList<>(positions.size());
+        for (long second : positions) {
+            frames.add(new VideoPreviewFrameDto(second, template + "&t=" + second));
+        }
+        return new VideoPreviewFramesDto(
+                item.getId(),
+                duration,
+                template,
+                List.copyOf(frames),
+                previewClipUrl,
+                previewClipReady
+        );
+    }
+
+    private List<Long> samplePreviewPositions(long durationSeconds, int count) {
+        if (durationSeconds <= 2) {
+            return List.of(1L);
+        }
+        if (count == 1) {
+            return List.of(Math.max(1L, Math.round(durationSeconds * 0.25)));
+        }
+        Set<Long> positions = new LinkedHashSet<>();
+        double startRatio = 0.08;
+        double endRatio = 0.86;
+        for (int index = 0; index < count; index++) {
+            double ratio = startRatio + ((endRatio - startRatio) * index) / (count - 1);
+            long second = Math.clamp(Math.round(durationSeconds * ratio), 1L, durationSeconds - 1L);
+            positions.add(second);
+        }
+        return List.copyOf(positions);
+    }
+
+    private String previewFrameUrlTemplate(UUID videoItemId, String token) {
+        return "/api/v1/public/video/items/" + videoItemId + "/preview-frame?token=" + token;
+    }
+
+    private String previewClipUrl(UUID videoItemId, String token) {
+        return "/api/v1/public/video/items/" + videoItemId + "/preview-clip?token=" + token;
     }
 
     /**

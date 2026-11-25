@@ -20,16 +20,8 @@ void main() {
       isEmpty,
       reason: 'app_zh.arb 重复键：${zh.duplicates.join(', ')}',
     );
-    expect(
-      zh.names.difference(en.names),
-      isEmpty,
-      reason: '中文模板多出的键',
-    );
-    expect(
-      en.names.difference(zh.names),
-      isEmpty,
-      reason: '英文模板多出的键',
-    );
+    expect(zh.names.difference(en.names), isEmpty, reason: '中文模板多出的键');
+    expect(en.names.difference(zh.names), isEmpty, reason: '英文模板多出的键');
   });
 }
 

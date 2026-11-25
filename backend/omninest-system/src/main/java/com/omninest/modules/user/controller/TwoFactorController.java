@@ -6,9 +6,12 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.ratelimit.RateLimitService;
 import com.omninest.common.security.CurrentUserContext;
 import com.omninest.common.security.Permissions;
+import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorBackupCodesResponse;
 import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorDisableRequest;
 import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorEnableRequest;
 import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorEnableResponse;
+import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorRegenerateBackupCodesRequest;
+import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorRegenerateBackupCodesResponse;
 import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorSetupRequest;
 import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorSetupResponse;
 import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorStatusResponse;
@@ -19,8 +22,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -92,6 +98,30 @@ public class TwoFactorController {
         userSessionRevocationService.revokeAllExcept(
                 userId, currentUserContext.currentSessionId(), "TWO_FACTOR_DISABLED");
         return ApiResponse.success();
+    }
+
+    @Operation(summary = "备用码库存", description = "只返回启用状态与数量，不返回备用码明文或摘要")
+    @GetMapping("/api/v1/me/2fa/backup-codes")
+    @PreAuthorize("hasAuthority('" + Permissions.PROFILE_READ + "')")
+    ResponseEntity<ApiResponse<TwoFactorBackupCodesResponse>> backupCodes() {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        return noStore(ApiResponse.success(twoFactorService.backupCodeStatus(userId)));
+    }
+
+    @Operation(summary = "轮换备用码", description = "复核密码与 TOTP 或已有备用码后作废旧码；新明文仅此一次返回")
+    @PostMapping("/api/v1/me/2fa/backup-codes/regenerate")
+    @PreAuthorize("hasAuthority('" + Permissions.PROFILE_WRITE + "')")
+    ResponseEntity<ApiResponse<TwoFactorRegenerateBackupCodesResponse>> regenerateBackupCodes(
+            @Valid @RequestBody TwoFactorRegenerateBackupCodesRequest request) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        requireAttemptBudget(userId, "2fa-backup-codes-regenerate", 3, SETUP_WINDOW);
+        List<String> backupCodes = twoFactorService.regenerateBackupCodes(
+                userId, request.password(), request.code());
+        return noStore(ApiResponse.success(new TwoFactorRegenerateBackupCodesResponse(backupCodes)));
+    }
+
+    private <T> ResponseEntity<ApiResponse<T>> noStore(ApiResponse<T> body) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 
     private void requireAttemptBudget(UUID userId, String action, int limit, Duration window) {

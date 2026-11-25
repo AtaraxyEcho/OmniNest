@@ -16,6 +16,12 @@ bool get isDesktopPlatform =>
         defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.macOS);
 
+/// 桌面浏览器与原生桌面使用统一背景默认值，移动浏览器与原生移动端保持冻结。
+bool get usesDesktopBackdropDefaults =>
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.linux ||
+    defaultTargetPlatform == TargetPlatform.macOS;
+
 /// 当前是否运行在 Android 平台。
 bool get isAndroidPlatform =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
