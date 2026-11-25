@@ -57,7 +57,8 @@ class _FilmstripState extends State<_Filmstrip> {
         oldWidget.currentIndex != widget.currentIndex ||
         oldWidget.currentPhoto.id != widget.currentPhoto.id;
     final reopened = !oldWidget.thumbnailsVisible && widget.thumbnailsVisible;
-    final thumbnailsReady = oldWidget.deferThumbnails && !widget.deferThumbnails;
+    final thumbnailsReady =
+        oldWidget.deferThumbnails && !widget.deferThumbnails;
     if (currentChanged || reopened || thumbnailsReady) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _centerCurrent(animate: !reopened && !thumbnailsReady);
@@ -144,206 +145,226 @@ class _FilmstripState extends State<_Filmstrip> {
             )
             : const SizedBox.shrink();
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        20 + MediaQuery.paddingOf(context).bottom,
+    // 样例 `.vw-filmstrip { background: linear-gradient(transparent,
+    // rgba(0,0,0,.6)) }`：暗纱只在胶片条这一条，照片本身不受影响。
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00000000), Color(0x99000000)],
+        ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (widget.slideshow) ...[
-            Text(
-              widget.currentPhoto.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: AppTypography.headlineSmall,
-                fontWeight: FontWeight.w300,
-                letterSpacing: -0.01,
-              ),
-            ),
-            if (meta.isNotEmpty)
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          0,
+          24,
+          20 + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.slideshow) ...[
               Text(
-                meta,
+                widget.currentPhoto.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.45),
-                  fontSize: AppTypography.bodySmall,
-                  letterSpacing: 0.06,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: AppTypography.headlineSmall,
                   fontWeight: FontWeight.w300,
+                  letterSpacing: -0.01,
                 ),
               ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                IconButton(
-                  tooltip: l10n.photosPause,
-                  onPressed: widget.onToggleSlideshow,
-                  icon: Icon(
-                    Icons.pause_rounded,
-                    color: Colors.white.withValues(alpha: 0.85),
-                    size: 22,
+              if (meta.isNotEmpty)
+                Text(
+                  meta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    fontSize: AppTypography.bodySmall,
+                    letterSpacing: 0.06,
+                    fontWeight: FontWeight.w300,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: SlideshowSegments(
-                    count: widget.photos.length,
-                    current: widget.currentIndex,
-                    isPlaying: widget.slideshow,
-                    progress: widget.slideProgress,
-                    onTap: (index) {
-                      if (index >= 0 && index < widget.photos.length) {
-                        widget.onPick(widget.photos[index].id);
-                      }
-                    },
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: l10n.photosPause,
+                    onPressed: widget.onToggleSlideshow,
+                    icon: Icon(
+                      Icons.pause_rounded,
+                      color: Colors.white.withValues(alpha: 0.85),
+                      size: 22,
+                    ),
                   ),
-                ),
-                if (hasMultiple) ...[const SizedBox(width: 12), toggleButton],
-              ],
-            ),
-          ] else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.currentPhoto.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.90),
-                          fontSize: AppTypography.bodyMedium,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                      if (meta.isNotEmpty)
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SlideshowSegments(
+                      count: widget.photos.length,
+                      current: widget.currentIndex,
+                      isPlaying: widget.slideshow,
+                      progress: widget.slideProgress,
+                      onTap: (index) {
+                        if (index >= 0 && index < widget.photos.length) {
+                          widget.onPick(widget.photos[index].id);
+                        }
+                      },
+                    ),
+                  ),
+                  if (hasMultiple) ...[const SizedBox(width: 12), toggleButton],
+                ],
+              ),
+            ] else ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          meta,
+                          widget.currentPhoto.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.48),
-                            fontSize: AppTypography.bodySmall,
-                            letterSpacing: 0.04,
-                            fontWeight: FontWeight.w300,
+                            color: Colors.white.withValues(alpha: 0.90),
+                            fontSize: AppTypography.bodyMedium,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                if (hasMultiple) ...[const SizedBox(width: 12), toggleButton],
-              ],
-            ),
-          ],
-          if (hasMultiple && !widget.slideshow)
-            AnimatedSize(
-              duration: DesktopMotion.of(
-                context,
-                const Duration(milliseconds: 320),
-              ),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.bottomCenter,
-              child:
-                  widget.thumbnailsVisible
-                      ? Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: SizedBox(
-                          height: _thumbHeight + 12,
-                          child:
-                              widget.deferThumbnails
-                                  ? const SizedBox.shrink()
-                                  : ListView.separated(
-                            controller: _scrollController,
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 6,
+                        if (meta.isNotEmpty)
+                          Text(
+                            meta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.48),
+                              fontSize: AppTypography.bodySmall,
+                              letterSpacing: 0.04,
+                              fontWeight: FontWeight.w300,
                             ),
-                            itemCount: widget.photos.length,
-                            separatorBuilder:
-                                (_, _) => const SizedBox(width: _thumbGap),
-                            itemBuilder: (context, i) {
-                              final item = widget.photos[i];
-                              final active = item.id == widget.currentPhoto.id;
-                              final accent = DesktopSkin.of(context).accent;
-                              return Opacity(
-                                opacity: active ? 1 : 0.48,
-                                alwaysIncludeSemantics: true,
-                                child: MouseRegion(
-                                  cursor: SystemMouseCursors.click,
-                                  child: GestureDetector(
-                                    key: ValueKey<String>(
-                                      'viewer-thumb-${item.id}',
-                                    ),
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => widget.onPick(item.id),
-                                    child: AnimatedContainer(
-                                      duration: DesktopMotion.of(
-                                        context,
-                                        DesktopMotion.fast,
-                                      ),
-                                      curve: DesktopMotion.spring,
-                                      transform: Matrix4.translationValues(
-                                        0,
-                                        active ? -4 : 0,
-                                        0,
-                                      ),
-                                      child: AnimatedScale(
-                                        scale: active ? 1.1 : 1.0,
-                                        duration: DesktopMotion.of(
-                                          context,
-                                          DesktopMotion.fast,
-                                        ),
-                                        curve: DesktopMotion.spring,
-                                        child: Container(
-                                          width: _thumbWidth,
-                                          height: _thumbHeight,
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            border: Border.all(
-                                              color:
-                                                  active
-                                                      ? accent
-                                                      : Colors.transparent,
-                                              width: 2,
-                                            ),
-                                          ),
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                            child: DesktopImage(
-                                              url: item.coverUrl,
-                                              cacheWidth: 256,
-                                              fallbackIcon: DesktopIcons.image,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
                           ),
-                        ),
-                      )
-                      : const SizedBox.shrink(),
-            ),
-        ],
+                      ],
+                    ),
+                  ),
+                  if (hasMultiple) ...[const SizedBox(width: 12), toggleButton],
+                ],
+              ),
+            ],
+            if (hasMultiple && !widget.slideshow)
+              AnimatedSize(
+                duration: DesktopMotion.of(
+                  context,
+                  const Duration(milliseconds: 320),
+                ),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.bottomCenter,
+                child:
+                    widget.thumbnailsVisible
+                        ? Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: SizedBox(
+                            height: _thumbHeight + 12,
+                            child:
+                                widget.deferThumbnails
+                                    ? const SizedBox.shrink()
+                                    : ListView.separated(
+                                      controller: _scrollController,
+                                      scrollDirection: Axis.horizontal,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 6,
+                                      ),
+                                      itemCount: widget.photos.length,
+                                      separatorBuilder:
+                                          (_, _) =>
+                                              const SizedBox(width: _thumbGap),
+                                      itemBuilder: (context, i) {
+                                        final item = widget.photos[i];
+                                        final active =
+                                            item.id == widget.currentPhoto.id;
+                                        final accent =
+                                            DesktopSkin.of(context).accent;
+                                        return Opacity(
+                                          opacity: active ? 1 : 0.48,
+                                          alwaysIncludeSemantics: true,
+                                          child: MouseRegion(
+                                            cursor: SystemMouseCursors.click,
+                                            child: GestureDetector(
+                                              key: ValueKey<String>(
+                                                'viewer-thumb-${item.id}',
+                                              ),
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap:
+                                                  () => widget.onPick(item.id),
+                                              child: AnimatedContainer(
+                                                duration: DesktopMotion.of(
+                                                  context,
+                                                  DesktopMotion.fast,
+                                                ),
+                                                curve: DesktopMotion.spring,
+                                                transform:
+                                                    Matrix4.translationValues(
+                                                      0,
+                                                      active ? -4 : 0,
+                                                      0,
+                                                    ),
+                                                child: AnimatedScale(
+                                                  scale: active ? 1.1 : 1.0,
+                                                  duration: DesktopMotion.of(
+                                                    context,
+                                                    DesktopMotion.fast,
+                                                  ),
+                                                  curve: DesktopMotion.spring,
+                                                  child: Container(
+                                                    width: _thumbWidth,
+                                                    height: _thumbHeight,
+                                                    decoration: BoxDecoration(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            8,
+                                                          ),
+                                                      border: Border.all(
+                                                        color:
+                                                            active
+                                                                ? accent
+                                                                : Colors
+                                                                    .transparent,
+                                                        width: 2,
+                                                      ),
+                                                    ),
+                                                    child: ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            6,
+                                                          ),
+                                                      child: DesktopImage(
+                                                        url: item.coverUrl,
+                                                        cacheWidth: 256,
+                                                        fallbackIcon:
+                                                            DesktopIcons.image,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                          ),
+                        )
+                        : const SizedBox.shrink(),
+              ),
+          ],
+        ),
       ),
     );
   }

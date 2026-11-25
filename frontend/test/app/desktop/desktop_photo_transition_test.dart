@@ -6,7 +6,7 @@ import 'package:omninest/features/photos/domain/photo.dart';
 
 import 'desktop_test_harness.dart';
 
-PhotoItem _photo(String id, {int width = 1600, int height = 1000}) {
+PhotoItem _photo(String id, {int? width = 1600, int? height = 1000}) {
   return PhotoItem(
     id: id,
     fileNodeId: 'node-$id',
@@ -263,6 +263,152 @@ void main() {
 
     await tester.pumpAndSettle();
     DesktopPhotoTransitionRegistry.instance.clearViewerStage(owner);
+  });
+
+  testWidgets('元数据缺尺寸时用卡片已解码位图的比例，落点与舞台同框', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = AnimationController(
+      vsync: tester,
+      duration: const Duration(milliseconds: 320),
+    );
+    addTearDown(controller.dispose);
+
+    // 样例 Photos.tsx 用 naturalWidth/naturalHeight 而不是数据里的比例：
+    // 卡片上已解码的位图是 4:3，卡片本身裁成 240×150，落点必须按 4:3 算。
+    // createTestImage 需要真实异步，必须走 runAsync。
+    final bitmap =
+        (await tester.runAsync(
+          () => createTestImage(width: 400, height: 300),
+        ))!;
+    final photo = _photo('p-3', width: null, height: null);
+    double? landing;
+    double? unrelatedLanding;
+    int? sharedDecodeWidth;
+    await tester.pumpWidget(
+      _wrapScoped(
+        Stack(
+          children: [
+            Positioned(
+              left: 120,
+              top: 180,
+              width: 240,
+              height: 150,
+              child: DesktopPhotoAnchor(
+                photo: photo,
+                borderRadius: 10,
+                child: RawImage(image: bitmap, fit: BoxFit.cover),
+              ),
+            ),
+            Positioned.fill(
+              child: DesktopPhotoViewerTransition(
+                initialPhotoId: 'p-3',
+                animation: controller,
+                child: Builder(
+                  builder: (context) {
+                    landing = DesktopPhotoTransitionFlightScope.landingAspectOf(
+                      context,
+                      'p-3',
+                    );
+                    unrelatedLanding =
+                        DesktopPhotoTransitionFlightScope.landingAspectOf(
+                          context,
+                          'p-1',
+                        );
+                    sharedDecodeWidth =
+                        DesktopPhotoTransitionFlightScope.stageCacheWidthFor(
+                          context,
+                          'p-3',
+                        );
+                    return const SizedBox.expand();
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    controller.forward();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+
+    expect(
+      find.byKey(const ValueKey<String>('desktop-photo-flight-card')),
+      findsOneWidget,
+    );
+    expect(landing, closeTo(400 / 300, 0.001));
+    expect(unrelatedLanding, isNull);
+    // 飞行图与舞台共用同一解码宽度，落地命中同一份 ImageCache 位图。
+    expect(sharedDecodeWidth, isNotNull);
+    expect(sharedDecodeWidth, greaterThanOrEqualTo(256));
+
+    await tester.pump(const Duration(milliseconds: 400));
+    // 飞完仍保留同一比例：舞台据此定框，高清图就绪后只换像素不换几何。
+    expect(landing, closeTo(400 / 300, 0.001));
+  });
+
+  testWidgets('位图与元数据都拿不到比例时不做共享元素飞行，退回居中淡入', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = AnimationController(
+      vsync: tester,
+      duration: const Duration(milliseconds: 320),
+    );
+    addTearDown(controller.dispose);
+
+    final photo = _photo('p-4', width: null, height: null);
+    // 只剩卡片矩形可估比例，落点与舞台 contain 框注定对不上：宁可不飞。
+    await tester.pumpWidget(
+      _wrapScoped(
+        Stack(
+          children: [
+            Positioned(
+              left: 120,
+              top: 180,
+              width: 240,
+              height: 150,
+              child: DesktopPhotoAnchor(
+                photo: photo,
+                borderRadius: 10,
+                child: const SizedBox.expand(),
+              ),
+            ),
+            Positioned.fill(
+              child: DesktopPhotoViewerTransition(
+                initialPhotoId: 'p-4',
+                animation: controller,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    controller.forward();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+
+    expect(
+      find.byKey(const ValueKey<String>('desktop-photo-flight-card')),
+      findsNothing,
+    );
+    expect(
+      DesktopPhotoTransitionFlightScope.landingAspectOf(
+        tester.element(find.byType(DesktopPhotoViewerTransition)),
+        'p-4',
+      ),
+      isNull,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
   });
 
   testWidgets('无锚点或查看器处于放大状态时回退为居中缩放淡入淡出', (tester) async {

@@ -17,9 +17,9 @@ import 'package:omninest/features/admin/application/admin_operations_controller.
 import 'package:omninest/features/admin/application/admin_user_controller.dart';
 import 'package:omninest/features/admin/domain/admin_console_summary.dart';
 import 'package:omninest/features/admin/domain/admin_operations.dart';
+import 'package:omninest/features/admin/domain/admin_ops_view.dart';
 import 'package:omninest/features/admin/domain/admin_section.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_operations_pages.dart';
-import 'package:omninest/features/admin/presentation/pages/admin_operations_system_logs.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_overview_page.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_users_page.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_list_components.dart';
@@ -78,13 +78,7 @@ class _AdminGroupPageState extends State<AdminGroupPage> {
         (widget.group == AdminSectionGroup.identity ||
             widget.group == AdminSectionGroup.storage);
     if (desktop && widget.group == AdminSectionGroup.operations) {
-      return _DesktopOperationsHub(
-        initialSection: active,
-        onTabChanged: (section) {
-          setState(() => _tab = section);
-          widget.onTabChanged(section);
-        },
-      );
+      return _DesktopOperationsHub(fallbackSection: active);
     }
     final seg =
         tabs.length > 1 && !stackedDesktopGroup
@@ -170,121 +164,87 @@ class _AdminGroupPageState extends State<AdminGroupPage> {
   }
 }
 
-enum _DesktopOperationsTab {
-  tasks,
-  deadLetters,
-  operationAudit,
-  signInAudit,
-  sessions,
-  systemLogs,
-  maintenance,
-}
+/// 桌面运维区：4 段一级分段共用一张卡，段内再用二级分段切数据集。
+///
+/// 一级只保留「换数据集」的四件事（任务 / 日志 / 会话 / 维护），死信归到
+/// 任务段、系统日志归到日志段，由各自的二级分段切换——7 段平铺在 1180px
+/// 内容槽里会横向溢出，且认知上不该同级。
+///
+/// 页签只有 URL 一个真相源：构建时用 [AdminOpsView.fromUri] 反解视图，
+/// 一级分段取 `view.segment`，二级分段的点击再 `go` 回对应深链。
+class _DesktopOperationsHub extends ConsumerWidget {
+  const _DesktopOperationsHub({required this.fallbackSection});
 
-class _DesktopOperationsHub extends ConsumerStatefulWidget {
-  const _DesktopOperationsHub({
-    required this.initialSection,
-    required this.onTabChanged,
-  });
+  /// 没有路由上下文时（独立页面测试、内嵌预览）按调用方给的分区落位；
+  /// 正常运行时 URL 才是唯一真相源。
+  final AdminSection fallbackSection;
 
-  final AdminSection initialSection;
-  final ValueChanged<AdminSection> onTabChanged;
-
-  @override
-  ConsumerState<_DesktopOperationsHub> createState() =>
-      _DesktopOperationsHubState();
-}
-
-class _DesktopOperationsHubState extends ConsumerState<_DesktopOperationsHub> {
-  _DesktopOperationsTab? _tab;
-
-  @override
-  void didUpdateWidget(covariant _DesktopOperationsHub oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialSection != widget.initialSection) {
-      _tab = _tabForSection(widget.initialSection, context);
-    }
-  }
-
-  _DesktopOperationsTab _tabForSection(
-    AdminSection section,
-    BuildContext context,
-  ) {
-    final tabQuery =
-        GoRouter.maybeOf(context)?.state.uri.queryParameters['tab'];
-    return switch (section) {
-      AdminSection.sessions => _DesktopOperationsTab.sessions,
-      AdminSection.maintenance => _DesktopOperationsTab.maintenance,
-      AdminSection.logs =>
-        tabQuery == 'system'
-            ? _DesktopOperationsTab.systemLogs
-            : tabQuery == 'audit'
-            ? _DesktopOperationsTab.operationAudit
-            : _DesktopOperationsTab.signInAudit,
-      _ => _DesktopOperationsTab.tasks,
-    };
-  }
-
-  AdminSection _sectionForTab(_DesktopOperationsTab tab) => switch (tab) {
-    _DesktopOperationsTab.tasks ||
-    _DesktopOperationsTab.deadLetters => AdminSection.tasks,
-    _DesktopOperationsTab.operationAudit ||
-    _DesktopOperationsTab.signInAudit ||
-    _DesktopOperationsTab.systemLogs => AdminSection.logs,
-    _DesktopOperationsTab.sessions => AdminSection.sessions,
-    _DesktopOperationsTab.maintenance => AdminSection.maintenance,
+  AdminOpsView _fallbackView() => switch (fallbackSection) {
+    AdminSection.logs => AdminOpsView.signInAudit,
+    AdminSection.sessions => AdminOpsView.sessions,
+    AdminSection.maintenance => AdminOpsView.maintenance,
+    _ => AdminOpsView.tasks,
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final permissions =
         ref.watch(authSessionProvider).value?.user?.permissions ??
         const <String>{};
-    final available = <_DesktopOperationsTab>[
-      if (AdminSection.tasks.isVisibleTo(permissions))
-        _DesktopOperationsTab.tasks,
-      if (AdminSection.tasks.isVisibleTo(permissions))
-        _DesktopOperationsTab.deadLetters,
-      if (AdminSection.logs.isVisibleTo(permissions))
-        _DesktopOperationsTab.operationAudit,
-      if (AdminSection.logs.isVisibleTo(permissions))
-        _DesktopOperationsTab.signInAudit,
+    final available = <AdminOpsSegment>[
+      if (AdminSection.tasks.isVisibleTo(permissions)) AdminOpsSegment.tasks,
+      if (AdminSection.logs.isVisibleTo(permissions)) AdminOpsSegment.logs,
       if (AdminSection.sessions.isVisibleTo(permissions))
-        _DesktopOperationsTab.sessions,
-      if (AdminSection.logs.isVisibleTo(permissions))
-        _DesktopOperationsTab.systemLogs,
+        AdminOpsSegment.sessions,
       if (AdminSection.maintenance.isVisibleTo(permissions))
-        _DesktopOperationsTab.maintenance,
+        AdminOpsSegment.maintenance,
     ];
-    if (available.isEmpty) return const SizedBox.shrink();
-    final tabs = available;
-    final current = _tab ?? _tabForSection(widget.initialSection, context);
-    final selected = tabs.contains(current) ? current : tabs.first;
+    if (available.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    // 有路由时读 URL 并订阅路由变化；独立挂载时退回调用方给的分区。
+    final router = GoRouter.maybeOf(context);
+    final requested =
+        router == null
+            ? _fallbackView()
+            : AdminOpsView.fromUri(GoRouterState.of(context).uri) ??
+                _fallbackView();
+    // 权限过滤后落点段不可见时，整段回落到该段的默认视图。
+    final selectedSegment =
+        available.contains(requested.segment)
+            ? requested.segment
+            : available.first;
+    final selected =
+        available.contains(requested.segment)
+            ? requested
+            : selectedSegment.defaultView;
+    // `?filter=running|failed` 是任务页的初始状态筛选，与页签正交。
+    final taskStatus =
+        (router == null
+            ? null
+            : AdminOpsView.taskStatusFromUri(GoRouterState.of(context).uri)) ??
+        'ALL';
     final body = switch (selected) {
-      _DesktopOperationsTab.tasks => const AdminTasksPage(
-        initialTab: 0,
-        hideDesktopTabSelector: true,
+      AdminOpsView.tasks || AdminOpsView.deadLetters => AdminTasksPage(
+        initialTab: selected.tabIndex,
+        initialStatus: taskStatus,
         embedded: true,
+        onViewSelected:
+            (index) => context.go(AdminOpsView.tasksViewForTab(index).location),
       ),
-      _DesktopOperationsTab.deadLetters => const AdminTasksPage(
-        initialTab: 1,
-        hideDesktopTabSelector: true,
+      AdminOpsView.operationAudit ||
+      AdminOpsView.signInAudit ||
+      AdminOpsView.shareLinks ||
+      AdminOpsView.systemLogs => AdminLogsPage(
+        initialTab: selected.tabIndex,
         embedded: true,
+        onViewSelected:
+            (index) => context.go(AdminOpsView.logsViewForTab(index).location),
       ),
-      _DesktopOperationsTab.operationAudit => const AdminLogsPage(
-        initialTab: 0,
-        hideDesktopTabSelector: true,
-        embedded: true,
-      ),
-      _DesktopOperationsTab.signInAudit => const AdminLogsPage(
-        initialTab: 1,
-        hideDesktopTabSelector: true,
-        embedded: true,
-      ),
-      _DesktopOperationsTab.sessions => const AdminSessionsPage(embedded: true),
-      _DesktopOperationsTab.systemLogs => const AdminSystemLogsPage(),
-      _DesktopOperationsTab.maintenance => const AdminMaintenancePage(),
+      AdminOpsView.sessions => const AdminSessionsPage(embedded: true),
+      AdminOpsView.maintenance => const AdminMaintenancePage(),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
@@ -293,36 +253,56 @@ class _DesktopOperationsHubState extends ConsumerState<_DesktopOperationsHub> {
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
         border: Border.all(color: skin.line),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopSeg<_DesktopOperationsTab>(
-              options: tabs,
-              value: selected,
-              small: true,
-              labelOf:
-                  (tab) => switch (tab) {
-                    _DesktopOperationsTab.tasks => l10n.adminTaskList,
-                    _DesktopOperationsTab.deadLetters => l10n.adminDlq,
-                    _DesktopOperationsTab.operationAudit => l10n.adminTabAudit,
-                    _DesktopOperationsTab.signInAudit => l10n.adminTabLoginLog,
-                    _DesktopOperationsTab.sessions => l10n.adminNavSessions,
-                    _DesktopOperationsTab.systemLogs => l10n.adminSystemLogs,
-                    _DesktopOperationsTab.maintenance =>
-                      l10n.adminNavMaintenance,
-                  },
-              onChanged: (tab) {
-                setState(() => _tab = tab);
-                widget.onTabChanged(_sectionForTab(tab));
-              },
-            ),
-          ),
-          const SizedBox(height: 16),
-          body,
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 托管态由 AdminShell 统一套 SingleChildScrollView，这里拿到的是
+          // 无界高度，卡片随内容自然长；但被嵌进定高槽位（独立页面、测试、
+          // 未来不再外包滚动的宿主）时高度是有限的，整卡会直接溢出。
+          // 有限高度下把正文放进滚动槽，两种宿主都能完整浏览。
+          final bounded = constraints.maxHeight.isFinite;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                // 4 段文案在 1180px 内容槽里放得下，但窄窗口仍可能顶破行宽；
+                // 分段条不可折行，保留横向滚动容器作为兜底。
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DesktopSeg<AdminOpsSegment>(
+                    options: available,
+                    value: selectedSegment,
+                    small: true,
+                    labelOf:
+                        (segment) => switch (segment) {
+                          // 一级用侧栏分区名（后台任务 / 日志中心），二级才是
+                          // 任务列表 / 死信队列，避免两级同名。
+                          AdminOpsSegment.tasks => l10n.adminNavTasks,
+                          AdminOpsSegment.logs => l10n.adminNavLogs,
+                          AdminOpsSegment.sessions => l10n.adminNavSessions,
+                          AdminOpsSegment.maintenance =>
+                            l10n.adminNavMaintenance,
+                        },
+                    // 只导航不改本地状态：视图由 URL 反解，点完即收敛到规范地址。
+                    // 无路由上下文（内嵌预览）时无处可跳，保持原视图。
+                    onChanged: (segment) {
+                      if (router == null) {
+                        return;
+                      }
+                      context.go(segment.defaultView.location);
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (bounded)
+                Flexible(child: SingleChildScrollView(child: body))
+              else
+                body,
+            ],
+          );
+        },
       ),
     );
   }

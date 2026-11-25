@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
@@ -9,6 +10,8 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
+
+part 'desktop_photo_flight_card.dart';
 
 /// 照片卡片在窗口坐标系中的实时锚点快照，供查看器进出过渡展开/收起。
 @immutable
@@ -19,6 +22,7 @@ class DesktopPhotoAnchorSnapshot {
     required this.aspectRatio,
     required this.borderRadius,
     this.tileCacheWidth,
+    this.preciseAspectRatio = true,
   });
 
   final Rect rect;
@@ -28,6 +32,12 @@ class DesktopPhotoAnchorSnapshot {
 
   /// 与照片墙网格缩略图一致的量化解码宽度，保证进场首帧 100% 命中 ImageCache 零解码卡顿。
   final int? tileCacheWidth;
+
+  /// 比例是否来自真实像素（已解码位图或元数据）。
+  ///
+  /// 三个来源都拿不到时只能按卡片矩形估算，那种比例与舞台最终的 contain 框
+  /// 必然对不上；此时宁可退回居中淡入，也不做一次落地会二次跳变的飞行。
+  final bool preciseAspectRatio;
 }
 
 /// 照片查看器当前舞台状态快照，供退出过渡时定位当前图片并缩回对应卡片。
@@ -124,21 +134,30 @@ class DesktopPhotoTransitionRegistry {
           renderObject.size.isEmpty) {
         continue;
       }
-      final topLeft = renderObject.localToGlobal(Offset.zero);
-      final rect = topLeft & renderObject.size;
-      if (!rect.isFinite || rect.width < 4 || rect.height < 4) {
+      final tileRect =
+          renderObject.localToGlobal(Offset.zero) & renderObject.size;
+      if (!tileRect.isFinite || tileRect.width < 4 || tileRect.height < 4) {
         continue;
       }
-      if (viewport != null && !rect.overlaps(viewport)) {
+      if (viewport != null && !tileRect.overlaps(viewport)) {
         continue;
       }
-      final ratio =
+      // 位置与比例都优先取卡片上已解码的位图：`localToGlobal` 会带上悬停
+      // 放大/按压缩放，取位图自身矩形才能让飞行第一帧与用户看到的卡片
+      // 完全重合；位图比例也含 EXIF 旋转，比元数据可靠。
+      final cover = _probeDecodedCover(renderObject);
+      final rect = cover?.rect ?? tileRect;
+      final metaRatio =
           (entry.aspectRatio != null && entry.aspectRatio! > 0)
-              ? entry.aspectRatio!
-              : (rect.width / rect.height);
+              ? entry.aspectRatio
+              : null;
+      final ratio =
+          cover?.aspectRatio ?? metaRatio ?? (rect.width / rect.height);
       final dpr = MediaQuery.maybeDevicePixelRatioOf(entry.context) ?? 1.0;
+      // 兜底位图必须与网格当时用的解码宽度一致才能命中 ImageCache：
+      // 网格约束的是卡片布局宽度，不是悬停放大后的矩形。
       final tileCacheWidth = quantizedDecodeWidth(
-        logicalWidth: rect.width,
+        logicalWidth: renderObject.size.width,
         devicePixelRatio: dpr,
         step: 128,
         min: 128,
@@ -151,6 +170,7 @@ class DesktopPhotoTransitionRegistry {
         aspectRatio: ratio,
         borderRadius: entry.borderRadius,
         tileCacheWidth: tileCacheWidth,
+        preciseAspectRatio: cover != null || metaRatio != null,
       );
     }
     return null;
@@ -319,6 +339,10 @@ class DesktopPhotoTransitionFlightScope extends InheritedWidget {
     this.chromeOpacity = kAlwaysCompleteAnimation,
     this.tileCachePhotoId,
     this.tileCacheWidth,
+    this.landingPhotoId,
+    this.landingAspectRatio,
+    this.stageCachePhotoId,
+    this.stageCacheWidth,
     required super.child,
     super.key,
   });
@@ -330,10 +354,37 @@ class DesktopPhotoTransitionFlightScope extends InheritedWidget {
   final String? tileCachePhotoId;
   final int? tileCacheWidth;
 
+  /// 刚落地那张照片的 id 与飞行落点比例。
+  ///
+  /// 舞台若拿不到 `PhotoItem.width/height`，只能等高清图解码后由 intrinsic
+  /// 尺寸决定大小；飞行落点却是按网格卡片比例算的，落地瞬间就会出现
+  /// 「先按卡片比例、约 1 秒后跳成真实比例」的二段跳。这里把落点比例留给
+  /// 舞台，让落地框从一开始就与飞行终点几何一致。
+  final String? landingPhotoId;
+  final double? landingAspectRatio;
+
+  /// 飞行卡与舞台共用的解码宽度（同一张照片）。
+  ///
+  /// 样例里从卡片起飞的就是最终那张 `<img>`：全程保持终态清晰度，落地不换图。
+  /// 这里让飞行卡与舞台的 `DesktopCover` 传同一个量化解码宽度，命中同一份
+  /// ImageCache 位图，落地只交接几何、不交接像素。
+  final String? stageCachePhotoId;
+  final int? stageCacheWidth;
+
   static DesktopPhotoTransitionFlightScope? maybeOf(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<
-      DesktopPhotoTransitionFlightScope
-    >();
+    return context
+        .dependOnInheritedWidgetOfExactType<
+          DesktopPhotoTransitionFlightScope
+        >();
+  }
+
+  /// 指定照片的飞行落点比例；不是同一张照片时返回 null。
+  static double? landingAspectOf(BuildContext context, String photoId) {
+    final scope = maybeOf(context);
+    if (scope == null || scope.landingPhotoId != photoId) {
+      return null;
+    }
+    return scope.landingAspectRatio;
   }
 
   static bool shouldHideStageImage(BuildContext context) =>
@@ -356,6 +407,15 @@ class DesktopPhotoTransitionFlightScope extends InheritedWidget {
     return scope.tileCacheWidth;
   }
 
+  /// 指定照片飞行卡与舞台共用的解码宽度；不是同一张照片时返回 null。
+  static int? stageCacheWidthFor(BuildContext context, String photoId) {
+    final scope = maybeOf(context);
+    if (scope == null || scope.stageCachePhotoId != photoId) {
+      return null;
+    }
+    return scope.stageCacheWidth;
+  }
+
   @override
   bool updateShouldNotify(DesktopPhotoTransitionFlightScope oldWidget) =>
       oldWidget.hideStageImage != hideStageImage ||
@@ -363,16 +423,17 @@ class DesktopPhotoTransitionFlightScope extends InheritedWidget {
       oldWidget.backdropOpacity != backdropOpacity ||
       oldWidget.chromeOpacity != chromeOpacity ||
       oldWidget.tileCachePhotoId != tileCachePhotoId ||
-      oldWidget.tileCacheWidth != tileCacheWidth;
+      oldWidget.tileCacheWidth != tileCacheWidth ||
+      oldWidget.landingPhotoId != landingPhotoId ||
+      oldWidget.landingAspectRatio != landingAspectRatio ||
+      oldWidget.stageCachePhotoId != stageCachePhotoId ||
+      oldWidget.stageCacheWidth != stageCacheWidth;
 }
 
 /// 由路由主进度派生的轻量透明度动画，不持有独立 Ticker，仅在渲染层驱动淡入淡出。
 class _DerivedOpacityAnimation extends Animation<double>
     with AnimationWithParentMixin<double> {
-  _DerivedOpacityAnimation({
-    required this.parent,
-    required this.evaluate,
-  });
+  _DerivedOpacityAnimation({required this.parent, required this.evaluate});
 
   @override
   final Animation<double> parent;
@@ -386,142 +447,6 @@ class _DerivedOpacityAnimation extends Animation<double>
     if (status == AnimationStatus.dismissed) return 0.0;
     final isReverse = status == AnimationStatus.reverse;
     return evaluate(rawT, isReverse).clamp(0.0, 1.0);
-  }
-}
-
-/// 样例 `Photos.tsx:278` `clipPath: inset(vy vx round r)` 的硬件加速圆角矩形裁剪器：
-/// 使用 `CustomClipper<RRect>` + `ClipRRect` 走 Skia/Impeller 快速路径，
-/// 飞行图固定按目标尺寸布局一次，逐帧仅更新 GPU 矩阵与圆角裁剪，零重排零路径光栅化。
-class _FlipInsetClipper extends CustomClipper<RRect> {
-  const _FlipInsetClipper({
-    required this.vx,
-    required this.vy,
-    required this.radius,
-  });
-
-  final double vx;
-  final double vy;
-  final double radius;
-
-  @override
-  RRect getClip(Size size) {
-    final left = vx.clamp(0.0, size.width / 2);
-    final top = vy.clamp(0.0, size.height / 2);
-    final rect = Rect.fromLTRB(
-      left,
-      top,
-      math.max(left, size.width - left),
-      math.max(top, size.height - top),
-    );
-    return RRect.fromRectAndRadius(rect, Radius.circular(radius));
-  }
-
-  @override
-  bool shouldReclip(_FlipInsetClipper oldClipper) =>
-      oldClipper.vx != vx ||
-      oldClipper.vy != vy ||
-      oldClipper.radius != radius;
-}
-
-/// 独立飞行层：仅包裹单张照片的 GPU `Transform` + `ClipRRect`，
-/// `RepaintBoundary(child: DesktopCover)` 经 `AnimatedBuilder.child` 缓存，
-/// 全程零子树重建、零二次解码、零离屏全屏合成。
-class _PhotoFlightCard extends StatelessWidget {
-  const _PhotoFlightCard({
-    required this.animation,
-    required this.isReverse,
-    required this.source,
-    required this.target,
-    required this.photoId,
-    required this.coverUrl,
-    required this.cacheWidth,
-  });
-
-  final Animation<double> animation;
-  final bool isReverse;
-  final DesktopPhotoAnchorSnapshot source;
-  final Rect target;
-  final String photoId;
-  final String coverUrl;
-  final int? cacheWidth;
-
-  @override
-  Widget build(BuildContext context) {
-    // 样例 Photos.tsx:273-286 精确 FLIP 参数（只需在起飞前算一次）。
-    final coverScale = math.max(
-      source.rect.width / math.max(1.0, target.width),
-      source.rect.height / math.max(1.0, target.height),
-    );
-    final startVx = math.max(
-      0.0,
-      (target.width - source.rect.width / coverScale) / 2.0,
-    );
-    final startVy = math.max(
-      0.0,
-      (target.height - source.rect.height / coverScale) / 2.0,
-    );
-    final startTx = source.rect.center.dx - target.center.dx;
-    final startTy = source.rect.center.dy - target.center.dy;
-    final startRadius = source.borderRadius / math.max(0.05, coverScale);
-    const double endRadius = 4.0;
-
-    final staticPhoto = RepaintBoundary(
-      key: const ValueKey<String>('desktop-photo-flight-card'),
-      child: DesktopCover(
-        url: coverUrl,
-        kind: DesktopCoverKind.network,
-        fit: BoxFit.cover,
-        fallback: const ColoredBox(color: DesktopPalette.stageBlack),
-        fallbackIcon: DesktopIcons.image,
-        cacheKey: 'desktop-photo-$photoId',
-        cacheWidth: cacheWidth,
-      ),
-    );
-
-    return Positioned.fromRect(
-      rect: target,
-      child: ExcludeSemantics(
-        child: IgnorePointer(
-          child: AnimatedBuilder(
-            animation: animation,
-            child: staticPhoto,
-            builder: (context, child) {
-              final rawT = animation.value.clamp(0.0, 1.0);
-              // 样例 Photos.tsx:286,301：入场 cubic-bezier(.22,.8,.24,1)，
-              // 退场 cubic-bezier(.4,0,.2,1) 柔和收束回网格卡片。
-              final curvedT =
-                  isReverse
-                      ? (1.0 - DesktopMotion.skeletonCurve.transform(1.0 - rawT))
-                          .clamp(0.0, 1.0)
-                      : DesktopMotion.ease.transform(rawT).clamp(0.0, 1.0);
-              final curTx = ui.lerpDouble(startTx, 0.0, curvedT)!;
-              final curTy = ui.lerpDouble(startTy, 0.0, curvedT)!;
-              final curScale = ui.lerpDouble(coverScale, 1.0, curvedT)!;
-              final curVx = ui.lerpDouble(startVx, 0.0, curvedT)!;
-              final curVy = ui.lerpDouble(startVy, 0.0, curvedT)!;
-              final curRadius =
-                  ui.lerpDouble(startRadius, endRadius, curvedT)!;
-              final matrix = Matrix4.translationValues(curTx, curTy, 0.0)
-                ..scaleByDouble(curScale, curScale, 1.0, 1.0);
-
-              return Transform(
-                alignment: Alignment.center,
-                filterQuality: FilterQuality.medium,
-                transform: matrix,
-                child: ClipRRect(
-                  clipper: _FlipInsetClipper(
-                    vx: curVx,
-                    vy: curVy,
-                    radius: curRadius,
-                  ),
-                  child: child,
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -554,8 +479,13 @@ class _DesktopPhotoViewerTransitionState
   String? _flightPhotoId;
   String? _flightCoverUrl;
   int? _flightCacheWidth;
+  int? _flightFallbackCacheWidth;
   String? _lastTileCachePhotoId;
   int? _lastTileCacheWidth;
+  String? _lastLandingPhotoId;
+  double? _lastLandingAspectRatio;
+  String? _lastStageCachePhotoId;
+  int? _lastStageCacheWidth;
 
   late Animation<double> _backdropAnimation;
   late Animation<double> _chromeAnimation;
@@ -653,18 +583,31 @@ class _DesktopPhotoViewerTransitionState
         viewport: viewport,
       );
       final coverUrl = anchor?.coverUrl;
-      if (anchor != null && coverUrl != null && coverUrl.isNotEmpty) {
+      // 比例只是按卡片估的（位图未解码、元数据也缺）就不飞：落点注定与
+      // 舞台最终尺寸对不上，宁可退回居中淡入，也不要一次落地就跳的动画。
+      if (anchor != null &&
+          anchor.preciseAspectRatio &&
+          coverUrl != null &&
+          coverUrl.isNotEmpty) {
         _flightSource = anchor;
         _flightPhotoId = widget.initialPhotoId;
         _flightCoverUrl = coverUrl;
-        _flightCacheWidth = anchor.tileCacheWidth;
         _lastTileCachePhotoId = widget.initialPhotoId;
         _lastTileCacheWidth = anchor.tileCacheWidth;
-        _flightTarget = DesktopPhotoTransitionRegistry.computeViewerTargetRect(
+        final landing = DesktopPhotoTransitionRegistry.computeViewerTargetRect(
           viewportSize,
           aspectRatio: anchor.aspectRatio,
           infoOpen: false,
         );
+        _flightTarget = landing;
+        // 飞行阶段就用终态解码宽度：起飞后几十毫秒内高清位图接上，落地时
+        // 舞台命中同一份 ImageCache，不再出现「模糊 → 突然变清晰」。
+        _flightCacheWidth = _decodeWidthFor(landing, devicePixelRatio);
+        _flightFallbackCacheWidth = anchor.tileCacheWidth;
+        _lastLandingPhotoId = widget.initialPhotoId;
+        _lastLandingAspectRatio = landing.width / landing.height;
+        _lastStageCachePhotoId = widget.initialPhotoId;
+        _lastStageCacheWidth = _flightCacheWidth;
       } else {
         _clearFlightPlan();
       }
@@ -692,6 +635,11 @@ class _DesktopPhotoViewerTransitionState
         _flightPhotoId = targetPhotoId;
         _flightCoverUrl = coverUrl;
         _flightTarget = targetRect;
+        _flightFallbackCacheWidth = anchor.tileCacheWidth;
+        _lastLandingPhotoId = targetPhotoId;
+        _lastLandingAspectRatio = targetRect.width / targetRect.height;
+        _lastStageCachePhotoId = targetPhotoId;
+        _lastStageCacheWidth = _flightCacheWidth;
         // 若舞台已完成高清解码则复用舞台的量化宽度，否则复用卡片已缓存的位图，
         // 确保退场首帧同样 100% 命中 ImageCache 零解码顿挫。
         _flightCacheWidth =
@@ -711,12 +659,27 @@ class _DesktopPhotoViewerTransitionState
     }
   }
 
+  /// 飞行卡与舞台共用的量化解码宽度：按落点显示宽度超采样一档。
+  ///
+  /// 与 `PortalMediaThumbnail` 保持同一套量化参数，窗口缩放时同一视觉档位
+  /// 复用同一份位图；上限 2400 避免 4K 窗口把原图整幅解到内存里。
+  static int _decodeWidthFor(Rect rect, double devicePixelRatio) =>
+      quantizedDecodeWidth(
+        logicalWidth: rect.width,
+        devicePixelRatio: devicePixelRatio,
+        step: 128,
+        min: 256,
+        max: 2400,
+        scale: 2,
+      );
+
   void _clearFlightPlan() {
     _flightSource = null;
     _flightTarget = null;
     _flightPhotoId = null;
     _flightCoverUrl = null;
     _flightCacheWidth = null;
+    _flightFallbackCacheWidth = null;
   }
 
   @override
@@ -739,6 +702,10 @@ class _DesktopPhotoViewerTransitionState
         chromeOpacity: kAlwaysCompleteAnimation,
         tileCachePhotoId: _lastTileCachePhotoId,
         tileCacheWidth: _lastTileCacheWidth,
+        landingPhotoId: _lastLandingPhotoId,
+        landingAspectRatio: _lastLandingAspectRatio,
+        stageCachePhotoId: _lastStageCachePhotoId,
+        stageCacheWidth: _lastStageCacheWidth,
         child: widget.child,
       );
     }
@@ -778,6 +745,10 @@ class _DesktopPhotoViewerTransitionState
           chromeOpacity: _chromeAnimation,
           tileCachePhotoId: _lastTileCachePhotoId,
           tileCacheWidth: _lastTileCacheWidth,
+          landingPhotoId: _lastLandingPhotoId,
+          landingAspectRatio: _lastLandingAspectRatio,
+          stageCachePhotoId: _lastStageCachePhotoId,
+          stageCacheWidth: _lastStageCacheWidth,
           child: widget.child,
         ),
         _PhotoFlightCard(
@@ -788,8 +759,41 @@ class _DesktopPhotoViewerTransitionState
           photoId: photoId,
           coverUrl: coverUrl,
           cacheWidth: _flightCacheWidth,
+          fallbackCacheWidth: _flightFallbackCacheWidth,
         ),
       ],
     );
   }
+}
+
+/// 取子树中第一张已解码位图的真实比例与它在窗口中的矩形。
+///
+/// 样例 `Photos.tsx:246` 用 `naturalWidth/naturalHeight` 计算舞台尺寸，
+/// 数据里的 ratio 只是网格排版的提示值；`getBoundingClientRect()` 取到的
+/// 又是带 hover/active 变换后的可见矩形。两点都对齐，飞行第一帧才能与
+/// 用户看到的那张卡片严丝合缝。
+({double aspectRatio, Rect rect})? _probeDecodedCover(RenderObject root) {
+  ({double aspectRatio, Rect rect})? found;
+  void visit(RenderObject node) {
+    if (found != null) {
+      return;
+    }
+    if (node is RenderImage &&
+        node.attached &&
+        node.hasSize &&
+        !node.size.isEmpty) {
+      final image = node.image;
+      if (image != null && image.width > 0 && image.height > 0) {
+        found = (
+          aspectRatio: image.width / image.height,
+          rect: node.localToGlobal(Offset.zero) & node.size,
+        );
+        return;
+      }
+    }
+    node.visitChildren(visit);
+  }
+
+  visit(root);
+  return found;
 }

@@ -371,6 +371,12 @@ class _ViewerStage extends StatelessWidget {
         kind: DesktopCoverKind.network,
         fit: BoxFit.contain,
         cacheKey: 'desktop-photo-${target.id}',
+        // 与飞行卡共用同一量化解码宽度：落地命中的是已经在飞行中解码好的
+        // 那份位图，不再出现「飞行模糊、落地忽然变清晰」的换图感。
+        cacheWidth: DesktopPhotoTransitionFlightScope.stageCacheWidthFor(
+          context,
+          target.id,
+        ),
         fallback: warmFallback,
       );
     } else {
@@ -378,10 +384,18 @@ class _ViewerStage extends StatelessWidget {
     }
     final width = target.width;
     final height = target.height;
+    // 飞行落点比例来自卡片上已解码的位图（等价样例的 naturalWidth/Height），
+    // 比元数据更可信：元数据可能缺失，也可能没按 EXIF 交换宽高。
+    // 只有直达深链（没有飞行）时才退回元数据比例。
+    final aspectRatio =
+        DesktopPhotoTransitionFlightScope.landingAspectOf(context, target.id) ??
+        (width != null && height != null && width > 0 && height > 0
+            ? width / height
+            : null);
     final framed = ClipRRect(borderRadius: radius, child: content);
     final sized =
-        width != null && height != null && width > 0 && height > 0
-            ? AspectRatio(aspectRatio: width / height, child: framed)
+        aspectRatio != null && aspectRatio.isFinite && aspectRatio > 0
+            ? AspectRatio(aspectRatio: aspectRatio, child: framed)
             : framed;
     return Opacity(
       key: imageKey,

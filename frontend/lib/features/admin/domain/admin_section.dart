@@ -113,6 +113,14 @@ enum AdminSection {
     if (segment == 'operations') {
       return AdminSectionGroup.operations.primary;
     }
+    // 运维区的历史段（旧书签）：死信与登录记录已并入任务/日志页，路径段
+    // 仍须落回运维分区，否则深链会被当成未知段跳到概览。
+    if (segment == 'dlq') {
+      return AdminSection.tasks;
+    }
+    if (segment == 'login-audit') {
+      return AdminSection.logs;
+    }
     for (final group in AdminSectionGroup.values) {
       if (group.pathSegment == segment) {
         return group.primary;

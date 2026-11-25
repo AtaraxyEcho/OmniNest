@@ -35,63 +35,71 @@ Future<T?> showWorkstationMobileSheet<T>({
     context: context,
     useRootNavigator: useRootNavigator,
     isScrollControlled: true,
-    isDismissible: dismissible,
+    // 遮罩恒为 dismissible：ModalBarrier 在不可关闭时被点击会发系统 alert
+    // （Windows 上就是 MessageBeep）。不可关闭语义交给 PopScope，
+    // 点遮罩只会静默地尝试 pop 并被拦下；拖拽仍按 dismissible 关闭。
+    isDismissible: true,
     enableDrag: dismissible,
     backgroundColor: Colors.transparent,
     barrierColor: MobileEnvPalette.of(context).modalScrim,
     builder: (sheetContext) {
-      return Theme(
-        data: ambientTheme,
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: Align(
-            // 限宽后面板必须显式沉底：ModalBottomSheet 的默认定位会在
-            // maxWidth 约束下面板浮到视口中部。
-            alignment: Alignment.bottomCenter,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 520,
-                maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.85,
-              ),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
+      return PopScope(
+        canPop: dismissible,
+        child: Theme(
+          data: ambientTheme,
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
+            child: Align(
+              // 限宽后面板必须显式沉底：ModalBottomSheet 的默认定位会在
+              // maxWidth 约束下面板浮到视口中部。
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 520,
+                  maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.85,
                 ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: context.env.sheetSolid,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(28),
-                    ),
-                    border: Border(top: BorderSide(color: context.env.line13)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: context.env.sheetGlow,
-                        blurRadius: 50,
-                        offset: const Offset(0, -20),
-                      ),
-                    ],
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
                   ),
-                  child: SafeArea(
-                    top: false,
-                    child: WorkstationSheetAmbient(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const WorkstationSheetHandle(),
-                          // builder 的入参 context 位于其返回子树的上方，
-                          // 必须在 Ambient 内再垫一层 Builder，使调用方拿到的
-                          // context 能向上查到 Ambient（二级弹窗维持 sheet 形态）。
-                          Flexible(
-                            child: Builder(
-                              builder:
-                                  (contentContext) => builder(contentContext),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: context.env.sheetSolid,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(28),
+                      ),
+                      border: Border(
+                        top: BorderSide(color: context.env.line13),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: context.env.sheetGlow,
+                          blurRadius: 50,
+                          offset: const Offset(0, -20),
+                        ),
+                      ],
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: WorkstationSheetAmbient(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const WorkstationSheetHandle(),
+                            // builder 的入参 context 位于其返回子树的上方，
+                            // 必须在 Ambient 内再垫一层 Builder，使调用方拿到的
+                            // context 能向上查到 Ambient（二级弹窗维持 sheet 形态）。
+                            Flexible(
+                              child: Builder(
+                                builder:
+                                    (contentContext) => builder(contentContext),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

@@ -420,7 +420,6 @@ Future<void> _showPlayerPanel({
   // 桌面端轻量贴底 Popover：无全屏暗遮罩（barrierColor: transparent），紧贴底栏上方弹出。
   await showWorkstationGeneralDialog<void>(
     context: context,
-    dismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.transparent,
     transitionDuration:

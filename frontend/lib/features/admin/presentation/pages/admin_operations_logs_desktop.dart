@@ -1,5 +1,14 @@
 part of 'admin_operations_pages.dart';
 
+bool _canViewShareLinks(WidgetRef ref) =>
+    ref
+        .watch(authSessionProvider)
+        .value
+        ?.user
+        ?.permissions
+        .contains('system:user:manage') ??
+    false;
+
 /// 日志分区的桌面排版、页签条与移动筛选条。
 
 /// 日志页签条（移动/平板口径）：从日志中心抽到本 part，页面留出行数余量。
@@ -55,6 +64,7 @@ class _DesktopLogsPanel extends StatelessWidget {
     required this.auditPage,
     required this.loginPage,
     required this.tabIndex,
+    this.canViewShares = false,
     this.showTabs = true,
     this.embedded = false,
     required this.searchController,
@@ -76,6 +86,7 @@ class _DesktopLogsPanel extends StatelessWidget {
   final AdminPage<AdminAuditLog>? auditPage;
   final AdminPage<AdminLoginAuditItem>? loginPage;
   final int tabIndex;
+  final bool canViewShares;
   final bool showTabs;
   final bool embedded;
   final TextEditingController searchController;
@@ -93,10 +104,56 @@ class _DesktopLogsPanel extends StatelessWidget {
   final VoidCallback onExport;
   final VoidCallback onRetry;
 
+  /// 四段二级分段：操作审计 / 登录记录 / 分享链接 / 系统日志。
+  Widget _buildTabs(AppLocalizations l10n) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DesktopSeg<int>(
+          options: [0, 1, if (canViewShares) 2, 3],
+          value: tabIndex,
+          small: true,
+          labelOf:
+              (value) => switch (value) {
+                0 =>
+                  '${l10n.adminTabAudit} · ${auditPage?.totalElements ?? '-'}',
+                1 =>
+                  '${l10n.adminTabLoginLog} · ${loginPage?.totalElements ?? '-'}',
+                2 => l10n.adminMaintenanceSharesTitle,
+                _ => l10n.adminSystemLogs,
+              },
+          onChanged: onTab,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    // 分享审计与系统日志都是独立只读视图，不参与前两段共用的工具栏与筛选状态。
+    if (tabIndex == 2 && canViewShares) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showTabs) ...[_buildTabs(l10n), const SizedBox(height: 12)],
+          const _DesktopShareAuditPanel(),
+        ],
+      );
+    }
+    if (tabIndex >= 3) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showTabs) ...[_buildTabs(l10n), const SizedBox(height: 12)],
+          const AdminSystemLogsPage(),
+        ],
+      );
+    }
     final auditMode = tabIndex == 0;
     final page = auditMode ? auditPage : loginPage;
     final error = auditMode ? auditError : loginError;
@@ -108,23 +165,7 @@ class _DesktopLogsPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showTabs) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopSeg<int>(
-              options: const [0, 1],
-              value: tabIndex,
-              small: true,
-              labelOf:
-                  (value) =>
-                      value == 0
-                          ? '${l10n.adminTabAudit} · ${auditPage?.totalElements ?? '-'}'
-                          : '${l10n.adminTabLoginLog} · ${loginPage?.totalElements ?? '-'}',
-              onChanged: onTab,
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
+        if (showTabs) ...[_buildTabs(l10n), const SizedBox(height: 12)],
         // 样例 Admin.tsx `Audit` `.toolbar`：左搜索+结果芯片，右导出 CSV 与清理。
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -397,6 +438,36 @@ class _DesktopLoginRow extends StatelessWidget {
 }
 
 /// 日志筛选条（移动/平板口径）：动作/结果下拉 + 保留期 + 清理/导出。
+/// 页签右侧的条数徽章（审计 / 登录记录）。
+class _TabCountBadge extends StatelessWidget {
+  const _TabCountBadge(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontFamily: AppTypography.monoFamily,
+          fontFamilyFallback: AppTypography.monoFamilyFallback,
+          fontSize: AppTypography.labelSmall,
+          height: 14 / 11,
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// 操作审计详情弹窗：元数据键值、旧值/新值变更快照与原始负载 JSON。
 class _LogFilterBar extends StatelessWidget {
   const _LogFilterBar({
     required this.auditMode,

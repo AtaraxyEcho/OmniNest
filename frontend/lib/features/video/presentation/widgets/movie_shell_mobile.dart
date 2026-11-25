@@ -288,7 +288,6 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
     final l10n = AppLocalizations.of(context);
     showWorkstationGeneralDialog<void>(
       context: context,
-      dismissible: true,
       barrierLabel: l10n.videoBrowse,
       barrierColor: Colors.black54,
       transitionDuration: const Duration(milliseconds: 220),
@@ -340,7 +339,6 @@ class _MovieMobileTopBar extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     showWorkstationGeneralDialog<void>(
       context: context,
-      dismissible: true,
       barrierLabel: l10n.videoBrowse,
       barrierColor: Colors.black54,
       transitionDuration: const Duration(milliseconds: 220),

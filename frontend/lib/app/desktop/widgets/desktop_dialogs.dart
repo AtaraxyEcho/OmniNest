@@ -10,6 +10,8 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/widgets/workstation_dialog.dart';
 
 /// 当前桌面弹层的「关闭并返回值」入口。
 ///
@@ -53,12 +55,12 @@ void closeDesktopModal(BuildContext context, [Object? value]) {
 Future<T?> showDesktopDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-  bool barrierDismissible = true,
+  bool dismissible = true,
 }) {
   return _insertDesktopModal<T>(
     context,
     align: Alignment.center,
-    dismissible: barrierDismissible,
+    dismissible: dismissible,
     // 样例 `desktop.css:143`：入场 `translateY(14px) scale(.94)`。
     risePixels: 14,
     builder: builder,
@@ -77,7 +79,7 @@ Future<bool> showDesktopConfirm(
   String? confirmLabel,
   String? cancelLabel,
   bool destructive = false,
-  bool barrierDismissible = true,
+  bool dismissible = true,
   Widget? lead,
   Widget? extraContent,
   double width = 440,
@@ -89,7 +91,7 @@ Future<bool> showDesktopConfirm(
   final resolvedCancel = cancelLabel ?? l10n.cancelButtonLabel;
   final result = await showDesktopDialog<bool>(
     context,
-    barrierDismissible: barrierDismissible,
+    dismissible: dismissible,
     builder:
         (dialogContext) => DesktopDialog(
           title: title,
@@ -264,6 +266,30 @@ class DesktopDialog extends StatelessWidget {
 /// （样例 `desktop.css:140` 的 `.window:has(.drawer-scrim) .scrim`）。
 int _openModalCount = 0;
 
+/// 弹窗宿主分流：托管桌面壳内用自绘 Overlay（无 `ModalBarrier`，遮罩能盖住
+/// 侧栏/坞/播放条），其余形态继续走工位弹窗（移动端自动落底部面板）。
+///
+/// 弹窗内容只需按 `DesktopSkin` 是否存决定卡片形态即可，宿主差异在这里收口。
+Future<T?> showResponsiveDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool dismissible = true,
+}) {
+  if (DesktopShellScope.isHosted(context) &&
+      DesktopSkin.maybeOf(context) != null) {
+    return showDesktopDialog<T>(
+      context,
+      dismissible: dismissible,
+      builder: builder,
+    );
+  }
+  return showWorkstationDialog<T>(
+    context: context,
+    dismissible: dismissible,
+    builder: builder,
+  );
+}
+
 /// 右侧抽屉（样例 `ui.tsx:239` 的 `Drawer` + `Portal`）：全窗口 scrim，
 /// 面板从右侧滑入、向左滑出（`dr-in .42s` / `dr-out .3s`），左侧两角 22 圆角。
 /// 调用方只给内容，宽度由 [width] 控制；内容建议套 [DesktopDrawerFrame]。
@@ -271,12 +297,12 @@ Future<T?> showDesktopDrawer<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   double width = 440,
-  bool barrierDismissible = true,
+  bool dismissible = true,
 }) {
   return _insertDesktopModal<T>(
     context,
     align: Alignment.centerRight,
-    dismissible: barrierDismissible,
+    dismissible: dismissible,
     slideWidth: width,
     builder:
         (drawerContext) => Material(

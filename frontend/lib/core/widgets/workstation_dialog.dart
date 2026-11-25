@@ -51,26 +51,34 @@ Future<T?> showWorkstationDialog<T>({
   }
   // 遮罩 = 模糊 + 半透明着色。barrierColor 置空，由路由子树内首个
   // 全屏 BackdropFilter 承担（showDialog 的 barrier 无法挂 ImageFilter）。
+  //
+  // 遮罩必须始终 dismissible：Flutter 的 ModalBarrier 在 `dismissible: false`
+  // 时被点击会走 `SystemSound.play(SystemSoundType.alert)`，Windows 引擎把
+  // 它实现为 `MessageBeep(MB_OK)`——高危弹窗点一下遮罩就「叮」一声。
+  // 用 PopScope 把不可关闭语义挡在 pop 之前，点遮罩只会静默地什么都不做。
   return showDialog<T>(
     context: context,
     useRootNavigator: useRootNavigator,
-    barrierDismissible: dismissible,
+    barrierDismissible: true,
     barrierColor: Colors.transparent,
     builder:
-        (dialogContext) => Stack(
-          children: [
-            // 模糊遮罩层对命中测试透明，否则会吞掉点击使屏障失效
-            // （点击遮罩关闭将失灵）。
-            WorkstationBlurScrim(color: barrierColor),
-            Align(
-              // 路由对 builder 产物下发的是紧满屏约束（原生 Dialog 自带
-              // Center 松弛，自绘框架没有）——缺少这层松弛时
-              // WorkstationDialogFrame 的 maxWidth 会被 tight 约束压满
-              // 视口，表现为“弹窗铺满全屏”。
-              alignment: Alignment.center,
-              child: WorkstationFocusTrap(child: builder(dialogContext)),
-            ),
-          ],
+        (dialogContext) => PopScope(
+          canPop: dismissible,
+          child: Stack(
+            children: [
+              // 模糊遮罩层对命中测试透明，否则会吞掉点击使屏障失效
+              // （点击遮罩关闭将失灵）。
+              WorkstationBlurScrim(color: barrierColor),
+              Align(
+                // 路由对 builder 产物下发的是紧满屏约束（原生 Dialog 自带
+                // Center 松弛，自绘框架没有）——缺少这层松弛时
+                // WorkstationDialogFrame 的 maxWidth 会被 tight 约束压满
+                // 视口，表现为“弹窗铺满全屏”。
+                alignment: Alignment.center,
+                child: WorkstationFocusTrap(child: builder(dialogContext)),
+              ),
+            ],
+          ),
         ),
   ).whenComplete(() {
     _restoreFocus(previousFocus);
@@ -145,14 +153,20 @@ Future<T?> showWorkstationGeneralDialog<T>({
   RouteTransitionsBuilder? transitionsBuilder,
   bool useRootNavigator = true,
 }) {
+  // 同 [showWorkstationDialog]：遮罩恒为 dismissible，不可关闭语义交给
+  // PopScope，避免点到遮罩时 ModalBarrier 触发系统 alert 提示音。
   return showGeneralDialog<T>(
     context: context,
     useRootNavigator: useRootNavigator,
-    barrierDismissible: dismissible,
+    barrierDismissible: true,
     barrierLabel: barrierLabel,
     barrierColor: Colors.transparent,
     transitionDuration: transitionDuration,
-    pageBuilder: pageBuilder,
+    pageBuilder:
+        (pageContext, animation, secondaryAnimation) => PopScope(
+          canPop: dismissible,
+          child: pageBuilder(pageContext, animation, secondaryAnimation),
+        ),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
       final panel =
           transitionsBuilder?.call(

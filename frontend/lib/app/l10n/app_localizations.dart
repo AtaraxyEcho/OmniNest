@@ -11497,6 +11497,36 @@ abstract class AppLocalizations {
   /// **'Rescan motion photos'**
   String get adminMaintenanceMotionRescan;
 
+  /// No description provided for @adminMaintenanceGeoImportDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Read a GeoNames dump from the server shared directory and publish it as a background import task.'**
+  String get adminMaintenanceGeoImportDescription;
+
+  /// No description provided for @adminMaintenanceGeoReloadDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload this instance\'s in-memory index from the currently published dataset.'**
+  String get adminMaintenanceGeoReloadDescription;
+
+  /// No description provided for @adminMaintenanceGeoBackfillDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve place names for imported photos that have coordinates but no location label.'**
+  String get adminMaintenanceGeoBackfillDescription;
+
+  /// No description provided for @adminMaintenanceMotionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan decodable JPEGs for motion-photo markers and extract their embedded videos.'**
+  String get adminMaintenanceMotionDescription;
+
+  /// No description provided for @adminMaintenanceViewTask.
+  ///
+  /// In en, this message translates to:
+  /// **'View task'**
+  String get adminMaintenanceViewTask;
+
   /// No description provided for @adminMaintenanceGeoConfirmImport.
   ///
   /// In en, this message translates to:
@@ -11604,6 +11634,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Title'**
   String get adminMaintenanceUnavailableName;
+
+  /// No description provided for @adminMaintenanceUnavailableSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Library source'**
+  String get adminMaintenanceUnavailableSource;
 
   /// No description provided for @adminMaintenanceUnavailableStatus.
   ///

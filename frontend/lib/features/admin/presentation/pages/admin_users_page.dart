@@ -30,6 +30,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 
 part 'admin_user_dialogs.dart';
+part 'admin_user_form_dialogs.dart';
 part 'admin_users_desktop.dart';
 part 'admin_users_drawer.dart';
 part 'admin_users_batch_actions.dart';
@@ -285,7 +286,7 @@ class _UserManagementPanel extends ConsumerWidget {
       subtitle: l10n.adminAccountListSubtitle,
       trailing: FilledButton.icon(
         onPressed:
-            () => showWorkstationDialog(
+            () => showResponsiveDialog(
               context: context,
               builder: (context) => const _CreateUserDialog(),
             ),
@@ -546,8 +547,7 @@ class _UserManagementPanel extends ConsumerWidget {
     ];
   }
 
-  /// 创建时间紧凑展示：本地时区 yyyy-MM-dd HH:mm；空值占位、解析失败
-  /// 回退原文（悬停 tooltip 展示完整 ISO 值）。
+  /// 创建时间紧凑展示：本地时区 yyyy-MM-dd HH:mm；空值/解析失败回退原文。
   String _formatCreatedAt(String? raw) {
     if (raw == null || raw.isEmpty) {
       return '-';
@@ -601,7 +601,7 @@ class _UserManagementPanel extends ConsumerWidget {
         tooltip: l10n.adminRole,
         icon: Icons.manage_accounts_outlined,
         onTap:
-            () => showWorkstationDialog(
+            () => showResponsiveDialog(
               context: context,
               builder: (context) => _EditUserRolesDialog(user: user),
             ),
@@ -610,7 +610,7 @@ class _UserManagementPanel extends ConsumerWidget {
         tooltip: l10n.adminQuota,
         icon: Icons.storage_outlined,
         onTap:
-            () => showWorkstationDialog(
+            () => showResponsiveDialog(
               context: context,
               builder: (context) => _EditQuotaDialog(user: user),
             ),
@@ -875,7 +875,7 @@ class _BatchActionBar extends StatelessWidget {
             ),
           FilledButton.tonalIcon(
             onPressed:
-                () => showWorkstationDialog(
+                () => showResponsiveDialog(
                   context: context,
                   builder: (context) => const _BatchQuotaDialog(),
                 ),

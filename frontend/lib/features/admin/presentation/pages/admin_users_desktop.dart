@@ -302,7 +302,7 @@ class _DesktopUserRow extends ConsumerWidget {
             child: _DesktopQuotaMeter(
               user: user,
               onTap:
-                  () => showWorkstationDialog(
+                  () => showResponsiveDialog(
                     context: context,
                     builder: (context) => _EditQuotaDialog(user: user),
                   ),

@@ -47,20 +47,34 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
   });
 
-  testWidgets('胶片条底部遮罩是暗色而非白色光晕', (tester) async {
+  testWidgets('胶片条自带暗色渐变，照片上不再叠全屏暗纱', (tester) async {
     await pumpViewer(tester);
 
-    final darkFilmstrip = find.byWidgetPredicate((widget) {
+    // 样例 `.vw-filmstrip { background: linear-gradient(transparent, rgba(0,0,0,.6)) }`：
+    // 暗纱只在胶片条这一条，自上而下由透明转暗。
+    final filmstripVeil = find.byWidgetPredicate((widget) {
+      if (widget is! DecoratedBox) return false;
+      final decoration = widget.decoration;
+      if (decoration is! BoxDecoration) return false;
+      final gradient = decoration.gradient;
+      return gradient is LinearGradient &&
+          gradient.begin == Alignment.topCenter &&
+          gradient.end == Alignment.bottomCenter &&
+          gradient.colors.first == Colors.transparent;
+    });
+    expect(filmstripVeil, findsOneWidget);
+
+    // 舞台本身不得再有覆盖整幅照片的暗纱：那会在落地第一帧把原图压暗。
+    final fullStageVeil = find.byWidgetPredicate((widget) {
       if (widget is! DecoratedBox) return false;
       final decoration = widget.decoration;
       if (decoration is! BoxDecoration) return false;
       final gradient = decoration.gradient;
       return gradient is LinearGradient &&
           gradient.begin == Alignment.bottomCenter &&
-          gradient.colors.first == PhotosChromeColors.scrimB8 &&
-          gradient.colors.last == Colors.transparent;
+          gradient.colors.first == PhotosChromeColors.scrimB8;
     });
-    expect(darkFilmstrip, findsOneWidget);
+    expect(fullStageVeil, findsNothing);
   });
 
   testWidgets('信息面板展示相机与尺寸', (tester) async {

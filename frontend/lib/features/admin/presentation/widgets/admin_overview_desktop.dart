@@ -18,6 +18,7 @@ import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
 import 'package:omninest/features/admin/domain/admin_analytics.dart';
 import 'package:omninest/features/admin/domain/admin_console_summary.dart';
+import 'package:omninest/features/admin/domain/admin_ops_view.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_desktop_kit.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 
@@ -126,7 +127,7 @@ class DesktopAdminOverview extends ConsumerWidget {
           title: l10n.adminSystemHealth,
           action: DesktopLink(
             label: l10n.adminViewLogs,
-            onPressed: () => context.push('/admin/logs?tab=system'),
+            onPressed: () => context.push(AdminOpsView.systemLogs.location),
           ),
           child:
               summary.health.isEmpty

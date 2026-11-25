@@ -9,6 +9,9 @@ class AdminMaintenancePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (DesktopShellScope.isHosted(context)) {
+      return const _DesktopMaintenancePage();
+    }
     final l10n = AppLocalizations.of(context);
     final permissions =
         ref.watch(authSessionProvider).value?.user?.permissions ??
@@ -216,7 +219,7 @@ class _PhotoGeoPanelState extends ConsumerState<_PhotoGeoPanel> {
   Future<void> _importDataset() async {
     final l10n = AppLocalizations.of(context);
     final input =
-        await showWorkstationDialog<({String dumpDate, String sourceHash})>(
+        await showResponsiveDialog<({String dumpDate, String sourceHash})>(
           context: context,
           builder: (_) => const _GeoImportDialog(),
         );
@@ -267,7 +270,7 @@ class _PhotoGeoPanelState extends ConsumerState<_PhotoGeoPanel> {
 
   Future<void> _backfill() async {
     final l10n = AppLocalizations.of(context);
-    final input = await showWorkstationDialog<({int? batchSize})>(
+    final input = await showResponsiveDialog<({int? batchSize})>(
       context: context,
       builder: (_) => const _GeoBackfillDialog(),
     );
@@ -549,9 +552,8 @@ Future<bool> _confirmMaintenanceAction(
   required String message,
 }) async {
   final l10n = AppLocalizations.of(context);
-  final confirmed = await showWorkstationDialog<bool>(
+  final confirmed = await showResponsiveDialog<bool>(
     context: context,
-    dismissible: false,
     builder:
         (dialogContext) => WorkstationDialogFrame(
           title: title,
@@ -561,11 +563,11 @@ Future<bool> _confirmMaintenanceAction(
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
+              onPressed: () => closeDesktopModal(dialogContext, false),
               child: Text(l10n.coreCancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
+              onPressed: () => closeDesktopModal(dialogContext, true),
               child: Text(l10n.adminMaintenanceConfirm),
             ),
           ],
@@ -599,9 +601,10 @@ class _GeoImportDialogState extends State<_GeoImportDialog> {
       setState(() => _showRequired = true);
       return;
     }
-    Navigator.of(
-      context,
-    ).pop((dumpDate: dumpDate, sourceHash: _sourceHash.text.trim()));
+    closeDesktopModal(context, (
+      dumpDate: dumpDate,
+      sourceHash: _sourceHash.text.trim(),
+    ));
   }
 
   @override
@@ -664,7 +667,7 @@ class _GeoImportDialogState extends State<_GeoImportDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeDesktopModal(context),
           child: Text(l10n.coreCancel),
         ),
         FilledButton(
@@ -695,7 +698,7 @@ class _GeoBackfillDialogState extends State<_GeoBackfillDialog> {
   void _submit() {
     final raw = _batchSize.text.trim();
     final parsed = raw.isEmpty ? null : int.tryParse(raw);
-    Navigator.of(context).pop((batchSize: parsed?.clamp(1, 1000)));
+    closeDesktopModal(context, (batchSize: parsed?.clamp(1, 1000)));
   }
 
   @override
@@ -722,7 +725,7 @@ class _GeoBackfillDialogState extends State<_GeoBackfillDialog> {
               ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => closeDesktopModal(context),
           child: Text(l10n.coreCancel),
         ),
         FilledButton(

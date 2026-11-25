@@ -11,7 +11,7 @@ const sourceLineCaps = <String, int>{
   'lib/app/desktop/pages/desktop_music_platform.dart': 837,
   'lib/app/desktop/pages/desktop_now_playing_deck.dart': 889,
   'lib/app/desktop/pages/desktop_now_playing_page.dart': 832,
-  'lib/app/desktop/pages/desktop_photo_viewer_page.dart': 1038,
+  'lib/app/desktop/pages/desktop_photo_viewer_page.dart': 917,
   'lib/app/desktop/pages/desktop_reader_page.dart': 855,
   'lib/app/desktop/pages/desktop_series_detail_sections.dart': 809,
   'lib/app/desktop/pages/desktop_setup_page.dart': 997,
@@ -21,8 +21,8 @@ const sourceLineCaps = <String, int>{
   'lib/app/theme/mobile_env_palette.dart': 811,
   'lib/core/widgets/mobile_sample_kit.dart': 847,
   'lib/features/admin/presentation/pages/admin_operations_logs_center.dart':
-      956,
-  'lib/features/admin/presentation/pages/admin_operations_logs_tasks.dart': 898,
+      940,
+  'lib/features/admin/presentation/pages/admin_operations_logs_tasks.dart': 657,
   'lib/features/admin/presentation/pages/admin_operations_roles.dart': 876,
   'lib/features/admin/presentation/pages/admin_operations_storage_desktop.dart':
       859,

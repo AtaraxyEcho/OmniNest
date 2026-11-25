@@ -133,6 +133,17 @@ class _TopBar extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
+                // 样例 `.vw-top { background: linear-gradient(rgba(0,0,0,.6),
+                // transparent) }`：暗纱只铺顶栏这一条，不压到照片上。
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x99000000), Color(0x00000000)],
+                    ),
+                  ),
+                ),
                 const DesktopWindowDragRegion(child: SizedBox.expand()),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),

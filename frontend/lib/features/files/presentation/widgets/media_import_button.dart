@@ -375,19 +375,25 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
     final result = await showModalBottomSheet<MediaImportBatchResult>(
       context: context,
       isScrollControlled: true,
-      isDismissible: false,
+      // 遮罩恒为 dismissible：不可关闭的 ModalBarrier 被点击会发系统 alert
+      // （Windows 上是 MessageBeep）。导入进行中不允许关闭的语义交给
+      // PopScope，点遮罩只是静默地被拦下。
+      isDismissible: true,
       enableDrag: false,
       builder:
-          (sheetContext) => MobileSheetSemantics(
-            child: _ImportProgressContent(
-              importService: importService,
-              files: files,
-              subsystemDirectory: widget.subsystemDirectory,
-              spaceType: spaceType,
-              reuseExistingFiles: widget.reuseExistingFiles,
-              l10n: l10n,
-              onComplete: (result) => _completeImport(sheetContext, result),
-              onClose: () => _closeProgressRoute(sheetContext),
+          (sheetContext) => PopScope(
+            canPop: false,
+            child: MobileSheetSemantics(
+              child: _ImportProgressContent(
+                importService: importService,
+                files: files,
+                subsystemDirectory: widget.subsystemDirectory,
+                spaceType: spaceType,
+                reuseExistingFiles: widget.reuseExistingFiles,
+                l10n: l10n,
+                onComplete: (result) => _completeImport(sheetContext, result),
+                onClose: () => _closeProgressRoute(sheetContext),
+              ),
             ),
           ),
     );

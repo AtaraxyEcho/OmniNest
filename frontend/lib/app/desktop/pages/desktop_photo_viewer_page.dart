@@ -37,6 +37,7 @@ import 'package:omninest/features/photos/application/photo_display_order_control
 import 'package:omninest/features/photos/presentation/widgets/photo_share_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_slideshow_overlays.dart';
 
+part 'desktop_photo_viewer_current.dart';
 part 'desktop_photo_viewer_filmstrip.dart';
 part 'desktop_photo_viewer_nav.dart';
 part 'desktop_photo_viewer_info.dart';
@@ -247,7 +248,14 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
         !_slideshow || (_pointerInsideViewer && !_slideshowIdle);
     final isInFlight = DesktopPhotoTransitionFlightScope.isInFlightOf(context);
     if (!isInFlight && !_flightSettled) {
-      _flightSettled = true;
+      // 落地那一帧只做「飞行卡 → 舞台图」的几何交接；环境光网格与胶片缩略图
+      // 各自要解码/建层，若同帧挂载会把这一帧顶掉。挪到下一帧再挂，观感上
+      // 只差 16ms，却不会在收尾处掉帧。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_flightSettled) {
+          setState(() => _flightSettled = true);
+        }
+      });
     }
     final backdropOpacity = DesktopPhotoTransitionFlightScope.backdropOpacityOf(
       context,
@@ -409,6 +417,9 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
                     alwaysIncludeSemantics: true,
                     child: Stack(
                       children: [
+                        // 样例只给顶栏与胶片条各自的条带加渐变（`.vw-top` /
+                        // `.vw-filmstrip`），舞台本身不做任何蒙版：全屏暗纱会
+                        // 把照片下半部压暗，落地第一帧看起来就不是原图了。
                         if (_slideshow)
                           _SlideshowEditorialOverlay(
                             photo: photo,
@@ -416,9 +427,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
                             total: list.length,
                             paused: _slideshowPaused,
                             slideProgress: _slideProgress,
-                          )
-                        else
-                          SlideshowGradients(visible: chromeVisible),
+                          ),
                         _TopBar(
                           photo: photo,
                           index: index,
@@ -895,22 +904,5 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
-  }
-
-  PhotoItem? _currentPhoto() {
-    final detail = ref.read(photoDetailProvider(_currentId)).asData?.value;
-    if (detail != null) return detail;
-    final browseScope = ref.read(photoBrowseScopeProvider);
-    if (browseScope.contains(_currentId)) {
-      for (final item in browseScope.photos) {
-        if (item.id == _currentId) return item;
-      }
-    }
-    final items = ref.read(photoListProvider).asData?.value.items;
-    if (items == null) return null;
-    for (final item in items) {
-      if (item.id == _currentId) return item;
-    }
-    return null;
   }
 }

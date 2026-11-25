@@ -26,7 +26,6 @@ Future<bool?> showDesktopMusicMetadataDrawer({
   return showDesktopDrawer<bool>(
     context,
     width: 500,
-    barrierDismissible: true,
     builder: (_) => _DesktopMusicMetadataDrawer(track: track),
   );
 }

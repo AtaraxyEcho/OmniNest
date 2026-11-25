@@ -6069,6 +6069,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminMaintenanceMotionRescan => '回扫动态照片';
 
   @override
+  String get adminMaintenanceGeoImportDescription =>
+      '从服务端共享目录读取 GeoNames 数据转储，并创建后台导入任务。';
+
+  @override
+  String get adminMaintenanceGeoReloadDescription => '将当前已发布的数据集重新载入本实例的内存索引。';
+
+  @override
+  String get adminMaintenanceGeoBackfillDescription => '为已有坐标但缺少位置名称的照片补齐地名。';
+
+  @override
+  String get adminMaintenanceMotionDescription =>
+      '重新扫描可解码 JPEG 的动态照片标记，并提取内嵌视频。';
+
+  @override
+  String get adminMaintenanceViewTask => '查看任务';
+
+  @override
   String get adminMaintenanceGeoConfirmImport =>
       '将从服务端共享目录读取 dump 文件并创建后台导入任务，继续？';
 
@@ -6131,6 +6148,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get adminMaintenanceUnavailableName => '标题';
+
+  @override
+  String get adminMaintenanceUnavailableSource => '库源';
 
   @override
   String get adminMaintenanceUnavailableStatus => '状态';

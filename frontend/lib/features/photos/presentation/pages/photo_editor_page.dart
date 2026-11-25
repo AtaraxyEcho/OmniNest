@@ -129,9 +129,13 @@ class PhotoEditorPage extends ConsumerWidget {
     final navigator = Navigator.of(context, rootNavigator: true);
     // 整图上传可能耗时数秒；保存期间用不可取消的遮罩明确告知正在提交。
     // 保留具体路由而不是 pop 栈顶：保存期间若有其它全局弹窗入栈，pop 会关错那一层。
+    //
+    // 遮罩必须 dismissible：`barrierDismissible: false` 时点击遮罩会走
+    // `SystemSound.play(alert)`，Windows 上就是一声系统「叮」。不可取消语义
+    // 交给 PopScope —— 点遮罩只会静默地尝试 pop 并被拦下。
     final savingRoute = DialogRoute<void>(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: true,
       builder:
           (_) =>
               const PopScope(canPop: false, child: Center(child: AppLoading())),

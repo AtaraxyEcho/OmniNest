@@ -23,109 +23,6 @@ part of 'admin_operations_pages.dart';
 }
 
 /// 会话详情弹窗：10 行键值，吊销会话的强制下线原因以绯红块呈现。
-class _SessionDetailDialog extends StatelessWidget {
-  const _SessionDetailDialog({required this.session});
-
-  final AdminSessionItem session;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final revokeReason = session.revokeReason ?? '';
-    final revokedWithReason = session.isRevoked && revokeReason.isNotEmpty;
-    return WorkstationDialogFrame(
-      title: l10n.adminSessionDetailTitle,
-      headerLabel: session.clientPlatform,
-      width: 500,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _DetailKeyValueRow(
-            label: l10n.adminUsername,
-            value: session.username ?? '-',
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminSessionFieldDeviceId,
-            value: session.deviceId ?? '-',
-            mono: true,
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminSessionDeviceName,
-            value: session.deviceName ?? '-',
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminFilterPlatform,
-            value: session.clientPlatform,
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminSessionIp,
-            value: session.ipAddress,
-            mono: true,
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminSessionLoginTime,
-            value: session.issuedAt,
-            mono: true,
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminSessionExpiresAt,
-            value: session.expiresAt,
-            mono: true,
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminSessionLastActive,
-            value: session.lastActiveAt,
-            mono: true,
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminRevokedLabel,
-            value: session.revokedAt ?? '-',
-          ),
-          _DetailKeyValueRow(
-            label: l10n.adminSessionRevokeReason,
-            child:
-                revokedWithReason
-                    ? Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: scheme.error.withValues(alpha: 0.08),
-                        border: Border.all(
-                          color: scheme.error.withValues(alpha: 0.45),
-                        ),
-                      ),
-                      child: Text(
-                        revokeReason,
-                        style: TextStyle(
-                          fontFamily: AppTypography.monoFamily,
-                          fontFamilyFallback: AppTypography.monoFamilyFallback,
-                          fontSize: AppTypography.bodySmall,
-                          height: 16 / 12,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    )
-                    : Text(
-                      session.isRevoked ? revokeReason : '-',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
-                    ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          autofocus: true,
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.coreClose),
-        ),
-      ],
-    );
-  }
-}
-
 class AdminSessionsPage extends ConsumerStatefulWidget {
   const AdminSessionsPage({this.embedded = false, super.key});
 
@@ -651,6 +548,14 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
   }
 
   void _showSessionDetail(BuildContext context, AdminSessionItem session) {
+    // 托管桌面：自绘 Overlay（全窗遮罩、无 ModalBarrier）；其余走工位弹窗。
+    if (DesktopShellScope.isHosted(context)) {
+      showDesktopDialog<void>(
+        context,
+        builder: (_) => _SessionDetailDialog(session: session),
+      );
+      return;
+    }
     showWorkstationDialog<void>(
       context: context,
       builder: (dialogContext) => _SessionDetailDialog(session: session),
@@ -755,7 +660,6 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
     final l10n = AppLocalizations.of(context);
     final confirmed = await showWorkstationDialog<bool>(
       context: context,
-      dismissible: false,
       builder:
           (dialogContext) => _CleanupConfirmDialog(
             targetLabel: l10n.adminCleanupTargetSessions,

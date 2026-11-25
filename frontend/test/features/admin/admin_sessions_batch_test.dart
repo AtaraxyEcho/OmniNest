@@ -1,9 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
+import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/theme/desktop/desktop_theme.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
 import 'package:omninest/features/admin/data/admin_operations_api.dart';
@@ -220,5 +225,79 @@ void main() {
 
     verify(() => api.revokeSession('active-1')).called(1);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('托管桌面：会话详情走自绘弹层，不产生 ModalBarrier', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final alerts = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemSound.play' &&
+            '${call.arguments}' == 'SystemSoundType.alert') {
+          alerts.add('${call.arguments}');
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          adminSessionPageProvider(_sessionQuery).overrideWith(
+            (ref) async => AdminPage<AdminSessionItem>(
+              items: [
+                _session(
+                  id: 'revoked-1',
+                  revokedAt: '2026-09-01T09:00:00Z',
+                  revokeReason: '管理员清理异常登录',
+                ),
+              ],
+              page: 0,
+              size: 10,
+              totalElements: 1,
+              totalPages: 1,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: DesktopTheme.resolve(isDark: true),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const DesktopShellScope(
+            hosted: true,
+            child: Scaffold(body: AdminSessionsPage()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final barriersBefore = find.byType(ModalBarrier).evaluate().length;
+    await tester.tap(find.byIcon(DesktopIcons.eye));
+    await tester.pumpAndSettle();
+
+    // 桌面皮肤下挂的是自绘 Overlay（DesktopModalResultScope 只在 Overlay 路径
+    // 存在），弹窗本身不新增任何 ModalBarrier —— 也就没有发声分支。
+    expect(find.byType(DesktopDialog), findsOneWidget);
+    expect(find.byType(DesktopModalResultScope), findsOneWidget);
+    expect(find.byType(ModalBarrier).evaluate().length, barriersBefore);
+    expect(find.text('会话详情'), findsOneWidget);
+
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(alerts, isEmpty);
+    expect(find.byType(DesktopDialog), findsNothing);
   });
 }

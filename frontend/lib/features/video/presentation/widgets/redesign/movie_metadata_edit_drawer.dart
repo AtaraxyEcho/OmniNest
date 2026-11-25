@@ -23,7 +23,6 @@ Future<void> showMovieMetadataEditor(
   final l10n = AppLocalizations.of(context);
   await showWorkstationGeneralDialog<void>(
     context: context,
-    dismissible: true,
     barrierLabel: l10n.videoDetailEdit,
     barrierColor: Colors.black54,
     transitionDuration: const Duration(milliseconds: 220),

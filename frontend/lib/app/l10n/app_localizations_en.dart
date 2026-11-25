@@ -6276,6 +6276,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminMaintenanceMotionRescan => 'Rescan motion photos';
 
   @override
+  String get adminMaintenanceGeoImportDescription =>
+      'Read a GeoNames dump from the server shared directory and publish it as a background import task.';
+
+  @override
+  String get adminMaintenanceGeoReloadDescription =>
+      'Reload this instance\'s in-memory index from the currently published dataset.';
+
+  @override
+  String get adminMaintenanceGeoBackfillDescription =>
+      'Resolve place names for imported photos that have coordinates but no location label.';
+
+  @override
+  String get adminMaintenanceMotionDescription =>
+      'Rescan decodable JPEGs for motion-photo markers and extract their embedded videos.';
+
+  @override
+  String get adminMaintenanceViewTask => 'View task';
+
+  @override
   String get adminMaintenanceGeoConfirmImport =>
       'This reads the dump files from the server\'s shared directory and creates a background import task. Continue?';
 
@@ -6342,6 +6361,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminMaintenanceUnavailableName => 'Title';
+
+  @override
+  String get adminMaintenanceUnavailableSource => 'Library source';
 
   @override
   String get adminMaintenanceUnavailableStatus => 'Status';

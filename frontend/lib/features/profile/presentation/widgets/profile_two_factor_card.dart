@@ -160,7 +160,7 @@ class ProfileTwoFactorCard extends ConsumerWidget {
     if (DesktopSkin.maybeOf(context) != null) {
       return showDesktopDialog<void>(
         context,
-        barrierDismissible: false,
+        dismissible: false,
         builder: (_) => const _TwoFactorEnableDialog(),
       );
     }

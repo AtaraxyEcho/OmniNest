@@ -6,12 +6,17 @@ class AdminLogsPage extends ConsumerStatefulWidget {
     this.initialTab = 0,
     this.hideDesktopTabSelector = false,
     this.embedded = false,
+    this.onViewSelected,
     super.key,
   });
 
+  /// 0=操作审计，1=登录记录，2=分享链接，3=系统日志（仅托管桌面）。
   final int initialTab;
   final bool hideDesktopTabSelector;
   final bool embedded;
+
+  /// 桌面二级分段切换回调：托管态由运维 Hub 传入，把点击写回 URL。
+  final ValueChanged<int>? onViewSelected;
 
   @override
   ConsumerState<AdminLogsPage> createState() => _AdminLogsPageState();
@@ -20,6 +25,8 @@ class AdminLogsPage extends ConsumerStatefulWidget {
 class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+
+  late int _desktopTab;
   Timer? _searchTimer;
   String _query = '';
   final TextEditingController _desktopSearchController =
@@ -52,6 +59,7 @@ class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
     super.initState();
     _query = ref.read(adminSearchProvider);
     _desktopSearchController.text = _query;
+    _desktopTab = widget.initialTab.clamp(0, 3);
     _tabController = TabController(
       length: 2,
       vsync: this,
@@ -88,6 +96,7 @@ class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
       _tabController.index = widget.initialTab.clamp(0, 1);
+      _desktopTab = widget.initialTab.clamp(0, 3);
     }
   }
 
@@ -178,10 +187,12 @@ class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
 
     // 桌面统一壳：日志分区按样例画一张卡（分段页签 + 筛选 chips + 行 + 翻页）。
     if (DesktopShellScope.isHosted(context)) {
+      final canViewShares = _canViewShareLinks(ref);
       return _DesktopLogsPanel(
         auditPage: auditPage,
         loginPage: loginPage,
-        tabIndex: _tabController.index,
+        tabIndex: _desktopTab == 2 && !canViewShares ? 0 : _desktopTab,
+        canViewShares: canViewShares,
         showTabs: !widget.hideDesktopTabSelector,
         embedded: widget.embedded,
         searchController: _desktopSearchController,
@@ -191,7 +202,10 @@ class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
         filterOptions: currentOptions,
         auditError: auditError,
         loginError: loginError,
-        onTab: (index) => setState(() => _tabController.index = index),
+        onTab: (index) {
+          setState(() => _desktopTab = index);
+          widget.onViewSelected?.call(index);
+        },
         onFilter:
             (value) => setState(() {
               if (_tabController.index == 0) {
@@ -431,7 +445,6 @@ class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
     final isAudit = _tabController.index == 0;
     final confirmed = await showWorkstationDialog<bool>(
       context: context,
-      dismissible: false,
       builder:
           (dialogContext) => _CleanupConfirmDialog(
             targetLabel: isAudit ? l10n.adminTabAudit : l10n.adminTabLoginLog,
@@ -468,35 +481,6 @@ class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
 }
 
 /// Tab 计数徽章：等宽数字 + 细线描边，未加载时显示 '-'。
-class _TabCountBadge extends StatelessWidget {
-  const _TabCountBadge(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: AppTypography.monoFamily,
-          fontFamilyFallback: AppTypography.monoFamilyFallback,
-          fontSize: AppTypography.labelSmall,
-          height: 14 / 11,
-          color: scheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-}
-
-/// 操作审计详情弹窗：元数据键值、旧值/新值变更快照与原始负载 JSON。
 class _AuditLogTab extends StatelessWidget {
   const _AuditLogTab({
     required this.page,

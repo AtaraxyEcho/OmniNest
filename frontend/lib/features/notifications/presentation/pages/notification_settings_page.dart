@@ -311,7 +311,6 @@ class _NotificationSettingsPageState
     final l10n = AppLocalizations.of(context);
     final input = await showWorkstationDialog<({String to})>(
       context: context,
-      dismissible: false,
       builder: (_) => const _EmailTestDialog(),
     );
     if (input == null || !mounted) {
@@ -497,7 +496,6 @@ class _NotificationSettingsPageState
     final l10n = AppLocalizations.of(context);
     final confirmed = await showWorkstationDialog<bool>(
       context: context,
-      dismissible: false,
       builder:
           (dialogContext) => WorkstationDialogFrame(
             title: l10n.notificationTypeAdminTitle,
