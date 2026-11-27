@@ -528,7 +528,7 @@ public class FilePurgeStateService {
      * 索引节点从不加计。谓词与 {@code FileMetricsRepository#sumFileSizeForUsers} 必须同一口径，
      * 否则夜间对账与彻底删除释放会互相抵消。</p>
      */
-    private static boolean isQuotaCountedNode(FileNode node) {
+    static boolean isQuotaCountedNode(FileNode node) {
         String sourceType = node.getSourceType();
         if (sourceType == null) {
             return true;

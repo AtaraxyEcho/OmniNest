@@ -4,6 +4,8 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.sync.SyncAction;
 import com.omninest.common.sync.SyncScope;
+import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.service.FileLifecycleGuard;
@@ -17,21 +19,24 @@ import com.omninest.modules.video.dto.MovieDtos.SubtitleUpdateRequest;
 import com.omninest.modules.video.dto.MovieDtos.SubtitleUploadRequest;
 import com.omninest.modules.video.repository.MediaSubtitleTrackRepository;
 import com.omninest.modules.video.repository.MediaVideoItemRepository;
+import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class SubtitleManagementService {
 
     private static final Set<String> SUBTITLE_EXTENSIONS = Set.of(
@@ -48,6 +53,51 @@ public class SubtitleManagementService {
     private final MediaPlaybackTokenService mediaPlaybackTokenService;
     private final MediaSyncEventService syncEventService;
     private final DerivedAssetStorageService derivedAssetStorageService;
+    private final PlatformTransactionManager transactionManager;
+
+    SubtitleManagementService(
+            MediaProcessingLimitsProperties processingLimits,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            MediaVideoItemRepository videoItemRepository,
+            FileLifecycleGuard fileLifecycleGuard,
+            FileQueryService fileQueryService,
+            MediaContentAccessService mediaContentAccessService,
+            MediaLibraryAccessService mediaLibraryAccessService,
+            MediaPlaybackTokenService mediaPlaybackTokenService,
+            MediaSyncEventService syncEventService,
+            DerivedAssetStorageService derivedAssetStorageService
+    ) {
+        this(processingLimits, subtitleTrackRepository, videoItemRepository, fileLifecycleGuard,
+                fileQueryService, mediaContentAccessService, mediaLibraryAccessService,
+                mediaPlaybackTokenService, syncEventService, derivedAssetStorageService, null);
+    }
+
+    @Autowired
+    public SubtitleManagementService(
+            MediaProcessingLimitsProperties processingLimits,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            MediaVideoItemRepository videoItemRepository,
+            FileLifecycleGuard fileLifecycleGuard,
+            FileQueryService fileQueryService,
+            MediaContentAccessService mediaContentAccessService,
+            MediaLibraryAccessService mediaLibraryAccessService,
+            MediaPlaybackTokenService mediaPlaybackTokenService,
+            MediaSyncEventService syncEventService,
+            DerivedAssetStorageService derivedAssetStorageService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this.processingLimits = processingLimits;
+        this.subtitleTrackRepository = subtitleTrackRepository;
+        this.videoItemRepository = videoItemRepository;
+        this.fileLifecycleGuard = fileLifecycleGuard;
+        this.fileQueryService = fileQueryService;
+        this.mediaContentAccessService = mediaContentAccessService;
+        this.mediaLibraryAccessService = mediaLibraryAccessService;
+        this.mediaPlaybackTokenService = mediaPlaybackTokenService;
+        this.syncEventService = syncEventService;
+        this.derivedAssetStorageService = derivedAssetStorageService;
+        this.transactionManager = transactionManager;
+    }
 
     @Transactional(readOnly = true)
     public List<SubtitleTrackDto> list(UUID ownerUserId, UUID videoItemId) {
@@ -60,31 +110,85 @@ public class SubtitleManagementService {
                 .toList();
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public SubtitleTrackDto upload(UUID operatorUserId, UUID videoItemId, SubtitleUploadRequest request) {
         MediaVideoItem item = findWritableVideoItem(operatorUserId, videoItemId);
         UUID catalogOwnerId = item.getOwnerUserId();
-        validateSubtitleFile(operatorUserId, request.fileNodeId());
+        FileDescriptor sourceFile = validateSubtitleFile(operatorUserId, request.fileNodeId());
+        UUID effectiveFileNodeId = request.fileNodeId();
+        UUID stagedDerivedId = null;
+        if (!operatorUserId.equals(catalogOwnerId)) {
+            // 共享库管理员从个人网盘上传字幕时，先在事务外拷贝为目录所有者名下的 DERIVED 字幕，
+            // 否则播放端按 catalogOwnerId 查文件会 404。
+            stagedDerivedId = materializeDerivedSubtitle(
+                    catalogOwnerId, operatorUserId, videoItemId, request.fileNodeId(), sourceFile);
+            effectiveFileNodeId = stagedDerivedId;
+        }
+        final UUID boundFileNodeId = effectiveFileNodeId;
+        try {
+            return executeInTransaction(() -> {
+                List<MediaSubtitleTrack> existing = subtitleTrackRepository
+                        .findByOwnerUserIdAndVideoItemIdOrderBySortOrderAsc(catalogOwnerId, videoItemId);
+                int maxOrder = existing.stream()
+                        .mapToInt(MediaSubtitleTrack::getSortOrder)
+                        .max()
+                        .orElse(0);
 
-        List<MediaSubtitleTrack> existing = subtitleTrackRepository
-                .findByOwnerUserIdAndVideoItemIdOrderBySortOrderAsc(catalogOwnerId, videoItemId);
-        int maxOrder = existing.stream()
-                .mapToInt(MediaSubtitleTrack::getSortOrder)
-                .max()
-                .orElse(0);
+                MediaSubtitleTrack track = new MediaSubtitleTrack();
+                track.setId(UUID.randomUUID());
+                track.setOwnerUserId(catalogOwnerId);
+                track.setVideoItemId(videoItemId);
+                track.setFileNodeId(boundFileNodeId);
+                track.setLanguage(request.language() != null ? request.language() : "und");
+                track.setLabel(request.label() != null ? request.label() : "字幕");
+                track.setTrackKind(request.kind() != null ? request.kind() : "SUBTITLE");
+                track.setSortOrder(maxOrder + 1);
+                subtitleTrackRepository.save(track);
+                recordSubtitleEvent(catalogOwnerId, videoItemId);
+                return toDto(catalogOwnerId, operatorUserId, track);
+            });
+        } catch (RuntimeException exception) {
+            if (stagedDerivedId != null) {
+                removeDerivedSubtitle(catalogOwnerId, stagedDerivedId);
+            }
+            throw exception;
+        }
+    }
 
-        MediaSubtitleTrack track = new MediaSubtitleTrack();
-        track.setId(UUID.randomUUID());
-        track.setOwnerUserId(catalogOwnerId);
-        track.setVideoItemId(videoItemId);
-        track.setFileNodeId(request.fileNodeId());
-        track.setLanguage(request.language() != null ? request.language() : "und");
-        track.setLabel(request.label() != null ? request.label() : "字幕");
-        track.setTrackKind(request.kind() != null ? request.kind() : "SUBTITLE");
-        track.setSortOrder(maxOrder + 1);
-        subtitleTrackRepository.save(track);
-        recordSubtitleEvent(catalogOwnerId, videoItemId);
-        return toDto(operatorUserId, track);
+    private UUID materializeDerivedSubtitle(
+            UUID catalogOwnerId,
+            UUID operatorUserId,
+            UUID videoItemId,
+            UUID sourceFileNodeId,
+            FileDescriptor sourceFile
+    ) {
+        try (FileContentStream stream = fileQueryService.openOwnedFileContent(operatorUserId, sourceFileNodeId)) {
+            String rawName = stream.fileName() != null && !stream.fileName().isBlank()
+                    ? stream.fileName()
+                    : (sourceFile.name() != null && !sourceFile.name().isBlank() ? sourceFile.name() : "subtitle.srt");
+            String derivedName = UUID.randomUUID().toString().substring(0, 8) + "_" + rawName;
+            String mimeType = stream.mimeType() != null && !stream.mimeType().isBlank()
+                    ? stream.mimeType()
+                    : "text/plain";
+            return derivedAssetStorageService.store(
+                    catalogOwnerId,
+                    "VIDEO_ITEM",
+                    videoItemId,
+                    "SUBTITLE",
+                    derivedName,
+                    mimeType,
+                    stream.inputStream(),
+                    SpaceType.PERSONAL
+            );
+        } catch (IOException exception) {
+            throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "读取字幕文件失败");
+        }
+    }
+
+    private <T> T executeInTransaction(Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -107,14 +211,14 @@ public class SubtitleManagementService {
     @Transactional(rollbackFor = Exception.class)
     public void delete(UUID operatorUserId, UUID subtitleId) {
         MediaSubtitleTrack track = findWritableTrack(operatorUserId, subtitleId);
-        // 只有内嵌提取的字幕（streamIndex 非空）挂着派生 .vtt 节点；用户上传的字幕
-        // 只是引用个人网盘里的文件，删轨道不能动原文件。
-        UUID extractedFileId = track.getStreamIndex() != null ? track.getFileNodeId() : null;
+        // 无论内嵌提取还是共享库管理员派生上传的字幕，统一调度派生清理；
+        // derivedAssetStorageService.deleteOwned 仅删除 sourceType=DERIVED 节点，对用户网盘原文件为安全空操作。
+        UUID derivedCandidateFileId = track.getFileNodeId();
         UUID catalogOwnerId = track.getOwnerUserId();
         subtitleTrackRepository.delete(track);
         recordSubtitleEvent(catalogOwnerId, track.getVideoItemId());
-        if (extractedFileId != null) {
-            scheduleDerivedSubtitleCleanup(catalogOwnerId, extractedFileId);
+        if (derivedCandidateFileId != null) {
+            scheduleDerivedSubtitleCleanup(catalogOwnerId, derivedCandidateFileId);
         }
     }
 
@@ -193,7 +297,7 @@ public class SubtitleManagementService {
         throw new BusinessException(ErrorCode.FORBIDDEN, "无权管理该媒体资源的字幕");
     }
 
-    private void validateSubtitleFile(UUID ownerUserId, UUID fileNodeId) {
+    private FileDescriptor validateSubtitleFile(UUID ownerUserId, UUID fileNodeId) {
         FileDescriptor file = fileLifecycleGuard.requireOwnedWritable(ownerUserId, fileNodeId);
         if (!"FILE".equals(file.nodeType())) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "字幕来源必须是文件");
@@ -217,6 +321,7 @@ public class SubtitleManagementService {
                 && !"application/ttml+xml".equals(mimeType)) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "字幕文件内容类型不受支持");
         }
+        return file;
     }
 
     private SubtitleTrackDto toDto(UUID ownerUserId, MediaSubtitleTrack track) {

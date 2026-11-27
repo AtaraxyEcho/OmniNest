@@ -11,21 +11,22 @@ import com.omninest.modules.task.repository.TaskRecordRepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 任务查询服务
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class TaskQueryService {
 
     /** 单用户主动重试的额度：窗口内允许的次数。 */
@@ -37,6 +38,31 @@ public class TaskQueryService {
     private final TaskRecordService taskRecordService;
     private final TaskRedispatchService taskRedispatchService;
     private final RateLimitService rateLimitService;
+    private final PlatformTransactionManager transactionManager;
+
+    public TaskQueryService(
+            TaskRecordRepository taskRecordRepository,
+            TaskRecordService taskRecordService,
+            TaskRedispatchService taskRedispatchService,
+            RateLimitService rateLimitService
+    ) {
+        this(taskRecordRepository, taskRecordService, taskRedispatchService, rateLimitService, null);
+    }
+
+    @Autowired
+    public TaskQueryService(
+            TaskRecordRepository taskRecordRepository,
+            TaskRecordService taskRecordService,
+            TaskRedispatchService taskRedispatchService,
+            RateLimitService rateLimitService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this.taskRecordRepository = taskRecordRepository;
+        this.taskRecordService = taskRecordService;
+        this.taskRedispatchService = taskRedispatchService;
+        this.rateLimitService = rateLimitService;
+        this.transactionManager = transactionManager;
+    }
 
     /**
      * 查询最近任务列表
@@ -177,7 +203,7 @@ public class TaskQueryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void retryDlqEntry(UUID taskId) {
-        TaskRecord task = taskRecordRepository.findById(taskId)
+        TaskRecord task = taskRecordRepository.findByIdForUpdate(taskId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TASK_NOT_FOUND, "任务不存在"));
         if (!TaskStatus.DLQ.getValue().equals(task.getStatus())) {
             throw new BusinessException(ErrorCode.TASK_STATUS_ILLEGAL, "仅可重试死信队列中的任务");
@@ -190,24 +216,30 @@ public class TaskQueryService {
     /**
      * 本人任务重试。
      *
-     * <p>仅允许当前用户对本人 FAILED 任务重新入队；死信（DLQ）仍走管理端
-     * {@link #retryDlqEntry(UUID)}。除重置状态外必须经 Outbox 重新投递。</p>
+     * <p>Redis 限流在数据库事务外执行，避免连接池在限流拒绝或 Redis 抖动时被空占；
+     * 写库段通过行锁防并发重复入队。</p>
      *
      * @param ownerUserId 所属用户 ID
      * @param taskId 任务 ID
      */
-    @Transactional(rollbackFor = Exception.class)
     public void retryOwned(UUID ownerUserId, UUID taskId) {
         requireRetryBudget(ownerUserId);
-        TaskRecord task = taskRecordRepository.findById(taskId)
-                .filter(record -> ownerUserId.equals(record.getOwnerUserId()))
-                .orElseThrow(() -> new BusinessException(ErrorCode.TASK_NOT_FOUND, "任务不存在"));
-        if (!TaskStatus.FAILED.getValue().equals(task.getStatus())) {
-            throw new BusinessException(ErrorCode.TASK_STATUS_ILLEGAL, "仅可重试失败状态的本人任务");
+        Runnable action = () -> {
+            TaskRecord task = taskRecordRepository.findByIdForUpdate(taskId)
+                    .filter(record -> ownerUserId.equals(record.getOwnerUserId()))
+                    .orElseThrow(() -> new BusinessException(ErrorCode.TASK_NOT_FOUND, "任务不存在"));
+            if (!TaskStatus.FAILED.getValue().equals(task.getStatus())) {
+                throw new BusinessException(ErrorCode.TASK_STATUS_ILLEGAL, "仅可重试失败状态的本人任务");
+            }
+            taskRecordService.resetToQueued(task);
+            taskRedispatchService.redispatch(task);
+            log.info("本人任务重试并重新投递: taskId={}, taskType={}", taskId, task.getTaskType());
+        };
+        if (transactionManager == null) {
+            action.run();
+            return;
         }
-        taskRecordService.resetToQueued(task);
-        taskRedispatchService.redispatch(task);
-        log.info("本人任务重试并重新投递: taskId={}, taskType={}", taskId, task.getTaskType());
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> action.run());
     }
 
     /**

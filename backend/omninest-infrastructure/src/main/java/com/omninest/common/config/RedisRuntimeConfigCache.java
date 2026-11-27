@@ -26,6 +26,7 @@ import org.springframework.stereotype.Component;
 public class RedisRuntimeConfigCache implements RuntimeConfigCache {
 
     private static final String KEY_PREFIX = "omninest:config:";
+    private static final String CIPHER_SUBKEY_PREFIX = "cipher:";
     private static final Duration TTL = Duration.ofMinutes(5);
     private static final Duration LOCAL_TTL = Duration.ofSeconds(45);
 
@@ -77,9 +78,13 @@ public class RedisRuntimeConfigCache implements RuntimeConfigCache {
      */
     @Override
     public void evict(String key) {
+        String cipherKey = key != null && key.startsWith(CIPHER_SUBKEY_PREFIX)
+                ? key
+                : CIPHER_SUBKEY_PREFIX + key;
         localCache.invalidate(key);
+        localCache.invalidate(cipherKey);
         try {
-            redisTemplate.delete(KEY_PREFIX + key);
+            redisTemplate.delete(List.of(KEY_PREFIX + key, KEY_PREFIX + cipherKey));
             log.debug("已清除配置缓存: key={}", key);
         } catch (RuntimeException exception) {
             log.warn("清除配置缓存失败: key={}", key, exception);

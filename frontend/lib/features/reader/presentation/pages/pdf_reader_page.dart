@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
@@ -155,13 +156,17 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
 
   /// 从阅读偏好加载音量键翻页开关并同步到原生层。
   Future<void> _loadVolumeKeyPagingPreference() async {
-    final values = await ref.read(readerPreferencesProvider.future);
-    if (!mounted) {
-      return;
+    try {
+      final values = await ref.read(readerPreferencesProvider.future);
+      if (!mounted) {
+        return;
+      }
+      _volumeKeyPagingPreference =
+          ReaderViewSettings.fromJson(values).volumeKeyPaging;
+      _syncVolumeKeyPaging();
+    } on Object {
+      // 偏好读取失败时维持默认关闭态，避免后台未捕获异步异常。
     }
-    _volumeKeyPagingPreference =
-        ReaderViewSettings.fromJson(values).volumeKeyPaging;
-    _syncVolumeKeyPaging();
   }
 
   /// 将音量键拦截开关同步到原生层（仅 Android 实际生效）。
@@ -369,29 +374,33 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     // 退出路径先 unawaited 上报再 pop，本地落盘的 await 结束时本页可能已卸载，
     // 服务在 initState 已取好，这里不再触碰 ref（dispose 兜底同样走本方法）。
     final syncService = _progressSyncService;
-    await ReaderLocalProgress.save(
-      itemId: widget.itemId,
-      chapterProgress: bookProgress,
-      bookProgress: total > 0 ? bookProgress : null,
-      mode: 'page',
-      chapterId: 'pdf',
-      charOffset: _currentPage,
-      pageIndex: total > 0 ? _currentPage - 1 : null,
-      updatedAt: now,
-    );
-    if (total <= 0) {
-      // 总页数未知：上报会写成误导性百分比，只留本地页码。
-      return;
+    try {
+      await ReaderLocalProgress.save(
+        itemId: widget.itemId,
+        chapterProgress: bookProgress,
+        bookProgress: total > 0 ? bookProgress : null,
+        mode: 'page',
+        chapterId: 'pdf',
+        charOffset: _currentPage,
+        pageIndex: total > 0 ? _currentPage - 1 : null,
+        updatedAt: now,
+      );
+      if (total <= 0) {
+        // 总页数未知：上报会写成误导性百分比，只留本地页码。
+        return;
+      }
+      await syncService.sync(
+        itemId: widget.itemId,
+        charOffset: _currentPage,
+        progressPercent: bookProgress,
+        readingMode: 'page',
+        chapterId: 'pdf',
+        pageIndex: _currentPage - 1,
+        clientUpdatedAt: now,
+      );
+    } on Object catch (error) {
+      devLog('PDF 阅读进度上报失败: ${error.runtimeType}');
     }
-    await syncService.sync(
-      itemId: widget.itemId,
-      charOffset: _currentPage,
-      progressPercent: bookProgress,
-      readingMode: 'page',
-      chapterId: 'pdf',
-      pageIndex: _currentPage - 1,
-      clientUpdatedAt: now,
-    );
   }
 
   /// 退出是强一致节点：节流窗口内的最后一次翻页必须刷出去。
@@ -415,7 +424,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     // 失效走容器而不是 ref——本页即将退出，Element 卸载后 ref 不再可用。
     final container = ProviderScope.containerOf(context, listen: false);
     unawaited(
-      _finishReading().whenComplete(() {
+      _finishReading().catchError((Object _) {}).whenComplete(() {
         container.invalidate(readerItemDetailProvider(widget.itemId));
         container.invalidate(readerStatsProvider);
         container.invalidate(readerCenterControllerProvider);
@@ -620,22 +629,34 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     final dataManager = ref.read(readerDataManagerProvider);
     final existing =
         bookmarks.where((b) => b.charOffset == _currentPage).firstOrNull;
-    if (existing != null) {
-      await dataManager.deleteBookmark(existing.id);
-    } else {
-      await dataManager.createBookmark(
-        itemId: widget.itemId,
-        chapterId: 'pdf',
-        charOffset: _currentPage,
-        progressPercent: (_currentPage / _totalPages).clamp(0.0, 1.0),
-      );
+    try {
+      if (existing != null) {
+        await dataManager.deleteBookmark(existing.id);
+      } else {
+        await dataManager.createBookmark(
+          itemId: widget.itemId,
+          chapterId: 'pdf',
+          charOffset: _currentPage,
+          progressPercent: (_currentPage / _totalPages).clamp(0.0, 1.0),
+        );
+      }
+      if (mounted) ref.invalidate(readerItemBookmarksProvider(widget.itemId));
+    } on Object catch (error) {
+      if (kDebugMode) {
+        devLog('切换 PDF 书签失败: ${error.runtimeType}');
+      }
     }
-    if (mounted) ref.invalidate(readerItemBookmarksProvider(widget.itemId));
   }
 
   Future<void> _deleteBookmark(ReaderBookmark bookmark) async {
-    await ref.read(readerDataManagerProvider).deleteBookmark(bookmark.id);
-    if (mounted) ref.invalidate(readerItemBookmarksProvider(widget.itemId));
+    try {
+      await ref.read(readerDataManagerProvider).deleteBookmark(bookmark.id);
+      if (mounted) ref.invalidate(readerItemBookmarksProvider(widget.itemId));
+    } on Object catch (error) {
+      if (kDebugMode) {
+        devLog('删除 PDF 书签失败: ${error.runtimeType}');
+      }
+    }
   }
 
   Widget _buildDesktopReader(

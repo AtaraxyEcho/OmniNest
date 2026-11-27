@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
+import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
+import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
@@ -84,6 +86,10 @@ final List<ProviderOrFamily> _resetProviders = <ProviderOrFamily>[
   portalPlaybackQueueProvider,
   portalReaderShelfProvider,
   portalVideoPreviewProvider,
+  // 桌面导航历史、环境光壁纸提示与壳层详情坞/浮层持有上一账号的访问路径与预览数据，换号必须清空。
+  desktopHistoryProvider,
+  desktopShellProvider,
+  desktopAmbientHintProvider,
 ];
 
 /// 监听登录会话变更，并在已有登录用户发生变化时重置全部常驻业务 provider。
@@ -120,6 +126,8 @@ final sessionResetCoordinatorProvider = Provider<void>((ref) {
     // 阅读器解密生成的 *.plain.session.* 临时文件不随 provider 销毁：
     // 异常退出时它们还留在上一账号的缓存目录里，换号链路必须主动扫掉。
     unawaited(LocalBookCache.purgePlainSessionFiles(prevId));
+    // 清除持久化在 SharedPreferences 中的桌面壁纸环境光封面，避免切换账号后看到上一账号私密图片。
+    unawaited(ref.read(desktopAmbientHintProvider.notifier).clearAll());
     // 先递增会话世代：已接入世代的 provider 以依赖变化语义重建，旧账号
     // 数据不会被当作可访问旧值渲染（失效清单中未接入世代的 provider 仍
     // 由下方 invalidate 兜底重建）。

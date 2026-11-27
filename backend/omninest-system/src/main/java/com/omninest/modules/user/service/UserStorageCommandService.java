@@ -97,10 +97,9 @@ public class UserStorageCommandService implements UserStorageCommand {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateQuota(UUID userId, long quotaBytes) {
-        AuthUser user = authUserRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
-        user.setQuotaBytes(quotaBytes);
-        authUserRepository.save(user);
+        if (authUserRepository.updateQuotaAtomic(userId, quotaBytes) == 0) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "用户不存在");
+        }
     }
 
     /**

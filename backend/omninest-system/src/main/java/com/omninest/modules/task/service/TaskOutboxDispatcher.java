@@ -23,6 +23,11 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class TaskOutboxDispatcher {
+    /** 分段提交阈值：避免大批串行 Broker 确认耗时超过租约导致跨实例重复投递。 */
+    private static final int PUBLISH_FLUSH_CHUNK_SIZE = 20;
+    private static final int MAX_CONSECUTIVE_FAILURES = 3;
+    private static final long MAX_BATCH_MILLIS_BEFORE_FLUSH = 15_000L;
+
     private final TaskDispatchService dispatchService;
     private final RabbitTaskDispatchPublisher publisher;
     private final TaskOutboxProperties properties;
@@ -30,7 +35,8 @@ public class TaskOutboxDispatcher {
     /**
      * 定时发布一批任务消息。
      *
-     * <p>成功发送的记录在批末一次性置为已发布，避免每条消息独占一个事务与一次连接借还。</p>
+     * <p>成功发送的记录按小块或耗时阈值分段置为已发布，兼顾批量事务开销与租约安全；
+     * 连续发布失败达到阈值时提前结束本轮，避免在 Broker 故障期间耗尽租约。</p>
      */
     @Scheduled(fixedDelayString = "${omninest.task.outbox.interval-millis:500}")
     public void dispatch() {
@@ -38,28 +44,56 @@ public class TaskOutboxDispatcher {
             return;
         }
         List<UUID> publishedIds = new ArrayList<>();
-        dispatchService.claimBatch(Instant.now()).forEach(dispatch -> publishOne(dispatch, publishedIds));
-        int settled = dispatchService.markPublishedBatch(publishedIds, Instant.now());
+        long lastFlushNanos = System.nanoTime();
+        int consecutiveFailures = 0;
+        for (ClaimedTaskDispatch dispatch : dispatchService.claimBatch(Instant.now())) {
+            boolean succeeded = publishOne(dispatch, publishedIds);
+            if (succeeded) {
+                consecutiveFailures = 0;
+            } else {
+                consecutiveFailures++;
+            }
+            long elapsedMillis = (System.nanoTime() - lastFlushNanos) / 1_000_000L;
+            if (publishedIds.size() >= PUBLISH_FLUSH_CHUNK_SIZE
+                    || (!publishedIds.isEmpty() && elapsedMillis >= MAX_BATCH_MILLIS_BEFORE_FLUSH)) {
+                flushPublished(publishedIds);
+                lastFlushNanos = System.nanoTime();
+            }
+            if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+                log.warn("任务消息连续发布失败达到阈值，提前结束本轮派发: consecutiveFailures={}", consecutiveFailures);
+                break;
+            }
+        }
+        flushPublished(publishedIds);
+    }
+
+    private void flushPublished(List<UUID> publishedIds) {
+        if (publishedIds.isEmpty()) {
+            return;
+        }
+        int settled = dispatchService.markPublishedBatch(List.copyOf(publishedIds), Instant.now());
         if (settled < publishedIds.size()) {
             log.warn("任务消息发布成功但租约已变化: published={}, settled={}",
                     publishedIds.size(), settled);
         }
+        publishedIds.clear();
     }
 
-    private void publishOne(ClaimedTaskDispatch dispatch, List<UUID> publishedIds) {
+    private boolean publishOne(ClaimedTaskDispatch dispatch, List<UUID> publishedIds) {
         if (dispatchService.isDeadLetterPending(dispatch)) {
-            publishDeadLetter(
+            return publishDeadLetter(
                     dispatch,
                     dispatchService.deadLetterErrorCode(dispatch),
                     "DEAD_LETTER_RETRY"
             );
-            return;
         }
         try {
             publisher.publish(dispatch);
             publishedIds.add(dispatch.id());
+            return true;
         } catch (TaskDispatchPublishException exception) {
             handlePublishFailure(dispatch, exception);
+            return false;
         } catch (RuntimeException exception) {
             handlePublishFailure(dispatch, new TaskDispatchPublishException(
                     "UNEXPECTED_PUBLISH_ERROR",
@@ -68,6 +102,7 @@ public class TaskOutboxDispatcher {
                     "任务消息发布出现未分类错误",
                     exception
             ));
+            return false;
         }
     }
 
@@ -88,7 +123,7 @@ public class TaskOutboxDispatcher {
                 dispatch.id(), dispatch.taskId(), updated, exception.errorCode());
     }
 
-    private void publishDeadLetter(
+    private boolean publishDeadLetter(
             ClaimedTaskDispatch dispatch,
             String originalErrorCode,
             String failureType
@@ -103,6 +138,7 @@ public class TaskOutboxDispatcher {
             );
             log.error("任务消息已转入死信: dispatchId={}, taskId={}, stateUpdated={}, errorCode={}",
                     dispatch.id(), dispatch.taskId(), updated, originalErrorCode);
+            return true;
         } catch (RuntimeException exception) {
             boolean updated = dispatchService.markDeadLetterPublishFailed(
                     dispatch,
@@ -111,6 +147,7 @@ public class TaskOutboxDispatcher {
             );
             log.error("任务死信发布失败并等待恢复: dispatchId={}, taskId={}, stateUpdated={}, errorType={}",
                     dispatch.id(), dispatch.taskId(), updated, exception.getClass().getSimpleName());
+            return false;
         }
     }
 }

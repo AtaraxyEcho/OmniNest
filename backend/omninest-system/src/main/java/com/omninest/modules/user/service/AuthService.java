@@ -247,6 +247,9 @@ public class AuthService {
         UUID userId = parseUserId(challengeJwt.getSubject(), CHALLENGE_INVALID);
         requireUserLoginAttemptBudget(userId, "user:%s:2fa-login", 5, Duration.ofMinutes(1));
         AuthUser profile = loadActiveUserWithRoles(userId);
+        if (profile.isPasswordChangeRequired()) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, CHALLENGE_INVALID);
+        }
         String jti = challengeJwt.getClaimAsString("jti");
         // 先占用挑战令牌再校验验证码：已消费的令牌重放会在这里被拒绝，
         // 不会进入 verifyCode 白白核销用户的 TOTP 时间步或一次性备份码。
@@ -361,6 +364,9 @@ public class AuthService {
         Jwt challengeJwt = decodeChallengeToken(finalizeToken, TOKEN_USE_TWO_FACTOR_FINALIZE);
         UUID userId = parseUserId(challengeJwt.getSubject(), CHALLENGE_INVALID);
         AuthUser profile = loadActiveUserWithRoles(userId);
+        if (profile.isPasswordChangeRequired()) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, CHALLENGE_INVALID);
+        }
         if (!twoFactorService.isEnabled(userId)) {
             throw new BusinessException(ErrorCode.TWO_FACTOR_NOT_CONFIGURED, "两步验证未配置");
         }
@@ -468,6 +474,11 @@ public class AuthService {
         }
         if (!expectedUse.equals(jwt.getClaimAsString("token_use"))) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "两步验证凭证无效");
+        }
+        UUID challengeUserId = parseUserId(jwt.getSubject(), CHALLENGE_INVALID);
+        // 管理员重置密码、强制改密或重置 2FA 会推进 access_cutoff_at，此前预签发的挑战令牌必须一并作废。
+        if (sessionRevocationService.isTokenStale(challengeUserId, jwt.getIssuedAt())) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, CHALLENGE_INVALID);
         }
         return jwt;
     }
@@ -614,7 +625,6 @@ public class AuthService {
         return new SessionRegistration(sessionId, expiresAt, refreshJti);
     }
 
-    @Transactional(rollbackFor = Exception.class, noRollbackFor = RefreshTokenReplayException.class)
     public AuthTokenResponse refresh(String refreshToken) {
         String token = normalizeToken(refreshToken);
         Jwt jwt;
@@ -628,71 +638,101 @@ public class AuthService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "刷新凭证无效");
         }
         UUID userId = parseUserId(jwt.getSubject());
-        AuthUser profile = authUserRepository.findWithRolesAndPermissionsById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在"));
-        if (!"ACTIVE".equals(profile.getStatus())) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号已被禁用");
-        }
-
         UUID sessionId = parseSessionId(jwt.getClaimAsString("sid"));
-        AuthActiveSession session = activeSessionRepository.findByIdAndUserId(sessionId, userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "活动会话不存在"));
-        Instant now = Instant.now();
-        if (session.isRevoked()) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "活动会话已撤销");
-        }
-        if (session.getExpiresAt() == null || !session.getExpiresAt().isAfter(now)) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "活动会话已过期");
-        }
-        if (sessionRevocationService.isRevoked(userId, sessionId)) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "会话已在其他设备登录");
-        }
-        // 刷新令牌轮换与重放检测：会话只认最近签发的 jti，旧令牌再次出现即判定令牌泄露，
-        // 撤销整个会话迫使全部设备重新登录。存量会话（jti 为空）首次刷新时建立 jti。
         String presentedJti = jwt.getClaimAsString("jti");
-        String currentJti = session.getCurrentRefreshJti();
-        if (currentJti != null && !currentJti.equals(presentedJti)) {
-            if (withinRefreshGrace(session, presentedJti, now)) {
-                // 多标签页并发刷新：后到请求不吊销会话，也不再次轮换，
-                // 直接下发当前 jti 对应的刷新令牌，让两个标签页收敛到同一枚。
-                session.setLastActiveAt(now);
-                slideSessionExpiry(session, now);
-                activeSessionRepository.save(session);
-                activeSessionRegistry.register(
-                        userId,
-                        ClientPlatform.normalize(session.getClientPlatform()),
-                        sessionId,
-                        authenticationTokenPolicy.refreshTokenTtl()
-                );
-                return issueToken(toDto(profile), sessionId, session.getExpiresAt(), currentJti);
+
+        // 事务仅包裹数据库读/写，避免在活动事务内嵌套 REQUIRES_NEW 占双连接或在提交前写 Redis 注册表。
+        RefreshOutcome outcome = transactionTemplate.execute(status -> {
+            AuthUser profile = authUserRepository.findWithRolesAndPermissionsById(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在"));
+            if (!"ACTIVE".equals(profile.getStatus())) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号已被禁用");
             }
-            // 当前事务已持有该会话的排他行锁，撤销状态必须写在本事务里：
-            // 在 REQUIRES_NEW 中更新同一行会阻塞自身连接，形成同线程自死锁。
-            session.setRevokedAt(now);
-            session.setRevokeReason("刷新令牌重放，会话已撤销");
+
+            AuthActiveSession session = activeSessionRepository.findByIdAndUserId(sessionId, userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "活动会话不存在"));
+            Instant now = Instant.now();
+            if (session.isRevoked()) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "活动会话已撤销");
+            }
+            if (session.getExpiresAt() == null || !session.getExpiresAt().isAfter(now)) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "活动会话已过期");
+            }
+            if (sessionRevocationService.isRevoked(userId, sessionId)) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "会话已在其他设备登录");
+            }
+            // 刷新令牌轮换与重放检测：会话只认最近签发的 jti，旧令牌再次出现即判定令牌泄露，
+            // 撤销整个会话迫使全部设备重新登录。存量会话（jti 为空）首次刷新时建立 jti。
+            String currentJti = session.getCurrentRefreshJti();
+            if (currentJti != null && !currentJti.equals(presentedJti)) {
+                if (withinRefreshGrace(session, presentedJti, now)) {
+                    // 多标签页并发刷新：后到请求不吊销会话，也不再次轮换，
+                    // 直接下发当前 jti 对应的刷新令牌，让两个标签页收敛到同一枚。
+                    session.setLastActiveAt(now);
+                    slideSessionExpiry(session, now);
+                    activeSessionRepository.save(session);
+                    return RefreshOutcome.issued(
+                            toDto(profile),
+                            ClientPlatform.normalize(session.getClientPlatform()),
+                            session.getExpiresAt(),
+                            currentJti
+                    );
+                }
+                session.setRevokedAt(now);
+                session.setRevokeReason("刷新令牌重放，会话已撤销");
+                activeSessionRepository.save(session);
+                return RefreshOutcome.replayDetected();
+            }
+            String rotatedJti = UUID.randomUUID().toString();
+            session.setPreviousRefreshJti(currentJti);
+            session.setRefreshRotatedAt(now);
+            session.setCurrentRefreshJti(rotatedJti);
+            session.setLastActiveAt(now);
+            slideSessionExpiry(session, now);
             activeSessionRepository.save(session);
-            // 撤销记录在独立事务中插入另一张表，不与会话行锁冲突。
+            return RefreshOutcome.issued(
+                    toDto(profile),
+                    ClientPlatform.normalize(session.getClientPlatform()),
+                    session.getExpiresAt(),
+                    rotatedJti
+            );
+        });
+        if (outcome == null || outcome.replayed()) {
+            // 在会话撤销状态已提交且释放外层连接后再写吊销记录与 Redis 黑名单。
             sessionRevocationService.revokeSession(
                     userId, sessionId, authenticationTokenPolicy.refreshTokenTtl());
             log.warn("检测到刷新令牌重放，撤销会话: userId={}, sessionId={}", userId, sessionId);
             throw new RefreshTokenReplayException("刷新凭证已失效，请重新登录");
         }
-        String rotatedJti = UUID.randomUUID().toString();
-        session.setPreviousRefreshJti(currentJti);
-        session.setRefreshRotatedAt(now);
-        session.setCurrentRefreshJti(rotatedJti);
-        session.setLastActiveAt(now);
-        slideSessionExpiry(session, now);
-        activeSessionRepository.save(session);
-        // 活动会话注册表键与滑动会话同步续期：登录时写入的 TTL 不续写会在
-        // 第 30 天先于会话失效，导致同平台互斥查不到旧会话。
+        // 活动会话注册表键在数据库提交后同步续期：避免事务回滚留下脏 TTL，同时防止第 30 天先于会话失效。
         activeSessionRegistry.register(
                 userId,
-                ClientPlatform.normalize(session.getClientPlatform()),
+                outcome.platform(),
                 sessionId,
                 authenticationTokenPolicy.refreshTokenTtl()
         );
-        return issueToken(toDto(profile), sessionId, session.getExpiresAt(), rotatedJti);
+        return issueToken(outcome.user(), sessionId, outcome.expiresAt(), outcome.refreshJti());
+    }
+
+    private record RefreshOutcome(
+            boolean replayed,
+            AuthUserDto user,
+            String platform,
+            Instant expiresAt,
+            String refreshJti
+    ) {
+        private static RefreshOutcome replayDetected() {
+            return new RefreshOutcome(true, null, null, null, null);
+        }
+
+        private static RefreshOutcome issued(
+                AuthUserDto user,
+                String platform,
+                Instant expiresAt,
+                String refreshJti
+        ) {
+            return new RefreshOutcome(false, user, platform, expiresAt, refreshJti);
+        }
     }
 
     /**

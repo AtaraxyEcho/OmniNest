@@ -86,7 +86,7 @@ public class ComicPageAssetService {
                     asset.getId(),
                     null,
                     null,
-                    asset.getMimeType(),
+                    safeInlinePageMimeType(asset.getMimeType()),
                     asset.getByteSize(),
                     false,
                     0L,
@@ -104,9 +104,10 @@ public class ComicPageAssetService {
         if (pageSize >= 0) {
             validatePageImageSize(pageSize);
         }
-        String mimeType = page.getMimeType() != null
+        String rawMimeType = page.getMimeType() != null
                 ? page.getMimeType()
                 : detectMimeType(page.getSourcePath());
+        String mimeType = safeInlinePageMimeType(rawMimeType);
         return new PageDownloadDescriptor(
                 fileNode.ownerUserId(),
                 fileNode.id(),
@@ -119,6 +120,23 @@ public class ComicPageAssetService {
                 fileNode.sizeBytes(),
                 fileNode.updatedAt() == null ? 0L : fileNode.updatedAt().toEpochMilli()
         );
+    }
+
+    /** 仅放行安全位图 MIME，将 SVG 等可执行或未知类型降级为 application/octet-stream 防止同源 XSS。 */
+    private String safeInlinePageMimeType(String rawMimeType) {
+        if (rawMimeType == null || rawMimeType.isBlank()) {
+            return "application/octet-stream";
+        }
+        String normalized = rawMimeType.trim().toLowerCase(Locale.ROOT);
+        int semicolon = normalized.indexOf(';');
+        if (semicolon >= 0) {
+            normalized = normalized.substring(0, semicolon).trim();
+        }
+        return switch (normalized) {
+            case "image/jpeg", "image/jpg" -> "image/jpeg";
+            case "image/png", "image/webp", "image/gif", "image/bmp", "image/avif" -> normalized;
+            default -> "application/octet-stream";
+        };
     }
 
     private FileDescriptor loadFileNode(UUID fileNodeId) {

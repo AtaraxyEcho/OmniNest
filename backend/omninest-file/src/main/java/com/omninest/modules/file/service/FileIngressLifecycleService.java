@@ -165,6 +165,10 @@ public class FileIngressLifecycleService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markFailed(UUID ingressId, boolean rejected, String errorCode, String summary) {
         FileIngressItem item = requireItem(ingressId);
+        // 已晋升为 AVAILABLE 的入库记录不可回退为失败态，避免重投/延迟死信覆盖活文件状态。
+        if (item.getStatus() == FileIngressStatus.AVAILABLE) {
+            return;
+        }
         item.setStatus(rejected ? FileIngressStatus.REJECTED : FileIngressStatus.FAILED);
         item.setErrorCode(errorCode);
         item.setThreatName(rejected ? bounded(summary) : null);

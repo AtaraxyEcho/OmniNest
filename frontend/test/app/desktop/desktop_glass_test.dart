@@ -48,8 +48,14 @@ void main() {
     final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(captureKey),
     );
-    final image = await boundary.toImage();
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final bytes = await tester.runAsync<ByteData?>(() async {
+      final image = await boundary.toImage();
+      try {
+        return await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      } finally {
+        image.dispose();
+      }
+    });
     // 盒子居中：x 50–350、y 120–320。
     final inside = _pixel(bytes!, 400, 200, 140);
     final leftInside = _pixel(bytes, 400, 60, 220);

@@ -15,16 +15,16 @@ class SearchApi {
   }) async {
     final response = await _client.dio.get<Map<String, dynamic>>(
       '/search',
-      queryParameters: {'q': query, 'limit': limit},
+      queryParameters: {'q': query},
       cancelToken: cancelToken,
     );
     final data = response.data;
     ensureEnvelopeSuccess(data, fallbackMessage: '搜索失败');
     final items = data!['data'] as List<dynamic>? ?? [];
-    return items
+    final parsed = items
         .whereType<Map>()
-        .map((item) => _parse(Map<String, dynamic>.from(item)))
-        .toList();
+        .map((item) => _parse(Map<String, dynamic>.from(item)));
+    return limit > 0 ? parsed.take(limit).toList() : parsed.toList();
   }
 
   /// `/search` 当前按文件名匹配：返回 `fileId/title/snippet/score`。

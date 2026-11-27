@@ -249,7 +249,9 @@ public class FileManagerService {
             throw new BusinessException(ErrorCode.PARAM_ERROR,
                     "单次复制目录包含节点过多（上限 " + MAX_SYNC_COPY_NODES + " 个），请分批复制");
         }
-        if (source.getSpaceType() == SpaceType.SHARED && resolvedSpace == SpaceType.PERSONAL
+        // 无论复制到个人空间还是共享空间内，新副本的 ownerUserId 都会改写为复制者本人；
+        // 无 CAN_DOWNLOAD 的成员不得借“复制含他人文件的共享目录”洗白归属从而绕过下载限制。
+        if (source.getSpaceType() == SpaceType.SHARED
                 && !sharedSpaceService.canDownload(userId)
                 && subtree.stream().anyMatch(node -> !userId.equals(node.getOwnerUserId()))) {
             throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权限下载该共享文件");

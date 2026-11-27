@@ -3,6 +3,7 @@ package com.omninest.modules.user.service;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.CurrentUserContext;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.security.Roles;
 import com.omninest.common.user.RoleDeletedEvent;
 import com.omninest.modules.user.domain.AuthPermission;
@@ -89,7 +90,7 @@ public class AdminRoleService {
             String roleCode,
             AdminOperationsDto.UpdateRolePermissionsRequest request
     ) {
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId);
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         String normalizedRoleCode = normalizeRoleCode(roleCode);
         if (Roles.SUPER_ADMIN.equals(normalizedRoleCode)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "超级管理员权限由系统权限全集维护");
@@ -159,7 +160,7 @@ public class AdminRoleService {
             UUID actorUserId,
             AdminOperationsDto.CreateRoleRequest request
     ) {
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId);
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         String code = normalizeNewRoleCode(request.code());
         String name = normalizeText(request.name(), "角色名称不能为空");
         if (name.length() > 64) {
@@ -204,7 +205,7 @@ public class AdminRoleService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteRole(UUID actorUserId, String roleCode) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         String normalizedRoleCode = normalizeRoleCode(roleCode);
         AuthRole role = authRoleRepository.findWithPermissionsByCode(normalizedRoleCode)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "角色不存在"));

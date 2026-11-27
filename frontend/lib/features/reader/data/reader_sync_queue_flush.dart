@@ -73,8 +73,16 @@ Future<void> _performReaderFlush(ReaderApi api) async {
     }
     try {
       await ReaderSyncQueue._dispatch(api, current);
+      if (ReaderSyncQueue._userId != sessionUserId ||
+          ReaderSyncQueue._db == null) {
+        return;
+      }
       await ReaderSyncQueue._markCompleted(current.id);
     } on AppException catch (error) {
+      if (ReaderSyncQueue._userId != sessionUserId ||
+          ReaderSyncQueue._db == null) {
+        return;
+      }
       if (error.code == AppErrorCodes.forbidden) {
         // 无 activity:write 的角色：书签/标注/笔记保留本地（本地优先
         // 模型，本地即真值），跳过远端同步，不做无意义重试。
@@ -87,6 +95,10 @@ Future<void> _performReaderFlush(ReaderApi api) async {
         await ReaderSyncQueue._markFailed(current);
       }
     } on _UnrecoverableSyncPayload {
+      if (ReaderSyncQueue._userId != sessionUserId ||
+          ReaderSyncQueue._db == null) {
+        return;
+      }
       // 密钥轮换后的陈旧密文与网络失败不同：重试永远不会成功。保留有限次
       // 重试供密钥暂时不可用的情况恢复，耗尽后清理，避免队列永久死锁。
       if (current.retryCount + 1 >= ReaderSyncQueue.maxOperationRetries) {
@@ -95,10 +107,19 @@ Future<void> _performReaderFlush(ReaderApi api) async {
         await ReaderSyncQueue._markFailed(current);
       }
     } on Object {
+      if (ReaderSyncQueue._userId != sessionUserId ||
+          ReaderSyncQueue._db == null) {
+        return;
+      }
       // StateError 等 Error 也必须收敛：逃逸出去会让本次 flush 提前中断，
       // 并让调用方误以为同步完成。
       await ReaderSyncQueue._markFailed(current);
     }
+  }
+  // 末条操作在途时可能已经登出或切号：循环尾清理前必须复检归属与句柄，
+  // 避免解绑后访问 _database 抛 StateError 或误清已切换新用户的记录。
+  if (ReaderSyncQueue._userId != sessionUserId || ReaderSyncQueue._db == null) {
+    return;
   }
   if (pending.isNotEmpty) {
     // 已完成 reader 操作的 payload 含笔记/批注明文，同步成功后即清理，
@@ -111,6 +132,9 @@ Future<void> _performReaderFlush(ReaderApi api) async {
           table.type.isIn(ReaderSyncQueue._readerOperationTypes) &
           ReaderSyncQueue._ownedByCurrentUser(table.userId),
     )).go();
+  }
+  if (ReaderSyncQueue._userId != sessionUserId || ReaderSyncQueue._db == null) {
+    return;
   }
   // 进度以本地 cached_reader_progress 为真值，重试耗尽的失败行只会
   // 长期占表并在下次 retryFailed 里被反复捞起；笔记/批注失败行保留，

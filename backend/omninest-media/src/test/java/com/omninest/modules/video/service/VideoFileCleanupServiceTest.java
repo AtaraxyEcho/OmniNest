@@ -4,12 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.omninest.common.cache.ReadThroughCache;
 import com.omninest.common.sync.SyncScope;
+import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.event.FileNodesSoftDeletedEvent;
+import com.omninest.modules.file.service.DerivedAssetStorageService;
+import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.file.service.PurgeContext;
+import com.omninest.modules.file.service.PurgeContributionWriter;
 import com.omninest.modules.media.domain.MediaPlaybackType;
 import com.omninest.modules.media.service.MediaPlaybackCleanupService;
 import com.omninest.modules.media.service.MediaSyncEventService;
 import com.omninest.modules.video.domain.ContentAsset;
+import com.omninest.modules.video.domain.MediaSubtitleTrack;
 import com.omninest.modules.video.domain.MediaTvSeason;
 import com.omninest.modules.video.domain.MediaTvSeries;
 import com.omninest.modules.video.domain.MediaVideoItem;
@@ -237,6 +242,59 @@ class VideoFileCleanupServiceTest {
                 "VIDEO_LIBRARY",
                 Map.of("reason", "FILE_VISIBILITY_CHANGED")
         );
+    }
+
+    @Test
+    void contributeSkipsNonDerivedUserUploadedSubtitleAndPosterNodes() {
+        FileMetadataQueryService metadataQueryService = Mockito.mock(FileMetadataQueryService.class);
+        VideoFileCleanupService cleanupWithMetadata = new VideoFileCleanupService(
+                videoItemRepository,
+                playbackCleanupService,
+                watchHistoryRepository,
+                videoFavoriteRepository,
+                collectionItemRepository,
+                subtitleTrackRepository,
+                nfoExportRepository,
+                contentAssetRepository,
+                movieRepository,
+                tvEpisodeRepository,
+                tvSeasonRepository,
+                tvSeriesRepository,
+                seriesFavoriteRepository,
+                videoCollectionRepository,
+                syncEventService,
+                readThroughCache,
+                metadataQueryService
+        );
+        UUID userSubtitleFileId = UUID.randomUUID();
+        UUID derivedSubtitleFileId = UUID.randomUUID();
+        MediaVideoItem videoItem = new MediaVideoItem();
+        videoItem.setId(VIDEO_ITEM_ID);
+        videoItem.setOwnerUserId(OWNER_ID);
+        videoItem.setFileNodeId(FILE_NODE_ID);
+        MediaSubtitleTrack userSubtitle = new MediaSubtitleTrack();
+        userSubtitle.setFileNodeId(userSubtitleFileId);
+        MediaSubtitleTrack derivedSubtitle = new MediaSubtitleTrack();
+        derivedSubtitle.setFileNodeId(derivedSubtitleFileId);
+
+        FileDescriptor userDescriptor = Mockito.mock(FileDescriptor.class);
+        Mockito.when(userDescriptor.sourceType()).thenReturn("UPLOAD");
+        FileDescriptor derivedDescriptor = Mockito.mock(FileDescriptor.class);
+        Mockito.when(derivedDescriptor.sourceType()).thenReturn(DerivedAssetStorageService.SOURCE_TYPE_DERIVED);
+
+        Mockito.when(videoItemRepository.findByFileNodeIdIn(List.of(FILE_NODE_ID)))
+                .thenReturn(List.of(videoItem));
+        Mockito.when(subtitleTrackRepository.findByOwnerUserIdAndVideoItemIdIn(OWNER_ID, List.of(VIDEO_ITEM_ID)))
+                .thenReturn(List.of(userSubtitle, derivedSubtitle));
+        Mockito.when(metadataQueryService.findByIdIn(Mockito.anyCollection())).thenReturn(Map.of(
+                userSubtitleFileId, userDescriptor,
+                derivedSubtitleFileId, derivedDescriptor
+        ));
+
+        PurgeContributionWriter writer = Mockito.mock(PurgeContributionWriter.class);
+        cleanupWithMetadata.contribute(purgeContext(), writer);
+
+        Mockito.verify(writer).addFileNodeIds(List.of(derivedSubtitleFileId));
     }
 
     private PurgeContext purgeContext() {

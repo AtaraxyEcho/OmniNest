@@ -156,6 +156,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     if (current == null || current.user == null) {
       return;
     }
+    final generation = _sessionGeneration;
     try {
       // authClientProvider 是刻意不带拦截器的裸客户端（登录/刷新不能被会话
       // 拦截器改写），因此这里必须显式附带当前访问令牌。
@@ -163,7 +164,9 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
       final profile = await ref
           .read(authClientProvider)
           .currentUser(accessToken: token);
-      if (!ref.mounted || _rejectSessionWrites) {
+      if (!ref.mounted ||
+          _rejectSessionWrites ||
+          _sessionGeneration != generation) {
         return;
       }
       state = AsyncData(
@@ -253,6 +256,22 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
   }
 
   Future<void> _applySession(AuthTokenResponse session) async {
+    final loginGeneration = ++_sessionGeneration;
+    // 若同账号刚刚登出且本地离线库仍在异步清理，必须等该清理收尾再落盘与激活新会话，
+    // 防止旧登出的 clearUser 把刚建立的新会话离线库与密钥抹掉。
+    final pendingClear = _pendingClearFuture;
+    if (pendingClear != null && _clearingUserId == session.user.id) {
+      try {
+        await pendingClear.timeout(cleanupStepTimeout);
+      } catch (error) {
+        if (kDebugMode) {
+          devLog('等待同账号在途登出清理超时: ${error.runtimeType}');
+        }
+      }
+      if (_sessionGeneration != loginGeneration) {
+        return;
+      }
+    }
     // 登录建立新会话：放行后续写入，并撤销可能仍在途的登出拒绝。
     _rejectSessionWrites = false;
     final previousUserId = state.value?.user?.id;
@@ -269,8 +288,14 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
           devLog('换号清理上一账号离线数据失败: ${error.runtimeType}');
         }
       }
+      if (_sessionGeneration != loginGeneration) {
+        return;
+      }
     }
-    await _saveSession(session);
+    await _saveSession(session, expectedGeneration: loginGeneration);
+    if (_sessionGeneration != loginGeneration) {
+      return;
+    }
     final authState = _toState(session);
     _scheduleRefresh(authState.expiresAt);
     // 会话闸门只由认证状态机开启：ApiClient 看到残余令牌字符串不能自行放行，
@@ -285,8 +310,11 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     if (_rejectSessionWrites) {
       return false;
     }
+    final generation = _sessionGeneration;
     final result = await _refreshWithStoredToken();
-    if (_rejectSessionWrites) {
+    if (!ref.mounted ||
+        _rejectSessionWrites ||
+        _sessionGeneration != generation) {
       return false;
     }
     final session = result.session;
@@ -306,21 +334,35 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
   }
 
   bool _clearingSession = false;
+  int? _clearingGeneration;
+  int _sessionGeneration = 0;
+  Future<void>? _pendingClearFuture;
+  String? _clearingUserId;
 
   Future<void> clearSession() async {
-    // 登出会触发路由与 provider 级联调用，单飞防止重复请求吊销接口。
-    if (_clearingSession) {
+    // 按会话代数单飞去重：同一代登出的级联重复调用直接跳过，
+    // 但若期间已切到新会话（A 登出中 B 登录再登出），新会话必须能够正常发起登出。
+    if (_clearingSession && _clearingGeneration == _sessionGeneration) {
       return;
     }
+    final clearGeneration = ++_sessionGeneration;
     _clearingSession = true;
+    _clearingGeneration = clearGeneration;
+    final future = _clearSessionInternal(clearGeneration);
+    _pendingClearFuture = future;
     try {
-      await _clearSessionInternal();
+      await future;
     } finally {
-      _clearingSession = false;
+      if (identical(_pendingClearFuture, future)) {
+        _pendingClearFuture = null;
+        _clearingUserId = null;
+        _clearingSession = false;
+        _clearingGeneration = null;
+      }
     }
   }
 
-  Future<void> _clearSessionInternal() async {
+  Future<void> _clearSessionInternal(int clearGeneration) async {
     _refreshTimer?.cancel();
     _refreshTimer = null;
     // 先拒绝在途写入并落地未认证：后续吊销与本地清理不得阻塞退出登录的
@@ -331,22 +373,10 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     // 会让 userId 取不到，离线库与密钥的清理被整段跳过——登出看似成功但数据还在设备上。
     final wasAuthenticated = state.value?.isAuthenticated ?? false;
     final userId = state.value?.user?.id;
+    _clearingUserId = userId;
     final store = ref.read(authSessionStoreProvider);
     final accessToken = store.readAccessToken();
-    // 立即摘掉内存访问令牌：后续吊销与离线清理各自最多 5 秒，这期间任何
-    // provider 重建都不得再读到已登出用户的 JWT（刷新令牌保留给吊销请求）。
-    try {
-      await store.saveAccessToken(null).timeout(cleanupStepTimeout);
-    } catch (error) {
-      if (kDebugMode) {
-        devLog('清空内存访问令牌失败: ${error.runtimeType}');
-      }
-    }
-    // 先关掉客户端侧的身份通道：随后的 provider 级联重建不得再向服务端
-    // 发出注定 401 的请求。闸门独立于 ApiClient 实例，重建后的客户端同样生效。
-    ref.read(sessionGateProvider).markEnded();
-    state = const AsyncData(AuthSessionState.unauthenticated());
-
+    // 在切换未认证跳转到登录页之前快照刷新令牌，防止随后新账号登录落盘的新令牌被旧清理误读并吊销。
     String? storedRefreshToken;
     try {
       storedRefreshToken = await store.readRefreshToken().timeout(
@@ -357,9 +387,26 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
         devLog('读取刷新令牌失败: ${error.runtimeType}');
       }
     }
+    // 立即摘掉内存访问令牌：后续吊销与离线清理各自最多 5 秒，这期间任何
+    // provider 重建都不得再读到已登出用户的 JWT（刷新令牌保留给吊销请求）。
+    if (_sessionGeneration == clearGeneration) {
+      try {
+        await store.saveAccessToken(null).timeout(cleanupStepTimeout);
+      } catch (error) {
+        if (kDebugMode) {
+          devLog('清空内存访问令牌失败: ${error.runtimeType}');
+        }
+      }
+      // 先关掉客户端侧的身份通道：随后的 provider 级联重建不得再向服务端
+      // 发出注定 401 的请求。闸门独立于 ApiClient 实例，重建后的客户端同样生效。
+      ref.read(sessionGateProvider).markEnded();
+      state = const AsyncData(AuthSessionState.unauthenticated());
+    }
+
     // 吊销服务端会话（Web 端同时清 HttpOnly Cookie），失败不阻断本地清理；
-    // 仅在确实持有会话时请求，避免登出后的级联清理反复打接口触发限流。
-    if (wasAuthenticated || (storedRefreshToken ?? '').isNotEmpty) {
+    // 若期间已有新账号登录进入新代数，严禁再发 logout 请求（Web 端带 Cookie 会误清 B 的新会话）。
+    if (_sessionGeneration == clearGeneration &&
+        (wasAuthenticated || (storedRefreshToken ?? '').isNotEmpty)) {
       try {
         await ref
             .read(authClientProvider)
@@ -371,6 +418,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
         }
       }
     }
+    // 无论期间是否切换了其他账号，旧账号的离线库与本地密钥都必须清完。
     if (userId != null) {
       try {
         await ref
@@ -382,6 +430,10 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
           devLog('离线数据清理失败: ${error.runtimeType}');
         }
       }
+    }
+    // 若在途登出期间用户已重新登录进入新会话代数，严禁再调用 store.clear() 擦掉新会话凭据。
+    if (_sessionGeneration != clearGeneration) {
+      return;
     }
     try {
       await store.clear().timeout(cleanupStepTimeout);
@@ -443,6 +495,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
   }
 
   Future<SessionRefreshResult> _performStoredTokenRefresh() async {
+    final generation = _sessionGeneration;
     final store = ref.read(authSessionStoreProvider);
     try {
       final refreshToken = await boundedAsyncStep(
@@ -461,7 +514,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
               .timeout(_restoreTimeout);
           await boundedAsyncStep(
             ref,
-            _saveSession(session),
+            _saveSession(session, expectedGeneration: generation),
             _storageStepTimeout,
           );
           return SessionRefreshResult.ok(_toState(session));
@@ -472,7 +525,11 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
       final session = await _refreshOnReadyEnvironment(
         refreshToken: refreshToken,
       ).timeout(_restoreTimeout);
-      await boundedAsyncStep(ref, _saveSession(session), _storageStepTimeout);
+      await boundedAsyncStep(
+        ref,
+        _saveSession(session, expectedGeneration: generation),
+        _storageStepTimeout,
+      );
       return SessionRefreshResult.ok(_toState(session));
     } on AppException catch (error) {
       return _gradeApiRefreshFailure(error);
@@ -541,8 +598,13 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     return ref.read(authClientProvider).refresh(refreshToken: refreshToken);
   }
 
-  Future<void> _saveSession(AuthTokenResponse session) {
-    if (_rejectSessionWrites) {
+  Future<void> _saveSession(
+    AuthTokenResponse session, {
+    int? expectedGeneration,
+  }) {
+    if (_rejectSessionWrites ||
+        (expectedGeneration != null &&
+            _sessionGeneration != expectedGeneration)) {
       return Future<void>.value();
     }
     return ref.read(authSessionStoreProvider).saveSession(session);

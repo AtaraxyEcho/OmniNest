@@ -88,8 +88,6 @@ public class ReaderTextParseRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void recoverStaleTask(UUID taskId, Instant heartbeatCutoff) {
-        Map<String, Object> payload = taskRecordService.taskPayload(taskId);
-        ReaderParseTaskEvent event = eventFromPayload(taskId, payload);
         StaleTaskRecovery recovery = taskRecordService.recoverStaleTask(
                 taskId,
                 TASK_TYPE,
@@ -98,6 +96,16 @@ public class ReaderTextParseRetryService {
                 "WORKER_HEARTBEAT_TIMEOUT"
         );
         if (!recovery.recovered()) {
+            return;
+        }
+        ReaderParseTaskEvent event;
+        try {
+            event = eventFromPayload(taskId, taskRecordService.taskPayload(taskId));
+        } catch (RuntimeException exception) {
+            if (!recovery.deadLetter()) {
+                taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            }
+            log.error("文本书籍解析任务载荷畸形，转入死信: taskId={}", taskId, exception);
             return;
         }
         if (recovery.deadLetter()) {

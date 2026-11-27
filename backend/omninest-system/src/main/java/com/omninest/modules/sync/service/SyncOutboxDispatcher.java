@@ -22,6 +22,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class SyncOutboxDispatcher {
+    private static final int PUBLISH_FLUSH_CHUNK_SIZE = 20;
+    private static final int MAX_CONSECUTIVE_FAILURES = 3;
+    private static final long MAX_BATCH_MILLIS_BEFORE_FLUSH = 15_000L;
 
     private final SyncOutboxStateService stateService;
     private final RabbitSyncEventPublisher publisher;
@@ -30,7 +33,7 @@ public class SyncOutboxDispatcher {
     /**
      * 定期认领并发布一批同步事件。
      *
-     * <p>成功发送的事件在批末一次性置为已发布，避免每条事件独占一个事务与一次连接借还。</p>
+     * <p>成功发送的事件按小块或耗时阈值分段置为已发布，防止 Broker 抖动导致整批超过租约。</p>
      */
     @Scheduled(fixedDelayString = "${omninest.sync.outbox.interval-millis:500}")
     public void dispatch() {
@@ -39,19 +42,47 @@ public class SyncOutboxDispatcher {
         }
         List<UUID> publishedIds = new ArrayList<>();
         Instant batchStartedAt = Instant.now();
-        stateService.claimBatch(batchStartedAt).forEach(event -> publishOne(event, publishedIds));
-        int settled = stateService.markPublishedBatch(publishedIds, batchStartedAt);
+        long lastFlushNanos = System.nanoTime();
+        int consecutiveFailures = 0;
+        for (ClaimedSyncEvent event : stateService.claimBatch(batchStartedAt)) {
+            boolean succeeded = publishOne(event, publishedIds);
+            if (succeeded) {
+                consecutiveFailures = 0;
+            } else {
+                consecutiveFailures++;
+            }
+            long elapsedMillis = (System.nanoTime() - lastFlushNanos) / 1_000_000L;
+            if (publishedIds.size() >= PUBLISH_FLUSH_CHUNK_SIZE
+                    || (!publishedIds.isEmpty() && elapsedMillis >= MAX_BATCH_MILLIS_BEFORE_FLUSH)) {
+                flushPublished(publishedIds);
+                lastFlushNanos = System.nanoTime();
+            }
+            if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+                log.warn("同步事件连续发布失败达到阈值，提前结束本轮派发: consecutiveFailures={}", consecutiveFailures);
+                break;
+            }
+        }
+        flushPublished(publishedIds);
+    }
+
+    private void flushPublished(List<UUID> publishedIds) {
+        if (publishedIds.isEmpty()) {
+            return;
+        }
+        int settled = stateService.markPublishedBatch(List.copyOf(publishedIds), Instant.now());
         if (settled < publishedIds.size()) {
             log.warn("同步事件发布成功但租约状态已变化: published={}, settled={}",
                     publishedIds.size(), settled);
         }
+        publishedIds.clear();
     }
 
-    private void publishOne(ClaimedSyncEvent event, List<UUID> publishedIds) {
+    private boolean publishOne(ClaimedSyncEvent event, List<UUID> publishedIds) {
         Instant publishedAt = Instant.now();
         try {
             publisher.publish(event, publishedAt);
             publishedIds.add(event.id());
+            return true;
         } catch (RuntimeException ex) {
             boolean updated = stateService.markFailed(event, Instant.now());
             log.warn(
@@ -61,6 +92,7 @@ public class SyncOutboxDispatcher {
                     updated,
                     ex.getMessage()
             );
+            return false;
         }
     }
 }

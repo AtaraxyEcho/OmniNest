@@ -45,14 +45,24 @@ public class ExternalStorageEndpointGuard {
             return;
         }
         String normalizedProvider = provider == null ? "" : provider.trim().toUpperCase(Locale.ROOT);
-        String endpoint;
-        switch (normalizedProvider) {
-            case "WEBDAV" -> endpoint = asString(credentials.get("url"));
-            case "S3", "MINIO" -> endpoint = asString(credentials.get("endpoint"));
-            default -> {
-                return;
-            }
+        String targetField = switch (normalizedProvider) {
+            case "WEBDAV" -> "url";
+            case "S3", "MINIO" -> "endpoint";
+            default -> null;
+        };
+        if (targetField == null) {
+            return;
         }
+        // 大小写不敏感扫描所有匹配端点字段，兜底历史库内可能残留的非小写键。
+        for (Map.Entry<String, ?> entry : credentials.entrySet()) {
+            if (entry.getKey() == null || !targetField.equalsIgnoreCase(entry.getKey())) {
+                continue;
+            }
+            validateEndpoint(asString(entry.getValue()));
+        }
+    }
+
+    private void validateEndpoint(String endpoint) {
         if (endpoint == null || endpoint.isBlank()) {
             return;
         }

@@ -231,7 +231,12 @@ class ReaderApi with _ReaderEnvelopeParsing {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/reader/items/$itemId/file-ticket',
     );
-    return ReaderFileTicket.fromJson(parseData(response.data));
+    final data = Map<String, dynamic>.from(parseData(response.data));
+    final rawUrl = data['downloadUrl']?.toString();
+    if (rawUrl != null && rawUrl.isNotEmpty) {
+      data['downloadUrl'] = apiClient.resolveUrl(rawUrl);
+    }
+    return ReaderFileTicket.fromJson(data);
   }
 
   /// Web 兼容路径：从签名地址读取原始文件字节。

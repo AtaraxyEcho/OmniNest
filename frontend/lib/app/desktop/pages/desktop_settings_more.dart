@@ -64,7 +64,7 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
 
   Future<void> _openUpdateLink(String rawUrl) async {
     final uri = Uri.tryParse(rawUrl.trim());
-    if (uri == null || !uri.hasScheme) {
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
       return;
     }
     await launchUrl(uri, mode: LaunchMode.externalApplication);

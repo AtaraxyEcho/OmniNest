@@ -228,7 +228,8 @@ class LocalMediaAvailabilitySweepIT {
         assertThat(purgeTaskOf(claimed)).isEqualTo(taskId);
         assertThat(purgeTaskOf(bystander)).isNull();
 
-        // 反证：不转义时 % 是任意串、_ 是单字符，两条都落进谓词（含已认领的那条），
+        // 反证：不转义时 % 是任意串、_ 是单字符，尚未认领的兄弟目录文件仍会落进谓词
+        // （已认领节点受 purgeTaskId is null and purgeState = NONE 守卫保护不再被覆盖），
         // 兄弟目录的文件被同一 taskId 认领后就会随本任务物理清除。
         int unescaped = transaction.execute(status -> fileNodeRepository.assignDeletedDescendantsToPurge(
                 owner,
@@ -238,7 +239,7 @@ class LocalMediaAvailabilitySweepIT {
                 FilePurgeState.QUEUED,
                 Instant.now()
         ));
-        assertThat(unescaped).isEqualTo(2);
+        assertThat(unescaped).isEqualTo(1);
         assertThat(purgeTaskOf(bystander)).isEqualTo(taskId);
     }
 

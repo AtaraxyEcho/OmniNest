@@ -13,9 +13,11 @@ import com.omninest.common.util.LikePatterns;
 import com.omninest.modules.file.domain.NodeType;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.user.UserAccountQuery;
 import com.omninest.common.user.UserAccountSummary;
 import com.omninest.modules.file.domain.FileNode;
+import com.omninest.modules.file.domain.FilePurgeState;
 import com.omninest.modules.file.domain.SharedSpacePermission;
 import com.omninest.modules.file.domain.SharedSpacePermission.Action;
 import com.omninest.modules.file.domain.SourceType;
@@ -239,6 +241,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
     public FileNode renameSharedFile(UUID fileNodeId, RenameFileNodeRequest request, UUID operatorId) {
         ensureSharedSpaceEnabled();
         validatePermission(operatorId, Action.CAN_BROWSE);
+        fileNodeRepository.lockDirectoryTree(null, SpaceType.SHARED);
         FileNode node = fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(fileNodeId, SpaceType.SHARED)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
         boolean isUploader = Objects.equals(node.getUploadedBy(), operatorId);
@@ -296,6 +299,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
     public FileNode moveWithinSharedSpace(UUID fileNodeId, UUID targetParentId, UUID operatorId) {
         ensureSharedSpaceEnabled();
         validatePermission(operatorId, Action.CAN_BROWSE);
+        fileNodeRepository.lockDirectoryTree(null, SpaceType.SHARED);
         FileNode node = fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(
                         fileNodeId, SpaceType.SHARED)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
@@ -397,6 +401,9 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
     public void moveToSharedSpace(UUID fileNodeId, UUID operatorId) {
         ensureSharedSpaceEnabled();
         validatePermission(operatorId, Action.CAN_BROWSE);
+        // 统一按「共享空间 → 个人空间」顺序获取目录树锁，串行化跨空间与同空间目录改写，避免并发形成路径分裂或死锁。
+        fileNodeRepository.lockDirectoryTree(null, SpaceType.SHARED);
+        fileNodeRepository.lockDirectoryTree(operatorId, SpaceType.PERSONAL);
         FileNode node = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(fileNodeId, operatorId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
         validatePermission(operatorId, Action.CAN_MOVE_TO);
@@ -405,6 +412,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
             throw new BusinessException(ErrorCode.CONFLICT, "文件已在共享空间中");
         }
         List<FileNode> subtree = collectPersonalSubtreeNodes(node);
+        requireNoActivePurge(subtree);
         // 回收站节点也要随父目录迁移，但不参与只读/派生来源的移动限制。
         requireMovableSources(subtree.stream().filter(candidate -> !candidate.isDeleted()).toList());
         // 移入共享空间根目录，检查共享空间根目录下的同名冲突
@@ -416,6 +424,9 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
         cascadeCleanup.revokeShareLinks(subtreeIds);
         cascadeCleanup.revokeFilePermissions(subtreeIds);
         SubtreeStats stats = calculateSubtreeStats(node);
+        // 个人空间软删文件（含历史版本）仍计入个人已用配额；随目录迁入共享空间后彻底删除不再释放个人配额，
+        // 必须在此同步扣减，而共享空间仅统计活跃文件。
+        long deletedPersonalQuotaBytes = sumDeletedQuotaBytes(subtree, SpaceType.PERSONAL);
         // 检查共享空间配额
         sharedSpaceQuotaService.checkQuota(stats.totalBytes());
         String oldPath = node.getNormalizedPath();
@@ -429,7 +440,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
         if (NodeType.FOLDER.getValue().equals(node.getNodeType())) {
             moveDescendants(subtree, node, oldPath, SpaceType.SHARED, operatorId, operatorId);
         }
-        storageQuotaService.decrementUsage(operatorId, stats.totalBytes());
+        storageQuotaService.decrementUsage(operatorId, stats.totalBytes() + deletedPersonalQuotaBytes);
         sharedSpaceQuotaService.increaseUsage(stats.totalBytes(), stats.fileCount());
         recordSyncEvent(operatorId, subtreeIds, node.getId(), SyncAction.UPDATED);
         log.info("文件从个人空间移入共享空间: fileId={}, operatorId={}, totalSize={}, fileCount={}",
@@ -446,6 +457,9 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
     public void moveToPersonalSpace(UUID fileNodeId, UUID targetUserId) {
         ensureSharedSpaceEnabled();
         validatePermission(targetUserId, Action.CAN_BROWSE);
+        // 与 moveToSharedSpace 保持相同的「共享空间 → 个人空间」加锁顺序，消除双向并发迁移死锁。
+        fileNodeRepository.lockDirectoryTree(null, SpaceType.SHARED);
+        fileNodeRepository.lockDirectoryTree(targetUserId, SpaceType.PERSONAL);
         FileNode node = fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(fileNodeId, SpaceType.SHARED)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
         if (!Objects.equals(node.getUploadedBy(), targetUserId)) {
@@ -458,6 +472,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
         String descendantPrefix = oldPath + "/";
         List<FileNode> descendants = fileNodeRepository.findSubtreeInSpaceIncludingDeleted(
                 SpaceType.SHARED, LikePatterns.escapeSpecials(descendantPrefix));
+        requireNoActivePurge(node, descendants);
         // 目录内可能混有其他成员上传的文件与回收站子项。非管理级操作者不能借父目录
         // 上传者身份把他人内容整体迁入个人空间，否则等于绕过 CAN_DELETE_ANY 夺取所有权。
         if (!canAccess(targetUserId, Action.CAN_DELETE_ANY)
@@ -466,8 +481,12 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
             throw new BusinessException(ErrorCode.FORBIDDEN, "文件夹内包含其他成员上传的文件，无法整体迁回个人空间");
         }
         SubtreeStats stats = calculateSubtreeStats(node);
+        // 共享空间软删文件（含历史版本）已释放共享配额，但迁回个人空间后彻底清理会扣减个人已用配额；
+        // 必须在此计入个人配额，封堵“共享软删→迁回个人→彻底清理”刷空个人配额。
+        long deletedQuotaBytes = sumDeletedQuotaBytes(descendants, SpaceType.SHARED);
+        long personalChargeBytes = stats.totalBytes() + deletedQuotaBytes;
         // 检查个人配额是否足够
-        storageQuotaService.checkQuota(targetUserId, stats.totalBytes());
+        storageQuotaService.checkQuota(targetUserId, personalChargeBytes);
         // 个人空间根目录同名会复用同一规范化路径前缀，先拦冲突再改空间与路径。
         if (fileNodeRepository.existsByOwnerUserIdAndSpaceTypeAndParentIdIsNullAndNameAndDeletedFalse(
                 targetUserId, SpaceType.PERSONAL, node.getName())) {
@@ -495,10 +514,45 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
         }
         sharedSpaceQuotaService.decreaseUsage(stats.totalBytes(), stats.fileCount());
         // 上面的 checkQuota 只做快速失败；真正计入必须走条件更新，否则并发迁入会写超配额。
-        storageQuotaService.chargeUsage(targetUserId, stats.totalBytes());
+        storageQuotaService.chargeUsage(targetUserId, personalChargeBytes);
         recordSyncEvent(targetUserId, subtreeIds, node.getId(), SyncAction.UPDATED);
         log.info("文件从共享空间移入个人空间: fileId={}, targetUserId={}, totalSize={}, fileCount={}",
                 fileNodeId, targetUserId, stats.totalBytes(), stats.fileCount());
+    }
+
+    private void requireNoActivePurge(List<FileNode> nodes) {
+        if (nodes.stream().anyMatch(candidate -> candidate.getPurgeState() != null
+                && candidate.getPurgeState() != FilePurgeState.NONE)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "文件夹内有正在清理的文件，请稍后再试");
+        }
+    }
+
+    private void requireNoActivePurge(FileNode root, List<FileNode> descendants) {
+        if ((root.getPurgeState() != null && root.getPurgeState() != FilePurgeState.NONE)
+                || descendants.stream().anyMatch(candidate -> candidate.getPurgeState() != null
+                        && candidate.getPurgeState() != FilePurgeState.NONE)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "文件夹内有正在清理的文件，请稍后再试");
+        }
+    }
+
+    private long sumDeletedQuotaBytes(List<FileNode> nodes, SpaceType sourceSpace) {
+        long total = 0L;
+        List<UUID> deletedFileIds = new ArrayList<>();
+        for (FileNode candidate : nodes) {
+            if (candidate.isDeleted()
+                    && NodeType.FILE.getValue().equals(candidate.getNodeType())
+                    && FilePurgeStateService.isQuotaCountedNode(candidate)) {
+                total += Math.max(0L, candidate.getSizeBytes());
+                deletedFileIds.add(candidate.getId());
+            }
+        }
+        for (int start = 0; start < deletedFileIds.size(); start += VERSION_BYTES_BATCH_SIZE) {
+            List<UUID> batch = deletedFileIds.subList(
+                    start, Math.min(start + VERSION_BYTES_BATCH_SIZE, deletedFileIds.size()));
+            total += fileMetricsRepository.sumVersionBytesForNodes(
+                    batch, sourceSpace.getValue(), true);
+        }
+        return total;
     }
 
     /**
@@ -508,6 +562,8 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
     public void deleteSharedFile(UUID fileNodeId, UUID operatorId) {
         ensureSharedSpaceEnabled();
         validatePermission(operatorId, Action.CAN_BROWSE);
+        // 与共享空间移动/重命名/跨空间迁移串行化，避免并发重命名使前缀统计漏删后代或错扣共享账本。
+        fileNodeRepository.lockDirectoryTree(null, SpaceType.SHARED);
         FileNode node = fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(fileNodeId, SpaceType.SHARED)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
         validateSharedLifecycleOperator(operatorId, node);
@@ -871,7 +927,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
      */
     @Transactional(rollbackFor = Exception.class)
     public void updateConfig(UUID operatorId, String maxBytes, String enabled) {
-        adminActorVerifier.requireFreshAdminActor(operatorId);
+        adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
         if ((maxBytes == null || maxBytes.isBlank()) && (enabled == null || enabled.isBlank())) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "至少需要提供一项共享空间配置");
         }
@@ -899,7 +955,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
     public void setRolePermission(UUID operatorId, UUID roleId, Boolean canBrowse, Boolean canUpload,
             Boolean canDownload, Boolean canDeleteOwn, Boolean canDeleteAny,
             Boolean canMoveTo, Boolean canMoveFrom, Boolean canCreateFolder) {
-        adminActorVerifier.requireFreshAdminActor(operatorId);
+        adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
         // 角色标识来自请求体：不校验存在性会写入永远匹配不到角色的幽灵权限行。
         if (!roleLookup.existsById(roleId)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "角色不存在");
@@ -948,7 +1004,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
      */
     @Transactional(readOnly = true)
     public List<SharedSpaceRolePermissionDto> listRolePermissions(UUID operatorId) {
-        adminActorVerifier.requireFreshAdminActor(operatorId);
+        adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
         Map<UUID, SharedSpacePermission> configured = permissionRepository.findAll().stream()
                 .collect(Collectors.toMap(SharedSpacePermission::getRoleId, p -> p, (l, r) -> l));
         return roleLookup.listAll().stream()

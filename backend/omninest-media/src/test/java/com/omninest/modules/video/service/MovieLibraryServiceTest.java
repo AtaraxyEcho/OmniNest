@@ -355,6 +355,8 @@ class MovieLibraryServiceTest {
         when(videoItemRepository.findById(MOVIE_ID)).thenReturn(Optional.of(movie));
         when(movieRepository.findById(LOGICAL_MOVIE_ID)).thenReturn(Optional.of(logicalMovie));
         when(movieRepository.save(any(MediaMovie.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(contentAssetService.materializeDerivedImageFromUserFile(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(inv -> inv.getArgument(5));
         when(contentAssetService.setPrimaryFileAsset(any(), any(), any(), any(), any()))
                 .thenAnswer(inv -> inv.getArgument(4));
         // converter 需要通过 movieRepository.findAllById 加载 movie

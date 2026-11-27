@@ -684,22 +684,26 @@ class AuditQueryContractIT {
 
     @Test
     @Transactional
-    @DisplayName("共享贡献节点按空间挂到任务，不要求属于同一上传者")
+    @DisplayName("共享贡献节点按空间与 DERIVED 来源挂到任务，不要求属于同一上传者且不误删原文件")
     void sharedContributionAssignmentIgnoresOwner() {
-        UUID firstNode = insertFileNode(UUID.randomUUID(),
-                "/contribution/first-" + UUID.randomUUID() + ".jpg", false, "SHARED", false);
-        UUID secondNode = insertFileNode(UUID.randomUUID(),
-                "/contribution/second-" + UUID.randomUUID() + ".jpg", false, "SHARED", false);
+        UUID firstNode = insertContributionNode(UUID.randomUUID(),
+                "/contribution/first-" + UUID.randomUUID() + ".jpg", "DERIVED", "SHARED");
+        UUID secondNode = insertContributionNode(UUID.randomUUID(),
+                "/contribution/second-" + UUID.randomUUID() + ".jpg", "DERIVED", "SHARED");
+        UUID userSourceNode = insertContributionNode(UUID.randomUUID(),
+                "/contribution/user-" + UUID.randomUUID() + ".jpg", "LOCAL", "SHARED");
         UUID taskId = UUID.randomUUID();
         UUID operator = UUID.randomUUID();
 
         int updated = fileNodeRepository.assignSharedIdsToPurge(
-                List.of(firstNode, secondNode), taskId, operator,
+                List.of(firstNode, secondNode, userSourceNode), taskId, operator,
                 FilePurgeState.RUNNING, Instant.now());
 
         assertThat(updated).isEqualTo(2);
         assertThat(count("SELECT count(*) FROM omni.file_nodes "
                 + "WHERE purge_task_id = ? AND is_deleted = true", taskId)).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM omni.file_nodes "
+                + "WHERE id = ? AND purge_task_id IS NULL AND is_deleted = false", userSourceNode)).isEqualTo(1);
     }
 
     @Test

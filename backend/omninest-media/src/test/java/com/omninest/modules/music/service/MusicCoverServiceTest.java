@@ -104,6 +104,16 @@ class MusicCoverServiceTest {
     }
 
     @Test
+    void prepareCoverStreamRejectsInlineSvgToPreventStoredXss() {
+        when(fileLifecycleGuard.requireReadable(OWNER_ID, FILE_ID))
+                .thenReturn(imageDescriptor("image/svg+xml", 512));
+
+        assertThatThrownBy(() -> coverService.prepareCoverStream(OWNER_ID, FILE_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.FILE_NOT_FOUND);
+    }
+
+    @Test
     void sharedMemberDerivesThumbnailUnderCoverOwner() {
         UUID memberId = UUID.randomUUID();
         UUID thumbnailId = UUID.randomUUID();

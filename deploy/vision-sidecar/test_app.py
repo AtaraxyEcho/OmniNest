@@ -475,7 +475,7 @@ class NonceStoreEvictionTest(unittest.TestCase):
 
     def test_expired_head_entries_are_evicted_before_capacity_refusal(self):
         """满载时队首过期条目必须先被淘汰，新 nonce 应成功登记而不是 503。"""
-        now = time.time()
+        now = time.monotonic()
         with patch.object(app, "MAX_TRACKED_NONCES", 8):
             for index in range(4):
                 app._seen_nonces[self._nonce("expired-slot", index)] = now - 1
@@ -491,7 +491,7 @@ class NonceStoreEvictionTest(unittest.TestCase):
     def test_reused_expired_nonce_is_reinserted_at_the_tail(self):
         """过期后重用的 nonce 必须挪到队尾：对已存在键直接赋值会保留旧位置，
         未来过期时间挂在存活条目之后，队首淘汰循环将永久停摆。"""
-        now = time.time()
+        now = time.monotonic()
         stale = self._nonce("reused-nonce", 7)
         app._seen_nonces[self._nonce("live-head-entry", 1)] = now + 5
         app._seen_nonces[stale] = now - 1
@@ -510,7 +510,7 @@ class NonceStoreEvictionTest(unittest.TestCase):
 
     def test_full_store_of_live_nonces_still_fails_closed(self):
         """全部为存活 nonce 的满载存储必须保持 503 fail-closed，不能被淘汰逻辑放行。"""
-        now = time.time()
+        now = time.monotonic()
         with patch.object(app, "MAX_TRACKED_NONCES", 8):
             for index in range(8):
                 app._seen_nonces[self._nonce("saturating-nonce", index)] = now + 300
@@ -519,6 +519,64 @@ class NonceStoreEvictionTest(unittest.TestCase):
                 app._consume_nonce(fresh)
         self.assertEqual(503, full.exception.status_code)
         self.assertNotIn(fresh, app._seen_nonces)
+
+
+class SlotReleaseAndExtremeAspectTest(unittest.TestCase):
+    """验证极端宽高比预处理内存安全与排队断连下信号量无泄漏。"""
+
+    def test_mobileclip_preprocess_handles_extreme_aspect_ratio_without_huge_resize(self):
+        bgr = np.zeros((1, 2048, 3), dtype=np.uint8)
+        mean = np.zeros((1, 1, 3), dtype=np.float32)
+        std = np.ones((1, 1, 3), dtype=np.float32)
+        tensor = app._preprocess_mobileclip_256(bgr, mean, std)
+        self.assertEqual((1, 3, 256, 256), tensor.shape)
+
+    def test_queued_cancel_releases_inference_slot_without_deadlock(self):
+        import concurrent.futures
+        import threading
+
+        gate = threading.Event()
+        ran_decode = []
+
+        async def scenario():
+            loop = asyncio.get_running_loop()
+            sem = asyncio.Semaphore(1)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                loop.set_default_executor(pool)
+                blocker = loop.run_in_executor(pool, gate.wait, 5.0)
+                await asyncio.sleep(0.02)
+                with patch.object(app, "inference_slots", sem), patch.object(
+                    app,
+                    "_decode_single_pass_bgr",
+                    side_effect=lambda raw: (ran_decode.append(True), np.zeros((32, 32, 3), dtype=np.uint8))[1],
+                ):
+                    await sem.acquire()
+                    request = SimpleNamespace(
+                        state=SimpleNamespace(
+                            inference_slot_handed_off=False,
+                            inference_slot_loop=loop,
+                        )
+                    )
+                    task = asyncio.create_task(
+                        app.analyze_content(
+                            request=request,
+                            image=_FakeUploadFile(ImageBoundaryTest.png_bytes()),
+                            hint="AUTO",
+                            skip_ocr=True,
+                        )
+                    )
+                    await asyncio.sleep(0.02)
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+                    gate.set()
+                    await blocker
+                    await asyncio.sleep(0.05)
+                    await asyncio.wait_for(sem.acquire(), timeout=1.0)
+                    sem.release()
+
+        asyncio.run(scenario())
+        self.assertEqual([], ran_decode)
 
 
 if __name__ == "__main__":

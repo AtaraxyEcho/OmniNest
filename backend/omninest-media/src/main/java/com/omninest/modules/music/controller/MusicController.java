@@ -519,6 +519,7 @@ public class MusicController {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(descriptor.contentType()))
                 .contentLength(descriptor.sizeBytes())
+                .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CACHE_CONTROL, IMMUTABLE_CACHE_CONTROL)
                 .body(body);
     }
@@ -550,6 +551,7 @@ public class MusicController {
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(descriptor.contentType()))
                     .contentLength(descriptor.sizeBytes())
+                    .header("X-Content-Type-Options", "nosniff")
                     .body(body);
         });
     }

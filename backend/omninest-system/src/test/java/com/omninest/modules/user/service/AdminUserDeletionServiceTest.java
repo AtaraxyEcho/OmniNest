@@ -12,6 +12,7 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.user.UserAvatarAssetPort;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.CurrentUserContext;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.security.Roles;
 import java.util.List;
 
@@ -19,6 +20,7 @@ import com.omninest.modules.notification.port.NotificationMaintenance;
 import com.omninest.modules.preferences.service.UserPreferenceService;
 import com.omninest.modules.quota.port.UserProfileCacheEvictor;
 import com.omninest.modules.quota.service.StorageQuotaReservationService;
+import com.omninest.modules.user.domain.AuthPermission;
 import com.omninest.modules.user.domain.AuthRole;
 import com.omninest.modules.user.domain.AuthUser;
 import com.omninest.modules.user.repository.ActiveSessionRepository;
@@ -94,6 +96,14 @@ class AdminUserDeletionServiceTest {
         role.setId(UUID.randomUUID());
         role.setCode(roleCode);
         role.setName(roleCode);
+        if (Roles.ADMIN.equals(roleCode)) {
+            AuthPermission manageUsers = new AuthPermission();
+            manageUsers.setId(UUID.randomUUID());
+            manageUsers.setCode(Permissions.SYSTEM_USER_MANAGE);
+            manageUsers.setName(Permissions.SYSTEM_USER_MANAGE);
+            manageUsers.setModule("system");
+            role.getPermissions().add(manageUsers);
+        }
         actor.getRoles().add(role);
         when(authUserRepository.findWithRolesAndPermissionsById(actorUserId)).thenReturn(Optional.of(actor));
     }

@@ -67,7 +67,10 @@ public class FileRestoreDerivedAssetService {
                     input,
                     file.name()
             ) == null) {
-                throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "恢复文件缩略图重建失败");
+                // 不受支持或无法解码的图片格式不抛错进死信，避免恢复任务反复重试浪费资源。
+                log.warn("恢复文件缩略图跳过生成（图片内容无法解码或格式受限）: fileNodeId={}, mimeType={}",
+                        event.fileNodeId(), file.mimeType());
+                return;
             }
         } catch (BusinessException exception) {
             throw exception;

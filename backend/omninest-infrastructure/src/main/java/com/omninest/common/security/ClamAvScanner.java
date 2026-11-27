@@ -5,10 +5,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -25,16 +27,38 @@ public class ClamAvScanner {
     private static final byte[] PING_COMMAND = "zPING\0".getBytes(StandardCharsets.US_ASCII);
 
     private final SocketFactory socketFactory;
+    private final SafeUrlValidator safeUrlValidator;
 
     /**
      * 创建使用系统 TCP Socket 的扫描客户端。
      */
     public ClamAvScanner() {
-        this(Socket::new);
+        this(Socket::new, null);
+    }
+
+    @Autowired
+    public ClamAvScanner(SafeUrlValidator safeUrlValidator) {
+        this(Socket::new, safeUrlValidator);
     }
 
     ClamAvScanner(SocketFactory socketFactory) {
+        this(socketFactory, null);
+    }
+
+    ClamAvScanner(SocketFactory socketFactory, SafeUrlValidator safeUrlValidator) {
         this.socketFactory = socketFactory;
+        this.safeUrlValidator = safeUrlValidator;
+    }
+
+    private void requireSafeClamdHost(String host, int port) {
+        if (safeUrlValidator == null || host == null || host.isBlank()) {
+            return;
+        }
+        String normalizedHost = host.trim();
+        String authorityHost = normalizedHost.contains(":") && !normalizedHost.startsWith("[")
+                ? "[" + normalizedHost + "]"
+                : normalizedHost;
+        safeUrlValidator.requireSelfHostedSafeHost(URI.create("tcp://" + authorityHost + ":" + port));
     }
 
     /**
@@ -47,6 +71,13 @@ public class ClamAvScanner {
      * @return 扫描结果
      */
     public ScanResult scan(InputStream content, String host, int port, int timeoutMs) {
+        try {
+            requireSafeClamdHost(host, port);
+        } catch (RuntimeException e) {
+            log.warn("ClamAV 目标地址被安全策略拒绝: host={}:{}, errorType={}",
+                    host, port, e.getClass().getSimpleName());
+            return ScanResult.error("扫描服务地址不合法");
+        }
         try (Socket socket = socketFactory.create()) {
             socket.connect(new InetSocketAddress(host, port), timeoutMs);
             socket.setSoTimeout(timeoutMs);
@@ -71,6 +102,12 @@ public class ClamAvScanner {
      * @return 收到 PONG 时返回 true
      */
     public boolean ping(String host, int port, int timeoutMs) {
+        try {
+            requireSafeClamdHost(host, port);
+        } catch (RuntimeException e) {
+            log.warn("ClamAV 连通性检查目标地址被拒绝: host={}:{}", host, port);
+            return false;
+        }
         try (Socket socket = socketFactory.create()) {
             socket.connect(new InetSocketAddress(host, port), timeoutMs);
             socket.setSoTimeout(timeoutMs);

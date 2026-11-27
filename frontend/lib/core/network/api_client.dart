@@ -7,6 +7,7 @@ import 'package:omninest/app/environment.dart';
 import 'package:omninest/core/auth/auth_session_store.dart';
 import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/errors/error_codes.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 import 'package:omninest/core/network/retry_interceptor.dart';
 import 'package:omninest/core/network/session_gate.dart';
 import 'package:omninest/core/log/dev_log.dart';
@@ -167,6 +168,14 @@ class ApiClient {
     // 播放流由查询串中的一次性播放令牌鉴权，不带 Bearer。
     RegExp(r'^/music/playback/sessions/[^/]+/stream$'),
   ];
+
+  /// 把服务端下发的根相对资源地址（如 `/api/v1/public/...`）解析为保留子路径前缀的绝对 URL。
+  String resolveUrl(String url) =>
+      resolveServerApiUrl(dio.options.baseUrl, url);
+
+  /// 可空版本，供封面、缩略图与壁纸等可选地址字段使用。
+  String? resolveNullableUrl(String? url) =>
+      url == null || url.isEmpty ? url : resolveUrl(url);
 
   /// 该路径是否需要已登录身份。判断基准是相对 [BaseOptions.baseUrl] 的路径。
   @visibleForTesting

@@ -19,6 +19,11 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     if (_controlPanelOpen || _isTextInputFocused()) {
       return KeyEventResult.ignored;
     }
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
     final action = resolveMoviePlayerKeyboardAction(
       event.logicalKey,
       shiftPressed: HardwareKeyboard.instance.isShiftPressed,

@@ -4,7 +4,6 @@ import com.omninest.common.config.SecurityProperties;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.StringJoiner;
@@ -52,39 +51,46 @@ public class TrustedProxyClientIpResolver implements ClientIpResolver {
             return directPeer;
         }
         if (forwardedFor != null && !forwardedFor.isBlank()) {
-            Optional<List<String>> chain = parseForwardedFor(forwardedFor);
-            if (chain.isEmpty()) {
-                return directPeer;
-            }
-            List<String> addresses = chain.get();
-            for (int index = addresses.size() - 1; index >= 0; index--) {
-                String candidate = addresses.get(index);
-                if (!isTrustedProxy(candidate)) {
-                    return candidate;
-                }
-            }
-            return addresses.getFirst();
+            return resolveFromRight(forwardedFor).orElse(directPeer);
         }
         return normalizeIp(realIp).orElse(directPeer);
     }
 
-    private Optional<List<String>> parseForwardedFor(String forwardedFor) {
-        if (forwardedFor.length() > MAX_FORWARDED_FOR_LENGTH) {
-            return Optional.empty();
+    /**
+     * 从最右端可信代理追加的尾部开始自右向左解析首个非可信合法 IP。
+     *
+     * <p>客户端可以任意伪造左侧垃圾字符串或超长填充：只截取右端有界尾段并限制最大回溯跳数，
+     * 既防内存放大，也杜绝左侧非法条目把整条链打废回退为内网反代 IP。</p>
+     */
+    private Optional<String> resolveFromRight(String forwardedFor) {
+        String boundedTail = forwardedFor;
+        if (boundedTail.length() > MAX_FORWARDED_FOR_LENGTH) {
+            int start = boundedTail.length() - MAX_FORWARDED_FOR_LENGTH;
+            int commaIndex = boundedTail.indexOf(',', start);
+            boundedTail = commaIndex >= 0 ? boundedTail.substring(commaIndex + 1) : boundedTail.substring(start);
         }
-        String[] rawAddresses = forwardedFor.split(",", -1);
-        if (rawAddresses.length == 0 || rawAddresses.length > MAX_PROXY_HOPS) {
-            return Optional.empty();
-        }
-        List<String> addresses = new ArrayList<>(rawAddresses.length);
-        for (String rawAddress : rawAddresses) {
-            Optional<String> normalized = normalizeIp(rawAddress);
+        int end = boundedTail.length();
+        int hopsScanned = 0;
+        String lastTrusted = null;
+        while (end >= 0 && hopsScanned < MAX_PROXY_HOPS) {
+            int comma = boundedTail.lastIndexOf(',', end - 1);
+            String rawEntry = comma >= 0 ? boundedTail.substring(comma + 1, end) : boundedTail.substring(0, end);
+            Optional<String> normalized = normalizeIp(rawEntry);
             if (normalized.isEmpty()) {
                 return Optional.empty();
             }
-            addresses.add(normalized.get());
+            String candidate = normalized.get();
+            if (!isTrustedProxy(candidate)) {
+                return Optional.of(candidate);
+            }
+            lastTrusted = candidate;
+            hopsScanned++;
+            if (comma < 0) {
+                break;
+            }
+            end = comma;
         }
-        return Optional.of(List.copyOf(addresses));
+        return Optional.ofNullable(lastTrusted);
     }
 
     private Optional<String> normalizeIp(String rawAddress) {

@@ -105,13 +105,22 @@ public class FileRestoreSupport {
         return node.getParentId() + ":" + node.getName().toLowerCase(Locale.ROOT);
     }
 
+    private static final int MAX_ANCESTOR_DEPTH = 128;
+
     /**
      * 收集目标节点上方仍处于回收站的祖先链，供恢复时一并还原。
      */
     List<FileNode> collectDeletedAncestors(FileNode node) {
         List<FileNode> ancestors = new ArrayList<>();
+        Set<UUID> visited = new HashSet<>();
+        if (node.getId() != null) {
+            visited.add(node.getId());
+        }
         UUID parentId = node.getParentId();
         while (parentId != null) {
+            if (!visited.add(parentId) || ancestors.size() >= MAX_ANCESTOR_DEPTH) {
+                throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "文件夹层级存在循环或超过深度上限");
+            }
             FileNode parent = fileNodeRepository.findById(parentId).orElse(null);
             if (parent == null || !parent.isDeleted()) {
                 break;

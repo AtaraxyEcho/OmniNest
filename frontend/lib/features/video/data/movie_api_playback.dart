@@ -84,9 +84,25 @@ mixin MovieApiPlayback on MovieApiBase {
     );
     final raw = parseData(response.data);
     final resolved = Map<String, dynamic>.from(raw);
+    final rawUrl = raw['url']?.toString();
+    if (rawUrl != null && rawUrl.isNotEmpty) {
+      resolved['url'] = _resolveApiUrl(rawUrl) ?? rawUrl;
+    }
+    final rawStreamUrl = raw['streamUrl']?.toString();
+    if (rawStreamUrl != null && rawStreamUrl.isNotEmpty) {
+      resolved['streamUrl'] = _resolveApiUrl(rawStreamUrl) ?? rawStreamUrl;
+    }
     resolved['previewFrameUrlTemplate'] = _resolveApiUrl(
       raw['previewFrameUrlTemplate']?.toString(),
     );
+    final rawSubtitles = raw['subtitles'];
+    if (rawSubtitles is List) {
+      resolved['subtitles'] =
+          rawSubtitles
+              .whereType<Map<String, dynamic>>()
+              .map(_resolveSubtitleJson)
+              .toList();
+    }
     return PlaybackPlan.fromJson(resolved);
   }
 
@@ -165,15 +181,16 @@ mixin MovieApiPlayback on MovieApiBase {
 
   /// 读取有界字幕文本。
   Future<String> loadSubtitle(String url) async {
+    final resolvedUrl = _resolveApiUrl(url) ?? url;
     final response = await apiClient.dio.get<ResponseBody>(
-      url,
+      resolvedUrl,
       options: Options(
         responseType: ResponseType.stream,
         headers: {'Range': 'bytes=0-${_subtitleMaxBytes - 1}'},
         validateStatus: (status) => status == 200 || status == 206,
         // 外挂字幕通常是对象存储预签名地址，不能把 Bearer JWT 和历史请求头带过去。
         extra:
-            Uri.tryParse(url)?.hasAuthority == true
+            Uri.tryParse(resolvedUrl)?.hasAuthority == true
                 ? const {ApiClient.skipAuthorizationKey: true}
                 : null,
       ),
@@ -203,7 +220,9 @@ mixin MovieApiPlayback on MovieApiBase {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/video/items/$videoItemId/subtitles',
     );
-    return parseList(response.data).map(SubtitleTrack.fromJson).toList();
+    return parseList(
+      response.data,
+    ).map(_resolveSubtitleJson).map(SubtitleTrack.fromJson).toList();
   }
 
   Future<SubtitleTrack> uploadSubtitle({
@@ -222,7 +241,9 @@ mixin MovieApiPlayback on MovieApiBase {
         'kind': kind,
       },
     );
-    return SubtitleTrack.fromJson(parseData(response.data));
+    return SubtitleTrack.fromJson(
+      _resolveSubtitleJson(parseData(response.data)),
+    );
   }
 
   Future<SubtitleTrack> updateSubtitle({
@@ -239,7 +260,18 @@ mixin MovieApiPlayback on MovieApiBase {
         if (kind != null) 'kind': kind,
       },
     );
-    return SubtitleTrack.fromJson(parseData(response.data));
+    return SubtitleTrack.fromJson(
+      _resolveSubtitleJson(parseData(response.data)),
+    );
+  }
+
+  Map<String, dynamic> _resolveSubtitleJson(Map<String, dynamic> raw) {
+    final resolved = Map<String, dynamic>.from(raw);
+    final rawUrl = raw['url']?.toString();
+    if (rawUrl != null && rawUrl.isNotEmpty) {
+      resolved['url'] = _resolveApiUrl(rawUrl) ?? rawUrl;
+    }
+    return resolved;
   }
 
   Future<void> deleteSubtitle(String subtitleId) async {

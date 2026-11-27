@@ -7,6 +7,7 @@ import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.runtime.WorkerRuntimeRegistry;
 import com.omninest.common.runtime.WorkerRuntimeState;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.storage.ObjectStorageBuckets;
 import com.omninest.modules.configcenter.dto.ConfigEntryDto;
 import com.omninest.modules.configcenter.dto.ConfigHistoryDto;
@@ -117,7 +118,7 @@ public class AdminOperationsService {
 
     @Transactional(rollbackFor = Exception.class)
     public ConfigEntryDto updateConfig(UUID actorUserId, String key, AdminOperationsDto.UpdateConfigRequest request) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         // 先取旧值上下文，敏感配置的旧值与新值在入审计载荷前统一掩码。
         ConfigCenterService.ConfigAuditContext auditContext = configCenterService.auditContext(key);
         ConfigEntryDto updated = configCenterService.update(key, request.value(), request.reason(), actorUserId);
@@ -191,7 +192,7 @@ public class AdminOperationsService {
 
     @Transactional(rollbackFor = Exception.class)
     public AdminOperationsDto.TaskRecordItem retryTask(UUID actorUserId, UUID taskId) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.TASK_ADMIN);
         TaskRecord record = taskRecordService.findTaskRecord(taskId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "任务不存在"));
         if (!RETRYABLE_TASK_STATUS.contains(record.getStatus())) {
@@ -235,7 +236,7 @@ public class AdminOperationsService {
      */
     @Transactional(rollbackFor = Exception.class)
     public AdminOperationsDto.TaskRecordItem cancelTask(UUID actorUserId, UUID taskId) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.TASK_ADMIN);
         String currentStatus = requireTaskStatus(taskId);
         if (!CANCELLABLE_TASK_STATUS.contains(currentStatus)) {
             throw new BusinessException(ErrorCode.TASK_STATUS_ILLEGAL, "仅排队或等待重试的任务可以取消");
@@ -265,7 +266,7 @@ public class AdminOperationsService {
      */
     @Transactional(rollbackFor = Exception.class)
     public AdminOperationsDto.TaskRecordItem discardDlqTask(UUID actorUserId, UUID taskId) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.TASK_ADMIN);
         String currentStatus = requireTaskStatus(taskId);
         if (!TaskStatus.DLQ.getValue().equals(currentStatus)) {
             throw new BusinessException(ErrorCode.TASK_STATUS_ILLEGAL, "仅死信状态的任务可以丢弃");
@@ -563,7 +564,7 @@ public class AdminOperationsService {
             UUID id,
             AdminOperationsDto.UpdateExternalStorageStatusRequest request
     ) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         String status = normalizeText(request.status(), "外部存储状态不能为空").toUpperCase(Locale.ROOT);
         AdminOperationsDto.ExternalStorageItem storage = toExternalStorageItem(
                 externalStorageAdministration.updateStatus(id, status)
@@ -744,9 +745,11 @@ public class AdminOperationsService {
                 .toList();
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    /**
+     * 强制撤销指定会话。不外包事务，避免在活动事务内嵌套 revokeSessionAndDeactivate 的 REQUIRES_NEW 占用双连接。
+     */
     public void revokeSession(UUID actorUserId, UUID sessionId) {
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId);
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         var session = activeSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在"));
         // 强制吊销等同于把账户挡在门外，普通管理员不得处置其他管理员的活跃会话
@@ -766,8 +769,8 @@ public class AdminOperationsService {
      * @return 删除数量
      */
     public int cleanupAuditLogs(UUID actorUserId, int retentionDays) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
-        Instant cutoff = cleanupCutoff(retentionDays);
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
+        Instant cutoff = auditCleanupCutoff(actor, retentionDays);
         int deleted = deleteAuditLogBatches(cutoff);
         auditLogService.recordWithMetadata(
                 actorUserId,
@@ -787,8 +790,8 @@ public class AdminOperationsService {
      * @return 删除数量
      */
     public int cleanupLoginAuditLogs(UUID actorUserId, int retentionDays) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
-        int deleted = deleteLoginAuditBatches(cleanupCutoff(retentionDays));
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
+        int deleted = deleteLoginAuditBatches(auditCleanupCutoff(actor, retentionDays));
         auditLogService.recordWithMetadata(
                 actorUserId,
                 "ADMIN_LOGIN_AUDIT_CLEANUP",
@@ -797,6 +800,14 @@ public class AdminOperationsService {
                 Map.of("retentionDays", retentionDays, "deletedCount", deleted)
         );
         return deleted;
+    }
+
+    private Instant auditCleanupCutoff(AuthUser actor, int retentionDays) {
+        // 非超级管理员禁止将审计日志保留天数压低到 7 天以下，防止一次性抹除近期取证记录。
+        if (retentionDays < 7 && !adminActorGuard.isSuperAdmin(actor)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅超级管理员可清理 7 天内的审计日志");
+        }
+        return cleanupCutoff(retentionDays);
     }
 
     private int deleteAuditLogBatches(Instant cutoff) {
@@ -844,7 +855,7 @@ public class AdminOperationsService {
      * @return 删除数量
      */
     public int cleanupSessions(UUID actorUserId, int retentionDays) {
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         int deleted = deleteSessionBatches(cleanupCutoff(retentionDays));
         auditLogService.recordWithMetadata(
                 actorUserId,

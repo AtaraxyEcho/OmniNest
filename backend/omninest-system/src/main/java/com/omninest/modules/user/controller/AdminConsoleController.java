@@ -57,7 +57,7 @@ public class AdminConsoleController {
         UUID actorUserId = currentUserContext.requireCurrentUserId();
         // 存储重算会读取并改写全站用量账本：权限可能在签发 JWT 后被收回，
         // 必须按当前数据库状态复核管理员身份，并留下审计记录。
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         int updated = adminConsoleService.recalculateStorageUsage();
         adminAuditRecorder.recordWithMetadata(
                 actorUserId, "ADMIN_STORAGE_RECALCULATE", "storage_usage", null,

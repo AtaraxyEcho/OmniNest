@@ -5,9 +5,9 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends curl ffmpeg && \
     rm -rf /var/lib/apt/lists/*
 
-# 非 root 运行；预建并授权应用需写入的目录（命名卷首次挂载继承镜像内属主）。
-RUN groupadd --system omninest && \
-    useradd --system --gid omninest --home-dir /app --shell /usr/sbin/nologin omninest && \
+# 非 root 运行且固定数字 UID/GID（10001:10001），与 rclone 共享卷属主一致，避免跨容器权限拒绝。
+RUN groupadd --system --gid 10001 omninest && \
+    useradd --system --uid 10001 --gid omninest --home-dir /app --shell /usr/sbin/nologin omninest && \
     mkdir -p /app/logs /app/aot \
         /var/lib/omninest/geonames \
         /tmp/omninest-probe /tmp/omninest-processing/transcode \

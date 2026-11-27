@@ -1,6 +1,7 @@
 package com.omninest.common.security;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -77,11 +78,12 @@ class RedisSessionRevocationCacheTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void containsReturnsCachedResult() {
         UUID userId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
-        Mockito.when(redis.hasKey("session:blacklist:" + userId + ":" + sessionId))
-                .thenReturn(Boolean.TRUE);
+        Mockito.when(redis.executePipelined(Mockito.any(SessionCallback.class)))
+                .thenReturn(List.of(Boolean.TRUE, Boolean.FALSE, Boolean.FALSE));
 
         boolean result = cache.contains(userId, sessionId);
 
@@ -93,12 +95,15 @@ class RedisSessionRevocationCacheTest {
     void checkRevokedFallsBackToLegacySetAndMigrates() {
         UUID userId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
+        RedisOperations<String, String> pipelinedOperations = Mockito.mock(RedisOperations.class);
         SetOperations<String, String> setOperations = Mockito.mock(SetOperations.class);
-        Mockito.when(redis.opsForSet()).thenReturn(setOperations);
-        Mockito.when(redis.hasKey("session:blacklist:" + userId + ":" + sessionId))
-                .thenReturn(false);
-        Mockito.when(setOperations.isMember("session:blacklist:" + userId, sessionId.toString()))
-                .thenReturn(true);
+        Mockito.when(pipelinedOperations.opsForSet()).thenReturn(setOperations);
+        Mockito.when(redis.executePipelined(Mockito.any(SessionCallback.class)))
+                .thenAnswer(invocation -> {
+                    SessionCallback<?> callback = invocation.getArgument(0);
+                    callback.execute(pipelinedOperations);
+                    return List.of(Boolean.FALSE, Boolean.TRUE, Boolean.FALSE);
+                });
         Mockito.when(redis.getExpire("session:blacklist:" + userId, TimeUnit.MILLISECONDS))
                 .thenReturn(60_000L);
 
@@ -111,12 +116,34 @@ class RedisSessionRevocationCacheTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void containsTreatsRedisFailureAsCacheMiss() {
-        Mockito.when(redis.hasKey(Mockito.anyString()))
+        Mockito.when(redis.executePipelined(Mockito.any(SessionCallback.class)))
                 .thenThrow(new IllegalStateException("Redis unavailable"));
 
         boolean result = cache.contains(UUID.randomUUID(), UUID.randomUUID());
 
         Assertions.assertThat(result).isFalse();
+    }
+
+    @Test
+    void lookupAccessTokenCutoffDistinguishesMissNoneAndCutoff() {
+        UUID userId = UUID.randomUUID();
+        Mockito.when(valueOperations.get("session:access-cutoff:" + userId)).thenReturn(null);
+        Assertions.assertThat(cache.lookupAccessTokenCutoff(userId).hit()).isFalse();
+
+        Mockito.when(valueOperations.get("session:access-cutoff:" + userId)).thenReturn("NONE");
+        SessionRevocationCache.CutoffLookup none = cache.lookupAccessTokenCutoff(userId);
+        Assertions.assertThat(none.hit()).isTrue();
+        Assertions.assertThat(none.cutoff()).isNull();
+
+        Mockito.when(valueOperations.get("session:access-cutoff:" + userId)).thenReturn("1700000000");
+        SessionRevocationCache.CutoffLookup present = cache.lookupAccessTokenCutoff(userId);
+        Assertions.assertThat(present.hit()).isTrue();
+        Assertions.assertThat(present.cutoff()).isEqualTo(Instant.ofEpochSecond(1700000000L));
+
+        cache.markNoAccessTokenCutoff(userId, Duration.ofMinutes(1));
+        Mockito.verify(valueOperations).setIfAbsent(
+                "session:access-cutoff:" + userId, "NONE", Duration.ofMinutes(1));
     }
 }

@@ -16,11 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 动态照片存量回扫任务服务：创建回扫任务、分批检测并就地提取运动视频。
@@ -32,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PhotoMotionRescanService {
 
     /** 任务类型标识。 */
@@ -46,6 +47,41 @@ public class PhotoMotionRescanService {
     private final PhotoItemRepository photoItemRepository;
     private final PhotoSourceFileService photoSourceFileService;
     private final PhotoMotionVideoService photoMotionVideoService;
+    private final PlatformTransactionManager transactionManager;
+
+    public PhotoMotionRescanService(
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            PhotoItemRepository photoItemRepository,
+            PhotoSourceFileService photoSourceFileService,
+            PhotoMotionVideoService photoMotionVideoService
+    ) {
+        this(
+                taskRecordService,
+                taskDispatchService,
+                photoItemRepository,
+                photoSourceFileService,
+                photoMotionVideoService,
+                null
+        );
+    }
+
+    @Autowired
+    public PhotoMotionRescanService(
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            PhotoItemRepository photoItemRepository,
+            PhotoSourceFileService photoSourceFileService,
+            PhotoMotionVideoService photoMotionVideoService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this.taskRecordService = taskRecordService;
+        this.taskDispatchService = taskDispatchService;
+        this.photoItemRepository = photoItemRepository;
+        this.photoSourceFileService = photoSourceFileService;
+        this.photoMotionVideoService = photoMotionVideoService;
+        this.transactionManager = transactionManager;
+    }
 
     /**
      * 创建动态照片回扫任务；同一用户已有进行中的回扫任务时返回既有任务。
@@ -184,14 +220,21 @@ public class PhotoMotionRescanService {
             default -> Duration.ofMinutes(15);
         };
         Instant nextRetryAt = Instant.now().plus(delay);
-        taskRecordService.markRetryWait(taskId, errorSummary, nextRetryAt);
-        taskDispatchService.enqueueAt(
-                taskId,
-                QueueNames.TASK_EXCHANGE,
-                QueueNames.PHOTO_MOTION_RESCAN_ROUTING_KEY,
-                new PhotoMotionRescanEvent(taskId, ownerUserId),
-                nextRetryAt
-        );
+        Runnable scheduleRetry = () -> {
+            taskRecordService.markRetryWait(taskId, errorSummary, nextRetryAt);
+            taskDispatchService.enqueueAt(
+                    taskId,
+                    QueueNames.TASK_EXCHANGE,
+                    QueueNames.PHOTO_MOTION_RESCAN_ROUTING_KEY,
+                    new PhotoMotionRescanEvent(taskId, ownerUserId),
+                    nextRetryAt
+            );
+        };
+        if (transactionManager == null) {
+            scheduleRetry.run();
+        } else {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> scheduleRetry.run());
+        }
         log.warn("动态照片回扫任务等待重试: taskId={}, nextRetryAt={}, errorType={}",
                 taskId, nextRetryAt, errorSummary);
     }

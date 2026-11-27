@@ -98,4 +98,21 @@ class ExternalStorageEndpointGuardTest {
         assertThatCode(() -> guard().validate("WEBDAV", Map.of()))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    @DisplayName("非小写 URL/Endpoint 键同样受 SSRF 守卫拦截")
+    void rejectsUppercaseEndpointKeys() {
+        doThrow(new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址"))
+                .when(safeUrlValidator).requireSafeHost(any(URI.class), anyBoolean());
+
+        assertThatThrownBy(() -> guard().validate("WEBDAV",
+                        credentials("{\"URL\":\"http://169.254.169.254/latest/meta-data/\"}")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("allow-private-network");
+
+        assertThatThrownBy(() -> guard().validate("S3",
+                        credentials("{\"Endpoint\":\"http://127.0.0.1:5572/\"}")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("端口不在允许清单");
+    }
 }

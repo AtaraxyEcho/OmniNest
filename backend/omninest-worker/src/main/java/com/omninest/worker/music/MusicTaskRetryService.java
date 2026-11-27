@@ -78,8 +78,6 @@ public class MusicTaskRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void recoverStaleScanTask(UUID taskId, Instant heartbeatCutoff) {
-        Map<String, Object> payload = taskRecordService.taskPayload(taskId);
-        MusicScanEvent event = scanEvent(payload);
         StaleTaskRecovery recovery = taskRecordService.recoverStaleTask(
                 taskId,
                 SCAN_TASK_TYPE,
@@ -95,6 +93,16 @@ public class MusicTaskRetryService {
             domainFailureConverger.converge(SCAN_TASK_TYPE, taskId, "WORKER_HEARTBEAT_TIMEOUT");
             return;
         }
+        MusicScanEvent event;
+        try {
+            event = scanEvent(taskRecordService.taskPayload(taskId));
+        } catch (RuntimeException exception) {
+            // 坏载荷必须在认领恢复后直接进死信并收敛领域状态，防止反复抛错阻塞恢复队列。
+            taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            domainFailureConverger.converge(SCAN_TASK_TYPE, taskId, "INVALID_TASK_PAYLOAD");
+            log.error("音乐扫描任务载荷畸形，转入死信: taskId={}", taskId, exception);
+            return;
+        }
         enqueueRetry(taskId, QueueNames.MUSIC_SCAN_ROUTING_KEY, event, recovery.nextRetryAt());
     }
 
@@ -106,8 +114,6 @@ public class MusicTaskRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void recoverStaleScrapeTask(UUID taskId, Instant heartbeatCutoff) {
-        Map<String, Object> payload = taskRecordService.taskPayload(taskId);
-        MusicScrapeEvent event = scrapeEvent(payload);
         StaleTaskRecovery recovery = taskRecordService.recoverStaleTask(
                 taskId,
                 SCRAPE_TASK_TYPE,
@@ -120,6 +126,15 @@ public class MusicTaskRetryService {
         }
         if (recovery.deadLetter()) {
             domainFailureConverger.converge(SCRAPE_TASK_TYPE, taskId, "WORKER_HEARTBEAT_TIMEOUT");
+            return;
+        }
+        MusicScrapeEvent event;
+        try {
+            event = scrapeEvent(taskRecordService.taskPayload(taskId));
+        } catch (RuntimeException exception) {
+            taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            domainFailureConverger.converge(SCRAPE_TASK_TYPE, taskId, "INVALID_TASK_PAYLOAD");
+            log.error("音乐刮削任务载荷畸形，转入死信: taskId={}", taskId, exception);
             return;
         }
         enqueueRetry(taskId, QueueNames.MUSIC_SCRAPE_ROUTING_KEY, event, recovery.nextRetryAt());

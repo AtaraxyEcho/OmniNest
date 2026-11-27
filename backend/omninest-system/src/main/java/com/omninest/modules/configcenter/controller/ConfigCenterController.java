@@ -48,7 +48,7 @@ public class ConfigCenterController {
             @Valid @RequestBody UpdateConfigRequest body
     ) {
         UUID actorUserId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         // 写入与审计由服务层同一事务完成；控制器不声明事务（项目硬性架构约束）。
         return ApiResponse.success(
                 configCenterService.updateWithAudit(key, body.value(), body.reason(), actorUserId));
@@ -77,7 +77,7 @@ public class ConfigCenterController {
     @PreAuthorize("hasAuthority('" + Permissions.SYSTEM_CONFIG_MANAGE + "')")
     ApiResponse<ConfigEntryDto> rollback(@PathVariable UUID historyId) {
         UUID actorUserId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         return ApiResponse.success(
                 configCenterService.rollbackWithAudit(historyId, actorUserId));
     }

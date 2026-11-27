@@ -80,13 +80,15 @@ class AdminRoleServiceTest {
     }
 
     /**
-     * 只持有 system:user:read 的普通管理员：用于覆盖权限子集与内置角色维护边界。
+     * 只持有 system:user:read 与 system:config:manage 的普通管理员：用于覆盖权限子集与内置角色维护边界。
      */
     private AuthUser givenRestrictedAdminActor() {
         AuthUser actor = new AuthUser();
         actor.setId(actorUserId);
         actor.setStatus("ACTIVE");
-        actor.getRoles().add(role(Roles.ADMIN, permission(Permissions.SYSTEM_USER_READ, "system")));
+        actor.getRoles().add(role(Roles.ADMIN,
+                permission(Permissions.SYSTEM_USER_READ, "system"),
+                permission(Permissions.SYSTEM_CONFIG_MANAGE, "system")));
         when(authUserRepository.findWithRolesAndPermissionsById(actorUserId)).thenReturn(Optional.of(actor));
         return actor;
     }

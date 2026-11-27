@@ -3,6 +3,7 @@ package com.omninest.modules.quota.service;
 import com.omninest.common.audit.AdminAuditRecorder;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.user.UserAccountDetails;
 import com.omninest.common.user.UserAccountQuery;
 import com.omninest.common.user.UserAccountSummary;
@@ -281,7 +282,7 @@ public class StorageQuotaService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void updateQuota(UUID userId, long newQuotaBytes, UUID operatorId) {
-        adminActorVerifier.requireFreshAdminActor(operatorId);
+        adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_USER_MANAGE);
         UserAccountSummary user = userAccountQuery.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         if (user.superAdmin()) {
@@ -345,7 +346,8 @@ public class StorageQuotaService {
         if (userIds == null || userIds.isEmpty()) {
             return 0;
         }
-        boolean operatorIsSuperAdmin = adminActorVerifier.requireFreshAdminAndCheckSuperAdmin(operatorId);
+        boolean operatorIsSuperAdmin = adminActorVerifier.requireFreshAdminAndCheckSuperAdmin(
+                operatorId, Permissions.SYSTEM_USER_MANAGE);
         if (!operatorIsSuperAdmin && newQuotaBytes <= 0) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "仅超级管理员可将存储配额设为无限制");
         }

@@ -69,6 +69,33 @@ class SessionRevocationFilterTest {
         verifyNoInteractions(checker);
     }
 
+    @Test
+    void spoofedSuffixPathDoesNotBypassRevocationChecks() throws Exception {
+        when(checker.isRevoked(USER_ID, SESSION_ID)).thenReturn(true);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request("/api/v1/files/api/v1/auth/refresh"), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void contextPrefixedRefreshPathStillBypassesChecks() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/omninest/api/v1/auth/refresh");
+        request.setContextPath("/omninest");
+        request.setServletPath("");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(chain.getRequest()).isNotNull();
+        verifyNoInteractions(checker);
+    }
+
     private JwtAuthenticationToken authenticationToken() {
         Jwt jwt = Jwt.withTokenValue("access-token")
                 .header("alg", "HS256")

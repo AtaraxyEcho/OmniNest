@@ -37,16 +37,28 @@ public class SessionRevocationFilter extends OncePerRequestFilter {
      */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+        return isCredentialRotationPath(resolveApplicationPath(request));
+    }
+
+    private String resolveApplicationPath(HttpServletRequest request) {
         String servletPath = request.getServletPath();
-        if (isCredentialRotationPath(servletPath)) {
-            return true;
+        if (servletPath != null && !servletPath.isBlank()) {
+            return servletPath;
         }
-        return isCredentialRotationPath(request.getRequestURI());
+        String uri = request.getRequestURI();
+        if (uri == null) {
+            return "";
+        }
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            return uri.substring(contextPath.length());
+        }
+        return uri;
     }
 
     private boolean isCredentialRotationPath(String path) {
-        return path != null
-                && (path.endsWith("/api/v1/auth/logout") || path.endsWith("/api/v1/auth/refresh"));
+        // 精确路径匹配而非 endsWith：避免攻击者构造 /api/v1/files/.../api/v1/auth/refresh 绕过撤销校验。
+        return "/api/v1/auth/logout".equals(path) || "/api/v1/auth/refresh".equals(path);
     }
 
     @Override

@@ -146,6 +146,29 @@ public interface SyncEventRepository extends JpaRepository<SyncEvent, UUID> {
     );
 
     /**
+     * 查询首个尚未发布完成的事件序号（拆开 OR 条件以便走部分索引）。
+     *
+     * @return 首个未发布序号，无记录时为空
+     */
+    @Query("""
+            select min(event.sequenceNo) from SyncEvent event
+            where event.publishStatus <> 'PUBLISHED'
+            """)
+    Long findFirstUnpublishedSequence();
+
+    /**
+     * 查询仍在保留期内的最小事件序号（拆开 OR 条件以便走时间/序号索引）。
+     *
+     * @param cutoff 保留截止时间
+     * @return 首个受保留期保护的序号，无记录时为空
+     */
+    @Query("""
+            select min(event.sequenceNo) from SyncEvent event
+            where event.createdAt >= :cutoff
+            """)
+    Long findFirstSequenceCreatedAtOrAfter(@Param("cutoff") Instant cutoff);
+
+    /**
      * 查询首个不能清理的事件序号，用于限制连续清理前缀。
      *
      * @param cutoff 保留截止时间
@@ -157,6 +180,33 @@ public interface SyncEventRepository extends JpaRepository<SyncEvent, UUID> {
             or event.createdAt >= :cutoff
             """)
     Long findFirstProtectedSequence(@Param("cutoff") Instant cutoff);
+
+    /**
+     * 分批删除达到保留期限的已发布事件，避免单事务无界 DELETE 长期持有表锁与膨胀 WAL。
+     *
+     * @param cutoff 保留截止时间
+     * @param cleanupFloor 本次允许清理的最大序号
+     * @param batchSize 单批最大删除行数
+     * @return 本批删除行数
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            DELETE FROM omni.sync_events
+            WHERE id IN (
+                SELECT id
+                FROM omni.sync_events
+                WHERE publish_status = 'PUBLISHED'
+                  AND created_at < :cutoff
+                  AND sequence_no <= :cleanupFloor
+                ORDER BY sequence_no ASC
+                LIMIT :batchSize
+            )
+            """, nativeQuery = true)
+    int deletePublishedBatch(
+            @Param("cutoff") Instant cutoff,
+            @Param("cleanupFloor") long cleanupFloor,
+            @Param("batchSize") int batchSize
+    );
 
     /**
      * 批量删除达到保留期限的已发布事件。

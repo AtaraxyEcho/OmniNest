@@ -125,16 +125,20 @@ public class FileIngressScanRetryService {
     }
 
     private void rejectSession(UUID ingressItemId) {
-        uploadSessionRepository.findByIngressItemId(ingressItemId).ifPresent(session -> {
+        uploadSessionRepository.findForUpdateByIngressItemId(ingressItemId).ifPresent(session -> {
+            String currentStatus = session.getStatus();
+            if (UploadStatus.COMPLETED.getValue().equals(currentStatus)
+                    || UploadStatus.REJECTED.getValue().equals(currentStatus)
+                    || UploadStatus.CANCELLED.getValue().equals(currentStatus)) {
+                return;
+            }
             if (session.getQuotaReservationId() != null) {
                 storageQuotaService.releaseReservation("UPLOAD", session.getId());
                 session.setQuotaReservationId(null);
             }
-            if (session.getSpaceType() == SpaceType.SHARED
-                    && !UploadStatus.REJECTED.getValue().equals(session.getStatus())) {
-                // 共享空间没有个人预留行，额度记在共享账本的 reserved_bytes 上；
-                // 会话一旦落 REJECTED，清理任务会按“预留已释放”跳过，这里的遗漏就是永久泄漏。
+            if (session.getSpaceType() == SpaceType.SHARED && !session.isSharedQuotaReleased()) {
                 sharedSpaceQuotaService.releaseReservation(session.getTotalSizeBytes());
+                session.setSharedQuotaReleased(true);
             }
             session.setStatus(UploadStatus.REJECTED.getValue());
             uploadSessionRepository.save(session);

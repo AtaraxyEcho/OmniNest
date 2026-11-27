@@ -125,7 +125,7 @@ public class ExternalStorageController {
         // 匿名端点：按可信代理边界取客户端地址做限流，避免成为可无限重放的探测入口。
         String clientIp = clientIpResolver.resolve(
                 request.getRemoteAddr(),
-                request.getHeader("X-Forwarded-For"),
+                ClientIpResolver.joinHeaderValues(request.getHeaders("X-Forwarded-For")),
                 request.getHeader("X-Real-IP")
         );
         try {

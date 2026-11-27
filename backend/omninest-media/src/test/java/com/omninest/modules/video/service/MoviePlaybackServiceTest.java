@@ -286,7 +286,7 @@ class MoviePlaybackServiceTest {
         when(mediaContentAccessService.requireReadableVideo(OWNER_ID, MOVIE_ID)).thenReturn(movie);
         when(progressService.find(OWNER_ID, MediaPlaybackType.VIDEO, MOVIE_ID.toString()))
                 .thenReturn(Optional.empty());
-        when(mediaPlaybackTokenService.issue(OWNER_ID, MOVIE_ID)).thenReturn(
+        when(mediaPlaybackTokenService.issuePreview(OWNER_ID, MOVIE_ID)).thenReturn(
                 new MediaPlaybackTokenService.IssuedMediaToken(
                         "preview-token",
                         Instant.parse("2026-05-21T11:00:00Z")

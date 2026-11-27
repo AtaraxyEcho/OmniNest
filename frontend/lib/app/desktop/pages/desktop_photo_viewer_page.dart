@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_keyboard_scope.dart';
 import 'package:omninest/app/desktop/desktop_photo_transition.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
@@ -173,14 +174,10 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   }
 
   void _setInfoOpen(bool open) {
-    if (_info == open && (!open || _infoMounted)) {
-      return;
-    }
+    if (_info == open && (!open || _infoMounted)) return;
     setState(() {
       _info = open;
-      if (open) {
-        _infoMounted = true;
-      }
+      if (open) _infoMounted = true;
     });
   }
 
@@ -190,21 +187,15 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   }
 
   void _setPointerInsideViewer(bool value) {
-    if (_pointerInsideViewer != value) {
-      setState(() => _pointerInsideViewer = value);
-    }
-    if (value) {
-      _bumpSlideshowIdle();
-    }
+    if (_pointerInsideViewer != value) setState(() => _pointerInsideViewer = value);
+    if (value) _bumpSlideshowIdle();
   }
 
   void _bumpSlideshowIdle() {
     if (!_slideshow) {
       _slideshowIdleTimer?.cancel();
       _slideshowIdleTimer = null;
-      if (_slideshowIdle) {
-        setState(() => _slideshowIdle = false);
-      }
+      if (_slideshowIdle) setState(() => _slideshowIdle = false);
       return;
     }
     if (_slideshowIdle) {
@@ -880,6 +871,9 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
 
   KeyEventResult _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (isDesktopTextInputFocused() || hasDesktopControlModifier()) {
+      return KeyEventResult.ignored;
+    }
     final key = event.logicalKey;
     final photo = _currentPhoto();
     final isVideo = photo?.isVideo == true;

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'dart:math' as math;
 
-import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +10,7 @@ import 'package:omninest/core/errors/error_codes.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/features/files/application/file_browser_models.dart';
+import 'package:omninest/features/files/application/upload_part_md5.dart';
 import 'package:omninest/features/files/data/file_providers.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_media_import_task.dart';
@@ -28,6 +28,7 @@ part 'file_browser_selection_actions.dart';
 part 'file_browser_copy_actions.dart';
 part 'file_browser_folder_actions.dart';
 part 'file_browser_upload_actions.dart';
+part 'file_browser_upload_disposal.dart';
 part 'file_browser_upload_runtime.dart';
 part 'file_browser_upload_state.dart';
 part 'file_browser_integration_actions.dart';
@@ -46,10 +47,13 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
   /// 上传动作扩展访问任务轮询接口的出口；扩展不是 Notifier 子类，不能直接用 ref。
   Ref get uploadRef => ref;
 
+  Future<FileBrowserState> _awaitReady() => future;
+
   /// 文件仓储（展示层版本历史对话框直接读取）。
-  FileBrowserState? get _currentState => state.asData?.value;
+  FileBrowserState? get _currentState => ref.mounted ? state.asData?.value : null;
 
   void _emitState(FileBrowserState nextState) {
+    if (!ref.mounted) return;
     state = AsyncData(nextState);
   }
 
@@ -109,6 +113,7 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
       _uploadQueuePollTimer = null;
       _importTaskPollTimer?.cancel();
       _importTaskPollTimer = null;
+      _cancelAllUploadRuntimes();
     });
     // 四个初始化请求互不依赖：串行 await 会把首屏等待累加成四倍请求 RTT。
     final results = await Future.wait<Object?>([
@@ -197,11 +202,9 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
   }
 
   void _setBusy(FileOperation operation, {bool background = false}) {
-    final current = state.asData?.value;
-    if (current == null) {
-      return;
-    }
-    state = AsyncData(
+    final current = _currentState;
+    if (current == null) return;
+    _emitState(
       current.copyWith(
         activeActionCount: current.activeActionCount + 1,
         activeOperation: operation,
@@ -212,13 +215,11 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
   }
 
   void _clearBusy() {
-    final current = state.asData?.value;
-    if (current == null) {
-      return;
-    }
+    final current = _currentState;
+    if (current == null) return;
     final nextCount =
         current.activeActionCount > 0 ? current.activeActionCount - 1 : 0;
-    state = AsyncData(
+    _emitState(
       current.copyWith(
         activeActionCount: nextCount,
         clearActiveOperationLabel: nextCount == 0,
@@ -228,12 +229,10 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
   }
 
   void _recordActionError(FileOperation operation, Object error) {
-    final current = state.asData?.value;
-    if (current == null) {
-      return;
-    }
+    final current = _currentState;
+    if (current == null) return;
     final described = localizedUserFacingError(error);
-    state = AsyncData(
+    _emitState(
       current.copyWith(
         lastActionError: FileBrowserActionError(
           operation: operation,
@@ -404,10 +403,10 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         filesPage = await _repository.listFilesPage(size: current.filePageSize);
       }
 
-      if (_isStaleNavigation(navigation)) {
+      if (_isStaleNavigation(navigation) || !ref.mounted) {
         return;
       }
-      state = AsyncData(
+      _emitState(
         _liveOr(current).copyWith(
           files: filesPage.items,
           parentId: null,
@@ -589,10 +588,10 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         category: category,
         size: current?.filePageSize ?? 10,
       );
-      if (_isStaleNavigation(navigation)) {
+      if (_isStaleNavigation(navigation) || !ref.mounted) {
         return;
       }
-      state = AsyncData(
+      _emitState(
         _liveOr(current).copyWith(
           files: filesPage.items,
           parentId: folder.id,
@@ -621,10 +620,10 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         category: category,
         size: current?.filePageSize ?? 10,
       );
-      if (_isStaleNavigation(navigation)) {
+      if (_isStaleNavigation(navigation) || !ref.mounted) {
         return;
       }
-      state = AsyncData(
+      _emitState(
         _liveOr(current).copyWith(
           files: filesPage.items,
           parentId: null,
@@ -720,10 +719,10 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         category: category,
         size: current?.filePageSize ?? 10,
       );
-      if (_isStaleNavigation(navigation)) {
+      if (_isStaleNavigation(navigation) || !ref.mounted) {
         return;
       }
-      state = AsyncData(
+      _emitState(
         _liveOr(current).copyWith(
           files: filesPage.items,
           fileCategory: category,
@@ -753,14 +752,14 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         page: current.filePage + 1,
         size: current.filePageSize,
       );
-      final latest = state.asData?.value;
+      final latest = _currentState;
       if (latest == null ||
           latest.parentId != current.parentId ||
           latest.spaceType != current.spaceType ||
           latest.filePage != current.filePage) {
         return;
       }
-      state = AsyncData(
+      _emitState(
         latest.copyWith(
           files: [...latest.files, ...result.items],
           filePage: result.page,

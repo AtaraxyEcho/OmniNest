@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.omninest.common.audit.AdminAuditRecorder;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.user.UserAccountDetails;
 import com.omninest.common.user.UserAccountQuery;
 import com.omninest.common.user.UserAccountSummary;
@@ -303,7 +304,7 @@ class StorageQuotaServiceTest {
 
         service.updateQuota(USER_ID, 2000, operatorId);
 
-        verify(adminActorVerifier).requireFreshAdminActor(operatorId);
+        verify(adminActorVerifier).requireFreshAdminActor(operatorId, Permissions.SYSTEM_USER_MANAGE);
         verify(userStorageCommand).updateQuota(USER_ID, 2000);
     }
 
@@ -312,7 +313,7 @@ class StorageQuotaServiceTest {
     void updateQuotaRejectsRevokedActor() {
         UUID operatorId = UUID.randomUUID();
         doThrow(new BusinessException(ErrorCode.FORBIDDEN, "操作者已失去管理权限"))
-                .when(adminActorVerifier).requireFreshAdminActor(operatorId);
+                .when(adminActorVerifier).requireFreshAdminActor(operatorId, Permissions.SYSTEM_USER_MANAGE);
 
         assertThatThrownBy(() -> service.updateQuota(USER_ID, 2000, operatorId))
                 .isInstanceOf(BusinessException.class)
@@ -327,7 +328,7 @@ class StorageQuotaServiceTest {
     void batchUpdateQuotaRejectsRevokedActor() {
         UUID operatorId = UUID.randomUUID();
         doThrow(new BusinessException(ErrorCode.FORBIDDEN, "操作者已失去管理权限"))
-                .when(adminActorVerifier).requireFreshAdminAndCheckSuperAdmin(operatorId);
+                .when(adminActorVerifier).requireFreshAdminAndCheckSuperAdmin(operatorId, Permissions.SYSTEM_USER_MANAGE);
 
         assertThatThrownBy(() -> service.batchUpdateQuota(List.of(USER_ID), 5000, operatorId))
                 .isInstanceOf(BusinessException.class)
@@ -421,7 +422,7 @@ class StorageQuotaServiceTest {
         UserAccountSummary normalUser = userWith(1000, 200);
         UserAccountSummary superAdmin = superAdminUser(0, 0);
         UUID operatorId = UUID.randomUUID();
-        when(adminActorVerifier.requireFreshAdminAndCheckSuperAdmin(operatorId)).thenReturn(true);
+        when(adminActorVerifier.requireFreshAdminAndCheckSuperAdmin(operatorId, Permissions.SYSTEM_USER_MANAGE)).thenReturn(true);
         when(userAccountQuery.findSummariesByIds(Set.of(USER_ID, SUPER_ADMIN_ID)))
                 .thenReturn(Map.of(USER_ID, normalUser, SUPER_ADMIN_ID, superAdmin));
 
@@ -440,7 +441,7 @@ class StorageQuotaServiceTest {
         UserAccountSummary normalUser = userWith(1000, 800);
         UUID operatorId = UUID.randomUUID();
         // 0 是无限额语义，只有超级管理员能批量下发；普通管理员走这条会先被 :322 拒绝。
-        when(adminActorVerifier.requireFreshAdminAndCheckSuperAdmin(operatorId)).thenReturn(true);
+        when(adminActorVerifier.requireFreshAdminAndCheckSuperAdmin(operatorId, Permissions.SYSTEM_USER_MANAGE)).thenReturn(true);
         when(userAccountQuery.findSummariesByIds(Set.of(USER_ID)))
                 .thenReturn(Map.of(USER_ID, normalUser));
 

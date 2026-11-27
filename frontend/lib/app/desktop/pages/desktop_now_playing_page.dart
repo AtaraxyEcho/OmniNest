@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:omninest/app/desktop/desktop_backdrop_contrast.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_keyboard_scope.dart';
 import 'package:omninest/app/desktop/desktop_np_style.dart';
 import 'package:omninest/app/desktop/desktop_player_bar.dart'
     show formatDesktopClock;
@@ -275,10 +276,7 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
       child: Focus(
         autofocus: true,
         onKeyEvent: (node, event) {
-          final f = FocusManager.instance.primaryFocus?.context;
-          if (f != null &&
-              (f.widget is EditableText ||
-                  f.findAncestorWidgetOfExactType<EditableText>() != null)) {
+          if (isDesktopTextInputFocused() || hasDesktopControlModifier()) {
             return KeyEventResult.ignored;
           }
           final isDown = event is KeyDownEvent;

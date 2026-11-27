@@ -3,9 +3,11 @@ package com.omninest.modules.file.service;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.json.JsonSupport;
+import com.omninest.common.security.BoundedHttpResponses;
 import com.omninest.common.security.CredentialCipher;
 import com.omninest.modules.file.domain.StorageConnectorOAuthApp;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -90,12 +92,15 @@ public class ExternalStorageOAuthTokenClient {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
-            HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
             if (response.statusCode() >= 400) {
-                log.warn("OAuth token 交换失败: provider={}, status={}", provider, response.statusCode());
+                try (InputStream ignored = response.body()) {
+                    log.warn("OAuth token 交换失败: provider={}, status={}", provider, response.statusCode());
+                }
                 throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth 授权失败，请重试或检查应用配置");
             }
-            return JsonSupport.fromJson(response.body(), new TypeReference<Map<String, Object>>() {});
+            String responseBody = BoundedHttpResponses.readUtf8(response, 1024 * 1024);
+            return JsonSupport.fromJson(responseBody, new TypeReference<Map<String, Object>>() {});
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "OAuth 请求被中断");

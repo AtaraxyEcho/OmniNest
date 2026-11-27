@@ -3,6 +3,7 @@ package com.omninest.modules.user.service;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.CurrentUserContext;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.security.Roles;
 import com.omninest.common.user.UserAvatarAssetPort;
 import com.omninest.modules.quota.service.StorageQuotaService;
@@ -159,7 +160,7 @@ public class AdminUserService {
     public AuthUserDto createUser(AdminCreateUserRequest request) {
         // 校验与 BCrypt 放在事务外：Strength 12 单次 250-350ms，放进去会整段占住连接。
         UUID actorUserId = currentUserContext.requireCurrentUserId();
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId);
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_USER_MANAGE);
         String username = normalizeUsername(request.username());
         if (authUserRepository.existsByUsername(username)) {
             throw new BusinessException(ErrorCode.CONFLICT, "用户名已存在");
@@ -179,7 +180,7 @@ public class AdminUserService {
             String displayName,
             String email,
             Boolean requirePasswordChange) {
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId());
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId(), Permissions.SYSTEM_USER_MANAGE);
         AuthUser target = authUserRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         adminActorGuard.requireSuperAdminForAdminTarget(actor, target, "修改管理员账户资料");
@@ -207,6 +208,7 @@ public class AdminUserService {
     }
 
     /** 保留旧签名，兼容既有服务调用方。 */
+    @Transactional(rollbackFor = Exception.class)
     public AuthUserDto updateUserProfile(UUID userId, String displayName, String email) {
         return updateUserProfile(userId, displayName, email, null);
     }
@@ -251,7 +253,7 @@ public class AdminUserService {
      * Spring AOP 代理绕过，注解事务不生效，那时「状态已改但会话未吊销」会各自提交。</p>
      */
     private AuthUserDto executeUpdateUserStatus(UUID userId, String rawStatus) {
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId());
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId(), Permissions.SYSTEM_USER_MANAGE);
         AuthUser user = authUserRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         if (AuthUserMapper.roleCodes(user).contains(Roles.SUPER_ADMIN)) {
@@ -288,7 +290,7 @@ public class AdminUserService {
         if (actorUserId.equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "不能通过管理端重置自己的密码");
         }
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId);
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_USER_MANAGE);
         AuthUser target = authUserRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         adminActorGuard.requireSuperAdminForAdminTarget(actor, target, "重置管理员密码");
@@ -329,7 +331,7 @@ public class AdminUserService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void resetTwoFactor(UUID userId) {
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId());
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId(), Permissions.SYSTEM_USER_MANAGE);
         AuthUser user = authUserRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         adminActorGuard.requireSuperAdminForAdminTarget(actor, user, "重置管理员两步验证");
@@ -388,7 +390,7 @@ public class AdminUserService {
      */
     @Transactional(rollbackFor = Exception.class)
     public AuthUserDto updateUserRoles(UUID userId, Set<String> requestedRoles) {
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId());
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId(), Permissions.SYSTEM_USER_MANAGE);
         AuthUser user = authUserRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         if (AuthUserMapper.roleCodes(user).contains(Roles.SUPER_ADMIN)) {

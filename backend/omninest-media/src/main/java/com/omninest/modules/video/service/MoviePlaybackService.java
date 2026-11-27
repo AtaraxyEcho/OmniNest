@@ -298,7 +298,7 @@ public class MoviePlaybackService {
         long progressDur = progress == null ? 0L : progress.getDurationSeconds();
         long duration = Math.max(safeDur, progressDur);
 
-        MediaPlaybackTokenService.IssuedMediaToken mediaToken = mediaPlaybackTokenService.issue(
+        MediaPlaybackTokenService.IssuedMediaToken mediaToken = mediaPlaybackTokenService.issuePreview(
                 requesterUserId,
                 item.getId()
         );

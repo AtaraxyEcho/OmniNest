@@ -26,8 +26,19 @@ public class UserAdminActorVerifier implements AdminActorVerifier, FreshAdminAct
     }
 
     @Override
+    public void requireFreshAdminActor(UUID actorUserId, String requiredPermission) {
+        adminActorGuard.requireFreshAdminActor(actorUserId, requiredPermission);
+    }
+
+    @Override
     public boolean requireFreshAdminAndCheckSuperAdmin(UUID actorUserId) {
         return adminActorGuard.isSuperAdmin(adminActorGuard.requireFreshAdminActor(actorUserId));
+    }
+
+    @Override
+    public boolean requireFreshAdminAndCheckSuperAdmin(UUID actorUserId, String requiredPermission) {
+        return adminActorGuard.isSuperAdmin(
+                adminActorGuard.requireFreshAdminActor(actorUserId, requiredPermission));
     }
 
     @Override

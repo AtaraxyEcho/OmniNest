@@ -7,6 +7,7 @@ import 'package:omninest/core/network/api_client.dart';
 import 'package:omninest/core/network/capability_gate_interceptor.dart';
 import 'package:omninest/features/photos/data/photo_batch_archive_downloader.dart';
 import 'package:omninest/features/photos/data/photo_file_downloader.dart';
+import 'package:omninest/features/photos/data/photo_url_resolver.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_album.dart';
 import 'package:omninest/features/photos/domain/photo_batch_task.dart';
@@ -784,15 +785,14 @@ class PhotoApi {
   // -- 解析辅助函数 --
 
   Map<String, dynamic> parseData(Map<String, dynamic>? body) {
-    final envelope = parseEnvelope(body);
-    final data = envelope['data'];
+    final data = parseEnvelope(body)['data'];
     if (data is! Map<String, dynamic>) {
       throw const AppException(
         code: 'INVALID_RESPONSE',
         message: '照片中心返回格式不正确',
       );
     }
-    return data;
+    return resolvePhotoPayloadUrls(apiClient.dio.options.baseUrl, data);
   }
 
   /// 撤销分享返回的是 `ApiResponse<Integer>` 标量条数，不能走只接受对象的 parseData。
@@ -802,17 +802,17 @@ class PhotoApi {
   }
 
   List<Map<String, dynamic>> parseList(Map<String, dynamic>? body) {
-    final envelope = parseEnvelope(body);
-    final data = envelope['data'];
+    final data = parseEnvelope(body)['data'];
     if (data is! List) {
       throw const AppException(
         code: 'INVALID_RESPONSE',
         message: '照片中心列表返回格式不正确',
       );
     }
+    final baseUrl = apiClient.dio.options.baseUrl;
     return data
         .whereType<Map<String, dynamic>>()
-        .map((entry) => Map<String, dynamic>.from(entry))
+        .map((entry) => resolvePhotoPayloadUrls(baseUrl, entry))
         .toList();
   }
 

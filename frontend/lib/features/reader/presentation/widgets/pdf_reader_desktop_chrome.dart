@@ -77,15 +77,21 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    final isRepeat = event is KeyRepeatEvent;
     final key = event.logicalKey;
     final ctrlOrMeta =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
-    if (ctrlOrMeta && key == LogicalKeyboardKey.keyF) {
+    final altPressed = HardwareKeyboard.instance.isAltPressed;
+    if (ctrlOrMeta &&
+        !altPressed &&
+        !isRepeat &&
+        key == LogicalKeyboardKey.keyF) {
       onTogglePanel(ReaderPanelType.search);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
+      if (isRepeat) return KeyEventResult.handled;
       if (activePanel != null) {
         onClosePanel();
       } else if (!chromeVisible) {
@@ -95,7 +101,11 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
       }
       return KeyEventResult.handled;
     }
-    if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
+    final focusedContext = FocusManager.instance.primaryFocus?.context;
+    final isTextInput =
+        focusedContext?.widget is EditableText ||
+        focusedContext?.findAncestorWidgetOfExactType<EditableText>() != null;
+    if (isTextInput || ctrlOrMeta || altPressed) {
       return KeyEventResult.ignored;
     }
     if (key == LogicalKeyboardKey.arrowLeft ||
@@ -118,6 +128,9 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
         key == LogicalKeyboardKey.numpadSubtract) {
       onZoomOut();
       return KeyEventResult.handled;
+    }
+    if (isRepeat) {
+      return KeyEventResult.ignored;
     }
     if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) {
       onZoomReset();

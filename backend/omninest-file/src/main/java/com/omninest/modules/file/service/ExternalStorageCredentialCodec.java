@@ -94,17 +94,15 @@ public final class ExternalStorageCredentialCodec {
             String existingCredentialsJson,
             String submittedCredentialsJson
     ) {
-        Map<String, Object> existing = parseRequired(existingCredentialsJson);
+        Map<String, Object> existing = normalizeKeys(parseRequired(existingCredentialsJson));
         Map<String, Object> submitted = parseRequired(submittedCredentialsJson);
         Set<String> allowed = allowedFields(provider);
         Map<String, Object> original = new LinkedHashMap<>(existing);
-        for (Map.Entry<String, Object> entry : submitted.entrySet()) {
+        Map<String, Object> normalizedSubmitted = normalizeAllowedSubmitted(allowed, submitted);
+        for (Map.Entry<String, Object> entry : normalizedSubmitted.entrySet()) {
             String field = entry.getKey();
             Object value = entry.getValue();
-            if (!isAllowedField(allowed, field)) {
-                continue;
-            }
-            if (SENSITIVE_FIELDS.contains(field.toLowerCase(Locale.ROOT))
+            if (SENSITIVE_FIELDS.contains(field)
                     && (value == null || value.toString().isBlank())) {
                 continue;
             }
@@ -126,17 +124,44 @@ public final class ExternalStorageCredentialCodec {
     public static String sanitize(String provider, String credentialsJson) {
         Map<String, Object> credentials = parseRequired(credentialsJson);
         Set<String> allowed = allowedFields(provider);
-        Map<String, Object> filtered = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> entry : credentials.entrySet()) {
-            if (isAllowedField(allowed, entry.getKey())) {
-                filtered.put(entry.getKey(), entry.getValue());
-            }
-        }
+        Map<String, Object> filtered = normalizeAllowedSubmitted(allowed, credentials);
         return filtered.isEmpty() ? "{}" : JsonSupport.toJson(filtered);
     }
 
-    private static boolean isAllowedField(Set<String> allowed, String field) {
-        return field != null && allowed.contains(field.toLowerCase(Locale.ROOT));
+    /**
+     * 键名统一转小写并拒绝大小写冲突的重复键：避免提交 URL/Endpoint 绕过下游大小写敏感的 SSRF 守卫。
+     */
+    private static Map<String, Object> normalizeAllowedSubmitted(
+            Set<String> allowed,
+            Map<String, Object> submitted
+    ) {
+        Map<String, Object> normalized = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : submitted.entrySet()) {
+            String rawKey = entry.getKey();
+            if (rawKey == null) {
+                continue;
+            }
+            String canonicalKey = rawKey.toLowerCase(Locale.ROOT);
+            if (!allowed.contains(canonicalKey)) {
+                continue;
+            }
+            if (normalized.containsKey(canonicalKey)) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR, "外部存储凭据包含大小写重复字段: " + canonicalKey);
+            }
+            normalized.put(canonicalKey, entry.getValue());
+        }
+        return normalized;
+    }
+
+    private static Map<String, Object> normalizeKeys(Map<String, Object> source) {
+        Map<String, Object> normalized = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : source.entrySet()) {
+            if (entry.getKey() == null) {
+                continue;
+            }
+            normalized.put(entry.getKey().toLowerCase(Locale.ROOT), entry.getValue());
+        }
+        return normalized;
     }
 
     private static Set<String> allowedFields(String provider) {

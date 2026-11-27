@@ -279,7 +279,7 @@ class TaskQueryServiceTest {
             dlqTask.setRoutingKey(QueueNames.PHOTO_BATCH_ROUTING_KEY);
             dlqTask.setPayload("{\"taskId\":\"" + taskId + "\","
                     + "\"ownerUserId\":\"10000000-0000-0000-0000-000000000001\"}");
-            when(taskRecordRepository.findById(taskId)).thenReturn(Optional.of(dlqTask));
+            when(taskRecordRepository.findByIdForUpdate(taskId)).thenReturn(Optional.of(dlqTask));
 
             // Act
             taskQueryService.retryDlqEntry(taskId);
@@ -306,7 +306,7 @@ class TaskQueryServiceTest {
             UUID taskId = UUID.randomUUID();
             TaskRecord dlqTask = createTaskRecord(TaskStatus.DLQ.getValue());
             dlqTask.setId(taskId);
-            when(taskRecordRepository.findById(taskId)).thenReturn(Optional.of(dlqTask));
+            when(taskRecordRepository.findByIdForUpdate(taskId)).thenReturn(Optional.of(dlqTask));
 
             // Act & Assert
             assertThatThrownBy(() -> taskQueryService.retryDlqEntry(taskId))
@@ -319,7 +319,7 @@ class TaskQueryServiceTest {
         void retryDlqEntry_taskNotFound_throwsException() {
             // Arrange
             UUID taskId = UUID.randomUUID();
-            when(taskRecordRepository.findById(taskId)).thenReturn(Optional.empty());
+            when(taskRecordRepository.findByIdForUpdate(taskId)).thenReturn(Optional.empty());
 
             // Act & Assert
             assertThatThrownBy(() -> taskQueryService.retryDlqEntry(taskId))
@@ -337,7 +337,7 @@ class TaskQueryServiceTest {
             UUID taskId = UUID.randomUUID();
             TaskRecord queuedTask = createTaskRecord("QUEUED");
             queuedTask.setId(taskId);
-            when(taskRecordRepository.findById(taskId)).thenReturn(Optional.of(queuedTask));
+            when(taskRecordRepository.findByIdForUpdate(taskId)).thenReturn(Optional.of(queuedTask));
 
             // Act & Assert
             assertThatThrownBy(() -> taskQueryService.retryDlqEntry(taskId))
@@ -359,7 +359,7 @@ class TaskQueryServiceTest {
             UUID taskId = UUID.randomUUID();
             TaskRecord task = createTaskRecord("FAILED");
             task.setId(taskId);
-            when(taskRecordRepository.findById(taskId)).thenReturn(Optional.of(task));
+            when(taskRecordRepository.findByIdForUpdate(taskId)).thenReturn(Optional.of(task));
 
             UUID otherUser = UUID.fromString("10000000-0000-0000-0000-000000000002");
             assertThatThrownBy(() -> taskQueryService.retryOwned(otherUser, taskId))
@@ -377,7 +377,7 @@ class TaskQueryServiceTest {
             UUID taskId = UUID.randomUUID();
             TaskRecord task = createTaskRecord("DLQ");
             task.setId(taskId);
-            when(taskRecordRepository.findById(taskId)).thenReturn(Optional.of(task));
+            when(taskRecordRepository.findByIdForUpdate(taskId)).thenReturn(Optional.of(task));
 
             assertThatThrownBy(() -> taskQueryService.retryOwned(OWNER_ID, taskId))
                     .isInstanceOf(BusinessException.class)
@@ -399,7 +399,7 @@ class TaskQueryServiceTest {
             task.setNextRetryAt(Instant.now());
             task.setCompletedAt(Instant.now());
             task.setRoutingKey(QueueNames.THUMBNAIL_ROUTING_KEY);
-            when(taskRecordRepository.findById(taskId)).thenReturn(Optional.of(task));
+            when(taskRecordRepository.findByIdForUpdate(taskId)).thenReturn(Optional.of(task));
             TaskDispatch dispatch = new TaskDispatch();
             dispatch.setRoutingKey(QueueNames.THUMBNAIL_ROUTING_KEY);
             dispatch.setPayload("{\"fileNodeId\":\"30000000-0000-0000-0000-000000000001\"}");
@@ -427,7 +427,7 @@ class TaskQueryServiceTest {
                         BusinessException bex = (BusinessException) ex;
                         assertThat(bex.errorCode()).isEqualTo(ErrorCode.RATE_LIMITED);
                     });
-            verify(taskRecordRepository, never()).findById(any());
+            verify(taskRecordRepository, never()).findByIdForUpdate(any());
             verify(taskDispatchService, never()).enqueue(any(), any(), any(), any());
         }
     }

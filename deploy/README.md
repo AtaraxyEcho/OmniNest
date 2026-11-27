@@ -139,8 +139,8 @@ UPDATE omni.config_entries SET config_value = 'false' WHERE config_key = 'clamav
 处理，上传会因“ClamAV 安全扫描不可用”被拒绝。
 
 **4C4G 建议内存边界（约，Spring Boot 4 + Hibernate 7 实测）**：Postgres 768M、
-API/Worker 各 768M（堆 ≤320M，**不要设置 MaxMetaspaceSize**）、Scheduler 512M
-（堆 ≤192M）、Rabbit/MinIO 各约 320M、Redis ≤192M、其余辅件合计约 400M。
+API/Worker 各 768M（堆 ≤384M，**不要设置 MaxMetaspaceSize**）、Scheduler 512M
+（堆 ≤256M）、Rabbit/MinIO 各约 320M、Redis ≤192M、Nginx/Certbot 各 ≤128M、其余辅件合计约 400M。
 不要同时开启 ClamAV（约 1.5G）或图像分析侧车（lightweight 约 200M，RAM++ 需 2.5G+）。
 
 **首次启动建议串行**：先 `docker compose up -d backend-api`，待
@@ -149,7 +149,18 @@ API/Worker 各 768M（堆 ≤320M，**不要设置 MaxMetaspaceSize**）、Sched
 `MaxMetaspaceSize`（Boot4 启动期 Metaspace 峰值明显高于 Boot3）。
 
 **单实例覆盖**见下文「4C4G 单实例」：只起 API + 内嵌 worker 时，API 建议
-`mem_limit` 约 896m、堆 ≤384m；仍不要设置过小的 `MaxMetaspaceSize`。
+`mem_limit` 约 1024m、堆 ≤512m；仍不要设置过小的 `MaxMetaspaceSize`。
+
+**存量集群升级至固定 UID/GID `10001:10001` 必做**：新镜像已将 `backend-*` 与 `rclone`
+统一为非 root `10001:10001`。既有存量部署升级前需停服并运行一次属主迁移脚本，否则旧卷归属
+会触发 `Permission denied`：
+
+```bash
+cd deploy/prod
+docker compose down
+sh scripts/migrate-volume-uid.sh
+docker compose up -d
+```
 
 Photos 图像分析侧车使用 CPU 推理，无需 GPU；仅在 `COMPOSE_PROFILES=photo-ai`
 时启动。RapidOCR 模型随镜像内置，视觉档的 `mobileclip2_s0_vision_fp32.onnx` 与
@@ -255,7 +266,7 @@ VM 实测（仅 OmniNest、关闭 ClamAV）：三角色 available 约 1.2Gi；�
    docker compose build
    ```
 
-2. **转运到目标机**。`scripts/ship-images.sh` 打包三个自建镜像经
+2. **转运到目标机**。`scripts/ship-images.sh` 打包四个自建镜像（`backend`、`nginx`、`netease-music-api`、`rclone`）经
    `docker save | gzip | ssh docker load` 注入；目标机已有相同镜像时幂等（层复用，
    秒级完成）。镜像加速源对 MinIO 的部分 RELEASE 标签返回 403 时加 `--minio` 一并转运：
 
@@ -266,7 +277,7 @@ VM 实测（仅 OmniNest、关闭 ClamAV）：三角色 available 约 1.2Gi；�
    ```
 
 3. **目标机只需从镜像加速源拉基础镜像**（postgres / redis / rabbitmq / minio /
-   ffmpeg / rclone / certbot），并在 `deploy/prod` 目标机侧执行 `up -d`。
+   certbot），并在 `deploy/prod` 目标机侧执行 `up -d`。
    目标机 Docker 需配置 `registry-mirrors`（daemon.json）。
 
 **项目名隔离**：同一台主机复用过 OmniNest 部署时，旧项目会残留 `omninest_*` 数据卷和

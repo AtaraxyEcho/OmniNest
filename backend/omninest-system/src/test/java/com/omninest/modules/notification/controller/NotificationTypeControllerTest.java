@@ -13,6 +13,7 @@ import com.omninest.modules.notification.domain.NotificationType;
 import com.omninest.modules.notification.repository.NotificationTypeRepository;
 import com.omninest.modules.notification.service.NotificationTypeService;
 import com.omninest.common.security.FreshAdminActorVerifier;
+import com.omninest.common.security.Permissions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -82,7 +83,7 @@ class NotificationTypeControllerTest {
         assertThat(response.getData().color()).isEqualTo("#FFFFFF");
         assertThat(response.getData().sortOrder()).isEqualTo(10);
         assertThat(response.getData().enabled()).isFalse();
-        verify(adminActorGuard).requireFreshAdminActor(actorUserId);
+        verify(adminActorGuard).requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         verify(adminAuditRecorder).recordWithMetadata(
                 eq(actorUserId),
                 eq("ADMIN_NOTIFICATION_TYPE_UPDATE"),

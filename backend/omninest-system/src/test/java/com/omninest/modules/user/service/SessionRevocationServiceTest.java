@@ -68,6 +68,29 @@ class SessionRevocationServiceTest {
     }
 
     @Test
+    void negativeCutoffCachePreventsDatabaseLookupForNormalUsers() {
+        UUID userId = UUID.randomUUID();
+        Instant issuedAt = Instant.parse("2026-11-02T10:00:00Z");
+        Mockito.when(cache.lookupAccessTokenCutoff(userId))
+                .thenReturn(SessionRevocationCache.CutoffLookup.none());
+
+        Assertions.assertThat(service.isTokenStale(userId, issuedAt)).isFalse();
+        Mockito.verifyNoInteractions(authUserRepository);
+    }
+
+    @Test
+    void missingDatabaseCutoffWritesNegativeCacheSentinel() {
+        UUID userId = UUID.randomUUID();
+        Instant issuedAt = Instant.parse("2026-11-02T10:00:00Z");
+        Mockito.when(cache.lookupAccessTokenCutoff(userId))
+                .thenReturn(SessionRevocationCache.CutoffLookup.miss());
+        Mockito.when(authUserRepository.findAccessCutoffAt(userId)).thenReturn(Optional.empty());
+
+        Assertions.assertThat(service.isTokenStale(userId, issuedAt)).isFalse();
+        Mockito.verify(cache).markNoAccessTokenCutoff(userId, Duration.ofMinutes(1));
+    }
+
+    @Test
     void invalidateAccessTokensWritesDatabaseAndCache() {
         UUID userId = UUID.randomUUID();
         Instant cutoff = Instant.now();

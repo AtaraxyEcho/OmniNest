@@ -194,11 +194,16 @@ class AuthClient {
       throw const AppException(code: 'EMPTY_RESPONSE', message: '服务端没有返回认证结果');
     }
     final code = body['code'];
+    final errorName = body['errorName']?.toString();
     final message = body['message']?.toString() ?? '认证失败';
     if (code != 200) {
       throw AppException(
-        code: code?.toString() ?? 'AUTH_ERROR',
+        code: errorName ?? code?.toString() ?? 'AUTH_ERROR',
         message: message,
+        details: {
+          if (errorName != null) 'errorName': errorName,
+          if (code != null) 'code': code.toString(),
+        },
       );
     }
     final data = body['data'];

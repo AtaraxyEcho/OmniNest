@@ -2,6 +2,7 @@ package com.omninest.modules.user.service;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.security.Roles;
 import com.omninest.modules.user.domain.AuthUser;
 import com.omninest.modules.user.domain.UserStatus;
@@ -27,23 +28,64 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class AdminActorGuard {
 
+    /** 仅包含写/管理类权限：只读权限（system:user:read / system:config:read）不得通过写侧操作者校验。 */
+    private static final Set<String> ADMIN_MANAGE_PERMISSIONS = Set.of(
+            Permissions.SYSTEM_USER_MANAGE,
+            Permissions.SYSTEM_CONFIG_MANAGE,
+            Permissions.TASK_ADMIN,
+            Permissions.PHOTO_ADMIN,
+            Permissions.MEDIA_LIBRARY_MANAGE
+    );
+
     private final AuthUserRepository authUserRepository;
 
     /**
-     * 读取操作者当前角色与权限，校验其仍具备管理台身份。
+     * 读取操作者当前角色与权限，校验其仍具备管理台身份或管理类权限。
      *
      * @param actorUserId 操作者用户标识
      * @return 已加载角色与权限的用户实体
      */
     public AuthUser requireFreshAdminActor(UUID actorUserId) {
+        AuthUser actor = requireActiveActor(actorUserId);
+        Set<String> roleCodes = AuthUserMapper.roleCodes(actor);
+        if (roleCodes.contains(Roles.SUPER_ADMIN) || roleCodes.contains(Roles.ADMIN)) {
+            return actor;
+        }
+        Set<String> permissionCodes = AuthUserMapper.permissionCodes(actor);
+        boolean hasAdminPermission = permissionCodes.stream().anyMatch(ADMIN_MANAGE_PERMISSIONS::contains);
+        if (!hasAdminPermission) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "操作者已失去管理权限");
+        }
+        return actor;
+    }
+
+    /**
+     * 读取操作者当前角色与权限，校验其具备指定管理权限（超级管理员直接放行）。
+     *
+     * @param actorUserId 操作者用户标识
+     * @param requiredPermission 所需权限编码
+     * @return 已加载角色与权限的用户实体
+     */
+    public AuthUser requireFreshAdminActor(UUID actorUserId, String requiredPermission) {
+        AuthUser actor = requireActiveActor(actorUserId);
+        Set<String> roleCodes = AuthUserMapper.roleCodes(actor);
+        if (roleCodes.contains(Roles.SUPER_ADMIN)) {
+            return actor;
+        }
+        if (requiredPermission == null || requiredPermission.isBlank()) {
+            return requireFreshAdminActor(actorUserId);
+        }
+        if (!AuthUserMapper.permissionCodes(actor).contains(requiredPermission)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "操作者已失去管理权限");
+        }
+        return actor;
+    }
+
+    private AuthUser requireActiveActor(UUID actorUserId) {
         AuthUser actor = authUserRepository.findWithRolesAndPermissionsById(actorUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "操作者不存在"));
         if (!UserStatus.ACTIVE.getValue().equals(actor.getStatus())) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "操作者不可用");
-        }
-        Set<String> roleCodes = AuthUserMapper.roleCodes(actor);
-        if (!roleCodes.contains(Roles.SUPER_ADMIN) && !roleCodes.contains(Roles.ADMIN)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "操作者已失去管理权限");
         }
         return actor;
     }
@@ -103,7 +145,7 @@ public class AdminActorGuard {
         if (actorUserId.equals(targetUserId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "不能修改自己的存储配额");
         }
-        AuthUser actor = requireFreshAdminActor(actorUserId);
+        AuthUser actor = requireFreshAdminActor(actorUserId, Permissions.SYSTEM_USER_MANAGE);
         if (isSuperAdmin(actor)) {
             return;
         }

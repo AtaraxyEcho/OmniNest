@@ -449,7 +449,7 @@ def _consume_nonce(nonce: str) -> None:
             len(nonce) if nonce else 0,
         )
         raise HTTPException(status_code=401, detail="Unauthorized")
-    now = time.time()
+    now = time.monotonic()
     with _nonce_lock:
         # 均摊 O(1)：从队首弹出所有已过期条目，正常流量下几乎每次只需看一个。
         while _seen_nonces:
@@ -565,18 +565,18 @@ def _decode_single_pass_bgr(raw_bytes: bytes) -> np.ndarray:
                 or width * height > MAX_IMAGE_PIXELS
             ):
                 raise HTTPException(status_code=413, detail="Image dimensions exceed limit")
-            # JPEG 可先按目标尺寸解码；其余格式由 thumbnail 在解码后缩小。
-            # 两者都不放大，小图保持原尺寸，避免无谓插值。
+            # JPEG 可先按目标尺寸解码；其余格式先通过 thumbnail 原地缩放后再做 EXIF 转正，
+            # 避免 100MP PNG/WebP 先在全尺寸下分配转正副本，降低峰值内存占用。
             raw_image.draft("RGB", (DECODE_MAX_SIDE, DECODE_MAX_SIDE))
+            if raw_image.width > DECODE_MAX_SIDE or raw_image.height > DECODE_MAX_SIDE:
+                raw_image.thumbnail(
+                    (DECODE_MAX_SIDE, DECODE_MAX_SIDE),
+                    Image.Resampling.LANCZOS,
+                )
             # 手机竖拍照片以横置传感器像素存储，靠 EXIF Orientation 标记显示方向；
             # 不校正会让 OCR 与视觉模型拿到旋转后的构图。
             decoded = ImageOps.exif_transpose(raw_image)
             try:
-                if decoded.width > DECODE_MAX_SIDE or decoded.height > DECODE_MAX_SIDE:
-                    decoded.thumbnail(
-                        (DECODE_MAX_SIDE, DECODE_MAX_SIDE),
-                        Image.Resampling.LANCZOS,
-                    )
                 rgb = decoded.convert("RGB")
                 try:
                     return cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
@@ -636,18 +636,16 @@ def _preprocess_mobileclip_256(
     image_mean: np.ndarray,
     image_std: np.ndarray,
 ) -> np.ndarray:
-    """保持宽高比将短边缩放至 256，再执行 256x256 中心裁剪。"""
+    """先按短边居中裁为正方形再缩放至 256x256，防止 2048x1 等极端宽高比图在 resize 阶段分配数百 MB 内存。"""
     height, width = bgr.shape[:2]
-    scale = 256.0 / float(min(height, width))
-    new_width = max(256, int(round(width * scale)))
-    new_height = max(256, int(round(height * scale)))
+    short_side = min(height, width)
+    top = (height - short_side) // 2
+    left = (width - short_side) // 2
+    square = bgr[top : top + short_side, left : left + short_side]
     # 导出的 open_clip 预处理链用 antialias 双线性缩小；cv2 的 INTER_AREA 是等价降采样，
     # INTER_LINEAR 只在放大时使用。
-    interpolation = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LINEAR
-    resized = cv2.resize(bgr, (new_width, new_height), interpolation=interpolation)
-    top = (new_height - 256) // 2
-    left = (new_width - 256) // 2
-    cropped = resized[top : top + 256, left : left + 256]
+    interpolation = cv2.INTER_AREA if short_side > 256 else cv2.INTER_LINEAR
+    cropped = cv2.resize(square, (256, 256), interpolation=interpolation)
     rgb = cv2.cvtColor(cropped, cv2.COLOR_BGR2RGB)
     normalized = (rgb.astype(np.float32) / 255.0 - image_mean) / image_std
     return np.transpose(normalized, (2, 0, 1))[np.newaxis, ...]
@@ -744,8 +742,7 @@ def _run_ram_plus_inference(
             policy_scores[mapped] = (confidence, "ram-plus-onnx")
 
 
-def _analyze_content_sync(contents: bytes, hint: str, skip_ocr: bool) -> ContentAnalysis:
-    bgr = _decode_single_pass_bgr(contents)
+def _analyze_bgr_sync(bgr: np.ndarray, hint: str, skip_ocr: bool) -> ContentAnalysis:
     height, width = bgr.shape[:2]
     aspect = max(width, height) / float(max(1, min(width, height)))
 
@@ -803,6 +800,44 @@ def _analyze_content_sync(contents: bytes, hint: str, skip_ocr: bool) -> Content
     )
 
 
+def _analyze_content_sync(contents: bytes, hint: str, skip_ocr: bool) -> ContentAnalysis:
+    bgr = _decode_single_pass_bgr(contents)
+    del contents
+    return _analyze_bgr_sync(bgr, hint, skip_ocr)
+
+
+def _analyze_content_sync_with_release(
+    payload: List[bytes],
+    hint: str,
+    skip_ocr: bool,
+    loop: asyncio.AbstractEventLoop,
+    cancel_event: Optional[threading.Event] = None,
+) -> Optional[ContentAnalysis]:
+    """在工作线程完成推理后再释放并发槽，避免客户端提前断连导致槽位早释或排队取消漏释。"""
+    try:
+        raw_bytes = payload.pop()
+        if cancel_event is not None and cancel_event.is_set():
+            del raw_bytes
+            return None
+        bgr = _decode_single_pass_bgr(raw_bytes)
+        # 解码后立即丢弃原始上传字节（最大 64MB），减少 OCR/ONNX 推理期间的内存峰值。
+        del raw_bytes
+        if cancel_event is not None and cancel_event.is_set():
+            return None
+        return _analyze_bgr_sync(bgr, hint, skip_ocr)
+    finally:
+        try:
+            loop.call_soon_threadsafe(inference_slots.release)
+        except RuntimeError:
+            pass
+
+
+def _consume_future_exception(future: asyncio.Future) -> None:
+    """消费已屏蔽后台 Future 的异常，避免客户端断开后触发未检索异常告警。"""
+    if not future.cancelled():
+        future.exception()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # 配置遗漏必须在容器启动阶段暴露：否则健康检查通过，首批 AI 任务才逐请求 503。
@@ -833,7 +868,14 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(model_manager.shutdown)
 
 
-app = FastAPI(title="OmniNest Image Analysis Sidecar", version="6.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="OmniNest Image Analysis Sidecar",
+    version="6.0.0",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 
 # 多部分表单在进入路由函数前就会被 Starlette 解析：并发槽必须包住整个请求，
@@ -883,10 +925,17 @@ async def guard_analysis_uploads(request: Request, call_next):
             content={"detail": "Vision sidecar inference slots busy"},
             headers={"Retry-After": "5"},
         )
+    request_state = getattr(request, "state", None)
+    if request_state is not None:
+        request_state.inference_slot_handed_off = False
+        request_state.inference_slot_loop = asyncio.get_running_loop()
     try:
         return await call_next(request)
     finally:
-        inference_slots.release()
+        if request_state is None or not getattr(
+            request_state, "inference_slot_handed_off", False
+        ):
+            inference_slots.release()
 
 
 @app.get("/health")
@@ -914,11 +963,42 @@ async def ready():
     dependencies=[Depends(_require_sidecar_auth)],
 )
 async def analyze_content(
+    request: Request,
     image: UploadFile = File(...),
     hint: str = Query(default="AUTO", description="AUTO | TEXT_GRAPHIC | NATURAL_PHOTO"),
     skip_ocr: bool = Query(default=False, alias="skipOcr", description="OCR 版本未变时跳过重复识别"),
 ):
     # 并发槽由 guard_analysis_uploads 中间件持有：请求体解析发生在槽位内，
     # 排队请求不会在槽外先把最多 64MB 原图读进内存或落盘。
-    contents = await _read_image_bytes(image)
+    try:
+        contents = await _read_image_bytes(image)
+    finally:
+        close_fn = getattr(image, "close", None)
+        if close_fn is not None:
+            await close_fn()
+    request_state = getattr(request, "state", None)
+    loop = getattr(request_state, "inference_slot_loop", None)
+    if request_state is not None and loop is not None:
+        payload = [contents]
+        del contents
+        cancel_event = threading.Event()
+        future = loop.run_in_executor(
+            None,
+            _analyze_content_sync_with_release,
+            payload,
+            hint.upper(),
+            skip_ocr,
+            loop,
+            cancel_event,
+        )
+        del payload
+        future.add_done_callback(_consume_future_exception)
+        request_state.inference_slot_handed_off = True
+        try:
+            # 用 asyncio.shield 避免排队中的 concurrent.futures.Future 被直接取消而跳过 finally 释放信号量；
+            # 同时通过 cancel_event 通知工作线程入场后立即短路跳过解码/推理并归还槽位。
+            return await asyncio.shield(future)
+        except asyncio.CancelledError:
+            cancel_event.set()
+            raise
     return await to_thread(_analyze_content_sync, contents, hint.upper(), skip_ocr)

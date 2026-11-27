@@ -2,14 +2,16 @@ package com.omninest.modules.notification.service;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.SafeUrlValidator;
 import com.omninest.modules.notification.config.NotificationEmailRuntimeConfig;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -26,10 +28,23 @@ import org.springframework.stereotype.Service;
  * @author OmniNest
  */
 @Service
-@RequiredArgsConstructor
 public class NotificationEmailSender {
 
     private final NotificationEmailRuntimeConfig runtimeConfig;
+    private final SafeUrlValidator safeUrlValidator;
+
+    public NotificationEmailSender(NotificationEmailRuntimeConfig runtimeConfig) {
+        this(runtimeConfig, null);
+    }
+
+    @Autowired
+    public NotificationEmailSender(
+            NotificationEmailRuntimeConfig runtimeConfig,
+            SafeUrlValidator safeUrlValidator
+    ) {
+        this.runtimeConfig = runtimeConfig;
+        this.safeUrlValidator = safeUrlValidator;
+    }
 
     /**
      * 发送一封邮件。
@@ -127,11 +142,20 @@ public class NotificationEmailSender {
      * @return 已填入连接参数的传输实例
      */
     JavaMailSenderImpl buildTransport() {
+        String host = runtimeConfig.host();
+        int port = runtimeConfig.port();
+        if (safeUrlValidator != null && host != null && !host.isBlank()) {
+            String normalizedHost = host.trim();
+            String authorityHost = normalizedHost.contains(":") && !normalizedHost.startsWith("[")
+                    ? "[" + normalizedHost + "]"
+                    : normalizedHost;
+            safeUrlValidator.requireSelfHostedSafeHost(URI.create("smtp://" + authorityHost + ":" + port));
+        }
         String username = runtimeConfig.username();
         int timeout = runtimeConfig.timeoutMillis();
         JavaMailSenderImpl transport = new JavaMailSenderImpl();
-        transport.setHost(runtimeConfig.host());
-        transport.setPort(runtimeConfig.port());
+        transport.setHost(host);
+        transport.setPort(port);
         if (!username.isBlank()) {
             transport.setUsername(username);
             transport.setPassword(runtimeConfig.password());
@@ -154,7 +178,11 @@ public class NotificationEmailSender {
         }
         String trustHosts = runtimeConfig.trustHosts();
         if (!trustHosts.isBlank()) {
-            properties.put("mail.smtp.ssl.trust", trustHosts);
+            // Jakarta Mail 按空白符分割 mail.smtp.ssl.trust，配置中心使用逗号拼接，必须转为空格。
+            String normalizedTrustHosts = trustHosts.replace(',', ' ').trim().replaceAll("\\s+", " ");
+            if (!normalizedTrustHosts.isEmpty()) {
+                properties.put("mail.smtp.ssl.trust", normalizedTrustHosts);
+            }
         }
         return transport;
     }

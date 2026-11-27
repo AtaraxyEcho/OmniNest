@@ -70,7 +70,7 @@ public class NotificationTypeController {
             @RequestBody @Valid UpdateTypeRequest request
     ) {
         UUID actorUserId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         NotificationTypeDto result = notificationTypeService.update(
                 id,
                 request.label(),

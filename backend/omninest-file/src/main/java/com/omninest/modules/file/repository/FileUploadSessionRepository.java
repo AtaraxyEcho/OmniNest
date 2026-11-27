@@ -123,4 +123,18 @@ public interface FileUploadSessionRepository extends JpaRepository<FileUploadSes
 
     Optional<FileUploadSession> findByIngressItemId(UUID ingressItemId);
 
+    /**
+     * 按会话主键加悲观写锁，串行化晋升、拒绝与取消之间的状态迁移。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT session FROM FileUploadSession session WHERE session.id = :id")
+    Optional<FileUploadSession> findForUpdateById(@Param("id") UUID id);
+
+    /**
+     * 按入库记录标识加悲观写锁，供扫描失败终态结算使用。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT session FROM FileUploadSession session WHERE session.ingressItemId = :ingressItemId")
+    Optional<FileUploadSession> findForUpdateByIngressItemId(@Param("ingressItemId") UUID ingressItemId);
+
 }

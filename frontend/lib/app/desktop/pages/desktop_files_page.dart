@@ -47,6 +47,7 @@ import 'package:omninest/platform/file_pick.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
 part 'desktop_files_actions.dart';
+part 'desktop_files_batch_actions.dart';
 part 'desktop_files_dialogs.dart';
 part 'desktop_files_rail.dart';
 part 'desktop_files_rail_tree.dart';

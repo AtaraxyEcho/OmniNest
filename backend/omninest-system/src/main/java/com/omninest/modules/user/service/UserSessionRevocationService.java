@@ -40,17 +40,24 @@ public class UserSessionRevocationService {
         if (userIds == null || userIds.isEmpty()) {
             return;
         }
-        List<AuthActiveSession> sessions = activeSessionRepository.findByUserIdInAndRevokedAtIsNull(userIds);
-        if (sessions.isEmpty()) {
-            return;
+        List<UUID> targetUserIds = List.copyOf(userIds);
+        Instant cutoff = Instant.now();
+        List<AuthActiveSession> sessions = activeSessionRepository.findByUserIdInAndRevokedAtIsNull(targetUserIds);
+        Map<UUID, List<UUID>> sessionsByUser = Map.of();
+        if (!sessions.isEmpty()) {
+            activeSessionRepository.revokeByUserIdIn(targetUserIds, reason);
+            sessionsByUser = sessions.stream().collect(Collectors.groupingBy(
+                    AuthActiveSession::getUserId,
+                    Collectors.mapping(AuthActiveSession::getId, Collectors.toList())
+            ));
+            sessionsByUser.forEach(sessionRevocationService::recordRevocations);
         }
-        activeSessionRepository.revokeByUserIdIn(userIds, reason);
-        Map<UUID, List<UUID>> sessionsByUser = sessions.stream().collect(Collectors.groupingBy(
-                AuthActiveSession::getUserId,
-                Collectors.mapping(AuthActiveSession::getId, Collectors.toList())
-        ));
-        sessionsByUser.forEach(sessionRevocationService::recordRevocations);
-        registerAfterCommit(sessionsByUser);
+        // 即便当前无活跃会话，也要推进 access_cutoff_at，使重置密码/强制改密/重置 2FA 之前预签发的
+        // 5 分钟登录挑战令牌（2fa / password_change）与访问令牌同步失效。
+        registerAfterCommit(
+                sessionsByUser,
+                () -> targetUserIds.forEach(
+                        uid -> sessionRevocationService.invalidateAccessTokensBefore(uid, cutoff)));
     }
 
     /**

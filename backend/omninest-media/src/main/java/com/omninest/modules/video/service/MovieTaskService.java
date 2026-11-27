@@ -14,6 +14,7 @@ import com.omninest.modules.video.domain.MediaVideoItem;
 import com.omninest.modules.video.dto.MovieDtos.MovieScanRequest;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.task.service.TaskDispatchService;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.video.dto.MovieDtos.MovieTaskDto;
 import com.omninest.modules.video.dto.MovieDtos.ScrapeTaskDto;
 import com.omninest.modules.video.event.MediaLibraryScanRequestedEvent;
@@ -28,8 +29,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,7 +41,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MovieTaskService {
     private static final String MEDIA_SCAN = "MEDIA_SCAN";
     private static final String VIDEO_TRANSCODE = "VIDEO_TRANSCODE";
@@ -83,6 +83,53 @@ public class MovieTaskService {
     private final MovieScrapeService scrapeService;
     private final TaskDispatchService taskDispatchService;
     private final MediaRuntimeConfigService mediaRuntimeConfigService;
+    private final TaskHeartbeatRunner taskHeartbeatRunner;
+
+    public MovieTaskService(
+            TaskRecordService taskRecordService,
+            MediaVideoItemRepository videoItemRepository,
+            MediaContentAccessService mediaContentAccessService,
+            FileMetadataQueryService fileMetadataQueryService,
+            SimpleFileNameParser fileNameParser,
+            MovieScrapeService scrapeService,
+            TaskDispatchService taskDispatchService,
+            MediaRuntimeConfigService mediaRuntimeConfigService
+    ) {
+        this(
+                taskRecordService,
+                videoItemRepository,
+                mediaContentAccessService,
+                fileMetadataQueryService,
+                fileNameParser,
+                scrapeService,
+                taskDispatchService,
+                mediaRuntimeConfigService,
+                null
+        );
+    }
+
+    @Autowired
+    public MovieTaskService(
+            TaskRecordService taskRecordService,
+            MediaVideoItemRepository videoItemRepository,
+            MediaContentAccessService mediaContentAccessService,
+            FileMetadataQueryService fileMetadataQueryService,
+            SimpleFileNameParser fileNameParser,
+            MovieScrapeService scrapeService,
+            TaskDispatchService taskDispatchService,
+            MediaRuntimeConfigService mediaRuntimeConfigService,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this.taskRecordService = taskRecordService;
+        this.videoItemRepository = videoItemRepository;
+        this.mediaContentAccessService = mediaContentAccessService;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.fileNameParser = fileNameParser;
+        this.scrapeService = scrapeService;
+        this.taskDispatchService = taskDispatchService;
+        this.mediaRuntimeConfigService = mediaRuntimeConfigService;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+    }
 
     @Transactional(readOnly = true)
     public List<MovieTaskDto> list(UUID ownerUserId, String taskType) {
@@ -240,19 +287,23 @@ public class MovieTaskService {
         if (!claimScanTask(event.taskId())) {
             return;
         }
-        if (taskRecordService.isCancelled(event.taskId())) {
-            taskRecordService.markCancelled(event.taskId());
-            log.info("媒体库扫描任务已取消: taskId={}", event.taskId());
-            return;
+        try (TaskHeartbeatRunner.Heartbeat ignored = taskHeartbeatRunner == null
+                ? null
+                : taskHeartbeatRunner.start(event.taskId())) {
+            if (taskRecordService.isCancelled(event.taskId())) {
+                taskRecordService.markCancelled(event.taskId());
+                log.info("媒体库扫描任务已取消: taskId={}", event.taskId());
+                return;
+            }
+            MovieScanRequest request = new MovieScanRequest(event.rootFolderId(), event.incremental());
+            ScanResult result = scan(event.taskId(), event.ownerUserId(), request);
+            if (taskRecordService.isCancelled(event.taskId())) {
+                taskRecordService.markCancelled(event.taskId());
+                log.info("媒体库扫描任务在执行期间被取消: taskId={}", event.taskId());
+                return;
+            }
+            taskRecordService.markCompleted(event.taskId(), result.toMap());
         }
-        MovieScanRequest request = new MovieScanRequest(event.rootFolderId(), event.incremental());
-        ScanResult result = scan(event.taskId(), event.ownerUserId(), request);
-        if (taskRecordService.isCancelled(event.taskId())) {
-            taskRecordService.markCancelled(event.taskId());
-            log.info("媒体库扫描任务在执行期间被取消: taskId={}", event.taskId());
-            return;
-        }
-        taskRecordService.markCompleted(event.taskId(), result.toMap());
     }
 
     private boolean claimScanTask(UUID taskId) {

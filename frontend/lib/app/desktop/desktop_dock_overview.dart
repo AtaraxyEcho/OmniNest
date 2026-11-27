@@ -51,24 +51,37 @@ class _FilesContextOverview extends ConsumerWidget {
     WidgetRef ref,
     FileBrowserState state,
   ) async {
-    final files = await FilePick.openMultipleFiles();
-    if (files.isEmpty || !context.mounted) {
-      return;
+    try {
+      final files = await FilePick.openMultipleFiles();
+      if (files.isEmpty || !context.mounted) {
+        return;
+      }
+      final result = await ref
+          .read(fileBrowserControllerProvider.notifier)
+          .uploadFiles(files, target: UploadTarget.of(state));
+      if (!context.mounted) {
+        return;
+      }
+      final l10n = AppLocalizations.of(context);
+      showDesktopToast(
+        context,
+        l10n.desktopFilesUploadDone(result.completed, result.total),
+        kind:
+            result.failed > 0
+                ? DesktopToastKind.warn
+                : DesktopToastKind.success,
+        icon: result.failed > 0 ? DesktopIcons.info : DesktopIcons.upload,
+      );
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      final l10n = AppLocalizations.of(context);
+      showDesktopToast(
+        context,
+        errorReason(error, l10n),
+        kind: DesktopToastKind.error,
+        icon: DesktopIcons.close,
+      );
     }
-    final result = await ref
-        .read(fileBrowserControllerProvider.notifier)
-        .uploadFiles(files, target: UploadTarget.of(state));
-    if (!context.mounted) {
-      return;
-    }
-    final l10n = AppLocalizations.of(context);
-    showDesktopToast(
-      context,
-      l10n.desktopFilesUploadDone(result.completed, result.total),
-      kind:
-          result.failed > 0 ? DesktopToastKind.warn : DesktopToastKind.success,
-      icon: result.failed > 0 ? DesktopIcons.info : DesktopIcons.upload,
-    );
   }
 
   @override

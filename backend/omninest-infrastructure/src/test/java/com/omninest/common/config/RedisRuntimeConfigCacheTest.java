@@ -1,6 +1,7 @@
 package com.omninest.common.config;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +55,10 @@ class RedisRuntimeConfigCacheTest {
     void evictDeletesNamespacedKey() {
         cache.evict("music.quality");
 
-        Mockito.verify(redisTemplate).delete("omninest:config:music.quality");
+        Mockito.verify(redisTemplate).delete(List.of(
+                "omninest:config:music.quality",
+                "omninest:config:cipher:music.quality"
+        ));
     }
 
     @Test

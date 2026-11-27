@@ -22,10 +22,11 @@ import org.springframework.data.repository.query.Param;
 public interface AuthUserRepository extends JpaRepository<AuthUser, UUID> {
 
     @EntityGraph(attributePaths = "roles")
-    Optional<AuthUser> findByUsername(String username);
+    @Query("select user from AuthUser user where lower(user.username) = lower(:username)")
+    Optional<AuthUser> findByUsername(@Param("username") String username);
 
     @EntityGraph(attributePaths = {"roles", "roles.permissions"})
-    @Query("select user from AuthUser user where user.username = :username")
+    @Query("select user from AuthUser user where lower(user.username) = lower(:username)")
     Optional<AuthUser> findByUsernameWithPermissions(@Param("username") String username);
 
     @EntityGraph(attributePaths = "roles")
@@ -379,6 +380,17 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, UUID> {
      * @param quotaBytes 新配额字节数
      * @return 更新的行数
      */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE AuthUser user
+            SET user.quotaBytes = :quotaBytes,
+                user.version = user.version + 1
+            WHERE user.id = :userId
+            """)
+    int updateQuotaAtomic(
+            @Param("userId") UUID userId,
+            @Param("quotaBytes") long quotaBytes);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE AuthUser user

@@ -697,30 +697,79 @@ public class ReaderItemService {
     /**
      * 从已有的文件节点设置封面。
      *
+     * <p>事务外校验权限并将源文件复制为条目所有者名下的 DERIVED 派生节点，避免把他人共享/定向分享
+     * 文件节点直接挂在个人书架上导致绕过 CAN_DOWNLOAD 或分享撤销后永久 IDOR。</p>
+     *
      * @param ownerUserId 所有者用户 ID
      * @param itemId      条目 ID
      * @param fileNodeId  文件节点 ID
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void setCoverFromFile(UUID ownerUserId, UUID itemId, UUID fileNodeId) {
-        ReaderItem item = requireOwnedItem(ownerUserId, itemId);
-        FileDescriptor coverFile = fileLifecycleGuard.requireReadable(ownerUserId, fileNodeId);
-        // 与 prepareCoverDownload 同一份白名单：SVG 在这里放行会变成"设封面成功但封面永远 400"，
-        // 因为内联直出只接受位图，避免给同源可执行类型开一条通道。
-        String coverMimeType = coverFile.mimeType();
-        String normalizedType = coverMimeType == null
-                ? ""
-                : coverMimeType.toLowerCase(Locale.ROOT);
-        if (!normalizedType.startsWith("image/") || normalizedType.contains("svg")) {
-            throw new BusinessException(ErrorCode.PARAM_ERROR, "封面仅支持位图类图片");
+        CoverFileSelection selection = transactionTemplate.execute(status -> {
+            ReaderItem item = requireOwnedItem(ownerUserId, itemId);
+            FileDescriptor coverFile = fileLifecycleGuard.requireReadable(ownerUserId, fileNodeId);
+            // 与 prepareCoverDownload 同一份白名单：SVG 在这里放行会变成"设封面成功但封面永远 400"，
+            // 因为内联直出只接受位图，避免给同源可执行类型开一条通道。
+            String coverMimeType = coverFile.mimeType();
+            String normalizedType = coverMimeType == null
+                    ? ""
+                    : coverMimeType.toLowerCase(Locale.ROOT);
+            if (!normalizedType.startsWith("image/") || normalizedType.contains("svg")) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR, "封面仅支持位图类图片");
+            }
+            if (coverFile.sizeBytes() <= 0 || coverFile.sizeBytes() > processingLimits.getMaxReaderCoverBytes()) {
+                throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "封面文件大小超出限制");
+            }
+            if (!ownerUserId.equals(coverFile.ownerUserId())
+                    && coverFile.spaceType() == SpaceType.SHARED
+                    && !sharedSpaceAccessQuery.canDownload(ownerUserId)) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "您没有共享空间文件下载权限");
+            }
+            return new CoverFileSelection(
+                    coverFile.ownerUserId(),
+                    coverFile.name(),
+                    normalizedType,
+                    unreferencedCoverFileId(item)
+            );
+        });
+        if (selection == null) {
+            return;
         }
-        UUID previousCoverFileId = unreferencedCoverFileId(item);
-        item.setCoverFileId(fileNodeId);
-        ReaderMetadataService.clearCoverImageUrl(item);
-        itemRepository.save(item);
-        recordItemEvent(ownerUserId, item, SyncAction.UPDATED);
-        registerCoverCleanupAfterCommit(previousCoverFileId, fileNodeId);
-        log.info("从文件节点设置封面: userId={}, itemId={}, fileNodeId={}", ownerUserId, itemId, fileNodeId);
+        String suffix = getExtension(selection.fileName());
+        if (suffix.isBlank()) {
+            suffix = ".jpg";
+        }
+        String derivedName = "cover_" + UUID.randomUUID().toString().substring(0, 8) + "_" + itemId + suffix;
+        UUID derivedCoverId;
+        try (FileContentStream stream = fileContentAccessService.openAuthorizedMediaStream(
+                fileNodeId,
+                MediaContentPurpose.MEDIA_ASSET,
+                selection.sourceOwnerUserId()
+        )) {
+            derivedCoverId = derivedAssetStorageService.store(
+                    ownerUserId,
+                    "READER_ITEM",
+                    itemId,
+                    "COVER",
+                    derivedName,
+                    selection.mimeType(),
+                    stream.inputStream()
+            );
+        } catch (IOException ex) {
+            throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "封面文件读取失败");
+        }
+        applyUploadedCover(ownerUserId, itemId, derivedCoverId, selection.previousCoverFileId());
+        log.info("从文件节点派生设置封面: userId={}, itemId={}, sourceFileNodeId={}, derivedCoverId={}",
+                ownerUserId, itemId, fileNodeId, derivedCoverId);
+    }
+
+    private record CoverFileSelection(
+            UUID sourceOwnerUserId,
+            String fileName,
+            String mimeType,
+            UUID previousCoverFileId
+    ) {
     }
 
     /**
@@ -740,6 +789,17 @@ public class ReaderItemService {
         if (fileNode.deleted() || !"FILE".equals(fileNode.nodeType())) {
             throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "封面文件不存在");
         }
+        // 兼容历史未派生化的跨所有者封面引用：非条目所有者名下的非 DERIVED 文件必须实时复检访问与下载权限，
+        // 防止分享撤销或移回个人空间后仍借书架封面接口越权下载原图。
+        if (!fileNode.ownerUserId().equals(item.getOwnerUserId())
+                && !"DERIVED".equalsIgnoreCase(fileNode.sourceType())) {
+            fileLifecycleGuard.requireReadable(ownerUserId, fileNode.id());
+            if (fileNode.spaceType() == SpaceType.SHARED
+                    && !ownerUserId.equals(fileNode.ownerUserId())
+                    && !sharedSpaceAccessQuery.canDownload(ownerUserId)) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "您没有共享空间文件下载权限");
+            }
+        }
         if (fileNode.sizeBytes() > processingLimits.getMaxReaderCoverBytes()) {
             throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "封面文件超过读取限制");
         }
@@ -753,8 +813,10 @@ public class ReaderItemService {
         if (!normalizedType.startsWith("image/") || normalizedType.contains("svg")) {
             throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "封面仅支持位图类图片");
         }
+        // 授权已由 requireItem 校验完毕；共享书库封面的文件节点归属上传者，
+        // DownloadDescriptor 必须携带 fileNode.ownerUserId()，否则非上传者成员读取封面 403。
         return new DownloadDescriptor(
-                ownerUserId,
+                fileNode.ownerUserId(),
                 fileNode.id(),
                 fileNode.name(),
                 fileNode.sizeBytes(),

@@ -63,7 +63,7 @@ class StorageQuotaReservationServiceTest {
 
     @Test
     void reservesQuotaAtomicallyForNewSource() {
-        when(reservationRepository.findBySourceTypeAndSourceId("UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.empty());
         when(userAccountQuery.findById(USER_ID)).thenReturn(Optional.of(user(false)));
         when(userStorageCommand.tryReserveStorage(USER_ID, 512L)).thenReturn(true);
@@ -87,7 +87,7 @@ class StorageQuotaReservationServiceTest {
 
     @Test
     void unlimitedQuotaReservationSkipsAtomicQuotaUpdate() {
-        when(reservationRepository.findBySourceTypeAndSourceId("UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.empty());
         when(userAccountQuery.findById(USER_ID)).thenReturn(Optional.of(unlimitedUser()));
         when(reservationRepository.save(any())).thenAnswer(invocation -> {
@@ -115,7 +115,7 @@ class StorageQuotaReservationServiceTest {
     @Test
     void unlimitedReservationSettlementChargesUsageWithoutQuotaRelease() {
         StorageQuotaReservation reservation = reservation(USER_ID, SOURCE_ID, 512L, false);
-        when(reservationRepository.findBySourceTypeAndSourceId("UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
         when(reservationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -129,7 +129,7 @@ class StorageQuotaReservationServiceTest {
 
     @Test
     void rejectsReservationWhenAtomicQuotaUpdateFails() {
-        when(reservationRepository.findBySourceTypeAndSourceId("UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.empty());
         when(userAccountQuery.findById(USER_ID)).thenReturn(Optional.of(user(false)));
         when(userStorageCommand.tryReserveStorage(USER_ID, 512L)).thenReturn(false);
@@ -147,7 +147,7 @@ class StorageQuotaReservationServiceTest {
     @Test
     void settlesReservedBytesToCommittedUsage() {
         StorageQuotaReservation reservation = reservation(USER_ID, SOURCE_ID, 512L, true);
-        when(reservationRepository.findBySourceTypeAndSourceId("UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
         when(userStorageCommand.settleStorageReservation(USER_ID, 512L, 400L)).thenReturn(true);
         when(reservationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -161,7 +161,7 @@ class StorageQuotaReservationServiceTest {
     @Test
     void releaseSettlesReservationWithZeroUsage() {
         StorageQuotaReservation reservation = reservation(USER_ID, SOURCE_ID, 512L, true);
-        when(reservationRepository.findBySourceTypeAndSourceId("UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
         when(userStorageCommand.settleStorageReservation(USER_ID, 512L, 0L)).thenReturn(true);
         when(reservationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -201,7 +201,7 @@ class StorageQuotaReservationServiceTest {
     void reactivatesFinishedReservationWhenRetryingSameSource() {
         StorageQuotaReservation reservation = reservation(USER_ID, SOURCE_ID, 512L, true);
         reservation.setStatus("RELEASED");
-        when(reservationRepository.findBySourceTypeAndSourceId("BACKDROP_UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("BACKDROP_UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
         when(userAccountQuery.findById(USER_ID)).thenReturn(Optional.of(user(false)));
         when(userStorageCommand.tryReserveStorage(USER_ID, 512L)).thenReturn(true);
@@ -226,7 +226,7 @@ class StorageQuotaReservationServiceTest {
         StorageQuotaReservation reservation = reservation(USER_ID, SOURCE_ID, 512L, true);
         reservation.setStatus("RELEASED");
         reservation.setCommittedBytes(300L);
-        when(reservationRepository.findBySourceTypeAndSourceId("UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
         when(userAccountQuery.findById(USER_ID)).thenReturn(Optional.of(user(false)));
         when(userStorageCommand.tryReserveStorage(USER_ID, 212L)).thenReturn(true);
@@ -252,7 +252,7 @@ class StorageQuotaReservationServiceTest {
         StorageQuotaReservation reservation = reservation(USER_ID, SOURCE_ID, 1000L, true);
         reservation.setStatus("COMMITTED");
         reservation.setCommittedBytes(500L);
-        when(reservationRepository.findBySourceTypeAndSourceId("EXTERNAL_IMPORT", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("EXTERNAL_IMPORT", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
         when(userAccountQuery.findById(USER_ID)).thenReturn(Optional.of(user(false)));
         when(userStorageCommand.tryReserveStorage(USER_ID, 500L)).thenReturn(true);
@@ -274,7 +274,7 @@ class StorageQuotaReservationServiceTest {
         StorageQuotaReservation reservation = reservation(USER_ID, SOURCE_ID, 512L, true);
         reservation.setStatus("EXPIRED");
         reservation.setReservedBytes(0L);
-        when(reservationRepository.findBySourceTypeAndSourceId("EXTERNAL_IMPORT", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("EXTERNAL_IMPORT", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
         when(reservationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -292,7 +292,7 @@ class StorageQuotaReservationServiceTest {
         reservation.setStatus("COMMITTED");
         reservation.setCommittedBytes(512L);
         reservation.setReservedBytes(0L);
-        when(reservationRepository.findBySourceTypeAndSourceId("UPLOAD", SOURCE_ID))
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
 
         service.settle("UPLOAD", SOURCE_ID, 512L);

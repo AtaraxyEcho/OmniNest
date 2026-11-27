@@ -1,11 +1,13 @@
 package com.omninest.modules.music.service;
 
 import com.omninest.common.json.JsonSupport;
+import com.omninest.common.security.BoundedHttpResponses;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
 import com.omninest.modules.music.domain.MusicTrack;
 import com.omninest.modules.music.dto.MusicDtos.MusicScrapeCandidateDto;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -34,6 +36,7 @@ import tools.jackson.databind.JsonNode;
 public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
     private static final int MAX_SEARCH_RESULTS = 8;
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+    private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
     private final MusicRuntimeConfigService configService;
     private final SafeUrlValidator safeUrlValidator;
@@ -411,12 +414,14 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
                 .header("Accept", "application/json")
                 .GET()
                 .build();
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            log.warn("MusicBrainz 请求失败: status={}, uri={}", response.statusCode(), uri);
+            try (InputStream ignored = response.body()) {
+                log.warn("MusicBrainz 请求失败: status={}, uri={}", response.statusCode(), uri);
+            }
             return null;
         }
-        return JsonSupport.readTree(response.body());
+        return JsonSupport.readTree(BoundedHttpResponses.readUtf8(response, MAX_RESPONSE_BYTES));
     }
 
     private void throttle() throws InterruptedException {

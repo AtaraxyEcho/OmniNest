@@ -18,4 +18,17 @@ public interface ConfigValueProvider {
      * @return 配置值，不存在时返回 empty
      */
     Optional<String> findByKey(String key);
+
+    /**
+     * 判断指定配置键是否属于敏感凭据（例如密码或第三方密钥）。
+     *
+     * <p>敏感配置禁止在解密后写入公共运行时明文缓存；默认返回 {@code false}，
+     * 保持函数式接口契约与既有测试桩兼容。</p>
+     *
+     * @param key 配置键
+     * @return 为敏感配置时返回 {@code true}
+     */
+    default boolean isSensitive(String key) {
+        return false;
+    }
 }

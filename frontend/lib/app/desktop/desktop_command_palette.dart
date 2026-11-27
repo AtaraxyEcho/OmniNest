@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
@@ -230,14 +231,14 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
           label: item.name,
           hint: item.isFolder ? null : item.nodeType,
           icon: item.isFolder ? DesktopIcons.folder : DesktopIcons.list2,
-          run:
-              () =>
-                  item.isFolder
-                      ? desktopGo(context, DesktopRoutes.files)
-                      : desktopPush(
-                        context,
-                        DesktopRoutes.filePreview(item.id),
-                      ),
+          run: () {
+            if (!item.isFolder) {
+              desktopPush(context, DesktopRoutes.filePreview(item.id));
+              return;
+            }
+            unawaited(ref.read(fileBrowserControllerProvider.notifier).openFolderFromShortcut(item));
+            desktopGo(context, DesktopRoutes.files);
+          },
         ),
       );
     }

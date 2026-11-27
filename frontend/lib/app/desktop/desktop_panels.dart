@@ -13,6 +13,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 import 'package:omninest/features/notifications/domain/notification_models.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/notifications/presentation/utils/notification_action.dart';
@@ -502,13 +503,14 @@ class TasksPanelState extends ConsumerState<TasksPanel> {
                 ],
               ),
             ),
-            DesktopLink(
-              label: l10n.desktopAllTasks,
-              onPressed: () {
-                shell.setPanel(DesktopPanel.none);
-                desktopGo(context, DesktopRoutes.adminOperations);
-              },
-            ),
+            if (ref.watch(canAccessAdminConsoleProvider))
+              DesktopLink(
+                label: l10n.desktopAllTasks,
+                onPressed: () {
+                  shell.setPanel(DesktopPanel.none);
+                  desktopGo(context, DesktopRoutes.adminOperations);
+                },
+              ),
           ],
         ),
         const SizedBox(height: 8),

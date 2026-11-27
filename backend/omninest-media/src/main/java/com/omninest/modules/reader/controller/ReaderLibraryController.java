@@ -43,6 +43,7 @@ import com.omninest.modules.reader.service.ReaderTxtChapterTextService;
 import com.omninest.common.security.FreshAdminActorVerifier;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.Locale;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
@@ -442,7 +443,7 @@ public class ReaderLibraryController {
     @PutMapping("/api/v1/admin/reader/items/{itemId}/metadata")
     ApiResponse<Void> updateItemMetadata(@PathVariable UUID itemId, @Valid @RequestBody UpdateItemMetadataRequest request) {
         UUID actorUserId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.MEDIA_LIBRARY_MANAGE);
         readerItemService.updateMetadataAsAdmin(actorUserId, itemId, request);
         adminAuditRecorder.recordWithMetadata(
                 actorUserId,
@@ -605,15 +606,25 @@ public class ReaderLibraryController {
                     .eTag(etag)
                     .build();
         }
-        MediaType contentType = MediaType.parseMediaType(descriptor.mimeType());
+        String normalizedMime = descriptor.mimeType() == null
+                ? MediaType.APPLICATION_OCTET_STREAM_VALUE
+                : descriptor.mimeType().toLowerCase(Locale.ROOT);
+        boolean safeBitmap = normalizedMime.startsWith("image/") && !normalizedMime.contains("svg");
+        MediaType contentType = safeBitmap
+                ? MediaType.parseMediaType(descriptor.mimeType())
+                : MediaType.APPLICATION_OCTET_STREAM;
         StreamingResponseBody body = outputStream -> comicManifestService.streamPageImage(
                 descriptor,
                 outputStream
         );
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()
+                .header("X-Content-Type-Options", "nosniff")
                 .contentType(contentType)
                 .cacheControl(cacheControl)
                 .eTag(etag);
+        if (!safeBitmap) {
+            response.header(HttpHeaders.CONTENT_DISPOSITION, "attachment");
+        }
         if (descriptor.sizeBytes() > 0) {
             response.contentLength(descriptor.sizeBytes());
         }

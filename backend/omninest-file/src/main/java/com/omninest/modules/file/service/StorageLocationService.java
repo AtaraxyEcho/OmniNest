@@ -3,6 +3,7 @@ package com.omninest.modules.file.service;
 import com.omninest.common.audit.AdminAuditRecorder;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.Permissions;
 import com.omninest.modules.file.config.LocalMediaStorageProperties;
 import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.dto.StorageLocationDtos.CreateStorageLocationRequest;
@@ -89,7 +90,7 @@ public class StorageLocationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public StorageLocationDto create(UUID operatorId, CreateStorageLocationRequest request) {
-        adminActorVerifier.requireFreshAdminActor(operatorId);
+        adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
         StorageLocation location = new StorageLocation();
         location.setName(normalizeName(request.name()));
         location.setProviderType(LOCAL_FILESYSTEM);
@@ -124,7 +125,7 @@ public class StorageLocationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public StorageLocationDto update(UUID operatorId, UUID locationId, UpdateStorageLocationRequest request) {
-        adminActorVerifier.requireFreshAdminActor(operatorId);
+        adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
         StorageLocation location = requireLocation(locationId);
         location.setName(normalizeName(request.name()));
         location.setEnabled(request.enabled());
@@ -149,7 +150,7 @@ public class StorageLocationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void delete(UUID operatorId, UUID locationId) {
-        adminActorVerifier.requireFreshAdminActor(operatorId);
+        adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
         StorageLocation location = requireLocation(locationId);
         if (contentRefRepository.countByStorageLocationId(locationId) > 0) {
             throw new BusinessException(ErrorCode.RESOURCE_IN_USE, "存储位置仍被文件内容引用");

@@ -128,8 +128,13 @@ public class MediaContentAccessService {
      * 令牌校验与业务定位是各自独立的只读查询，PostgreSQL 的 READ COMMITTED 本来也是语句级快照。</p>
      */
     public FileContentResource openPlaybackContent(String token, UUID videoItemId) {
-        MediaPlaybackTokenService.MediaGrant grant = tokenService.requireGrant(token, videoItemId);
+        MediaPlaybackTokenService.MediaGrant grant = tokenService.requirePlaybackGrant(token, videoItemId);
         MediaVideoItem item = requireReadableVideo(grant.requesterUserId(), videoItemId);
+        // 网盘来源（非本地媒体库）的跨用户原片访问必须走 FileDownloadService 校验 CAN_DOWNLOAD，
+        // 禁止借公开媒体内容端点直接按 catalogOwner 身份拉取他人共享视频原字节。
+        if (item.getLibrarySourceId() == null && !grant.requesterUserId().equals(item.getOwnerUserId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "非本地媒体库共享视频不允许通过此端点直出原片");
+        }
         FileContentResource content = fileContentAccessService.openAuthorizedMediaResource(
                 item.getFileNodeId(),
                 MediaContentPurpose.MEDIA_PLAYBACK,

@@ -217,16 +217,21 @@ public class FileIngressPromotionService {
         try {
             objectStorageClient.copyObject(quarantineKey, targetKey, item.getMimeType());
         } catch (RuntimeException exception) {
-            // 隔离对象是这次上传的唯一源文件：清理它会让重试永久 NoSuchKey，
-            // 只回收可能写了一半的目标对象。
-            removeObjectQuietly(targetKey, "清理文件晋升失败对象失败");
+            // 隔离对象是这次上传的唯一源文件：清理它会让重试永久 NoSuchKey；
+            // 若并发 Worker 已提交目标元数据，则不得删除目标对象，避免误删活文件。
+            removeTargetIfUncommitted(item.getId(), targetKey, "清理文件晋升失败对象失败");
             throw exception;
         }
         try {
-            return transactionTemplate.execute(
+            PromotionOutcome outcome = transactionTemplate.execute(
                     txStatus -> promoteInTransaction(item, sha256, event, quarantineKey, targetKey));
+            if (outcome == null || outcome.fileNodeId() == null) {
+                removeTargetIfUncommitted(item.getId(), targetKey, "清理已终结上传的冗余目标对象失败");
+                return PromotionOutcome.skipped();
+            }
+            return outcome;
         } catch (RuntimeException exception) {
-            removeObjectQuietly(targetKey, "清理文件晋升失败对象失败");
+            removeTargetIfUncommitted(item.getId(), targetKey, "清理文件晋升失败对象失败");
             throw exception;
         }
     }
@@ -237,26 +242,58 @@ public class FileIngressPromotionService {
             FileSecurityScanRequestedEvent event,
             ObjectStorageKey quarantineKey,
             ObjectStorageKey targetKey) {
+        // 全局统一锁序：先锁 FileUploadSession，再锁 FileIngressItem，防止与取消/重试交叉死锁。
         FileUploadSession session = item.getUploadSessionId() == null
                 ? null
-                : uploadSessionRepository.findById(item.getUploadSessionId()).orElse(null);
-        if (session != null && session.getTotalSizeBytes() != item.getSizeBytes()) {
-            // 配额结算以服务端核实的实际大小为准
-            session.setTotalSizeBytes(item.getSizeBytes());
+                : uploadSessionRepository.findForUpdateById(item.getUploadSessionId()).orElse(null);
+        FileIngressItem lockedItem = ingressItemRepository.findByIdForUpdate(item.getId()).orElse(item);
+        if (lockedItem.getStatus() == FileIngressStatus.AVAILABLE
+                || (session != null && UploadStatus.COMPLETED.getValue().equals(session.getStatus()))) {
+            UUID existingNodeId = session != null && session.getResultFileNodeId() != null
+                    ? session.getResultFileNodeId()
+                    : lockedItem.getResultFileNodeId();
+            UUID existingTaskId = session != null ? session.getCompletionTaskId() : null;
+            return new PromotionOutcome(existingNodeId, existingTaskId);
         }
-        FileObject savedObject = fileObjectRepository.save(toFileObject(item, sha256));
+        // 已拒绝/失败入库或已取消/过期/删除/已释放共享预留的会话不得被延迟到达的扫描 Worker 复活或二次释放配额。
+        if (lockedItem.getStatus() == FileIngressStatus.REJECTED
+                || lockedItem.getStatus() == FileIngressStatus.FAILED) {
+            log.info("入库记录已处于失败/拒绝终态，跳过晋升: ingressItemId={}, status={}",
+                    lockedItem.getId(), lockedItem.getStatus());
+            return PromotionOutcome.skipped();
+        }
+        if (item.getUploadSessionId() != null && session == null) {
+            log.warn("上传会话已不存在，中止延迟晋升避免错落空间或漏计配额: ingressItemId={}, sessionId={}",
+                    lockedItem.getId(), item.getUploadSessionId());
+            return PromotionOutcome.skipped();
+        }
+        if (session != null && (UploadStatus.REJECTED.getValue().equals(session.getStatus())
+                || UploadStatus.CANCELLED.getValue().equals(session.getStatus())
+                || UploadStatus.EXPIRED.getValue().equals(session.getStatus())
+                || session.isSharedQuotaReleased())) {
+            log.info("上传会话已终结或配额预留已释放，跳过晋升: ingressItemId={}, sessionId={}, status={}",
+                    lockedItem.getId(), session.getId(), session.getStatus());
+            return PromotionOutcome.skipped();
+        }
+        if (session != null && session.getTotalSizeBytes() != lockedItem.getSizeBytes()) {
+            // 配额结算以服务端核实的实际大小为准
+            session.setTotalSizeBytes(lockedItem.getSizeBytes());
+        }
+        FileObject savedObject = fileObjectRepository.save(toFileObject(lockedItem, sha256));
         boolean versionUpload = event.asVersionOfFileId() != null;
         FileNode promotedNode = versionUpload
-                ? promoteAsVersion(item, event.asVersionOfFileId(), savedObject, session)
-                : promoteAsNewNode(item, savedObject);
+                ? promoteAsVersion(lockedItem, event.asVersionOfFileId(), savedObject, session)
+                : promoteAsNewNode(lockedItem, savedObject, session);
         UUID mediaAutoImportTaskId = null;
         if (session != null) {
-            mediaAutoImportTaskId = applySessionResult(session, item, savedObject, promotedNode, versionUpload);
+            mediaAutoImportTaskId = applySessionResult(session, lockedItem, savedObject, promotedNode, versionUpload);
         }
+        // 在同一晋升事务内将入库记录置为 AVAILABLE，彻底消除提交后重投的非幂等窗口。
+        ingressLifecycleService.markAvailableWithinTransaction(lockedItem.getId(), promotedNode.getId());
         if (!versionUpload) {
-            recordFileCreated(item.getOwnerUserId(), promotedNode);
+            recordFileCreated(lockedItem.getOwnerUserId(), promotedNode);
         }
-        registerFinalization(item.getId(), quarantineKey, targetKey, promotedNode.getId());
+        registerFinalization(lockedItem.getId(), quarantineKey, targetKey);
         return new PromotionOutcome(promotedNode.getId(), mediaAutoImportTaskId);
     }
 
@@ -280,8 +317,8 @@ public class FileIngressPromotionService {
         return target;
     }
 
-    private FileNode promoteAsNewNode(FileIngressItem item, FileObject savedObject) {
-        SpaceType spaceType = resolveSpaceType(item);
+    private FileNode promoteAsNewNode(FileIngressItem item, FileObject savedObject, FileUploadSession session) {
+        SpaceType spaceType = session != null ? session.getSpaceType() : SpaceType.PERSONAL;
         FileNode parent = resolveParent(item.getOwnerUserId(), item.getTargetParentId(), spaceType);
         if (sameNameExists(item.getOwnerUserId(), spaceType, item.getTargetParentId(), item.getTargetName())) {
             // 终态结算不能在这里执行：本方法运行在晋升事务内，随后的异常会回滚
@@ -307,6 +344,9 @@ public class FileIngressPromotionService {
         session.setResultFileNodeId(promotedNode.getId());
         session.setResultObjectId(savedObject.getId());
         settleUploadQuota(session, versionUpload);
+        if (session.getSpaceType() == SpaceType.SHARED) {
+            session.setSharedQuotaReleased(true);
+        }
         session.setUploadedParts(session.getTotalParts());
         session.setStatus(UploadStatus.COMPLETED.getValue());
         session.setCompletionTaskId(mediaAutoImportTaskId);
@@ -342,19 +382,26 @@ public class FileIngressPromotionService {
         if (item.getUploadSessionId() == null) {
             return;
         }
-        uploadSessionRepository.findById(item.getUploadSessionId()).ifPresent(session -> {
-            if (session.getQuotaReservationId() != null) {
-                storageQuotaService.releaseReservation("UPLOAD", session.getId());
-                session.setQuotaReservationId(null);
-            }
-            if (session.getSpaceType() == SpaceType.SHARED
-                    && !UploadStatus.REJECTED.getValue().equals(session.getStatus())) {
-                // 失败任务可能被重试：REJECTED 会话的预留已经释放过，二次释放会扣掉别的会话额度。
-                sharedSpaceQuotaService.releaseReservation(session.getTotalSizeBytes());
-            }
-            session.setStatus(UploadStatus.REJECTED.getValue());
-            uploadSessionRepository.save(session);
-        });
+        transactionTemplate.executeWithoutResult(status -> uploadSessionRepository
+                .findForUpdateById(item.getUploadSessionId())
+                .ifPresent(session -> {
+                    String currentStatus = session.getStatus();
+                    if (UploadStatus.COMPLETED.getValue().equals(currentStatus)
+                            || UploadStatus.REJECTED.getValue().equals(currentStatus)
+                            || UploadStatus.CANCELLED.getValue().equals(currentStatus)) {
+                        return;
+                    }
+                    if (session.getQuotaReservationId() != null) {
+                        storageQuotaService.releaseReservation("UPLOAD", session.getId());
+                        session.setQuotaReservationId(null);
+                    }
+                    if (session.getSpaceType() == SpaceType.SHARED && !session.isSharedQuotaReleased()) {
+                        sharedSpaceQuotaService.releaseReservation(session.getTotalSizeBytes());
+                        session.setSharedQuotaReleased(true);
+                    }
+                    session.setStatus(UploadStatus.REJECTED.getValue());
+                    uploadSessionRepository.save(session);
+                }));
     }
 
     private void settleUploadQuota(FileUploadSession session, boolean versionUpload) {
@@ -378,11 +425,9 @@ public class FileIngressPromotionService {
     private void registerFinalization(
             UUID ingressId,
             ObjectStorageKey quarantineKey,
-            ObjectStorageKey targetKey,
-            UUID fileNodeId
+            ObjectStorageKey targetKey
     ) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            ingressLifecycleService.markAvailable(ingressId, fileNodeId);
             objectStorageClient.removeObject(quarantineKey);
             return;
         }
@@ -390,23 +435,31 @@ public class FileIngressPromotionService {
             @Override
             public void afterCompletion(int txStatus) {
                 if (txStatus == TransactionSynchronization.STATUS_COMMITTED) {
-                    markAvailableQuietly(ingressId, fileNodeId);
                     removeObjectQuietly(quarantineKey, "清理文件入库隔离对象失败");
                     return;
                 }
                 markFailedQuietly(ingressId);
-                removeObjectQuietly(targetKey, "清理文件晋升对象失败");
+                removeTargetIfUncommitted(ingressId, targetKey, "清理文件晋升对象失败");
             }
         });
     }
 
-    private void markAvailableQuietly(UUID ingressId, UUID fileNodeId) {
+    private void removeTargetIfUncommitted(UUID ingressId, ObjectStorageKey targetKey, String message) {
         try {
-            ingressLifecycleService.markAvailable(ingressId, fileNodeId);
-        } catch (RuntimeException exception) {
-            log.warn("更新文件入库可用状态失败: ingressId={}, errorType={}",
-                    ingressId, exception.getClass().getSimpleName());
+            if (fileObjectRepository.existsByBucketNameAndObjectKey(targetKey.bucket(), targetKey.objectKey())) {
+                return;
+            }
+            FileIngressItem latest = ingressItemRepository.findById(ingressId).orElse(null);
+            if (latest != null && latest.getStatus() == FileIngressStatus.AVAILABLE) {
+                return;
+            }
+        } catch (RuntimeException checkException) {
+            // 无法确认目标对象是否已被并发 Worker 提交时保守跳过删除，宁留孤儿由对账清理也不误删活文件。
+            log.warn("核验目标对象提交状态失败，跳过清理以防误删活文件: ingressId={}, errorType={}",
+                    ingressId, checkException.getClass().getSimpleName());
+            return;
         }
+        removeObjectQuietly(targetKey, message);
     }
 
     private void markFailedQuietly(UUID ingressId) {
@@ -460,14 +513,6 @@ public class FileIngressPromotionService {
             file.setUploadedBy(item.getOwnerUserId());
         }
         return file;
-    }
-
-    private SpaceType resolveSpaceType(FileIngressItem item) {
-        return item.getUploadSessionId() == null
-                ? SpaceType.PERSONAL
-                : uploadSessionRepository.findById(item.getUploadSessionId())
-                        .map(FileUploadSession::getSpaceType)
-                        .orElse(SpaceType.PERSONAL);
     }
 
     private FileNode resolveParent(UUID ownerUserId, UUID parentId, SpaceType spaceType) {

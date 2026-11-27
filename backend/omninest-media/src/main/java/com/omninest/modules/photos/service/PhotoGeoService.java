@@ -4,12 +4,14 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.ratelimit.RateLimitService;
+import com.omninest.common.security.BoundedHttpResponses;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
 import jakarta.annotation.PostConstruct;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -177,12 +179,16 @@ public class PhotoGeoService {
                     .header("User-Agent", "OmniNest/1.0 (photo-geocoder)")
                     .GET()
                     .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<InputStream> response = httpClient.send(
+                    request, HttpResponse.BodyHandlers.ofInputStream());
             if (response.statusCode() != 200) {
-                log.warn("Nominatim 请求失败: status={}", response.statusCode());
+                try (InputStream ignored = response.body()) {
+                    log.warn("Nominatim 请求失败: status={}", response.statusCode());
+                }
                 return Map.of();
             }
-            JsonNode json = JsonSupport.readTree(response.body());
+            String responseBody = BoundedHttpResponses.readUtf8(response, 1024 * 1024);
+            JsonNode json = JsonSupport.readTree(responseBody);
             Map<String, Object> result = new HashMap<>();
             putIfNotBlank(result, "displayName", json.path("display_name").asString(null));
             JsonNode address = json.path("address");

@@ -231,6 +231,8 @@ class SharedSpaceServiceTest {
             assertThat(deletedChild.getSpaceType()).isEqualTo(SpaceType.SHARED);
             assertThat(deletedChild.getUploadedBy()).isEqualTo(USER_A);
             assertThat(deletedChild.getNormalizedPath()).isEqualTo("/movies/old.mkv");
+            verify(storageQuotaService).decrementUsage(USER_A, 512L);
+            verify(sharedSpaceQuotaService).increaseUsage(0L, 0L);
         }
 
         @Test
@@ -458,6 +460,9 @@ class SharedSpaceServiceTest {
             assertThat(deletedChild.getSpaceType()).isEqualTo(SpaceType.PERSONAL);
             assertThat(deletedChild.getOwnerUserId()).isEqualTo(USER_A);
             assertThat(deletedChild.getNormalizedPath()).isEqualTo("/Project/old.txt");
+            verify(storageQuotaService).checkQuota(USER_A, 128L);
+            verify(storageQuotaService).chargeUsage(USER_A, 128L);
+            verify(sharedSpaceQuotaService).decreaseUsage(0L, 0L);
         }
 
         @Test

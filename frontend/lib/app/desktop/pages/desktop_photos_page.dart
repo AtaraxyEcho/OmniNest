@@ -21,6 +21,7 @@ import 'package:intl/intl.dart';
 
 import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_keyboard_scope.dart';
 import 'package:omninest/app/desktop/desktop_import_filter.dart'
     show DesktopImportModule, importExtensionsFor;
 import 'package:omninest/app/desktop/desktop_photo_transition.dart';
@@ -194,13 +195,7 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
         _tab != DesktopPhotosTab.favorites) {
       return false;
     }
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute != null && !modalRoute.isCurrent) return false;
-    final focusContext = FocusManager.instance.primaryFocus?.context;
-    final textInputFocused =
-        focusContext?.widget is EditableText ||
-        focusContext?.findAncestorWidgetOfExactType<EditableText>() != null;
-    if (textInputFocused) return false;
+    if (!isDesktopWorkspaceKeyboardReady(context)) return false;
 
     final hardware = HardwareKeyboard.instance;
     final key = event.logicalKey;

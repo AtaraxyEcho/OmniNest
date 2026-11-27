@@ -3,12 +3,15 @@ package com.omninest.modules.video.service;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.json.JsonSupport;
+import com.omninest.common.security.BoundedHttpResponses;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.OutboundProxyPort;
 import com.omninest.common.security.SafeUrlValidator;
 import com.omninest.modules.video.dto.MovieDtos.CastMemberDto;
 import com.omninest.modules.video.dto.MovieDtos.CrewMemberDto;
 import com.omninest.modules.video.dto.MovieDtos.ScrapeCandidateDto;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -18,7 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -39,6 +41,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class TmdbMetadataProvider implements MetadataProvider {
     private static final int DEFAULT_MAX_RESULT_SIZE = 8;
+    private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final String DEFAULT_BASE_URL = "https://api.themoviedb.org/3";
     private static final String SEARCH_STRATEGY_NORMALIZED_ONLY = "NORMALIZED_ONLY";
     private static final String SEARCH_STRATEGY_RAW_ONLY = "RAW_ONLY";
@@ -173,7 +176,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
             URI uri = searchUri(guess, credential, queryText, includeYear, tv);
             log.debug("TMDB 请求: uri={}", safeUri(uri));
             HttpRequest request = requestBuilder(uri, credential).GET().build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            BoundedResponse response = sendBounded(request);
             int status = response.statusCode();
             if (status < 200 || status >= 300) {
                 logUpstreamFailure(status, response.body(), tv);
@@ -349,7 +352,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
             query.append("language=").append(url(language()));
             URI uri = apiUri(path, query);
             HttpRequest request = requestBuilder(uri, credential).GET().build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            BoundedResponse response = sendBounded(request);
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
                 String body = response.body();
                 JsonNode detail = JsonSupport.readTree(body);
@@ -431,7 +434,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
         try {
             URI uri = apiUri(path, query);
             HttpRequest request = requestBuilder(uri, credential).GET().build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            BoundedResponse response = sendBounded(request);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("TMDB 演职员请求失败: status={}, externalId={}", response.statusCode(), externalId);
                 return new CreditsResult(List.of(), List.of());
@@ -485,7 +488,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
         try {
             URI uri = apiUri(path, query);
             HttpRequest request = requestBuilder(uri, credential).GET().build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            BoundedResponse response = sendBounded(request);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 return null;
             }
@@ -551,7 +554,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
                     .append(url(imageLanguages()));
             URI uri = apiUri(path, query);
             HttpRequest request = requestBuilder(uri, credential).GET().build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            BoundedResponse response = sendBounded(request);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("TMDB 图片请求失败: status={}, externalId={}", response.statusCode(), top.externalId());
                 return new ImageFallback(top.posterUrl(), top.backdropUrl());
@@ -725,6 +728,17 @@ public class TmdbMetadataProvider implements MetadataProvider {
         }
     }
 
+    private BoundedResponse sendBounded(HttpRequest request) throws IOException, InterruptedException {
+        HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        return new BoundedResponse(
+                response.statusCode(),
+                BoundedHttpResponses.readUtf8(response, MAX_RESPONSE_BYTES)
+        );
+    }
+
+    private record BoundedResponse(int statusCode, String body) {
+    }
+
     private record ImageFallback(String posterUrl, String backdropUrl) {
     }
 
@@ -741,7 +755,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
                     .append(url(imageLanguages()));
             URI uri = apiUri(path, query);
             HttpRequest request = requestBuilder(uri, credential).GET().build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            BoundedResponse response = sendBounded(request);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("TMDB 剧照请求失败: status={}, externalId={}", response.statusCode(), externalId);
                 return List.of();

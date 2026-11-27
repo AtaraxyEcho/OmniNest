@@ -250,7 +250,9 @@ public class RealtimeWebSocketSessionRegistry implements WebSocketHandlerDecorat
                 ? session.getRemoteAddress().getAddress().getHostAddress()
                 : null;
         HttpHeaders headers = session.getHandshakeHeaders();
-        String forwardedFor = headers == null ? null : headers.getFirst("X-Forwarded-For");
+        String forwardedFor = headers == null
+                ? null
+                : ClientIpResolver.joinHeaderValues(headers.get("X-Forwarded-For"));
         String realIp = headers == null ? null : headers.getFirst("X-Real-IP");
         return clientIpResolver.resolve(remoteAddress, forwardedFor, realIp);
     }
@@ -259,8 +261,21 @@ public class RealtimeWebSocketSessionRegistry implements WebSocketHandlerDecorat
         if (clientIp == null || clientIp.isBlank() || "unknown".equalsIgnoreCase(clientIp)) {
             return true;
         }
-        AtomicInteger counter = sessionsPerIp.computeIfAbsent(clientIp, ignored -> new AtomicInteger());
-        return tryAcquire(counter, DEFAULT_MAX_SESSIONS_PER_IP);
+        // 在桶锁内原子完成上限检查、计数自增与建桶，消除与 releaseIpSlot 删空桶之间的竞态窗口。
+        boolean[] acquired = {false};
+        sessionsPerIp.compute(clientIp, (ip, counter) -> {
+            if (counter == null) {
+                acquired[0] = true;
+                return new AtomicInteger(1);
+            }
+            if (counter.get() >= DEFAULT_MAX_SESSIONS_PER_IP) {
+                return counter;
+            }
+            counter.incrementAndGet();
+            acquired[0] = true;
+            return counter;
+        });
+        return acquired[0];
     }
 
     private void releaseIpSlot(String clientIp) {

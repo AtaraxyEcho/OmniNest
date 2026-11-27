@@ -150,7 +150,7 @@ class MediaContentAccessServiceTest {
         item.setContainerFormat("matroska,webm");
         item.setVideoCodec("av1");
         item.setAudioCodec("opus");
-        when(tokenService.requireGrant("token", ITEM_ID)).thenReturn(new MediaPlaybackTokenService.MediaGrant(
+        when(tokenService.requirePlaybackGrant("token", ITEM_ID)).thenReturn(new MediaPlaybackTokenService.MediaGrant(
                 USER_ID,
                 "VIDEO_ITEM",
                 ITEM_ID,

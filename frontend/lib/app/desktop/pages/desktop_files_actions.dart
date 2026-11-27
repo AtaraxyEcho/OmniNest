@@ -121,6 +121,21 @@ extension _FilesPageActions on _DesktopFilesPageState {
 
   // ── 动作 ────────────────────────────────────────────────────────────
 
+  void _runNavAction(Future<void> Function() action) {
+    unawaited(
+      action().catchError((Object error) {
+        if (!mounted) return;
+        final l10n = AppLocalizations.of(context);
+        showDesktopToast(
+          context,
+          errorReason(error, l10n),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.close,
+        );
+      }),
+    );
+  }
+
   void _applyInitialSection(FileManagerSection current) {
     final folderId = widget.initialFolderId;
     if (folderId != null &&
@@ -148,10 +163,11 @@ extension _FilesPageActions on _DesktopFilesPageState {
         return;
       }
       final controller = ref.read(fileBrowserControllerProvider.notifier);
-      unawaited(
-        target == FileManagerSection.sharedSpace
-            ? controller.switchSpace('SHARED')
-            : controller.loadSection(target),
+      _runNavAction(
+        () =>
+            target == FileManagerSection.sharedSpace
+                ? controller.switchSpace('SHARED')
+                : controller.loadSection(target),
       );
     });
   }
@@ -160,7 +176,7 @@ extension _FilesPageActions on _DesktopFilesPageState {
     _search.clear();
     controller.setSearchQuery('');
     ref.read(desktopShellProvider.notifier).clearDetail();
-    unawaited(controller.loadSection(value));
+    _runNavAction(() => controller.loadSection(value));
   }
 
   /// 原型侧栏的 Personal / Shared space 分段切换使用同一个工作区列表，
@@ -169,7 +185,7 @@ extension _FilesPageActions on _DesktopFilesPageState {
     _search.clear();
     controller.setSearchQuery('');
     ref.read(desktopShellProvider.notifier).clearDetail();
-    unawaited(controller.switchSpace(spaceType));
+    _runNavAction(() => controller.switchSpace(spaceType));
   }
 
   void _beginNewFolder(
@@ -192,10 +208,14 @@ extension _FilesPageActions on _DesktopFilesPageState {
     List<FileNode>? breadcrumbs,
   }) {
     ref.read(desktopShellProvider.notifier).clearDetail();
-    unawaited(
-      shared
-          ? controller.openSharedSpaceFolder(folder, breadcrumbs: breadcrumbs)
-          : controller.openFolder(folder, breadcrumbs: breadcrumbs),
+    _runNavAction(
+      () =>
+          shared
+              ? controller.openSharedSpaceFolder(
+                folder,
+                breadcrumbs: breadcrumbs,
+              )
+              : controller.openFolder(folder, breadcrumbs: breadcrumbs),
     );
   }
 
@@ -294,10 +314,11 @@ extension _FilesPageActions on _DesktopFilesPageState {
         onPressed: (ctx, r) {
           if (node.isFolder) {
             final ctrl = r.read(fileBrowserControllerProvider.notifier);
-            unawaited(
-              isShared
-                  ? ctrl.openSharedSpaceFolder(node)
-                  : ctrl.openFolder(node),
+            _runNavAction(
+              () =>
+                  isShared
+                      ? ctrl.openSharedSpaceFolder(node)
+                      : ctrl.openFolder(node),
             );
             return;
           }
@@ -543,10 +564,11 @@ extension _FilesPageActions on _DesktopFilesPageState {
   }) {
     if (node.isFolder) {
       ref.read(desktopShellProvider.notifier).clearDetail();
-      unawaited(
-        shared
-            ? controller.openSharedSpaceFolder(node)
-            : controller.openFolder(node),
+      _runNavAction(
+        () =>
+            shared
+                ? controller.openSharedSpaceFolder(node)
+                : controller.openFolder(node),
       );
       return;
     }
@@ -565,35 +587,6 @@ extension _FilesPageActions on _DesktopFilesPageState {
     controller.setSortBy(value);
   }
 
-  Future<void> _pickAndUpload(
-    FileBrowserController controller,
-    FileBrowserState? state,
-  ) async {
-    final files = await FilePick.openMultipleFiles();
-    if (files.isNotEmpty) await _upload(files, controller, state);
-  }
-
-  Future<void> _upload(
-    List<XFile> files,
-    FileBrowserController controller,
-    FileBrowserState? state,
-  ) async {
-    if (state == null) return;
-    final result = await controller.uploadFiles(
-      files,
-      target: UploadTarget.of(state),
-    );
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    showDesktopToast(
-      context,
-      l10n.desktopFilesUploadDone(result.completed, result.total),
-      kind:
-          result.failed > 0 ? DesktopToastKind.warn : DesktopToastKind.success,
-      icon: result.failed > 0 ? DesktopIcons.info : DesktopIcons.upload,
-    );
-  }
-
   Future<void> _downloadSelected(
     FileBrowserState state,
     FileBrowserController controller,
@@ -602,148 +595,6 @@ extension _FilesPageActions on _DesktopFilesPageState {
     for (final node in nodes) {
       await _openDownload(controller, node);
     }
-  }
-
-  Future<void> _deleteSelected(
-    FileBrowserController controller,
-    FileBrowserState state,
-  ) async {
-    if (state.section == FileManagerSection.recycleBin) {
-      return;
-    }
-    final shared =
-        state.spaceType == 'SHARED' ||
-        state.section == FileManagerSection.sharedSpace;
-    final nodes = _selectedNodes(state);
-    if (nodes.isEmpty) {
-      return;
-    }
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showDesktopDialog<bool>(
-      context,
-      builder:
-          (dialogContext) => DesktopDialog(
-            eyebrow: l10n.filesFileActions,
-            title:
-                shared
-                    ? l10n.filesRemoveSharedConfirmTitle
-                    : l10n.filesDeleteConfirmTitle(nodes.first.name),
-            lead: Icon(DesktopIcons.trash, size: 20, color: DesktopPalette.bad),
-            content: Text(
-              shared
-                  ? l10n.filesRemoveSharedConfirmMessage
-                  : l10n.filesDeleteConfirmMessage(nodes.first.name),
-              style: DesktopType.dense(DesktopSkin.of(context).text2),
-            ),
-            actions: [
-              DesktopButton(
-                label: l10n.filesCancel,
-                onPressed: () => closeDesktopModal(dialogContext, false),
-              ),
-              DesktopButton(
-                label:
-                    shared
-                        ? l10n.filesRemoveSharedConfirmAction
-                        : l10n.filesMoveToRecycleBin,
-                icon: DesktopIcons.trash,
-                variant: DesktopButtonVariant.danger,
-                onPressed: () => closeDesktopModal(dialogContext, true),
-              ),
-            ],
-          ),
-    );
-    if (confirmed != true) {
-      return;
-    }
-    // 删除前留一份 id 快照：批量接口会清空选中集，Undo 拿不到原节点。
-    final deletedIds = nodes.map((node) => node.id).toList();
-    if (shared) {
-      // 共享空间没有批量删除接口：逐个移出，语义与移动页一致。
-      for (final node in nodes) {
-        await controller.deleteSharedFile(node);
-      }
-    } else {
-      await controller.batchDeleteFiles();
-    }
-    if (!mounted) {
-      return;
-    }
-    if (ref.read(fileBrowserControllerProvider).asData?.value.lastActionError !=
-        null) {
-      return;
-    }
-    ref.read(desktopShellProvider.notifier).clearDetail();
-    showDesktopToast(
-      context,
-      shared
-          ? l10n.desktopFilesRemovedFromSharedSpace
-          : l10n.desktopFilesMovedToRecycle,
-      icon: DesktopIcons.trash,
-      // 移出共享空间不进回收站，没有可还原的对象，别给假 Undo。
-      actionLabel: shared ? null : l10n.desktopUndo,
-      onAction:
-          shared ? null : () => unawaited(controller.undoDelete(deletedIds)),
-    );
-  }
-
-  Future<void> _restoreSelected(FileBrowserController controller) async {
-    final messenger = AppLocalizations.of(context);
-    await controller.batchRestoreFiles();
-    if (!mounted) {
-      return;
-    }
-    if (ref.read(fileBrowserControllerProvider).asData?.value.lastActionError !=
-        null) {
-      return;
-    }
-    ref.read(desktopShellProvider.notifier).clearDetail();
-    showDesktopToast(
-      context,
-      messenger.desktopFilesRestored,
-      icon: DesktopIcons.undo,
-    );
-  }
-
-  Future<void> _favoriteSelected(
-    FileBrowserState state,
-    FileBrowserController controller,
-  ) async {
-    final nodes = _selectedNodes(state);
-    final allFavorited = nodes.every((node) => node.favorited);
-    if (allFavorited) {
-      await controller.batchRemoveFavorites();
-    } else {
-      await controller.batchAddFavorites();
-    }
-  }
-
-  Future<void> _moveSelectedToSpace(
-    FileBrowserController controller,
-    FileBrowserState state, {
-    required bool toShared,
-  }) async {
-    final nodes = _selectedNodes(state);
-    if (nodes.isEmpty) {
-      return;
-    }
-    for (final node in nodes) {
-      if (toShared) {
-        await controller.moveToSharedSpace(node);
-      } else {
-        await controller.moveToPersonalSpace(node);
-      }
-    }
-    if (!mounted) {
-      return;
-    }
-    final l10n = AppLocalizations.of(context);
-    showDesktopToast(
-      context,
-      toShared
-          ? l10n.filesMoveToSharedSuccess
-          : l10n.filesMoveToPersonalSuccess,
-      icon: DesktopIcons.moveRight,
-    );
   }
 
   Future<void> _copyShareLink(

@@ -28,6 +28,7 @@ public class RedisSessionRevocationCache implements SessionRevocationCache {
     private static final String BLACKLIST_PREFIX = "session:blacklist:";
     private static final String NOT_REVOKED_PREFIX = "session:blacklist-ok:";
     private static final String ACCESS_TOKEN_CUTOFF_PREFIX = "session:access-cutoff:";
+    private static final String NO_CUTOFF_SENTINEL = "NONE";
     /** 旧版按用户存的 Set 无 TTL 时，迁移出的单会话键保留期。 */
     private static final Duration LEGACY_MIGRATION_TTL = Duration.ofDays(30);
 
@@ -83,17 +84,30 @@ public class RedisSessionRevocationCache implements SessionRevocationCache {
     @Override
     public Optional<Boolean> checkRevoked(UUID userId, UUID sessionId) {
         try {
-            if (Boolean.TRUE.equals(redis.hasKey(revokedKey(userId, sessionId)))) {
+            // 将单会话黑名单、旧版 Set 兼容项与未撤销短期标记合并为单次管道 RTT，
+            // 避免正常认证流量每次多耗 3 次串行 Redis 往返。
+            List<Object> results = redis.executePipelined(new SessionCallback<>() {
+                @Override
+                @SuppressWarnings("unchecked")
+                public <K, V> Object execute(RedisOperations<K, V> operations) {
+                    RedisOperations<String, String> stringOperations = (RedisOperations<String, String>) operations;
+                    stringOperations.hasKey(revokedKey(userId, sessionId));
+                    stringOperations.opsForSet().isMember(legacySetKey(userId), sessionId.toString());
+                    stringOperations.hasKey(notRevokedKey(userId, sessionId));
+                    return null;
+                }
+            });
+            if (results == null || results.size() < 3) {
+                return Optional.empty();
+            }
+            if (Boolean.TRUE.equals(results.get(0))) {
                 return Optional.of(true);
             }
-            // 滚动升级期旧版 Set 仍可能持有未过期的撤销项；命中后惰性迁移到单会话键，
-            // 让旧 Set 自然过期，同时不把缓存命中率压到数据库。
-            if (Boolean.TRUE.equals(redis.opsForSet().isMember(
-                    legacySetKey(userId), sessionId.toString()))) {
+            if (Boolean.TRUE.equals(results.get(1))) {
                 migrateLegacyRevocation(userId, sessionId);
                 return Optional.of(true);
             }
-            if (Boolean.TRUE.equals(redis.hasKey(notRevokedKey(userId, sessionId)))) {
+            if (Boolean.TRUE.equals(results.get(2))) {
                 return Optional.of(false);
             }
             return Optional.empty();
@@ -151,17 +165,45 @@ public class RedisSessionRevocationCache implements SessionRevocationCache {
      */
     @Override
     public Optional<Instant> accessTokenCutoff(UUID userId) {
+        return lookupAccessTokenCutoff(userId).cutoffOptional();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public CutoffLookup lookupAccessTokenCutoff(UUID userId) {
         if (userId == null) {
-            return Optional.empty();
+            return CutoffLookup.miss();
         }
         try {
             String value = redis.opsForValue().get(accessTokenCutoffKey(userId));
-            return value == null || value.isBlank()
-                    ? Optional.empty()
-                    : Optional.of(Instant.ofEpochSecond(Long.parseLong(value)));
+            if (value == null || value.isBlank()) {
+                return CutoffLookup.miss();
+            }
+            if (NO_CUTOFF_SENTINEL.equals(value)) {
+                return CutoffLookup.none();
+            }
+            return CutoffLookup.of(Instant.ofEpochSecond(Long.parseLong(value)));
         } catch (RuntimeException exception) {
             log.warn("Redis 访问令牌截止时间读取失败: userId={}", userId, exception);
-            return Optional.empty();
+            return CutoffLookup.miss();
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void markNoAccessTokenCutoff(UUID userId, Duration ttl) {
+        if (userId == null || ttl == null || ttl.isZero() || ttl.isNegative()) {
+            return;
+        }
+        try {
+            // 仅在键不存在时写入空截止哨兵（SET NX EX），防止并发读库旧快照覆写刚提交的真实 access_cutoff_at。
+            redis.opsForValue().setIfAbsent(accessTokenCutoffKey(userId), NO_CUTOFF_SENTINEL, ttl);
+        } catch (RuntimeException exception) {
+            log.warn("Redis 访问令牌空截止哨兵写入失败: userId={}", userId, exception);
         }
     }
 

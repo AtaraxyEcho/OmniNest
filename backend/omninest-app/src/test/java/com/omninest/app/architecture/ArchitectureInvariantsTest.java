@@ -175,6 +175,7 @@ class ArchitectureInvariantsTest {
             Map.entry("PHOTO_MOTION", "经 FilePostProcessingTaskTracker 生命周期领取，租约由跟踪器持有"),
             Map.entry("PHOTO_MOTION_RESCAN", "经 FilePostProcessingTaskTracker 生命周期领取"),
             Map.entry("EXTERNAL_IMPORT", "ExternalImportExecutionService 分片进度刷新"),
+            Map.entry("MEDIA_SCAN", "MovieTaskService 持有 TaskHeartbeatRunner 租约"),
             Map.entry("MEDIA_SCRAPE", "MovieScrapeExecutionService 领取后持有租约直至终态"),
             Map.entry("VIDEO_TRANSCODE", "TranscodeExecutionService 持有 TaskHeartbeatRunner 租约"),
             Map.entry("WEB_OPTIMIZE", "经 FilePostProcessingTaskTracker 生命周期领取"),

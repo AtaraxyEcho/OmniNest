@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.omninest.common.cache.ReadThroughCache;
 import com.omninest.common.sync.SyncScope;
+import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.event.FileNodesSoftDeletedEvent;
+import com.omninest.modules.file.service.DerivedAssetStorageService;
+import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.file.service.PurgeContext;
+import com.omninest.modules.file.service.PurgeContributionWriter;
 import com.omninest.modules.media.domain.MediaPlaybackType;
 import com.omninest.modules.media.service.MediaPlaybackCleanupService;
 import com.omninest.modules.media.service.MediaSyncEventService;
@@ -163,6 +167,64 @@ class MusicFileCleanupServiceTest {
                 "MUSIC_LIBRARY",
                 Map.of("reason", "FILE_VISIBILITY_CHANGED")
         );
+    }
+
+    @Test
+    void contributeSkipsSharedCoverReferencedBySurvivingTrackAndNonDerivedCover() {
+        FileMetadataQueryService metadataQueryService = Mockito.mock(FileMetadataQueryService.class);
+        MusicFileCleanupService cleanupWithMetadata = new MusicFileCleanupService(
+                trackRepository,
+                playbackCleanupService,
+                favoriteRepository,
+                playHistoryRepository,
+                playlistItemRepository,
+                albumRepository,
+                artistRepository,
+                playlistRepository,
+                syncEventService,
+                readThroughCache,
+                coverRetentionService,
+                metadataQueryService
+        );
+        UUID survivingTrackId = UUID.randomUUID();
+        UUID userCoverFileId = UUID.randomUUID();
+        UUID unreferencedDerivedCoverId = UUID.randomUUID();
+
+        MusicTrack purgedSharedCoverTrack = track();
+        MusicTrack purgedUserCoverTrack = new MusicTrack();
+        purgedUserCoverTrack.setId(UUID.randomUUID());
+        purgedUserCoverTrack.setOwnerUserId(OWNER_ID);
+        purgedUserCoverTrack.setFileNodeId(UUID.randomUUID());
+        purgedUserCoverTrack.setCoverFileId(userCoverFileId);
+        MusicTrack purgedDerivedCoverTrack = new MusicTrack();
+        purgedDerivedCoverTrack.setId(UUID.randomUUID());
+        purgedDerivedCoverTrack.setOwnerUserId(OWNER_ID);
+        purgedDerivedCoverTrack.setFileNodeId(UUID.randomUUID());
+        purgedDerivedCoverTrack.setCoverFileId(unreferencedDerivedCoverId);
+
+        MusicTrack survivingTrack = new MusicTrack();
+        survivingTrack.setId(survivingTrackId);
+        survivingTrack.setOwnerUserId(OWNER_ID);
+        survivingTrack.setCoverFileId(COVER_FILE_ID);
+
+        FileDescriptor userCoverDescriptor = Mockito.mock(FileDescriptor.class);
+        Mockito.when(userCoverDescriptor.sourceType()).thenReturn("UPLOAD");
+        FileDescriptor derivedCoverDescriptor = Mockito.mock(FileDescriptor.class);
+        Mockito.when(derivedCoverDescriptor.sourceType()).thenReturn(DerivedAssetStorageService.SOURCE_TYPE_DERIVED);
+
+        Mockito.when(trackRepository.findByFileNodeIdIn(List.of(FILE_NODE_ID)))
+                .thenReturn(List.of(purgedSharedCoverTrack, purgedUserCoverTrack, purgedDerivedCoverTrack));
+        Mockito.when(trackRepository.findByOwnerUserIdAndCoverFileIdIn(Mockito.eq(OWNER_ID), Mockito.anyCollection()))
+                .thenReturn(List.of(purgedSharedCoverTrack, survivingTrack));
+        Mockito.when(metadataQueryService.findByIdIn(Mockito.anyCollection())).thenReturn(Map.of(
+                userCoverFileId, userCoverDescriptor,
+                unreferencedDerivedCoverId, derivedCoverDescriptor
+        ));
+
+        PurgeContributionWriter writer = Mockito.mock(PurgeContributionWriter.class);
+        cleanupWithMetadata.contribute(purgeContext(), writer);
+
+        Mockito.verify(writer).addFileNodeIds(List.of(unreferencedDerivedCoverId));
     }
 
     private MusicTrack track() {

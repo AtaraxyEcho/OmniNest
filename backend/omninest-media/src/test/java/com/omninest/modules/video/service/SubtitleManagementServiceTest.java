@@ -208,15 +208,15 @@ class SubtitleManagementServiceTest {
     }
 
     @Test
-    void deleteSubtitle_keepsUserUploadedFileReferencedWithoutStreamIndex() {
-        MediaSubtitleTrack track = subtitleTrack(SUBTITLE_TRACK_ID, "zh", "用户字幕", 1);
+    void deleteSubtitle_delegatesDerivedCleanupWithoutStreamIndexSafely() {
+        MediaSubtitleTrack track = subtitleTrack(SUBTITLE_TRACK_ID, "zh", "用户或共享库派生字幕", 1);
         when(subtitleTrackRepository.findById(SUBTITLE_TRACK_ID)).thenReturn(Optional.of(track));
 
         service.delete(OWNER_ID, SUBTITLE_TRACK_ID);
 
         verify(subtitleTrackRepository).delete(track);
-        verify(derivedAssetStorageService, org.mockito.Mockito.never())
-                .deleteOwned(any(), any());
+        // deleteOwned 仅会删除 sourceType=DERIVED 节点（共享库管理员派生字幕），对用户网盘普通文件为安全空操作。
+        verify(derivedAssetStorageService).deleteOwned(OWNER_ID, FILE_NODE_ID);
     }
 
     @Test

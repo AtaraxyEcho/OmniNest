@@ -106,6 +106,12 @@ public class FileUploadSession {
     @Column(name = "space_type", nullable = false, length = 20)
     private SpaceType spaceType = SpaceType.PERSONAL;
 
+    /**
+     * 共享空间上传预留是否已释放或结算，防止多条终态路径重复扣减共享空间预留额。
+     */
+    @Column(name = "shared_quota_released", nullable = false)
+    private boolean sharedQuotaReleased;
+
     @PrePersist
     void fillCreatedFields() {
         if (id == null) {

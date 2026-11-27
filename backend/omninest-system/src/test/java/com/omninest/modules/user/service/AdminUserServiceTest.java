@@ -465,7 +465,9 @@ class AdminUserServiceTest {
         UUID actorId = UUID.fromString("20000000-0000-0000-0000-000000000011");
         UUID userId = UUID.fromString("10000000-0000-0000-0000-000000000012");
         UUID roleId = UUID.fromString("53e2e138-59b7-4fa6-988f-58554f34b8d5");
-        givenActorAs(actorId, Roles.ADMIN, permission(Permissions.FILE_READ, "file"));
+        givenActorAs(actorId, Roles.ADMIN,
+                permission(Permissions.FILE_READ, "file"),
+                permission(Permissions.SYSTEM_USER_MANAGE, "system"));
         AuthUser user = new AuthUser();
         user.setId(userId);
         user.setUsername("bob");
@@ -473,7 +475,7 @@ class AdminUserServiceTest {
         when(authRoleRepository.findByCode("ROLE_AUDITOR"))
                 .thenReturn(Optional.of(role(roleId, "ROLE_AUDITOR")));
         when(authRoleRepository.findPermissionCodesByRoleIds(any()))
-                .thenReturn(Map.of(roleId, Set.of(Permissions.SYSTEM_USER_MANAGE)));
+                .thenReturn(Map.of(roleId, Set.of(Permissions.SYSTEM_CONFIG_MANAGE)));
 
         assertThatThrownBy(() -> service.updateUserRoles(userId, Set.of("ROLE_AUDITOR")))
                 .isInstanceOf(BusinessException.class)
@@ -492,7 +494,11 @@ class AdminUserServiceTest {
         actor.setUsername("admin-it");
         actor.setStatus("ACTIVE");
         AuthRole role = role(UUID.randomUUID(), roleCode);
-        role.getPermissions().addAll(List.of(permissions));
+        if (permissions.length == 0 && Roles.ADMIN.equals(roleCode)) {
+            role.getPermissions().add(permission(Permissions.SYSTEM_USER_MANAGE, "system"));
+        } else {
+            role.getPermissions().addAll(List.of(permissions));
+        }
         actor.getRoles().add(role);
         when(authUserRepository.findWithRolesAndPermissionsById(actorId)).thenReturn(Optional.of(actor));
     }

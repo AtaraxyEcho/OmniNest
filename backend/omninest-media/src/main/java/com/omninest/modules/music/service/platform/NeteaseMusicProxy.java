@@ -3,6 +3,7 @@ package com.omninest.modules.music.service.platform;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.BoundedHttpResponses;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
 import com.omninest.modules.music.dto.OnlineMusicDtos.OnlinePlaylistDto;
@@ -14,6 +15,8 @@ import com.omninest.modules.music.dto.OnlineMusicDtos.QrLoginStatus;
 import com.omninest.modules.music.service.MusicPlatformCredentialService;
 import com.omninest.modules.music.service.MusicRuntimeConfigService;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -45,6 +48,7 @@ import tools.jackson.databind.JsonNode;
 public class NeteaseMusicProxy implements MusicPlatformProvider {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+    private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_ACCOUNT_TRACKS = 1_000;
     private static final int SONG_DETAIL_CHUNK_SIZE = 500;
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -737,9 +741,9 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
     }
 
     private NeteaseApiResponse execute(HttpRequest request) throws IOException, InterruptedException {
-        HttpResponse<String> response = httpClient.send(
+        HttpResponse<InputStream> response = httpClient.send(
                 request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
+                HttpResponse.BodyHandlers.ofInputStream()
         );
         return toApiResponse(response);
     }
@@ -760,8 +764,8 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
                 .GET();
         attachCookie(requestBuilder, cookie);
         return httpClient
-                .sendAsync(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .thenApply(this::toApiResponse);
+                .sendAsync(requestBuilder.build(), HttpResponse.BodyHandlers.ofInputStream())
+                .thenApply(this::toApiResponseUnchecked);
     }
 
     /**
@@ -776,6 +780,9 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             return response.join();
         } catch (CompletionException exception) {
             Throwable cause = exception.getCause();
+            if (cause instanceof UncheckedIOException uncheckedIo) {
+                throw uncheckedIo.getCause();
+            }
             if (cause instanceof IOException ioException) {
                 throw ioException;
             }
@@ -786,19 +793,29 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
         }
     }
 
-    private NeteaseApiResponse toApiResponse(HttpResponse<String> response) {
+    private NeteaseApiResponse toApiResponseUnchecked(HttpResponse<InputStream> response) {
+        try {
+            return toApiResponse(response);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private NeteaseApiResponse toApiResponse(HttpResponse<InputStream> response) throws IOException {
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            log.warn("网易云API请求失败: status={}, uri={}", response.statusCode(), response.uri());
+            try (InputStream ignored = response.body()) {
+                log.warn("网易云API请求失败: status={}, uri={}", response.statusCode(), response.uri());
+            }
             return new NeteaseApiResponse(null, "");
         }
-        String responseBody = response.body();
+        String responseBody = BoundedHttpResponses.readUtf8(response, MAX_RESPONSE_BYTES);
         return new NeteaseApiResponse(
                 responseBody == null || responseBody.isBlank() ? null : JsonSupport.readTree(responseBody),
                 responseCookie(response)
         );
     }
 
-    private String responseCookie(HttpResponse<String> response) {
+    private String responseCookie(HttpResponse<?> response) {
         return NeteaseMusicMapper.responseCookies(response.headers().allValues("Set-Cookie"));
     }
 

@@ -410,6 +410,7 @@ final desktopHistoryProvider =
     );
 
 class DesktopHistoryController extends Notifier<DesktopHistory> {
+  static const int _maxEntries = 100;
   bool _programmatic = false;
 
   @override
@@ -424,7 +425,10 @@ class DesktopHistoryController extends Notifier<DesktopHistory> {
     if (current.cursor >= 0 && current.entries[current.cursor] == path) {
       return;
     }
-    final kept = current.entries.take(current.cursor + 1).toList()..add(path);
+    var kept = current.entries.take(current.cursor + 1).toList()..add(path);
+    if (kept.length > _maxEntries) {
+      kept = kept.sublist(kept.length - _maxEntries);
+    }
     state = DesktopHistory(entries: kept, cursor: kept.length - 1);
   }
 

@@ -1,7 +1,9 @@
 package com.omninest.modules.file.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.omninest.common.error.BusinessException;
 import com.omninest.common.json.JsonSupport;
 import tools.jackson.core.type.TypeReference;
 import java.util.Map;
@@ -149,5 +151,30 @@ class ExternalStorageCredentialCodecTest {
         );
 
         assertThat(sanitized).containsOnlyKeys("access_key_id", "secret_access_key", "endpoint", "region");
+    }
+
+    @Test
+    void sanitizeNormalizesKeysToLowercaseAndRejectsCaseCollisions() {
+        String upper = """
+                {
+                  "URL":"https://dav.example.com",
+                  "User":"alice"
+                }
+                """;
+        Map<String, Object> sanitized = JsonSupport.fromJson(
+                ExternalStorageCredentialCodec.sanitize("WEBDAV", upper),
+                new TypeReference<Map<String, Object>>() {}
+        );
+        assertThat(sanitized).containsOnlyKeys("url", "user");
+
+        String duplicate = """
+                {
+                  "url":"https://safe.example.com",
+                  "URL":"http://169.254.169.254/"
+                }
+                """;
+        assertThatThrownBy(() -> ExternalStorageCredentialCodec.sanitize("WEBDAV", duplicate))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("重复字段");
     }
 }

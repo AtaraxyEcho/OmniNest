@@ -22,6 +22,11 @@ public abstract class BaseRuntimeConfigService {
      * @return 配置值
      */
     protected Optional<String> cachedConfigValue(String key) {
+        // 敏感配置由 ConfigValueProvider 内部缓存密文并在读取时内存解密，
+        // 禁止将解密后的明文写入跨进程共享的 RuntimeConfigCache（Redis）。
+        if (configValueProvider.isSensitive(key)) {
+            return configValueProvider.findByKey(key);
+        }
         Optional<String> cached = runtimeConfigCache.get(key);
         if (cached.isPresent()) {
             return cached;

@@ -27,7 +27,10 @@ import org.springframework.stereotype.Service;
 public class MediaPlaybackTokenService {
     private static final Duration TOKEN_TTL = Duration.ofMinutes(30);
     private static final String HMAC_ALGORITHM = "HmacSHA256";
-    private static final String TOKEN_VERSION = "v1";
+    private static final String TOKEN_VERSION = "v2";
+    private static final String PURPOSE_PLAYBACK = "PLAYBACK";
+    private static final String PURPOSE_PREVIEW = "PREVIEW";
+    private static final String PURPOSE_ASSET = "ASSET";
     private static final String KEY_INFO = "omninest-media-playback-v1";
     private static final int KEY_LENGTH_BYTES = 32;
     private static final int TOKEN_BYTES = 16;
@@ -50,17 +53,27 @@ public class MediaPlaybackTokenService {
         this.signingKey = new SecretKeySpec(derivedKey, HMAC_ALGORITHM);
     }
 
-    /** 签发指定用户和影片的短期媒体令牌。 */
+    /** 签发指定用户和影片的短期播放媒体令牌。 */
     public IssuedMediaToken issue(UUID requesterUserId, UUID videoItemId) {
-        return issue(requesterUserId, "VIDEO_ITEM", videoItemId);
+        return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_PLAYBACK);
+    }
+
+    /** 签发仅用于预览抽帧/动图的短期媒体令牌，不可用于拉取完整原始视频流。 */
+    public IssuedMediaToken issuePreview(UUID requesterUserId, UUID videoItemId) {
+        return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_PREVIEW);
     }
 
     /** 签发指定用户和系列的短期派生资源令牌。 */
     public IssuedMediaToken issueSeries(UUID requesterUserId, UUID seriesId) {
-        return issue(requesterUserId, "TV_SERIES", seriesId);
+        return issue(requesterUserId, "TV_SERIES", seriesId, PURPOSE_ASSET);
     }
 
-    private IssuedMediaToken issue(UUID requesterUserId, String resourceType, UUID resourceId) {
+    private IssuedMediaToken issue(
+            UUID requesterUserId,
+            String resourceType,
+            UUID resourceId,
+            String purpose
+    ) {
         Instant expiresAt = Instant.now().plus(TOKEN_TTL);
         byte[] nonce = new byte[TOKEN_BYTES];
         SECURE_RANDOM.nextBytes(nonce);
@@ -70,15 +83,25 @@ public class MediaPlaybackTokenService {
                 resourceType,
                 resourceId.toString(),
                 Long.toString(expiresAt.getEpochSecond()),
-                BASE64_ENCODER.encodeToString(nonce));
+                BASE64_ENCODER.encodeToString(nonce),
+                purpose);
         String payloadPart = BASE64_ENCODER.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         String token = payloadPart + "." + BASE64_ENCODER.encodeToString(sign(payloadPart));
         return new IssuedMediaToken(token, expiresAt);
     }
 
-    /** 校验令牌是否属于目标影片。 */
+    /** 校验令牌是否属于目标影片（允许 PLAYBACK 与 PREVIEW 令牌访问预览/字幕/转码辅助接口）。 */
     public MediaGrant requireGrant(String token, UUID videoItemId) {
-        MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId);
+        MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId, null);
+        if (grant == null) {
+            throw invalidToken();
+        }
+        return grant;
+    }
+
+    /** 校验令牌是否具备目标影片的完整播放授权（拒绝仅用于悬停预览的 PREVIEW 令牌）。 */
+    public MediaGrant requirePlaybackGrant(String token, UUID videoItemId) {
+        MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId, PURPOSE_PLAYBACK);
         if (grant == null) {
             throw invalidToken();
         }
@@ -87,14 +110,19 @@ public class MediaPlaybackTokenService {
 
     /** 校验令牌是否属于目标系列。 */
     public MediaGrant requireSeriesGrant(String token, UUID seriesId) {
-        MediaGrant grant = validateGrant(token, "TV_SERIES", seriesId);
+        MediaGrant grant = validateGrant(token, "TV_SERIES", seriesId, null);
         if (grant == null) {
             throw invalidToken();
         }
         return grant;
     }
 
-    private MediaGrant validateGrant(String token, String resourceType, UUID resourceId) {
+    private MediaGrant validateGrant(
+            String token,
+            String resourceType,
+            UUID resourceId,
+            String requiredPurpose
+    ) {
         if (token == null || token.isBlank()) {
             return null;
         }
@@ -118,8 +146,8 @@ public class MediaPlaybackTokenService {
         } catch (IllegalArgumentException exception) {
             return null;
         }
-        String[] parts = payload.split("\\|", 6);
-        if (parts.length != 6 || !TOKEN_VERSION.equals(parts[0])) {
+        String[] parts = payload.split("\\|", 7);
+        if (parts.length != 7 || !TOKEN_VERSION.equals(parts[0])) {
             return null;
         }
         UUID requesterUserId;
@@ -133,6 +161,9 @@ public class MediaPlaybackTokenService {
             return null;
         }
         if (!resourceType.equals(parts[2]) || !resourceId.equals(tokenResourceId)) {
+            return null;
+        }
+        if (requiredPurpose != null && !requiredPurpose.equals(parts[6])) {
             return null;
         }
         Instant expiresAt = Instant.ofEpochSecond(expiresAtEpochSecond);

@@ -19,4 +19,16 @@ public interface FreshAdminActorVerifier {
      * @param actorUserId 操作者用户标识
      */
     void requireFreshAdminActor(UUID actorUserId);
+
+    /**
+     * 校验操作者当前仍具备指定管理权限（超级管理员直接放行）。
+     *
+     * <p>防止只拥有局部管理权限或已被撤销单项管理权限的账号凭旧 JWT 越权写入其他管理域。</p>
+     *
+     * @param actorUserId 操作者用户标识
+     * @param requiredPermission 所需权限编码
+     */
+    default void requireFreshAdminActor(UUID actorUserId, String requiredPermission) {
+        requireFreshAdminActor(actorUserId);
+    }
 }

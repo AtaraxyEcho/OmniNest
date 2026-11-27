@@ -609,10 +609,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
-  ref.onDispose(() {
-    router.dispose();
-    authRefreshListenable.dispose();
-  });
   // 宿主路由路径驱动背景场景可见性过滤：改为 scheduleMicrotask + lastPath 去重，
   // 避免路由切换同帧内同步写入 Provider 触发冗余重建。
   String? lastPath;
@@ -644,9 +640,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   updateBackdropScenePath();
   router.routeInformationProvider.addListener(updateBackdropScenePath);
+  // 单一释放钩子确保先摘除路由监听再销毁 GoRouter，避免调试态 ChangeNotifier 断言失败。
   ref.onDispose(() {
     disposed = true;
     router.routeInformationProvider.removeListener(updateBackdropScenePath);
+    router.dispose();
+    authRefreshListenable.dispose();
   });
   return router;
 });

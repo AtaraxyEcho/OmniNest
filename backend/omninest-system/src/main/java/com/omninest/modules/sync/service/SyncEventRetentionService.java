@@ -4,15 +4,16 @@ import com.omninest.modules.sync.config.SyncEventProperties;
 import com.omninest.modules.sync.domain.SyncEventCheckpoint;
 import com.omninest.modules.sync.repository.SyncEventCheckpointRepository;
 import com.omninest.modules.sync.repository.SyncEventRepository;
+import com.omninest.modules.task.runtime.ConditionalOnSchedulerRuntime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
-import com.omninest.modules.task.runtime.ConditionalOnSchedulerRuntime;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Scheduler 角色中运行的已发布同步事件保留清理服务。
@@ -21,46 +22,107 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 @ConditionalOnSchedulerRuntime
 public class SyncEventRetentionService {
 
     private static final String RETENTION_FLOOR_KEY = "retention_floor";
+    static final int DELETE_BATCH_SIZE = 2000;
+    private static final int MAX_BATCHES_PER_RUN = 50;
 
     private final SyncEventRepository syncEventRepository;
     private final SyncEventCheckpointRepository checkpointRepository;
     private final SyncEventProperties properties;
+    private final TransactionTemplate transactionTemplate;
+
+    @Autowired
+    public SyncEventRetentionService(
+            SyncEventRepository syncEventRepository,
+            SyncEventCheckpointRepository checkpointRepository,
+            SyncEventProperties properties,
+            TransactionTemplate transactionTemplate
+    ) {
+        this.syncEventRepository = syncEventRepository;
+        this.checkpointRepository = checkpointRepository;
+        this.properties = properties;
+        this.transactionTemplate = transactionTemplate;
+    }
+
+    SyncEventRetentionService(
+            SyncEventRepository syncEventRepository,
+            SyncEventCheckpointRepository checkpointRepository,
+            SyncEventProperties properties
+    ) {
+        this(syncEventRepository, checkpointRepository, properties, null);
+    }
 
     /**
-     * 更新保留水位后批量删除达到保留期限的已发布事件。
+     * 先在短事务中推进保留水位，再分批短事务删除达到保留期限的已发布事件，避免单事务无界锁表。
      */
     @Scheduled(cron = "${omninest.sync.retention.cleanup-cron:0 15 2 * * *}")
-    @Transactional(rollbackFor = Exception.class)
     public void cleanup() {
         if (!properties.getRetention().isEnabled()) {
             return;
         }
         int retentionDays = Math.max(1, properties.getRetention().getDays());
         Instant cutoff = Instant.now().minus(retentionDays, ChronoUnit.DAYS);
+        Long floorToDelete = inTransaction(() -> advanceRetentionFloor(cutoff));
+        if (floorToDelete == null) {
+            return;
+        }
+        int totalDeleted = 0;
+        int batches = 0;
+        while (batches < MAX_BATCHES_PER_RUN) {
+            Integer batchDeleted = inTransaction(() ->
+                    syncEventRepository.deletePublishedBatch(cutoff, floorToDelete, DELETE_BATCH_SIZE));
+            int deleted = batchDeleted == null ? 0 : batchDeleted;
+            totalDeleted += deleted;
+            batches++;
+            if (deleted < DELETE_BATCH_SIZE) {
+                break;
+            }
+        }
+        log.info("同步事件保留清理完成: deleted={}, batches={}, retentionFloor={}",
+                totalDeleted, batches, floorToDelete);
+    }
+
+    private Long advanceRetentionFloor(Instant cutoff) {
         SyncEventCheckpoint checkpoint = checkpointRepository
                 .findForUpdateByCheckpointKey(RETENTION_FLOOR_KEY)
                 .orElseGet(this::newCheckpoint);
         long cleanupFloor = resolveCleanupFloor(cutoff);
-        if (cleanupFloor <= checkpoint.getSequenceNo()) {
-            return;
+        if (cleanupFloor > checkpoint.getSequenceNo()) {
+            checkpoint.setSequenceNo(cleanupFloor);
+            checkpointRepository.saveAndFlush(checkpoint);
         }
-        checkpoint.setSequenceNo(Math.max(checkpoint.getSequenceNo(), cleanupFloor));
-        checkpointRepository.saveAndFlush(checkpoint);
-        int deleted = syncEventRepository.deletePublishedBefore(cutoff, cleanupFloor);
-        log.info("同步事件保留清理完成: deleted={}, retentionFloor={}", deleted, checkpoint.getSequenceNo());
+        // 即使本次水位未推进，只要已有正水位就继续抽干受单轮批次上限截断的残留已发布过期行。
+        return checkpoint.getSequenceNo() > 0 ? checkpoint.getSequenceNo() : null;
     }
 
     private long resolveCleanupFloor(Instant cutoff) {
-        Long firstProtectedSequence = syncEventRepository.findFirstProtectedSequence(cutoff);
-        if (firstProtectedSequence == null) {
+        Long firstUnpublished = syncEventRepository.findFirstUnpublishedSequence();
+        Long firstRecent = syncEventRepository.findFirstSequenceCreatedAtOrAfter(cutoff);
+        Long firstProtected = minNullable(firstUnpublished, firstRecent);
+        if (firstProtected == null) {
             return syncEventRepository.findLatestSequenceNo();
         }
-        return Math.max(0L, firstProtectedSequence - 1L);
+        return Math.max(0L, firstProtected - 1L);
+    }
+
+    private Long minNullable(Long left, Long right) {
+        if (left == null) {
+            return right;
+        }
+        if (right == null) {
+            return left;
+        }
+        return Math.min(left, right);
+    }
+
+    private <T> T inTransaction(Supplier<T> action) {
+        if (transactionTemplate == null) {
+            return action.get();
+        }
+        return transactionTemplate.execute(status -> action.get());
     }
 
     private SyncEventCheckpoint newCheckpoint() {

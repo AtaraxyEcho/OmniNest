@@ -110,7 +110,8 @@ class FileIngressPromotionServiceTest {
         FileIngressItem item = ingressItem(FileIngressStatus.PENDING_SCAN, null);
         FileUploadSession session = session();
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(ingressItemRepository.findByIdForUpdate(INGRESS_ID)).thenReturn(Optional.of(item));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
                 .thenReturn(new InspectionResult(Status.CLEAN, "文件安全", SHA256));
         stubMarkClean(item);
@@ -131,7 +132,7 @@ class FileIngressPromotionServiceTest {
         assertThat(session.getStatus()).isEqualTo("COMPLETED");
         verify(ingressLifecycleService).markScanning(INGRESS_ID);
         verify(ingressLifecycleService).markClean(INGRESS_ID, SHA256, -1L, null);
-        verify(ingressLifecycleService).markAvailable(eq(INGRESS_ID), any(UUID.class));
+        verify(ingressLifecycleService).markAvailableWithinTransaction(eq(INGRESS_ID), any(UUID.class));
         // 晋升复制携带服务端核实的 MIME（REPLACE 元数据）
         verify(objectStorageClient).copyObject(any(), any(), eq("application/pdf"));
         verify(objectStorageClient).removeObject(any(ObjectStorageKey.class));
@@ -156,7 +157,8 @@ class FileIngressPromotionServiceTest {
         FileIngressItem item = ingressItem(FileIngressStatus.CLEAN, SHA256);
         FileUploadSession session = session();
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(ingressItemRepository.findByIdForUpdate(INGRESS_ID)).thenReturn(Optional.of(item));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(fileObjectRepository.save(any())).thenAnswer(invocation -> {
             FileObject object = invocation.getArgument(0);
             object.setId(UUID.randomUUID());
@@ -173,7 +175,7 @@ class FileIngressPromotionServiceTest {
 
         verify(ingressLifecycleService, never()).markScanning(any());
         verify(ingressSafetyService, never()).inspect(any(), anyLong(), any(), anyString(), any());
-        verify(ingressLifecycleService).markAvailable(eq(INGRESS_ID), any(UUID.class));
+        verify(ingressLifecycleService).markAvailableWithinTransaction(eq(INGRESS_ID), any(UUID.class));
         assertThat(session.getStatus()).isEqualTo("COMPLETED");
     }
 
@@ -182,7 +184,7 @@ class FileIngressPromotionServiceTest {
         FileIngressItem item = ingressItem(FileIngressStatus.PENDING_SCAN, null);
         FileUploadSession session = session();
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
                 .thenReturn(new InspectionResult(Status.INFECTED, "Eicar-Signature FOUND", SHA256));
 
@@ -203,7 +205,7 @@ class FileIngressPromotionServiceTest {
         FileIngressItem item = ingressItem(FileIngressStatus.PENDING_SCAN, null);
         FileUploadSession session = session();
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
                 .thenReturn(new InspectionResult(Status.CLEAN, "文件安全", SHA256));
 
@@ -286,7 +288,7 @@ class FileIngressPromotionServiceTest {
         session.setSpaceType(SpaceType.SHARED);
         session.setQuotaReservationId(null);
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
                 .thenReturn(new InspectionResult(Status.CLEAN, "文件安全", SHA256));
         stubMarkClean(item);
@@ -322,7 +324,7 @@ class FileIngressPromotionServiceTest {
         target.setOwnerUserId(OWNER_ID);
         target.setNodeType("FILE");
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(target.getId(), OWNER_ID))
                 .thenReturn(Optional.of(target));
         when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
@@ -357,7 +359,7 @@ class FileIngressPromotionServiceTest {
         FileIngressItem item = ingressItem(FileIngressStatus.PENDING_SCAN, null);
         FileUploadSession session = session();
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
                 .thenReturn(new InspectionResult(Status.CLEAN, "文件安全", SHA256, 2048L, null));
 
@@ -374,7 +376,7 @@ class FileIngressPromotionServiceTest {
         item.setMimeType("image/png");
         FileUploadSession session = session();
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
                 .thenReturn(new InspectionResult(Status.CLEAN, "文件安全", SHA256, 256L, "image/jpeg"));
 
@@ -396,7 +398,7 @@ class FileIngressPromotionServiceTest {
         FileIngressItem item = ingressItem(FileIngressStatus.PENDING_SCAN, null);
         FileUploadSession session = session();
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
-        when(uploadSessionRepository.findById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
         when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
                 .thenReturn(new InspectionResult(Status.CLEAN, "文件安全", SHA256));
         stubMarkClean(item);
@@ -419,6 +421,43 @@ class FileIngressPromotionServiceTest {
         assertThat(session.getQuotaReservationId()).isNull();
         verify(storageQuotaService).releaseReservation("UPLOAD", SESSION_ID);
         verify(fileNodeRepository, never()).save(any());
+    }
+
+    @Test
+    void processRedeliveryAfterCompletedSessionIsIdempotentAndKeepsTargetObject() {
+        FileIngressItem item = ingressItem(FileIngressStatus.CLEAN, SHA256);
+        FileUploadSession session = session();
+        UUID committedNodeId = UUID.randomUUID();
+        session.setStatus(UploadStatus.COMPLETED.getValue());
+        session.setResultFileNodeId(committedNodeId);
+        session.setSpaceType(SpaceType.SHARED);
+        session.setSharedQuotaReleased(true);
+        when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
+        when(ingressItemRepository.findByIdForUpdate(INGRESS_ID)).thenReturn(Optional.of(item));
+        when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
+
+        FileIngressPromotionService.PromotionOutcome outcome = service.process(event(null));
+
+        assertThat(outcome.fileNodeId()).isEqualTo(committedNodeId);
+        assertThat(session.getStatus()).isEqualTo(UploadStatus.COMPLETED.getValue());
+        verify(fileNodeRepository, never()).save(any());
+        verify(objectStorageClient, never()).removeObject(any(ObjectStorageKey.class));
+        verify(sharedSpaceQuotaService, never()).releaseReservation(anyLong());
+    }
+
+    @Test
+    void processDoesNotDeleteCommittedTargetObjectWhenCopyFailsOnConcurrentRedelivery() {
+        FileIngressItem item = ingressItem(FileIngressStatus.CLEAN, SHA256);
+        when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
+        Mockito.doThrow(new IllegalStateException("NoSuchKey"))
+                .when(objectStorageClient).copyObject(any(), any(), any());
+        when(fileObjectRepository.existsByBucketNameAndObjectKey("user-files", "users/1/files/demo.pdf"))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> service.process(event(null)))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(objectStorageClient, never()).removeObject(any(ObjectStorageKey.class));
     }
 
     private void stubMarkClean(FileIngressItem item) {

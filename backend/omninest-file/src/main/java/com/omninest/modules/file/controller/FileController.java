@@ -721,7 +721,7 @@ public class FileController {
     private String resolveClientIp(HttpServletRequest request) {
         return clientIpResolver.resolve(
                 request.getRemoteAddr(),
-                request.getHeader("X-Forwarded-For"),
+                ClientIpResolver.joinHeaderValues(request.getHeaders("X-Forwarded-For")),
                 request.getHeader("X-Real-IP")
         );
     }

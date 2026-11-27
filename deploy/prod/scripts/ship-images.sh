@@ -49,9 +49,13 @@ if [ -z "$target" ]; then
 fi
 
 read_env_value() {
-    # .env 可能在 Windows 上编辑过：CRLF 会让读出的值末尾带 \r，
-    # 拼出的镜像名 docker 一定找不到。
-    sed -n "s/^$1=//p" "$SCRIPT_DIR/../.env" 2>/dev/null | tail -n 1 | tr -d '\r'
+    # .env 可能在 Windows 上编辑过（含 CRLF）或带外层引号，统一清洗。
+    val="$(sed -n "s/^$1=//p" "$SCRIPT_DIR/../.env" 2>/dev/null | tail -n 1 | tr -d '\r')"
+    case "$val" in
+        \"*\") val="${val#\"}"; val="${val%\"}" ;;
+        \'*\') val="${val#\'}"; val="${val%\'}" ;;
+    esac
+    printf '%s' "$val"
 }
 if [ -z "$tag" ]; then
     tag="$(read_env_value OMNINEST_IMAGE_TAG)"
@@ -63,13 +67,15 @@ fi
 backend_image="$(read_env_value OMNINEST_BACKEND_IMAGE)"
 nginx_image="$(read_env_value OMNINEST_NGINX_IMAGE)"
 netease_image="$(read_env_value OMNINEST_NETEASE_IMAGE)"
+rclone_image="$(read_env_value OMNINEST_RCLONE_IMAGE)"
 sidecar_image="$(read_env_value OMNINEST_VISION_SIDECAR_IMAGE)"
 backend_image="${backend_image:-omninest/backend}"
 nginx_image="${nginx_image:-omninest/nginx}"
 netease_image="${netease_image:-omninest-netease-music-api}"
+rclone_image="${rclone_image:-omninest/rclone}"
 sidecar_image="${sidecar_image:-omninest-vision-sidecar}"
 
-images="${backend_image}:${tag} ${nginx_image}:${tag} ${netease_image}:${tag}"
+images="${backend_image}:${tag} ${nginx_image}:${tag} ${netease_image}:${tag} ${rclone_image}:${tag}"
 if [ "$include_vision_sidecar" = "true" ]; then
     images="$images ${sidecar_image}:${tag}"
 elif docker image inspect "${sidecar_image}:${tag}" >/dev/null 2>&1; then
@@ -102,8 +108,8 @@ fi
 
 # POSIX sh 没有 pipefail：`docker save` 中途失败（磁盘满、守护进程异常）时，
 # 管道右端仍可能以 0 结束并打印"转运完成"。用状态文件取回左端真实退出码。
-status_file="${TMPDIR:-/tmp}/omninest-ship-images.$$.status"
-rm -f "$status_file"
+status_file="$(mktemp "${TMPDIR:-/tmp}/omninest-ship-images.XXXXXX")"
+trap 'rm -f "$status_file"' EXIT
 set +e
 if [ -n "$key" ]; then
     { docker save $images; echo $? > "$status_file"; } \

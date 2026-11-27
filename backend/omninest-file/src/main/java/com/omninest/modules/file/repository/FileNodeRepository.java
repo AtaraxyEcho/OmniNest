@@ -18,7 +18,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
-public interface FileNodeRepository extends JpaRepository<FileNode, UUID>, FileNodeFolderQueries {
+public interface FileNodeRepository
+        extends JpaRepository<FileNode, UUID>, FileNodeFolderQueries, FileNodeTreeLockQuery {
 
     /**
      * 目录子项计数投影。
@@ -497,6 +498,7 @@ public interface FileNodeRepository extends JpaRepository<FileNode, UUID>, FileN
     @Query("""
             select n from FileNode n
             where n.deleted = true and n.deletedAt < :cutoff
+              and n.purgeState = 'NONE'
               and n.id > :afterId
             order by n.id
             """)
@@ -680,7 +682,8 @@ public interface FileNodeRepository extends JpaRepository<FileNode, UUID>, FileN
     @Query("update FileNode node set node.purgeTaskId = :taskId, node.purgeState = :state, "
             + "node.purgeRequestedAt = :requestedAt where node.ownerUserId = :ownerUserId "
             + "and node.spaceType = :spaceType "
-            + "and node.normalizedPath like concat(:prefix, '%') escape '\\' and node.deleted = true")
+            + "and node.normalizedPath like concat(:prefix, '%') escape '\\' and node.deleted = true "
+            + "and node.purgeTaskId is null and node.purgeState = 'NONE'")
     int assignDeletedDescendantsToPurge(
             @Param("ownerUserId") UUID ownerUserId,
             @Param("spaceType") SpaceType spaceType,
@@ -706,7 +709,8 @@ public interface FileNodeRepository extends JpaRepository<FileNode, UUID>, FileN
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update FileNode node set node.purgeTaskId = :taskId, node.purgeState = :state, "
             + "node.purgeRequestedAt = :requestedAt where node.spaceType = :spaceType "
-            + "and node.normalizedPath like concat(:prefix, '%') escape '\\' and node.deleted = true")
+            + "and node.normalizedPath like concat(:prefix, '%') escape '\\' and node.deleted = true "
+            + "and node.purgeTaskId is null and node.purgeState = 'NONE'")
     int assignDeletedDescendantsToPurgeInSpace(
             @Param("spaceType") SpaceType spaceType,
             @Param("prefix") String prefix,
@@ -730,6 +734,7 @@ public interface FileNodeRepository extends JpaRepository<FileNode, UUID>, FileN
             + "node.deletedBy = :ownerUserId, node.purgeTaskId = :taskId, node.purgeState = :state, "
             + "node.purgeRequestedAt = coalesce(node.purgeRequestedAt, :requestedAt) "
             + "where node.ownerUserId = :ownerUserId and node.id in :ids "
+            + "and node.sourceType = 'DERIVED' "
             + "and (node.purgeTaskId is null or node.purgeTaskId = :taskId)")
     int assignIdsToPurge(
             @Param("ownerUserId") UUID ownerUserId,
@@ -758,7 +763,7 @@ public interface FileNodeRepository extends JpaRepository<FileNode, UUID>, FileN
             + "node.deletedBy = coalesce(node.deletedBy, :deletedBy), "
             + "node.purgeTaskId = :taskId, node.purgeState = :state, "
             + "node.purgeRequestedAt = coalesce(node.purgeRequestedAt, :requestedAt) "
-            + "where node.spaceType = 'SHARED' "
+            + "where node.spaceType = 'SHARED' and node.sourceType = 'DERIVED' "
             + "and node.id in :ids and (node.purgeTaskId is null or node.purgeTaskId = :taskId)")
     int assignSharedIdsToPurge(
             @Param("ids") Collection<UUID> ids,

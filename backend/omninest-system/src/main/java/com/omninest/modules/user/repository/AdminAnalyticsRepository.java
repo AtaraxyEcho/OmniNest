@@ -130,19 +130,19 @@ public class AdminAnalyticsRepository {
                           >= date_trunc('day', now() AT TIME ZONE :zoneId) - make_interval(days => :days - 1)
                     group by d
                 ),
-                cumulative as (
-                    select d, (select bytes from baseline) + sum(bytes) over (order by d) as total
-                    from daily
+                calendar as (
+                    select generate_series(
+                        date_trunc('day', now() AT TIME ZONE :zoneId) - make_interval(days => :days - 1),
+                        date_trunc('day', now() AT TIME ZONE :zoneId),
+                        interval '1 day'
+                    ) as series_day
                 )
-                select to_char(series_day, 'YYYY-MM-DD') as date,
-                       coalesce(c.total, (select bytes from baseline)) as value
-                from generate_series(
-                    date_trunc('day', now() AT TIME ZONE :zoneId) - make_interval(days => :days - 1),
-                    date_trunc('day', now() AT TIME ZONE :zoneId),
-                    interval '1 day'
-                ) series_day
-                left join cumulative c on c.d = series_day
-                order by series_day
+                select to_char(cal.series_day, 'YYYY-MM-DD') as date,
+                       (select bytes from baseline)
+                           + sum(coalesce(d.bytes, 0)) over (order by cal.series_day) as value
+                from calendar cal
+                left join daily d on d.d = cal.series_day
+                order by cal.series_day
                 """);
         query.setParameter("days", days);
         query.setParameter("zoneId", zoneId);

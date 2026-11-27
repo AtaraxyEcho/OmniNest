@@ -50,6 +50,29 @@ class TrustedProxyClientIpResolverTest {
     }
 
     @Test
+    void ignoresSpoofedMalformedLeftPrefixAndResolvesRightmostUntrustedIp() {
+        String resolved = resolver.resolve(
+                "10.0.0.3",
+                "x, invalid-header, 203.0.113.8, 10.0.0.1",
+                null
+        );
+
+        assertThat(resolved).isEqualTo("203.0.113.8");
+    }
+
+    @Test
+    void ignoresOversizedLeftPaddingAndResolvesRealClientIpFromBoundedTail() {
+        String padding = "garbage,".repeat(400);
+        String resolved = resolver.resolve(
+                "10.0.0.3",
+                padding + " 203.0.113.42, 10.0.0.2",
+                null
+        );
+
+        assertThat(resolved).isEqualTo("203.0.113.42");
+    }
+
+    @Test
     void returnsDirectPeerWhenNoTrustedProxyIsConfigured() {
         TrustedProxyClientIpResolver strictResolver =
                 new TrustedProxyClientIpResolver(new SecurityProperties());

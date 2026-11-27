@@ -41,9 +41,20 @@ final class LogoutBearerTokenFilter extends OncePerRequestFilter {
     }
 
     static boolean isLogoutRequest(HttpServletRequest request) {
-        // 部分转发/测试场景 servletPath 为空串，必须兼容 requestURI。
-        return request.getServletPath() != null && LOGOUT_PATH.equals(request.getServletPath())
-                || request.getRequestURI() != null && request.getRequestURI().endsWith(LOGOUT_PATH);
+        // 部分转发/测试场景 servletPath 为空串，剥离 contextPath 后按精确路径匹配，严禁 endsWith 后缀匹配。
+        String servletPath = request.getServletPath();
+        if (servletPath != null && !servletPath.isBlank()) {
+            return LOGOUT_PATH.equals(servletPath);
+        }
+        String uri = request.getRequestURI();
+        if (uri == null) {
+            return false;
+        }
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            uri = uri.substring(contextPath.length());
+        }
+        return LOGOUT_PATH.equals(uri);
     }
 
     @Override

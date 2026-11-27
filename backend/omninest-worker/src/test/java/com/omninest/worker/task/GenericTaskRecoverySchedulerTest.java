@@ -127,8 +127,9 @@ class GenericTaskRecoverySchedulerTest {
                 GenericTaskRecoveryScheduler.class, "RECOVERED_TASK_TYPES");
         assertThat(taskTypes)
                 .contains("NOTIFICATION_EMAIL")
-                // MEDIA_SCAN 执行期间停留在 QUEUED，由停滞清扫兜底，不参与心跳恢复。
-                .doesNotContain("MEDIA_SCAN");
+                // MovieTaskService.executeScan 会 claimForExecution 置为 RUNNING 并持心跳租约，
+                // 必须纳入通用心跳恢复，避免 Worker 崩溃后任务永久停留在 RUNNING。
+                .contains("MEDIA_SCAN");
     }
 
     @Test

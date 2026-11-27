@@ -1,9 +1,11 @@
 package com.omninest.modules.music.service;
 import com.omninest.modules.media.config.MediaProcessingLimitsProperties;
 
+import com.omninest.common.access.SharedSpaceAccessQuery;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.domain.NodeType;
+import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.service.DerivedAssetStorageService;
@@ -11,16 +13,22 @@ import com.omninest.modules.file.service.FileLifecycleGuard;
 import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.music.dto.MusicDtos.MusicCoverUploadDto;
+import com.omninest.modules.music.repository.MusicAlbumRepository;
+import com.omninest.modules.music.repository.MusicArtistRepository;
+import com.omninest.modules.music.repository.MusicPlaylistRepository;
+import com.omninest.modules.music.repository.MusicTrackRepository;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -31,15 +39,20 @@ import org.springframework.web.multipart.MultipartFile;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MusicCoverService {
 
-
-    /**
-     * 流式读取防御上限。仅作恶意/异常资源护栏：刮削下载与派生存储
-     * 不经过上传入口的 8MB 校验，正常封面远小于此值。
-     */
-
+    /** 内联直出封面的位图白名单：严禁放行 image/svg+xml 等可携带脚本的矢量文档。 */
+    private static final Set<String> SAFE_INLINE_IMAGE_MIME_TYPES = Set.of(
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "image/webp",
+            "image/gif",
+            "image/bmp",
+            "image/avif",
+            "image/x-icon",
+            "image/vnd.microsoft.icon"
+    );
 
     private final MediaProcessingLimitsProperties processingLimits;
     private final DerivedAssetStorageService derivedAssetStorageService;
@@ -47,6 +60,61 @@ public class MusicCoverService {
     private final FileLifecycleGuard fileLifecycleGuard;
     private final FileMetadataQueryService fileMetadataQueryService;
     private final MusicCoverThumbnailService coverThumbnailService;
+    private final SharedSpaceAccessQuery sharedSpaceAccessQuery;
+    private final MusicTrackRepository trackRepository;
+    private final MusicAlbumRepository albumRepository;
+    private final MusicArtistRepository artistRepository;
+    private final MusicPlaylistRepository playlistRepository;
+
+    public MusicCoverService(
+            MediaProcessingLimitsProperties processingLimits,
+            DerivedAssetStorageService derivedAssetStorageService,
+            FileQueryService fileQueryService,
+            FileLifecycleGuard fileLifecycleGuard,
+            FileMetadataQueryService fileMetadataQueryService,
+            MusicCoverThumbnailService coverThumbnailService
+    ) {
+        this(
+                processingLimits,
+                derivedAssetStorageService,
+                fileQueryService,
+                fileLifecycleGuard,
+                fileMetadataQueryService,
+                coverThumbnailService,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+    }
+
+    @Autowired
+    public MusicCoverService(
+            MediaProcessingLimitsProperties processingLimits,
+            DerivedAssetStorageService derivedAssetStorageService,
+            FileQueryService fileQueryService,
+            FileLifecycleGuard fileLifecycleGuard,
+            FileMetadataQueryService fileMetadataQueryService,
+            MusicCoverThumbnailService coverThumbnailService,
+            SharedSpaceAccessQuery sharedSpaceAccessQuery,
+            MusicTrackRepository trackRepository,
+            MusicAlbumRepository albumRepository,
+            MusicArtistRepository artistRepository,
+            MusicPlaylistRepository playlistRepository
+    ) {
+        this.processingLimits = processingLimits;
+        this.derivedAssetStorageService = derivedAssetStorageService;
+        this.fileQueryService = fileQueryService;
+        this.fileLifecycleGuard = fileLifecycleGuard;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.coverThumbnailService = coverThumbnailService;
+        this.sharedSpaceAccessQuery = sharedSpaceAccessQuery;
+        this.trackRepository = trackRepository;
+        this.albumRepository = albumRepository;
+        this.artistRepository = artistRepository;
+        this.playlistRepository = playlistRepository;
+    }
 
     /**
      * 已完成权限校验的封面流式读取描述。
@@ -76,19 +144,40 @@ public class MusicCoverService {
         // 不能沿用所有者专属校验，否则列表可见、封面 404。
         FileDescriptor node = fileLifecycleGuard.requireReadable(ownerUserId, fileId);
         String mimeType = node.mimeType();
+        String normalizedMime = mimeType == null ? "" : mimeType.trim().toLowerCase(Locale.ROOT);
+        int paramSeparator = normalizedMime.indexOf(';');
+        if (paramSeparator >= 0) {
+            normalizedMime = normalizedMime.substring(0, paramSeparator).trim();
+        }
         if (!NodeType.FILE.getValue().equals(node.nodeType())
                 || node.sizeBytes() > processingLimits.getMaxStreamCoverBytes()
-                || mimeType == null
-                || !mimeType.toLowerCase(Locale.ROOT).startsWith("image/")) {
+                || !SAFE_INLINE_IMAGE_MIME_TYPES.contains(normalizedMime)) {
             throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "封面文件不存在");
         }
-        String contentType = node.mimeType();
-        if (contentType == null || contentType.isBlank()) {
-            contentType = "image/jpeg";
+        // 共享空间内无 CAN_DOWNLOAD 的成员不得借封面端点拉取任意非封面共享图片原字节。
+        if (node.spaceType() == SpaceType.SHARED
+                && !ownerUserId.equals(node.ownerUserId())
+                && !DerivedAssetStorageService.SOURCE_TYPE_DERIVED.equals(node.sourceType())
+                && sharedSpaceAccessQuery != null
+                && !sharedSpaceAccessQuery.canDownload(ownerUserId)
+                && !isReferencedAsMusicCover(node.ownerUserId(), fileId)) {
+            throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权限下载该共享图片");
         }
         // 描述符携带内容所有者而不是请求者：共享空间成员读封面时，
         // 缩略图派生与缓存登记都必须落在封面原图所属用户命名空间，否则会重复派生。
-        return new CoverStreamDescriptor(node.ownerUserId(), fileId, contentType, node.sizeBytes());
+        return new CoverStreamDescriptor(node.ownerUserId(), fileId, normalizedMime, node.sizeBytes());
+    }
+
+    private boolean isReferencedAsMusicCover(UUID coverOwnerId, UUID fileId) {
+        if (trackRepository == null || albumRepository == null
+                || artistRepository == null || playlistRepository == null) {
+            return true;
+        }
+        List<UUID> ids = List.of(fileId);
+        return !trackRepository.findByOwnerUserIdAndCoverFileIdIn(coverOwnerId, ids).isEmpty()
+                || !albumRepository.findByOwnerUserIdAndCoverFileIdIn(coverOwnerId, ids).isEmpty()
+                || !artistRepository.findByOwnerUserIdAndAvatarFileIdIn(coverOwnerId, ids).isEmpty()
+                || !playlistRepository.findByOwnerUserIdAndCoverFileIdIn(coverOwnerId, ids).isEmpty();
     }
 
     /**

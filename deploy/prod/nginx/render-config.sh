@@ -17,16 +17,9 @@ case "$https_enabled" in
 esac
 
 # 根部署的 "/" 是默认值（env 模板与 compose 都取它），必须与子路径前缀同等放行；
-# 只认 /*/ 会让默认配置在容器启动阶段直接失败。
-case "$web_base_href" in
-    /|/*/) : ;;
-    *)
-        echo "OMNINEST_WEB_BASE_HREF 必须形如 / 或 /omninest/" >&2
-        exit 1
-        ;;
-esac
-if printf '%s' "$web_base_href" | grep -Eq '(^|/)\.\.(/|$)|\s'; then
-    echo "OMNINEST_WEB_BASE_HREF 不得包含 .. 或空白字符" >&2
+# 仅放行安全路径字符集，杜绝正则元字符或空白符注入 Nginx rewrite 规则。
+if ! printf '%s' "$web_base_href" | grep -Eq '^/([A-Za-z0-9_-]+/)*$'; then
+    echo "OMNINEST_WEB_BASE_HREF 必须形如 / 或 /omninest/，仅允许字母、数字、下划线与连字符" >&2
     exit 1
 fi
 
@@ -71,6 +64,12 @@ export OMNINEST_HTTPS_REDIRECT_AUTHORITY="$https_authority"
 export CERTBOT_CERT_NAME="$certificate_name"
 export OMNINEST_WEB_BASE_PATH="$web_base_href"
 
+tmp_conf="$(mktemp /etc/nginx/conf.d/.default.conf.XXXXXX)"
+trap 'rm -f "$tmp_conf"' EXIT
+
 envsubst '${OMNINEST_PUBLIC_HOST} ${OMNINEST_HTTPS_REDIRECT_AUTHORITY} ${CERTBOT_CERT_NAME} ${OMNINEST_WEB_BASE_PATH}' \
     < "$template" \
-    > /etc/nginx/conf.d/default.conf
+    > "$tmp_conf"
+chmod 0644 "$tmp_conf"
+mv -f "$tmp_conf" /etc/nginx/conf.d/default.conf
+trap - EXIT

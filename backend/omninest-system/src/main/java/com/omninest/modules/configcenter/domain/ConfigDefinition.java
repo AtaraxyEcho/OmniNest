@@ -50,7 +50,9 @@ public record ConfigDefinition(
             "music.netease.url",
             "photo.ai.url",
             "weather.qweather.url",
-            "notification.email.web-base-url"
+            "notification.email.web-base-url",
+            "app.version.release-notes-url",
+            "app.version.download-url"
     );
 
     /** 出站代理地址：JDK HttpClient 只支持 HTTP CONNECT，因此比普通 URL 更严。 */

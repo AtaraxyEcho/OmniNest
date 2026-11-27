@@ -142,9 +142,16 @@ public class SessionRevocationService implements SessionRevocationChecker {
         if (issuedAt == null) {
             return true;
         }
-        Optional<Instant> cutoff = cache.accessTokenCutoff(userId);
-        if (cutoff.isEmpty()) {
-            cutoff = loadDatabaseCutoff(userId);
+        SessionRevocationCache.CutoffLookup lookup = cache.lookupAccessTokenCutoff(userId);
+        Optional<Instant> cutoff;
+        if (lookup != null) {
+            cutoff = lookup.hit() ? lookup.cutoffOptional() : loadDatabaseCutoff(userId);
+        } else {
+            // 兼容仅桩了旧版 accessTokenCutoff 的测试替身或定制缓存实现。
+            cutoff = cache.accessTokenCutoff(userId);
+            if (cutoff.isEmpty()) {
+                cutoff = loadDatabaseCutoff(userId);
+            }
         }
         // 同一秒内签发的令牌必须被视为过期：秒级精度下严格小于会让撤权同秒
         // 签发的旧权限令牌继续有效到自然过期。
@@ -156,7 +163,13 @@ public class SessionRevocationService implements SessionRevocationChecker {
     private Optional<Instant> loadDatabaseCutoff(UUID userId) {
         try {
             Optional<Instant> cutoff = authUserRepository.findAccessCutoffAt(userId);
-            cutoff.ifPresent(value -> cache.markAccessTokenCutoff(userId, value, accessTokenTtl()));
+            if (cutoff.isPresent()) {
+                cache.markAccessTokenCutoff(userId, cutoff.get(), accessTokenTtl());
+            } else {
+                // 绝大多数正常用户没有 access_cutoff_at：写入短期负缓存哨兵，
+                // 避免每次认证请求与 WS 巡检都直穿数据库连接池。
+                cache.markNoAccessTokenCutoff(userId, NOT_REVOKED_TTL);
+            }
             return cutoff;
         } catch (RuntimeException exception) {
             // 缓存与数据库同时不可用属于极端故障：放行会让旧权限令牌继续生效，

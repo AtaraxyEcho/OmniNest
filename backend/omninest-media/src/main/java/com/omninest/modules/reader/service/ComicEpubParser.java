@@ -212,6 +212,11 @@ public class ComicEpubParser {
             if (imagePath == null) {
                 continue;
             }
+            String lowerImagePath = imagePath.toLowerCase(Locale.ROOT);
+            // 拒绝 SVG 漫画页，阻断通过内联图片接口触发同源存储型 XSS。
+            if (lowerImagePath.endsWith(".svg") || lowerImagePath.endsWith(".svgz")) {
+                continue;
+            }
 
             // 读取图片头部获取宽高（不读取完整图片）
             int width = 0;
@@ -929,7 +934,7 @@ public class ComicEpubParser {
         if (lower.endsWith(".png")) return "image/png";
         if (lower.endsWith(".gif")) return "image/gif";
         if (lower.endsWith(".webp")) return "image/webp";
-        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".svg") || lower.endsWith(".svgz")) return "application/octet-stream";
         if (lower.endsWith(".bmp")) return "image/bmp";
         if (lower.endsWith(".avif")) return "image/avif";
         return "image/jpeg";

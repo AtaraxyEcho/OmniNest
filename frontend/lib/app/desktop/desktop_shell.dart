@@ -18,6 +18,7 @@ import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/app/desktop/desktop_command_palette.dart';
 import 'package:omninest/app/desktop/desktop_dock.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_keyboard_scope.dart';
 import 'package:omninest/app/desktop/desktop_overlays.dart';
 import 'package:omninest/app/desktop/desktop_player_bar.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
@@ -375,13 +376,6 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
     WidgetsBinding.instance.scheduleFrame();
   }
 
-  bool _isTyping() {
-    final focused = FocusManager.instance.primaryFocus;
-    final widget = focused?.context?.widget;
-    return widget is EditableText ||
-        focused?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
-  }
-
   bool _handleKey(KeyEvent event) {
     if (event is! KeyDownEvent || !mounted) {
       return false;
@@ -390,17 +384,24 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
     if (hasOpenDesktopModal) {
       return false;
     }
+    final mode = desktopShellModeForPath(_routePath);
+    if (mode == DesktopShellMode.standalone) {
+      return false;
+    }
+    final shellState = ref.read(desktopShellProvider);
     final shell = ref.read(desktopShellProvider.notifier);
     final keyboard = HardwareKeyboard.instance;
     final mod = keyboard.isControlPressed || keyboard.isMetaPressed;
     final key = event.logicalKey;
-    final inChrome =
-        desktopShellModeForPath(_routePath) == DesktopShellMode.chrome;
+    final inChrome = mode == DesktopShellMode.chrome;
 
     if (key == LogicalKeyboardKey.escape) {
       return inChrome ? shell.dismissTopLayer() : false;
     }
-    if (_isTyping()) {
+    if (shellState.commandPaletteOpen || shellState.shortcutsOpen) {
+      return false;
+    }
+    if (isDesktopTextInputFocused()) {
       return false;
     }
     if (mod && key == LogicalKeyboardKey.keyB) {
@@ -415,11 +416,11 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
       widget.router.go(DesktopRoutes.settings);
       return true;
     }
-    if (mod && key == LogicalKeyboardKey.arrowRight) {
+    if (inChrome && mod && key == LogicalKeyboardKey.arrowRight) {
       ref.read(musicPortalActionsProvider).nextTrack();
       return true;
     }
-    if (mod && key == LogicalKeyboardKey.arrowLeft) {
+    if (inChrome && mod && key == LogicalKeyboardKey.arrowLeft) {
       ref.read(musicPortalActionsProvider).previousTrack();
       return true;
     }
@@ -465,7 +466,8 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
     }
     if (inChrome &&
         key == LogicalKeyboardKey.space &&
-        !ref.read(desktopShellProvider).commandPaletteOpen &&
+        shellState.panel == DesktopPanel.none &&
+        !shellState.commandPaletteOpen &&
         !_spaceTakenByFocus()) {
       ref.read(musicPortalActionsProvider).togglePlayback();
       return true;

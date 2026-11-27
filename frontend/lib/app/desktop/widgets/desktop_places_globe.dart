@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_keyboard_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
@@ -427,18 +428,12 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
     if (event is! KeyDownEvent || !mounted) {
       return false;
     }
-    // 焦点位于输入框或存在弹窗遮罩时让位，不劫持键盘事件。
-    final primaryFocus = FocusManager.instance.primaryFocus;
-    if (primaryFocus?.context?.widget is EditableText) {
+    // 焦点位于输入框、存在弹窗遮罩、顶栏浮层打开或沉浸页覆盖在根 Navigator 上时让位，
+    // 不劫持看图器/播放器的方向键与缩放键。
+    if (!isDesktopWorkspaceKeyboardReady(context)) {
       return false;
     }
-    final modalRoute = ModalRoute.of(context);
-    if (modalRoute != null && !modalRoute.isCurrent) {
-      return false;
-    }
-    if (HardwareKeyboard.instance.isControlPressed ||
-        HardwareKeyboard.instance.isMetaPressed ||
-        HardwareKeyboard.instance.isAltPressed) {
+    if (hasDesktopControlModifier()) {
       return false;
     }
     final key = event.logicalKey;

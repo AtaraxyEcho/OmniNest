@@ -68,7 +68,10 @@ public class StorageLocationController {
             @RequestParam(defaultValue = "100") int size
     ) {
         // 浏览宿主机挂载结构属于高敏读操作：按数据库档案复核操作者当前仍是管理员。
-        adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId());
+        adminActorGuard.requireFreshAdminActor(
+                currentUserContext.requireCurrentUserId(),
+                Permissions.SYSTEM_CONFIG_MANAGE
+        );
         return ApiResponse.success(storageDirectoryService.listMountChildren(mountKey, parent, page, size));
     }
 

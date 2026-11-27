@@ -3,8 +3,11 @@ package com.omninest.modules.video.service;
 import com.omninest.common.cache.ReadThroughCache;
 import com.omninest.common.sync.SyncScope;
 import com.omninest.modules.media.domain.ResourceType;
+import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.event.FileNodesSoftDeletedEvent;
+import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.service.FileBusinessReference;
+import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.file.service.FilePurgeParticipant;
 import com.omninest.modules.file.service.PurgeContext;
 import com.omninest.modules.file.service.PurgeContributionWriter;
@@ -43,8 +46,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,7 +59,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class VideoFileCleanupService implements
         FilePurgeParticipant,
         MediaFileVisibilitySyncParticipant {
@@ -78,6 +80,70 @@ public class VideoFileCleanupService implements
     private final MediaVideoCollectionRepository videoCollectionRepository;
     private final MediaSyncEventService syncEventService;
     private final ReadThroughCache readThroughCache;
+    private final FileMetadataQueryService fileMetadataQueryService;
+
+    VideoFileCleanupService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaPlaybackCleanupService playbackCleanupService,
+            MediaWatchHistoryRepository watchHistoryRepository,
+            MediaVideoFavoriteRepository videoFavoriteRepository,
+            MediaVideoCollectionItemRepository collectionItemRepository,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            MediaNfoExportRepository nfoExportRepository,
+            ContentAssetRepository contentAssetRepository,
+            MediaMovieRepository movieRepository,
+            MediaTvEpisodeRepository tvEpisodeRepository,
+            MediaTvSeasonRepository tvSeasonRepository,
+            MediaTvSeriesRepository tvSeriesRepository,
+            MediaSeriesFavoriteRepository seriesFavoriteRepository,
+            MediaVideoCollectionRepository videoCollectionRepository,
+            MediaSyncEventService syncEventService,
+            ReadThroughCache readThroughCache
+    ) {
+        this(videoItemRepository, playbackCleanupService, watchHistoryRepository, videoFavoriteRepository,
+                collectionItemRepository, subtitleTrackRepository, nfoExportRepository, contentAssetRepository,
+                movieRepository, tvEpisodeRepository, tvSeasonRepository, tvSeriesRepository,
+                seriesFavoriteRepository, videoCollectionRepository, syncEventService, readThroughCache, null);
+    }
+
+    @Autowired
+    public VideoFileCleanupService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaPlaybackCleanupService playbackCleanupService,
+            MediaWatchHistoryRepository watchHistoryRepository,
+            MediaVideoFavoriteRepository videoFavoriteRepository,
+            MediaVideoCollectionItemRepository collectionItemRepository,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            MediaNfoExportRepository nfoExportRepository,
+            ContentAssetRepository contentAssetRepository,
+            MediaMovieRepository movieRepository,
+            MediaTvEpisodeRepository tvEpisodeRepository,
+            MediaTvSeasonRepository tvSeasonRepository,
+            MediaTvSeriesRepository tvSeriesRepository,
+            MediaSeriesFavoriteRepository seriesFavoriteRepository,
+            MediaVideoCollectionRepository videoCollectionRepository,
+            MediaSyncEventService syncEventService,
+            ReadThroughCache readThroughCache,
+            FileMetadataQueryService fileMetadataQueryService
+    ) {
+        this.videoItemRepository = videoItemRepository;
+        this.playbackCleanupService = playbackCleanupService;
+        this.watchHistoryRepository = watchHistoryRepository;
+        this.videoFavoriteRepository = videoFavoriteRepository;
+        this.collectionItemRepository = collectionItemRepository;
+        this.subtitleTrackRepository = subtitleTrackRepository;
+        this.nfoExportRepository = nfoExportRepository;
+        this.contentAssetRepository = contentAssetRepository;
+        this.movieRepository = movieRepository;
+        this.tvEpisodeRepository = tvEpisodeRepository;
+        this.tvSeasonRepository = tvSeasonRepository;
+        this.tvSeriesRepository = tvSeriesRepository;
+        this.seriesFavoriteRepository = seriesFavoriteRepository;
+        this.videoCollectionRepository = videoCollectionRepository;
+        this.syncEventService = syncEventService;
+        this.readThroughCache = readThroughCache;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+    }
 
     /**
      * 查询目标文件的视频条目引用。
@@ -152,9 +218,7 @@ public class VideoFileCleanupService implements
                 .map(MediaSubtitleTrack::getFileNodeId)
                 .filter(Objects::nonNull)
                 .toList();
-        if (!subtitleFileNodeIds.isEmpty()) {
-            writer.addFileNodeIds(subtitleFileNodeIds);
-        }
+        addDerivedFileNodes(writer, subtitleFileNodeIds);
         addContentAssetFiles(writer, context.ownerUserId(), ResourceType.VIDEO_ITEM, videoIds);
         contributeMovieAssets(context, writer, videos, videoIds);
         contributeEpisodeAndSeriesAssets(context, writer, videos, videoIds);
@@ -444,8 +508,8 @@ public class VideoFileCleanupService implements
                 orphanMovieIds,
                 context.ownerUserId()
         );
-        writer.addFileNodeIds(movies.stream().map(MediaMovie::getPosterFileId).filter(Objects::nonNull).toList());
-        writer.addFileNodeIds(movies.stream().map(MediaMovie::getBackdropFileId).filter(Objects::nonNull).toList());
+        addDerivedFileNodes(writer, movies.stream().map(MediaMovie::getPosterFileId).filter(Objects::nonNull).toList());
+        addDerivedFileNodes(writer, movies.stream().map(MediaMovie::getBackdropFileId).filter(Objects::nonNull).toList());
         addContentAssetFiles(writer, context.ownerUserId(), ResourceType.MOVIE, orphanMovieIds);
     }
 
@@ -468,7 +532,7 @@ public class VideoFileCleanupService implements
                     .collect(Collectors.toSet());
             List<MediaTvEpisode> episodes = tvEpisodeRepository
                     .findAllByIdInAndOwnerUserId(orphanEpisodeIds, context.ownerUserId());
-            writer.addFileNodeIds(episodes.stream()
+            addDerivedFileNodes(writer, episodes.stream()
                     .map(MediaTvEpisode::getStillFileId)
                     .filter(Objects::nonNull)
                     .toList());
@@ -487,11 +551,11 @@ public class VideoFileCleanupService implements
                     .collect(Collectors.toSet());
             List<MediaTvSeries> series = tvSeriesRepository
                     .findAllByIdInAndOwnerUserId(orphanSeriesIds, context.ownerUserId());
-            writer.addFileNodeIds(series.stream()
+            addDerivedFileNodes(writer, series.stream()
                     .map(MediaTvSeries::getPosterFileId)
                     .filter(Objects::nonNull)
                     .toList());
-            writer.addFileNodeIds(series.stream()
+            addDerivedFileNodes(writer, series.stream()
                     .map(MediaTvSeries::getBackdropFileId)
                     .filter(Objects::nonNull)
                     .toList());
@@ -520,7 +584,7 @@ public class VideoFileCleanupService implements
         if (orphanSeasonKeys.isEmpty()) {
             return;
         }
-        writer.addFileNodeIds(tvSeasonRepository
+        addDerivedFileNodes(writer, tvSeasonRepository
                 .findByOwnerUserIdAndSeriesIdIn(context.ownerUserId(), affectedSeriesIds)
                 .stream()
                 .filter(season -> orphanSeasonKeys.contains(
@@ -539,7 +603,7 @@ public class VideoFileCleanupService implements
         if (resourceIds.isEmpty()) {
             return;
         }
-        writer.addFileNodeIds(contentAssetRepository
+        addDerivedFileNodes(writer, contentAssetRepository
                 .findAllByOwnerUserIdAndResourceTypeAndResourceIdIn(
                         ownerUserId,
                         resourceType.getValue(),
@@ -549,6 +613,35 @@ public class VideoFileCleanupService implements
                 .map(ContentAsset::getFileNodeId)
                 .filter(Objects::nonNull)
                 .toList());
+    }
+
+    /**
+     * 仅向永久删除批次贡献 DERIVED 派生节点：用户手工关联的云盘海报、背景图或外挂字幕
+     * 属于网盘原文件，删除影片不得连带物理销毁。
+     */
+    private void addDerivedFileNodes(PurgeContributionWriter writer, Collection<UUID> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            return;
+        }
+        List<UUID> distinct = candidates.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) {
+            return;
+        }
+        if (fileMetadataQueryService == null) {
+            writer.addFileNodeIds(distinct);
+            return;
+        }
+        Map<UUID, FileDescriptor> descriptors = fileMetadataQueryService.findByIdIn(distinct);
+        List<UUID> derivedOnly = distinct.stream()
+                .filter(id -> {
+                    FileDescriptor node = descriptors.get(id);
+                    return node == null
+                            || DerivedAssetStorageService.SOURCE_TYPE_DERIVED.equals(node.sourceType());
+                })
+                .toList();
+        if (!derivedOnly.isEmpty()) {
+            writer.addFileNodeIds(derivedOnly);
+        }
     }
 
     private void deleteContentAssetRows(

@@ -14,11 +14,14 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 维护可恢复的存储配额预留及其最终结算。
@@ -27,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class StorageQuotaReservationService {
     private static final String RESERVED = "RESERVED";
     private static final String COMMITTED = "COMMITTED";
@@ -38,6 +40,28 @@ public class StorageQuotaReservationService {
     private final StorageQuotaReservationRepository reservationRepository;
     private final UserStorageCommand userStorageCommand;
     private final UserAccountQuery userAccountQuery;
+    private final PlatformTransactionManager transactionManager;
+
+    public StorageQuotaReservationService(
+            StorageQuotaReservationRepository reservationRepository,
+            UserStorageCommand userStorageCommand,
+            UserAccountQuery userAccountQuery
+    ) {
+        this(reservationRepository, userStorageCommand, userAccountQuery, null);
+    }
+
+    @Autowired
+    public StorageQuotaReservationService(
+            StorageQuotaReservationRepository reservationRepository,
+            UserStorageCommand userStorageCommand,
+            UserAccountQuery userAccountQuery,
+            PlatformTransactionManager transactionManager
+    ) {
+        this.reservationRepository = reservationRepository;
+        this.userStorageCommand = userStorageCommand;
+        this.userAccountQuery = userAccountQuery;
+        this.transactionManager = transactionManager;
+    }
 
     /**
      * 为一个持久业务来源原子预留配额。
@@ -68,7 +92,7 @@ public class StorageQuotaReservationService {
         String normalizedSourceType = normalizeSourceType(sourceType);
         Instant effectiveExpiry = expiresAt == null ? Instant.now().plusSeconds(86_400L) : expiresAt;
         StorageQuotaReservation existing = reservationRepository
-                .findBySourceTypeAndSourceId(normalizedSourceType, sourceId)
+                .findBySourceTypeAndSourceIdForUpdate(normalizedSourceType, sourceId)
                 .orElse(null);
         if (existing != null) {
             long committedBytes = existing.getCommittedBytes();
@@ -182,7 +206,7 @@ public class StorageQuotaReservationService {
     @Transactional(rollbackFor = Exception.class)
     public void settle(String sourceType, UUID sourceId, long committedBytes) {
         StorageQuotaReservation reservation = reservationRepository
-                .findBySourceTypeAndSourceId(normalizeSourceType(sourceType), sourceId)
+                .findBySourceTypeAndSourceIdForUpdate(normalizeSourceType(sourceType), sourceId)
                 .orElse(null);
         if (reservation == null) {
             return;
@@ -191,24 +215,30 @@ public class StorageQuotaReservationService {
         long requestedCommitted = Math.max(0L, committedBytes);
         if (RESERVED.equals(reservation.getStatus())) {
             long additionalNeeded = Math.max(0L, requestedCommitted - alreadyCommitted);
-            long safeAdditional = Math.min(additionalNeeded, reservation.getReservedBytes());
+            long reservedBytes = reservation.getReservedBytes();
+            long coveredByReservation = Math.min(additionalNeeded, reservedBytes);
+            long overageBytes = additionalNeeded - coveredByReservation;
             boolean updated;
             if (reservation.isQuotaApplied()) {
                 updated = userStorageCommand.settleStorageReservation(
                         reservation.getOwnerUserId(),
-                        reservation.getReservedBytes(),
-                        safeAdditional
+                        reservedBytes,
+                        coveredByReservation
                 );
+                if (updated && overageBytes > 0L) {
+                    // 实际落盘字节超过预留估算时不能静默截断，必须补记超额增量，防止账本少记。
+                    userStorageCommand.incrementUsage(reservation.getOwnerUserId(), overageBytes);
+                }
             } else {
-                if (safeAdditional > 0L) {
-                    userStorageCommand.incrementUsage(reservation.getOwnerUserId(), safeAdditional);
+                if (additionalNeeded > 0L) {
+                    userStorageCommand.incrementUsage(reservation.getOwnerUserId(), additionalNeeded);
                 }
                 updated = true;
             }
             if (!updated) {
                 throw new IllegalStateException("存储配额预留结算失败");
             }
-            long totalCommitted = alreadyCommitted + safeAdditional;
+            long totalCommitted = alreadyCommitted + additionalNeeded;
             reservation.setReservedBytes(0L);
             reservation.setCommittedBytes(totalCommitted);
             reservation.setStatus(totalCommitted == 0L ? RELEASED : COMMITTED);
@@ -246,7 +276,7 @@ public class StorageQuotaReservationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void extend(String sourceType, UUID sourceId, Instant expiresAt) {
-        reservationRepository.findBySourceTypeAndSourceId(normalizeSourceType(sourceType), sourceId)
+        reservationRepository.findBySourceTypeAndSourceIdForUpdate(normalizeSourceType(sourceType), sourceId)
                 .filter(reservation -> RESERVED.equals(reservation.getStatus()))
                 .ifPresent(reservation -> {
                     reservation.setExpiresAt(expiresAt);
@@ -259,7 +289,6 @@ public class StorageQuotaReservationService {
      *
      * @return 本次回收数量
      */
-    @Transactional(rollbackFor = Exception.class)
     public int reclaimExpired() {
         return reclaimExpiredWithOwners().count();
     }
@@ -267,37 +296,65 @@ public class StorageQuotaReservationService {
     /**
      * 有界回收过期预留，并返回受影响用户。
      *
-     * <p>调用方需要按用户淘汰资料缓存：预留占用体现在用户资料里，回收后不淘汰会让
-     * 配额页面在缓存 TTL 内继续显示已经释放的占用。</p>
+     * <p>按单条独立短事务逐条加锁回收：既避免 {@code settleStorageReservation} 的
+     * {@code clearAutomatically = true} 令同事务内其余实体游离，也避免单条冲突回滚整批。</p>
      *
      * @return 回收数量与涉及的归属用户（去重）
      */
-    @Transactional(rollbackFor = Exception.class)
     public ReclaimedReservations reclaimExpiredWithOwners() {
+        Instant now = Instant.now();
         List<StorageQuotaReservation> expired = reservationRepository
                 .findByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(
                         RESERVED,
-                        Instant.now(),
+                        now,
                         PageRequest.of(0, RECLAIM_BATCH_SIZE)
                 );
         Set<UUID> reclaimedOwners = new LinkedHashSet<>();
         int reclaimedCount = 0;
-        for (StorageQuotaReservation reservation : expired) {
-            if (reservation.isQuotaApplied()
-                    && !userStorageCommand.settleStorageReservation(
-                    reservation.getOwnerUserId(),
-                    reservation.getReservedBytes(),
-                    0L
-            )) {
-                log.warn("回收过期配额预留失败: reservationId={}", reservation.getId());
-                continue;
+        for (StorageQuotaReservation candidate : expired) {
+            try {
+                UUID reclaimedOwner = reclaimOne(candidate, now);
+                if (reclaimedOwner != null) {
+                    reclaimedOwners.add(reclaimedOwner);
+                    reclaimedCount++;
+                }
+            } catch (RuntimeException exception) {
+                log.warn("单条过期配额预留回收失败，跳过继续处理其余项: reservationId={}, errorType={}",
+                        candidate.getId(), exception.getClass().getSimpleName());
             }
-            reservation.setStatus(EXPIRED);
-            reservationRepository.save(reservation);
-            reclaimedOwners.add(reservation.getOwnerUserId());
-            reclaimedCount++;
         }
         return new ReclaimedReservations(reclaimedCount, List.copyOf(reclaimedOwners));
+    }
+
+    private UUID reclaimOne(StorageQuotaReservation candidate, Instant now) {
+        if (transactionManager == null) {
+            return reclaimLoadedReservation(candidate);
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return tx.execute(status -> {
+            StorageQuotaReservation locked = reservationRepository.findByIdForUpdate(candidate.getId()).orElse(null);
+            if (locked == null || !RESERVED.equals(locked.getStatus())
+                    || locked.getExpiresAt() == null || !locked.getExpiresAt().isBefore(now)) {
+                return null;
+            }
+            return reclaimLoadedReservation(locked);
+        });
+    }
+
+    private UUID reclaimLoadedReservation(StorageQuotaReservation reservation) {
+        if (reservation.isQuotaApplied()
+                && !userStorageCommand.settleStorageReservation(
+                reservation.getOwnerUserId(),
+                reservation.getReservedBytes(),
+                0L
+        )) {
+            log.warn("回收过期配额预留失败: reservationId={}", reservation.getId());
+            return null;
+        }
+        reservation.setStatus(EXPIRED);
+        reservationRepository.save(reservation);
+        return reservation.getOwnerUserId();
     }
 
     /**

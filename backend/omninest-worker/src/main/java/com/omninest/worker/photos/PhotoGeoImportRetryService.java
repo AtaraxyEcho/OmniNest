@@ -53,7 +53,6 @@ public class PhotoGeoImportRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void recoverStaleTask(UUID taskId, Instant heartbeatCutoff) {
-        PhotoGeoImportEvent event = rebuildImportEvent(taskId);
         StaleTaskRecovery recovery = taskRecordService.recoverStaleTask(
                 taskId,
                 GeoDatasetService.TASK_TYPE_IMPORT,
@@ -61,15 +60,24 @@ public class PhotoGeoImportRetryService {
                 Instant.now(),
                 "WORKER_HEARTBEAT_TIMEOUT"
         );
-        if (recovery.recovered() && !recovery.deadLetter()) {
-            taskDispatchService.enqueueAt(
-                    taskId,
-                    QueueNames.TASK_EXCHANGE,
-                    QueueNames.PHOTO_GEO_IMPORT_ROUTING_KEY,
-                    event,
-                    recovery.nextRetryAt()
-            );
+        if (!recovery.recovered() || recovery.deadLetter()) {
+            return;
         }
+        PhotoGeoImportEvent event;
+        try {
+            event = rebuildImportEvent(taskId);
+        } catch (RuntimeException exception) {
+            taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            log.error("GeoNames 导入任务载荷畸形，转入死信: taskId={}", taskId, exception);
+            return;
+        }
+        taskDispatchService.enqueueAt(
+                taskId,
+                QueueNames.TASK_EXCHANGE,
+                QueueNames.PHOTO_GEO_IMPORT_ROUTING_KEY,
+                event,
+                recovery.nextRetryAt()
+        );
     }
 
     private void handleFailure(UUID taskId, Throwable exception, EventSupplier eventSupplier) {

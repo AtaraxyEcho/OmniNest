@@ -1,9 +1,11 @@
 package com.omninest.modules.music.service;
 
 import com.omninest.common.json.JsonSupport;
+import com.omninest.common.security.BoundedHttpResponses;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -27,6 +29,7 @@ public class LrclibLyricsService {
     private static final String BASE_URL = "https://lrclib.net/api";
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
     private static final String USER_AGENT = "OmniNest/0.1.0 (https://github.com/omninest)";
+    private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
     private final SafeUrlValidator safeUrlValidator;
 
@@ -121,15 +124,17 @@ public class LrclibLyricsService {
                 .header("Accept", "application/json")
                 .GET()
                 .build();
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() == 404) {
+            closeQuietly(response.body());
             return null;
         }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            closeQuietly(response.body());
             log.warn("LRCLIB 请求失败: status={}, path={}", response.statusCode(), path);
             return null;
         }
-        return JsonSupport.readTree(response.body());
+        return JsonSupport.readTree(BoundedHttpResponses.readUtf8(response, MAX_RESPONSE_BYTES));
     }
 
     private JsonNode getArray(String path) throws IOException, InterruptedException {
@@ -139,12 +144,24 @@ public class LrclibLyricsService {
                 .header("Accept", "application/json")
                 .GET()
                 .build();
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            closeQuietly(response.body());
             log.warn("LRCLIB 请求失败: status={}, path={}", response.statusCode(), path);
             return null;
         }
-        return JsonSupport.readTree(response.body());
+        return JsonSupport.readTree(BoundedHttpResponses.readUtf8(response, MAX_RESPONSE_BYTES));
+    }
+
+    private void closeQuietly(InputStream body) {
+        if (body == null) {
+            return;
+        }
+        try {
+            body.close();
+        } catch (IOException ignored) {
+            // 非 2xx 忽略响应体关闭错误。
+        }
     }
 
     private String encode(String value) {

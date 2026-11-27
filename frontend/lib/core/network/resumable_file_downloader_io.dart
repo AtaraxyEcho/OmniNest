@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/network/api_client.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 import 'package:omninest/core/network/resumable_file_ticket.dart';
 
 const _resumeMetadataSuffix = '.resume.json';
@@ -134,8 +135,12 @@ Future<Response<ResponseBody>> _request(
   ResumableFileTicket ticket,
   int existingBytes,
 ) {
-  return dio.get<ResponseBody>(
+  final resolvedUrl = resolveServerApiUrl(
+    dio.options.baseUrl,
     ticket.downloadUrl,
+  );
+  return dio.get<ResponseBody>(
+    resolvedUrl,
     options: Options(
       responseType: ResponseType.stream,
       receiveTimeout: const Duration(minutes: 15),

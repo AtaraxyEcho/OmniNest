@@ -179,6 +179,6 @@ void _openInitialFolderById({
       sizeBytes: 0,
       updatedAt: null,
     );
-    unawaited(controller.openFolder(node, breadcrumbs: [node]));
+    unawaited(controller.openFolderFromShortcut(node));
   });
 }

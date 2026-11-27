@@ -4,6 +4,7 @@ import com.omninest.common.storage.ObjectStorageClient;
 import com.omninest.common.storage.ObjectStorageKey;
 import com.omninest.modules.file.domain.FilePurgeEntry;
 import com.omninest.modules.file.event.FilePurgeRequestedEvent;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -11,8 +12,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -22,16 +23,34 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FilePurgeExecutionService {
 
     private static final int DELETE_PARALLELISM = 4;
 
     private final FilePurgeStateService stateService;
     private final ObjectStorageClient objectStorageClient;
+    private final TaskHeartbeatRunner taskHeartbeatRunner;
 
     /** 批内删除并发上限；多个任务同时执行时也不会超过该值。 */
     private final Semaphore deletePermits = new Semaphore(DELETE_PARALLELISM);
+
+    public FilePurgeExecutionService(
+            FilePurgeStateService stateService,
+            ObjectStorageClient objectStorageClient
+    ) {
+        this(stateService, objectStorageClient, null);
+    }
+
+    @Autowired
+    public FilePurgeExecutionService(
+            FilePurgeStateService stateService,
+            ObjectStorageClient objectStorageClient,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this.stateService = stateService;
+        this.objectStorageClient = objectStorageClient;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+    }
 
     /**
      * 执行一次可幂等重试的永久删除任务。
@@ -42,18 +61,23 @@ public class FilePurgeExecutionService {
         if (!stateService.markRunning(event)) {
             return;
         }
-        stateService.plan(event);
-        while (true) {
-            List<FilePurgeEntry> entries = stateService.nextEntries(event.taskId());
-            if (entries.isEmpty()) {
-                break;
+        // 大目录的规划与终结阶段可能超过 120s 过期阈值，全程续租心跳避免恢复调度器并发重投。
+        try (TaskHeartbeatRunner.Heartbeat ignored = taskHeartbeatRunner == null
+                ? null
+                : taskHeartbeatRunner.start(event.taskId())) {
+            stateService.plan(event);
+            while (true) {
+                List<FilePurgeEntry> entries = stateService.nextEntries(event.taskId());
+                if (entries.isEmpty()) {
+                    break;
+                }
+                deleteEntriesInParallel(event, entries);
             }
-            deleteEntriesInParallel(event, entries);
+            stateService.markVerifying(event.taskId());
+            stateService.verifyCompleted(event.taskId());
+            stateService.markFinalizing(event.taskId());
+            stateService.finalizePurge(event);
         }
-        stateService.markVerifying(event.taskId());
-        stateService.verifyCompleted(event.taskId());
-        stateService.markFinalizing(event.taskId());
-        stateService.finalizePurge(event);
     }
 
     /**

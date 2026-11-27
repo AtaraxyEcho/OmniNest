@@ -23,7 +23,7 @@ class MoviePlaybackRepositoryImpl implements MoviePlaybackRepository {
     final uri = Uri.parse(_resolveStreamUrl(streamUrl));
     final mediaToken = uri.queryParameters['token'];
     if (mediaToken == null || mediaToken.isEmpty) {
-      return plan.url;
+      return _resolveApiRelativeUrl(plan.url);
     }
     return uri
         .replace(

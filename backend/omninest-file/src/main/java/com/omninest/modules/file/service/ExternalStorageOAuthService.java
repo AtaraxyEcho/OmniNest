@@ -9,6 +9,7 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.security.CredentialCipher;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.sync.SyncAction;
 import com.omninest.common.sync.SyncEventCommand;
 import com.omninest.common.sync.SyncScope;
@@ -107,7 +108,7 @@ public class ExternalStorageOAuthService {
     @Transactional(rollbackFor = Exception.class)
     public ConnectorOAuthAppDto saveApp(UUID actorUserId, SaveConnectorOAuthAppRequest request) {
         // 令牌里的权限声明可能已过期，实例级 OAuth 应用配置必须按库内当前角色复核。
-        adminActorVerifier.requireFreshAdminActor(actorUserId);
+        adminActorVerifier.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         String code = ExternalStorageProviders.requireAllowed(request.connectorCode());
         if (request.clientId() == null || request.clientId().isBlank()
                 || request.redirectUri() == null || request.redirectUri().isBlank()) {

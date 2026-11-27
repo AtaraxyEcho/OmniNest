@@ -70,11 +70,14 @@ abstract class MovieApiBase {
     return resolveServerApiUrl(apiClient.dio.options.baseUrl, url);
   }
 
-  /// 演员头像：MinIO 绝对地址直接使用；TMDB 相对头像路径降级拼接 TMDB 图床。
+  /// 演员头像：绝对地址直出；本地媒体相对路径走 API 解析，其余相对路径降级拼接 TMDB 图床。
   String? _resolveProfileImageUrl(String? url) {
     if (url == null || url.isEmpty) return url;
     final parsed = Uri.tryParse(url);
     if (parsed != null && parsed.hasScheme) return url;
+    if (url.startsWith('/api/')) {
+      return _resolveApiUrl(url);
+    }
     if (url.startsWith('/')) {
       return 'https://image.tmdb.org/t/p/w185$url';
     }

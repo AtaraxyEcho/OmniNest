@@ -51,8 +51,8 @@ extension FileBrowserUploadRuntime on FileBrowserController {
           continue;
         }
         try {
-          final digest = await md5.bind(file.openRead(start, end)).first;
-          if (digest.toString().toLowerCase() == eTag) {
+          final digestHex = await computeUploadPartMd5(file, start, end);
+          if (digestHex == eTag) {
             verifiedParts.add(part.partNumber);
             uploadedBytes += part.sizeBytes;
           }
@@ -155,10 +155,8 @@ extension FileBrowserUploadRuntime on FileBrowserController {
 
       var cursor = 0;
       Future<void> runWorker() async {
-        while (true) {
-          if (cursor >= prepared.length) {
-            return;
-          }
+        while (uploadRef.mounted) {
+          if (cursor >= prepared.length) return;
           final item = prepared[cursor++];
           if (_cancelledLocalTaskIds.remove(item.taskId)) {
             _resumeTickets.remove(item.taskId);
@@ -218,7 +216,7 @@ extension FileBrowserUploadRuntime on FileBrowserController {
       await Future.wait(
         List<Future<void>>.generate(workerCount, (_) => runWorker()),
       );
-      await _refreshAfterLocalUploadSettled();
+      if (uploadRef.mounted) await _refreshAfterLocalUploadSettled();
       return FileUploadBatchResult(
         total: files.length,
         completed: completed,
@@ -273,8 +271,7 @@ extension FileBrowserUploadRuntime on FileBrowserController {
     _UploadRuntime? uploadRuntime;
     try {
       final effectivePolicy = policy ?? await _repository.uploadPolicy();
-      // 单文件上限先本地拦一遍：超限文件传出去几个 GB 才被服务端拒绝，
-      // 白占带宽、白排队，也把队列堵在注定失败的任务上。
+      if (!uploadRef.mounted) return _UploadFileResult.cancelled;
       final maxFileSizeBytes = effectivePolicy.maxFileSizeBytes;
       if (maxFileSizeBytes > 0 && sizeBytes > maxFileSizeBytes) {
         throw AppException(
@@ -302,9 +299,11 @@ extension FileBrowserUploadRuntime on FileBrowserController {
         asVersionOfFileId: asVersionOfFileId,
         target: target,
       );
-      if (_cancelledLocalTaskIds.remove(task.id)) {
-        await _cancelUploadSessionQuietly(session.uploadId);
-        _discardUploadSession(session.uploadId);
+      if (!uploadRef.mounted || _cancelledLocalTaskIds.remove(task.id)) {
+        if (uploadRef.mounted) {
+          await _cancelUploadSessionQuietly(session.uploadId);
+          _discardUploadSession(session.uploadId);
+        }
         return _UploadFileResult.cancelled;
       }
       uploadRuntime = _UploadRuntime(

@@ -75,7 +75,6 @@ public class ComicParseRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void recoverStaleTask(UUID taskId, Instant heartbeatCutoff) {
-        ComicParseTaskEvent event = eventFromPayload(taskId, taskRecordService.taskPayload(taskId));
         StaleTaskRecovery recovery = taskRecordService.recoverStaleTask(
                 taskId,
                 TASK_TYPE,
@@ -84,6 +83,16 @@ public class ComicParseRetryService {
                 "WORKER_HEARTBEAT_TIMEOUT"
         );
         if (!recovery.recovered()) {
+            return;
+        }
+        ComicParseTaskEvent event;
+        try {
+            event = eventFromPayload(taskId, taskRecordService.taskPayload(taskId));
+        } catch (RuntimeException exception) {
+            if (!recovery.deadLetter()) {
+                taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            }
+            log.error("漫画解析任务载荷畸形，转入死信: taskId={}", taskId, exception);
             return;
         }
         if (recovery.deadLetter()) {

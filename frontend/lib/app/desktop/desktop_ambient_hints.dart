@@ -121,6 +121,25 @@ class DesktopAmbientHintController extends Notifier<DesktopAmbientHints> {
     return const DesktopAmbientHints();
   }
 
+  /// 登出或切换账号时清空内存态及持久化环境光记录，防止上一账号的私密封面泄露给新账号。
+  Future<void> clearAll() async {
+    _photosDebounce?.cancel();
+    _photosDebounce = null;
+    _photosDirty = true;
+    _readerDirty = true;
+    if (!_disposed) {
+      state = const DesktopAmbientHints();
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_photosIdPrefsKey);
+      await prefs.remove(_photosPrefsKey);
+      await prefs.remove(_readerPrefsKey);
+    } on Object {
+      // 无本地存储环境（如部分单测）静默忽略。
+    }
+  }
+
   static String? _normalize(String? raw) {
     final trimmed = raw?.trim();
     if (trimmed == null || trimmed.isEmpty) {

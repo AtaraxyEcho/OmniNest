@@ -51,6 +51,9 @@ final _wsEntryPattern = RegExp(r'(?:^|/)ws(?:/|$)');
 
 /// 后端下发相对资源地址、必须交给解析器换算的客户端解析点。
 const _clientResolutionCallSites = <String>[
+  'lib/core/network/api_client.dart',
+  'lib/core/network/resumable_file_downloader_io.dart',
+  'lib/features/files/data/share_api.dart',
   'lib/features/video/data/movie_api.dart',
   'lib/features/video/data/movie_playback_repository_impl.dart',
   'lib/features/music/data/music_api.dart',

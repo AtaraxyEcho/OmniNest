@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:omninest/core/errors/error_codes.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 import 'package:omninest/features/files/domain/public_share.dart';
 
 /// 分享链接专用 API 客户端，不依赖认证系统。
@@ -115,7 +116,19 @@ class ShareApi implements PublicShareRepository {
       return ShareChildrenResult.success(
         items: raw
             .whereType<Map<String, dynamic>>()
-            .map(ShareChild.fromJson)
+            .map((entry) {
+              final rawUrl = entry['downloadUrl']?.toString();
+              if (rawUrl == null || rawUrl.isEmpty) {
+                return ShareChild.fromJson(entry);
+              }
+              return ShareChild.fromJson({
+                ...entry,
+                'downloadUrl': resolveServerApiUrl(
+                  _dio.options.baseUrl,
+                  rawUrl,
+                ),
+              });
+            })
             .toList(growable: false),
         total: (data?['totalElements'] as num?)?.toInt() ?? raw.length,
       );
@@ -219,7 +232,9 @@ class ShareApi implements PublicShareRepository {
       if (url == null || url.isEmpty) {
         return ShareAccessResult.failure(AppErrorCodes.emptyResponse);
       }
-      return ShareAccessResult.success(url);
+      return ShareAccessResult.success(
+        resolveServerApiUrl(_dio.options.baseUrl, url),
+      );
     } on DioException catch (e) {
       final body = e.response?.data;
       if (body is Map<String, dynamic>) {

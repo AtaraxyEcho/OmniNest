@@ -22,7 +22,7 @@ services:
       # 默认仅本机回环；局域网实机验收在 dev .env 设 OMNINEST_DEV_BIND=0.0.0.0 或本机局域网 IP
       - "${OMNINEST_DEV_BIND:-127.0.0.1}:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -36,7 +36,8 @@ services:
     environment:
       TZ: Asia/Shanghai
     ports:
-      - "${OMNINEST_DEV_BIND:-127.0.0.1}:6379:6379"
+      # 开发态 Redis 未启用密码认证，强制仅绑定本机回环，防止局域网联调 OMNINEST_DEV_BIND=0.0.0.0 时裸露。
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -158,11 +159,7 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - >-
-          rclone rc core/version
-          --url http://127.0.0.1:5572
-          --user "$${RCLONE_RC_USER}"
-          --pass "$${RCLONE_RC_PASS}" >/dev/null
+        - rclone rc rc/noop --rc-addr 127.0.0.1:5572 >/dev/null
       interval: 15s
       timeout: 5s
       start_period: 10s

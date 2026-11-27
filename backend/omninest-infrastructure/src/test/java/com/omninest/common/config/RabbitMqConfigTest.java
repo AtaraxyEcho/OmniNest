@@ -66,11 +66,11 @@ class RabbitMqConfigTest {
                         config.localMediaTaskListenerContainerFactory(connectionFactory, converter),
                         "defaultRequeueRejected"))
                 .isEqualTo(Boolean.FALSE);
-        // 广播队列自动确认，保持容器默认行为。
+        // 广播队列反序列化坏消息同样禁止无限 requeue，避免单条毒消息占满消费线程。
         Assertions.assertThat(ReflectionTestUtils.getField(
                         config.broadcastListenerContainerFactory(connectionFactory, converter),
                         "defaultRequeueRejected"))
-                .isNull();
+                .isEqualTo(Boolean.FALSE);
     }
 
     @Test

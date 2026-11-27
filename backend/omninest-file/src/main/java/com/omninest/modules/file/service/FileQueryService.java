@@ -204,6 +204,7 @@ public class FileQueryService {
 
     @Transactional(rollbackFor = Exception.class)
     public FileNodeDto renameNode(UUID ownerUserId, UUID fileId, RenameFileNodeRequest request) {
+        fileNodeRepository.lockDirectoryTree(ownerUserId, SpaceType.PERSONAL);
         String newName = normalizeNodeName(request.name(), "文件名称不合法");
         FileNode node = lookup.findActiveNode(ownerUserId, fileId);
         requireManagedNode(node);
@@ -233,6 +234,7 @@ public class FileQueryService {
 
     @Transactional(rollbackFor = Exception.class)
     public FileNodeDto moveNode(UUID ownerUserId, UUID fileId, MoveFileNodeRequest request) {
+        fileNodeRepository.lockDirectoryTree(ownerUserId, SpaceType.PERSONAL);
         FileNode node = lookup.findActiveNode(ownerUserId, fileId);
         requireManagedNode(node);
         requirePersonalNode(node);
@@ -309,6 +311,7 @@ public class FileQueryService {
         // 子树、父目录、同名检查与事件都按节点所有者（共享空间为上传者）执行；
         // 共享空间删除者可能不是上传者，不能把操作者当成所有者使用。
         UUID nodeOwnerUserId = node.getOwnerUserId();
+        fileNodeRepository.lockDirectoryTree(nodeOwnerUserId, node.getSpaceType());
         fileLifecycleGuard.requireRestorable(nodeOwnerUserId, fileId);
         List<FileNode> restoredAncestors = restoreSupport.collectDeletedAncestors(node);
         restoreSupport.ensureParentAvailable(restoredAncestors.isEmpty() ? node : restoredAncestors.getFirst());

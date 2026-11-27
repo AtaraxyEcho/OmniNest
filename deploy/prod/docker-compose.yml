@@ -167,7 +167,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    mem_limit: ${NGINX_MEM_LIMIT:-64m}
+    mem_limit: ${NGINX_MEM_LIMIT:-128m}
     restart: unless-stopped
     logging: *default-logging
 
@@ -195,7 +195,7 @@ services:
       - ./certbot/entrypoint.sh:/opt/omninest/entrypoint.sh:ro
       - omninest-certbot-config:/etc/letsencrypt
       - omninest-certbot-challenges:/var/www/certbot
-    mem_limit: 64m
+    mem_limit: ${CERTBOT_MEM_LIMIT:-128m}
     restart: unless-stopped
     logging: *default-logging
 
@@ -219,6 +219,7 @@ services:
       JAVA_OPTS: ${JAVA_OPTS_WORKER:--Xms128m -Xmx512m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError -XX:+UseCompactObjectHeaders}
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${HIKARI_MAX_POOL_WORKER:-8}
       OMNINEST_WORKER_MEDIA_CONCURRENCY: "1"
+      OMNINEST_WORKER_PHOTO_AI_CONCURRENCY: ${OMNINEST_WORKER_PHOTO_AI_CONCURRENCY:-2}
     mem_limit: ${BACKEND_WORKER_MEM_LIMIT:-768m}
 
   backend-scheduler:
@@ -253,7 +254,7 @@ services:
       - -c
       - random_page_cost=1.1
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -273,7 +274,10 @@ services:
       - -c
       - |
         if [ -n "$$REDIS_PASSWORD" ]; then
-          exec redis-server --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-128mb} --maxmemory-policy volatile-lru --requirepass "$$REDIS_PASSWORD"
+          umask 077
+          escaped_pass=$$(printf '%s' "$$REDIS_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')
+          printf 'requirepass "%s"\n' "$$escaped_pass" > /tmp/redis.conf
+          exec redis-server /tmp/redis.conf --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-128mb} --maxmemory-policy volatile-lru
         fi
         exec redis-server --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-128mb} --maxmemory-policy volatile-lru
     healthcheck:
@@ -281,7 +285,7 @@ services:
         - CMD-SHELL
         - >-
           if [ -n "$$REDIS_PASSWORD" ]; then
-            redis-cli -a "$$REDIS_PASSWORD" ping;
+            REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping;
           else
             redis-cli ping;
           fi
@@ -386,7 +390,8 @@ services:
     logging: *default-logging
 
   rclone:
-    image: rclone/rclone:1.74.2
+    image: ${OMNINEST_RCLONE_IMAGE:-omninest/rclone}:${OMNINEST_IMAGE_TAG:-0.1.0}
+    build: ../rclone
     environment:
       RCLONE_RC_PASS: ${RCLONE_RC_PASS:?RCLONE_RC_PASS 必须显式配置}
       RCLONE_RC_USER: ${RCLONE_RC_USER:-admin}
@@ -409,7 +414,8 @@ services:
       - omninest-rclone-local:/mnt/local
       - omninest-rclone-imports:/mnt/imports
     healthcheck:
-      test: ["CMD-SHELL", "rclone rc rc/noop --rc-addr 127.0.0.1:5572 --rc-user \"$$RCLONE_RC_USER\" --rc-pass \"$$RCLONE_RC_PASS\" >/dev/null"]
+      # rclone 自动从环境读取 RCLONE_RC_USER / RCLONE_RC_PASS，避免明文口令暴露在进程 argv 中。
+      test: ["CMD-SHELL", "rclone rc rc/noop --rc-addr 127.0.0.1:5572 >/dev/null"]
       interval: 30s
       timeout: 5s
       retries: 3

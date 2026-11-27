@@ -80,4 +80,50 @@ public interface SessionRevocationCache {
     default Optional<Instant> accessTokenCutoff(UUID userId) {
         return Optional.empty();
     }
+
+    /**
+     * 三态读取用户级访问令牌截止时间，区分「缓存未命中」「缓存确认无截止时间」与「命中具体截止时间」。
+     *
+     * @param userId 用户标识
+     * @return 三态查询结果
+     */
+    default CutoffLookup lookupAccessTokenCutoff(UUID userId) {
+        return accessTokenCutoff(userId)
+                .map(CutoffLookup::of)
+                .orElseGet(CutoffLookup::miss);
+    }
+
+    /**
+     * 写入「该用户经数据库确认无访问令牌截止时间」的短期负缓存哨兵，
+     * 避免每个正常认证请求都回源数据库。
+     *
+     * @param userId 用户标识
+     * @param ttl 负缓存保留时长
+     */
+    default void markNoAccessTokenCutoff(UUID userId, Duration ttl) {
+    }
+
+    /**
+     * 访问令牌截止时间的三态缓存结果。
+     *
+     * @param hit 是否命中缓存（含负缓存哨兵）
+     * @param cutoff 命中时的截止时间；为 {@code null} 且 {@code hit=true} 表示确认无截止时间
+     */
+    record CutoffLookup(boolean hit, Instant cutoff) {
+        public static CutoffLookup miss() {
+            return new CutoffLookup(false, null);
+        }
+
+        public static CutoffLookup none() {
+            return new CutoffLookup(true, null);
+        }
+
+        public static CutoffLookup of(Instant cutoff) {
+            return cutoff == null ? none() : new CutoffLookup(true, cutoff);
+        }
+
+        public Optional<Instant> cutoffOptional() {
+            return Optional.ofNullable(cutoff);
+        }
+    }
 }

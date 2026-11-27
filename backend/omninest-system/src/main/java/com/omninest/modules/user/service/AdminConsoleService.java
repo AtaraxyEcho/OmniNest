@@ -271,8 +271,9 @@ public class AdminConsoleService {
      * 重算所有用户的存储用量。
      * 从 file_objects + file_nodes 实际数据重新计算，覆盖 auth_users.used_bytes 缓存值。
      * 用于修复手动删除数据后计数器漂移的问题。
+     *
+     * <p>不包裹外层整库事务：下层按 200 户分页提交，避免单事务长锁阻塞线上文件写入。</p>
      */
-    @Transactional(rollbackFor = Exception.class)
     public int recalculateStorageUsage() {
         return storageQuotaService.recalculateAllUsages();
     }

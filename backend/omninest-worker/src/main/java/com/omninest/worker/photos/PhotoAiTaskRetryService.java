@@ -90,8 +90,6 @@ public class PhotoAiTaskRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void recoverStaleTask(UUID taskId, String taskType, Instant heartbeatCutoff) {
-        Map<String, Object> payload = taskRecordService.taskPayload(taskId);
-        PhotoAiEvent event = rebuildEvent(taskId, payload);
         StaleTaskRecovery recovery = taskRecordService.recoverStaleTask(
                 taskId,
                 taskType,
@@ -99,15 +97,24 @@ public class PhotoAiTaskRetryService {
                 Instant.now(),
                 "WORKER_HEARTBEAT_TIMEOUT"
         );
-        if (recovery.recovered() && !recovery.deadLetter()) {
-            taskDispatchService.enqueueAt(
-                    taskId,
-                    QueueNames.TASK_EXCHANGE,
-                    QueueNames.PHOTO_AI_ROUTING_KEY,
-                    event,
-                    recovery.nextRetryAt()
-            );
+        if (!recovery.recovered() || recovery.deadLetter()) {
+            return;
         }
+        PhotoAiEvent event;
+        try {
+            event = rebuildEvent(taskId, taskRecordService.taskPayload(taskId));
+        } catch (RuntimeException exception) {
+            taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            log.error("照片图像分析任务载荷畸形，转入死信: taskId={}", taskId, exception);
+            return;
+        }
+        taskDispatchService.enqueueAt(
+                taskId,
+                QueueNames.TASK_EXCHANGE,
+                QueueNames.PHOTO_AI_ROUTING_KEY,
+                event,
+                recovery.nextRetryAt()
+        );
     }
 
     private PhotoAiEvent rebuildEvent(UUID taskId, Map<String, Object> payload) {

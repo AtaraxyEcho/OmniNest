@@ -17,6 +17,7 @@ import 'package:omninest/app/desktop_tray_locale_binding.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/phone_form_factor.dart';
 import 'package:omninest/app/providers.dart';
@@ -303,8 +304,10 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
     if (event.logicalKey == LogicalKeyboardKey.keyK &&
         (HardwareKeyboard.instance.isControlPressed ||
             HardwareKeyboard.instance.isMetaPressed)) {
-      _openSearch();
-      return true;
+      if (hasOpenDesktopModal) {
+        return false;
+      }
+      return _openSearch();
     }
     if (event.logicalKey == LogicalKeyboardKey.keyF &&
         (HardwareKeyboard.instance.isControlPressed ||
@@ -321,14 +324,14 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
   ///
   /// 桌面统一壳有自己的命令面板（跨模块查找 + 命令执行），同一个快捷键
   /// 在桌面走面板、在移动形态走既有搜索浮层，不出现两套竞争入口。
-  void _openSearch() {
+  bool _openSearch() {
     final session = ref.read(authSessionProvider).asData?.value;
     if (session != null && !session.isAuthenticated) {
-      return;
+      return false;
     }
     final navigatorContext = desktopCloseNavigatorKey.currentContext ?? context;
     if (!navigatorContext.mounted) {
-      return;
+      return false;
     }
     final mobileForm = shouldUseResponsiveMobileShell(
       mobilePlatform: isMobilePlatform,
@@ -338,12 +341,13 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
       final router = ref.read(appRouterProvider);
       if (desktopShellModeForPath(desktopActiveRoutePath(router)) !=
           DesktopShellMode.chrome) {
-        return;
+        return false;
       }
       ref.read(desktopShellProvider.notifier).toggleCommandPalette();
-      return;
+      return true;
     }
     unawaited(showGlobalSearchDialog(navigatorContext));
+    return true;
   }
 
   void _toggleGlobalFullscreen() {

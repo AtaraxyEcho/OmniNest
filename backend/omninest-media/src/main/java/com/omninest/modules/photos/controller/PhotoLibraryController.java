@@ -198,7 +198,7 @@ public class PhotoLibraryController {
             @Valid @RequestBody GeoDatasetService.GeoImportRequest body
     ) {
         UUID operatorId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(operatorId);
+        adminActorGuard.requireFreshAdminActor(operatorId, Permissions.PHOTO_ADMIN);
         GeoDatasetService.GeoImportCreated result = geoDatasetService.createImportTask(body, operatorId);
         adminAuditRecorder.recordWithMetadata(
                 operatorId,
@@ -215,7 +215,7 @@ public class PhotoLibraryController {
     @PostMapping("/api/v1/admin/photos/geo/reload")
     ApiResponse<Map<String, Object>> reloadGeoIndex() {
         UUID operatorId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(operatorId);
+        adminActorGuard.requireFreshAdminActor(operatorId, Permissions.PHOTO_ADMIN);
         String datasetVersion = geoDatasetService.reloadCurrentPublished();
         adminAuditRecorder.recordWithMetadata(
                 operatorId,
@@ -237,7 +237,7 @@ public class PhotoLibraryController {
             @RequestParam(required = false) Integer batchSize
     ) {
         UUID operatorId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(operatorId);
+        adminActorGuard.requireFreshAdminActor(operatorId, Permissions.PHOTO_ADMIN);
         GeoDatasetService.GeoBackfillCreated result = geoDatasetService.createBackfillTask(operatorId, batchSize);
         adminAuditRecorder.recordWithMetadata(
                 operatorId,
@@ -1095,7 +1095,7 @@ public class PhotoLibraryController {
     private String resolveClientIp(HttpServletRequest request) {
         return clientIpResolver.resolve(
                 request.getRemoteAddr(),
-                request.getHeader("X-Forwarded-For"),
+                ClientIpResolver.joinHeaderValues(request.getHeaders("X-Forwarded-For")),
                 request.getHeader("X-Real-IP")
         );
     }

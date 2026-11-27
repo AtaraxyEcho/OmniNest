@@ -28,6 +28,11 @@ class WeatherApi {
   final ApiClient _client;
   final Dio _geocodingClient;
 
+  /// 释放独立的地理编码 Dio 连接池。
+  void close() {
+    _geocodingClient.close();
+  }
+
   /// 通过无凭据地理编码接口搜索城市，不向外部服务发送 OmniNest 会话令牌。
   Future<List<WeatherCitySuggestion>> searchCities(
     String query, {

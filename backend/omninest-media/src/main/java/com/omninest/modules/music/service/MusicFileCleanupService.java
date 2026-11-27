@@ -2,8 +2,11 @@ package com.omninest.modules.music.service;
 
 import com.omninest.common.cache.ReadThroughCache;
 import com.omninest.common.sync.SyncScope;
+import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.event.FileNodesSoftDeletedEvent;
+import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.service.FileBusinessReference;
+import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.file.service.FilePurgeParticipant;
 import com.omninest.modules.file.service.PurgeContext;
 import com.omninest.modules.file.service.PurgeContributionWriter;
@@ -33,8 +36,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,7 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MusicFileCleanupService implements
         FilePurgeParticipant,
         MediaFileVisibilitySyncParticipant {
@@ -63,6 +65,54 @@ public class MusicFileCleanupService implements
     private final MediaSyncEventService syncEventService;
     private final ReadThroughCache readThroughCache;
     private final MusicCoverRetentionService coverRetentionService;
+    private final FileMetadataQueryService fileMetadataQueryService;
+
+    MusicFileCleanupService(
+            MusicTrackRepository trackRepository,
+            MediaPlaybackCleanupService playbackCleanupService,
+            MusicFavoriteRepository favoriteRepository,
+            MusicPlayHistoryRepository playHistoryRepository,
+            MusicPlaylistItemRepository playlistItemRepository,
+            MusicAlbumRepository albumRepository,
+            MusicArtistRepository artistRepository,
+            MusicPlaylistRepository playlistRepository,
+            MediaSyncEventService syncEventService,
+            ReadThroughCache readThroughCache,
+            MusicCoverRetentionService coverRetentionService
+    ) {
+        this(trackRepository, playbackCleanupService, favoriteRepository, playHistoryRepository,
+                playlistItemRepository, albumRepository, artistRepository, playlistRepository,
+                syncEventService, readThroughCache, coverRetentionService, null);
+    }
+
+    @Autowired
+    public MusicFileCleanupService(
+            MusicTrackRepository trackRepository,
+            MediaPlaybackCleanupService playbackCleanupService,
+            MusicFavoriteRepository favoriteRepository,
+            MusicPlayHistoryRepository playHistoryRepository,
+            MusicPlaylistItemRepository playlistItemRepository,
+            MusicAlbumRepository albumRepository,
+            MusicArtistRepository artistRepository,
+            MusicPlaylistRepository playlistRepository,
+            MediaSyncEventService syncEventService,
+            ReadThroughCache readThroughCache,
+            MusicCoverRetentionService coverRetentionService,
+            FileMetadataQueryService fileMetadataQueryService
+    ) {
+        this.trackRepository = trackRepository;
+        this.playbackCleanupService = playbackCleanupService;
+        this.favoriteRepository = favoriteRepository;
+        this.playHistoryRepository = playHistoryRepository;
+        this.playlistItemRepository = playlistItemRepository;
+        this.albumRepository = albumRepository;
+        this.artistRepository = artistRepository;
+        this.playlistRepository = playlistRepository;
+        this.syncEventService = syncEventService;
+        this.readThroughCache = readThroughCache;
+        this.coverRetentionService = coverRetentionService;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+    }
 
     /**
      * 查询目标文件的本地音乐曲目引用。
@@ -112,11 +162,10 @@ public class MusicFileCleanupService implements
             List<MusicTrack> tracks,
             PurgeContributionWriter writer
     ) {
-        List<UUID> trackIds = tracks.stream().map(MusicTrack::getId).toList();
-        writer.addFileNodeIds(tracks.stream()
-                .map(MusicTrack::getCoverFileId)
-                .filter(Objects::nonNull)
-                .toList());
+        Set<UUID> purgedTrackIds = tracks.stream().map(MusicTrack::getId).collect(Collectors.toSet());
+        List<UUID> trackIds = List.copyOf(purgedTrackIds);
+        Set<UUID> candidateCoverIds = new LinkedHashSet<>();
+        tracks.stream().map(MusicTrack::getCoverFileId).filter(Objects::nonNull).forEach(candidateCoverIds::add);
 
         Set<UUID> albumIds = new HashSet<>();
         Set<UUID> artistIds = new HashSet<>();
@@ -128,23 +177,78 @@ public class MusicFileCleanupService implements
                 artistIds.add(track.getArtistId());
             }
         });
+        Set<UUID> orphanAlbumIds = new HashSet<>();
         if (!albumIds.isEmpty()) {
             Set<UUID> albumsWithRemainingTracks = new HashSet<>(
                     trackRepository.findAlbumIdsWithRemainingTracks(ownerUserId, albumIds, trackIds));
-            writer.addFileNodeIds(albumRepository.findAllByIdInAndOwnerUserId(albumIds, ownerUserId).stream()
+            albumRepository.findAllByIdInAndOwnerUserId(albumIds, ownerUserId).stream()
                     .filter(album -> !albumsWithRemainingTracks.contains(album.getId()))
-                    .map(MusicAlbum::getCoverFileId)
-                    .filter(Objects::nonNull)
-                    .toList());
+                    .forEach(album -> {
+                        orphanAlbumIds.add(album.getId());
+                        if (album.getCoverFileId() != null) {
+                            candidateCoverIds.add(album.getCoverFileId());
+                        }
+                    });
         }
+        Set<UUID> orphanArtistIds = new HashSet<>();
         if (!artistIds.isEmpty()) {
             Set<UUID> artistsWithRemainingTracks = new HashSet<>(
                     trackRepository.findArtistIdsWithRemainingTracks(ownerUserId, artistIds, trackIds));
-            writer.addFileNodeIds(artistRepository.findAllByIdInAndOwnerUserId(artistIds, ownerUserId).stream()
+            artistRepository.findAllByIdInAndOwnerUserId(artistIds, ownerUserId).stream()
                     .filter(artist -> !artistsWithRemainingTracks.contains(artist.getId()))
-                    .map(MusicArtist::getAvatarFileId)
-                    .filter(Objects::nonNull)
-                    .toList());
+                    .forEach(artist -> {
+                        orphanArtistIds.add(artist.getId());
+                        if (artist.getAvatarFileId() != null) {
+                            candidateCoverIds.add(artist.getAvatarFileId());
+                        }
+                    });
+        }
+        if (candidateCoverIds.isEmpty()) {
+            return;
+        }
+        // 同专辑多首曲目与专辑/歌手/歌单常共用同一张封面：必须排除本次删除集外仍被引用的封面，
+        // 同时仅贡献 DERIVED 派生节点，严禁物理误删用户网盘原图。
+        Set<UUID> referencedBySurviving = new HashSet<>();
+        trackRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, candidateCoverIds).stream()
+                .filter(track -> !purgedTrackIds.contains(track.getId()))
+                .map(MusicTrack::getCoverFileId)
+                .filter(Objects::nonNull)
+                .forEach(referencedBySurviving::add);
+        albumRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, candidateCoverIds).stream()
+                .filter(album -> !orphanAlbumIds.contains(album.getId()))
+                .map(MusicAlbum::getCoverFileId)
+                .filter(Objects::nonNull)
+                .forEach(referencedBySurviving::add);
+        artistRepository.findByOwnerUserIdAndAvatarFileIdIn(ownerUserId, candidateCoverIds).stream()
+                .filter(artist -> !orphanArtistIds.contains(artist.getId()))
+                .map(MusicArtist::getAvatarFileId)
+                .filter(Objects::nonNull)
+                .forEach(referencedBySurviving::add);
+        playlistRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, candidateCoverIds).stream()
+                .map(playlist -> playlist.getCoverFileId())
+                .filter(Objects::nonNull)
+                .forEach(referencedBySurviving::add);
+
+        List<UUID> unreferenced = candidateCoverIds.stream()
+                .filter(id -> !referencedBySurviving.contains(id))
+                .toList();
+        if (unreferenced.isEmpty()) {
+            return;
+        }
+        if (fileMetadataQueryService == null) {
+            writer.addFileNodeIds(unreferenced);
+            return;
+        }
+        Map<UUID, FileDescriptor> descriptors = fileMetadataQueryService.findByIdIn(unreferenced);
+        List<UUID> derivedOnly = unreferenced.stream()
+                .filter(id -> {
+                    FileDescriptor node = descriptors.get(id);
+                    return node == null
+                            || DerivedAssetStorageService.SOURCE_TYPE_DERIVED.equals(node.sourceType());
+                })
+                .toList();
+        if (!derivedOnly.isEmpty()) {
+            writer.addFileNodeIds(derivedOnly);
         }
     }
 

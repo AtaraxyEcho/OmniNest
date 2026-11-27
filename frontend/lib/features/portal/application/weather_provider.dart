@@ -11,7 +11,9 @@ import 'package:omninest/core/log/dev_log.dart';
 
 /// 天气数据访问入口；应用层不直接持有 Dio。
 final weatherApiProvider = Provider<WeatherApi>((ref) {
-  return WeatherApi(ref.watch(apiClientProvider));
+  final api = WeatherApi(ref.watch(apiClientProvider));
+  ref.onDispose(api.close);
+  return api;
 });
 
 /// 天气图标映射（和风图标代码 → Material 矢量图标）。

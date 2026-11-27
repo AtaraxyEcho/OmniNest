@@ -77,7 +77,6 @@ public class PhotoGeoBackfillRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void recoverStaleTask(UUID taskId, Instant heartbeatCutoff) {
-        PhotoGeoBackfillEvent event = rebuildBackfillEvent(taskId, null);
         StaleTaskRecovery recovery = taskRecordService.recoverStaleTask(
                 taskId,
                 GeoDatasetService.TASK_TYPE_BACKFILL,
@@ -85,15 +84,24 @@ public class PhotoGeoBackfillRetryService {
                 Instant.now(),
                 "WORKER_HEARTBEAT_TIMEOUT"
         );
-        if (recovery.recovered() && !recovery.deadLetter()) {
-            taskDispatchService.enqueueAt(
-                    taskId,
-                    QueueNames.TASK_EXCHANGE,
-                    QueueNames.PHOTO_GEO_BACKFILL_ROUTING_KEY,
-                    event,
-                    recovery.nextRetryAt()
-            );
+        if (!recovery.recovered() || recovery.deadLetter()) {
+            return;
         }
+        PhotoGeoBackfillEvent event;
+        try {
+            event = rebuildBackfillEvent(taskId, null);
+        } catch (RuntimeException exception) {
+            taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            log.error("照片位置回填任务载荷畸形，转入死信: taskId={}", taskId, exception);
+            return;
+        }
+        taskDispatchService.enqueueAt(
+                taskId,
+                QueueNames.TASK_EXCHANGE,
+                QueueNames.PHOTO_GEO_BACKFILL_ROUTING_KEY,
+                event,
+                recovery.nextRetryAt()
+        );
     }
 
     private PhotoGeoBackfillEvent rebuildBackfillEvent(UUID taskId, PhotoGeoBackfillEvent fallback) {

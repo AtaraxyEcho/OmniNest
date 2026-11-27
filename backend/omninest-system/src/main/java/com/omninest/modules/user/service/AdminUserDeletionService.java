@@ -3,6 +3,7 @@ package com.omninest.modules.user.service;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.CurrentUserContext;
+import com.omninest.common.security.Permissions;
 import com.omninest.common.security.Roles;
 import com.omninest.common.user.UserAvatarAssetPort;
 import com.omninest.common.user.UserDataPurgePort;
@@ -77,7 +78,7 @@ public class AdminUserDeletionService {
         if (actorUserId.equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "不能删除当前登录账户");
         }
-        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId);
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_USER_MANAGE);
         AuthUser user = authUserRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         if (AuthUserMapper.roleCodes(user).contains(Roles.SUPER_ADMIN)) {

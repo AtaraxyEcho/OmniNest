@@ -101,7 +101,7 @@ public class TaskController {
     @PreAuthorize("hasAuthority('" + Permissions.TASK_ADMIN + "')")
     ApiResponse<Void> retryDlqEntry(@PathVariable UUID taskId) {
         UUID actorUserId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.TASK_ADMIN);
         taskQueryService.retryDlqEntry(taskId);
         adminAuditRecorder.recordWithMetadata(
                 actorUserId,

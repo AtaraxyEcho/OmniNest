@@ -94,10 +94,7 @@ class BackdropApi {
     final data = _dataOf(response.data);
     return data
         .whereType<Map>()
-        .map(
-          (item) =>
-              BackdropServerAsset.fromJson(Map<String, dynamic>.from(item)),
-        )
+        .map((item) => _parseAsset(Map<String, dynamic>.from(item)))
         .toList(growable: false);
   }
 
@@ -161,7 +158,18 @@ class BackdropApi {
         message: '背景库响应格式不正确',
       );
     }
-    return BackdropServerAsset.fromJson(Map<String, dynamic>.from(data));
+    return _parseAsset(Map<String, dynamic>.from(data));
+  }
+
+  BackdropServerAsset _parseAsset(Map<String, dynamic> raw) {
+    final resolved = Map<String, dynamic>.from(raw);
+    resolved['contentUrl'] = apiClient.resolveNullableUrl(
+      raw['contentUrl']?.toString(),
+    );
+    resolved['thumbUrl'] = apiClient.resolveNullableUrl(
+      raw['thumbUrl']?.toString(),
+    );
+    return BackdropServerAsset.fromJson(resolved);
   }
 
   List<dynamic> _dataOf(dynamic body) {

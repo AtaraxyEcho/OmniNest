@@ -33,10 +33,12 @@ class SyncEventRetentionServiceTest {
     @Test
     void cleanupAdvancesCheckpointBeforeBulkDelete() {
         SyncEventCheckpoint checkpoint = checkpoint(20L);
-        Mockito.when(eventRepository.findFirstProtectedSequence(Mockito.any(Instant.class))).thenReturn(43L);
+        Mockito.when(eventRepository.findFirstUnpublishedSequence()).thenReturn(60L);
+        Mockito.when(eventRepository.findFirstSequenceCreatedAtOrAfter(Mockito.any(Instant.class))).thenReturn(43L);
         Mockito.when(checkpointRepository.findForUpdateByCheckpointKey("retention_floor"))
                 .thenReturn(Optional.of(checkpoint));
-        Mockito.when(eventRepository.deletePublishedBefore(Mockito.any(Instant.class), Mockito.eq(42L)))
+        Mockito.when(eventRepository.deletePublishedBatch(
+                Mockito.any(Instant.class), Mockito.eq(42L), Mockito.eq(SyncEventRetentionService.DELETE_BATCH_SIZE)))
                 .thenReturn(8);
 
         service.cleanup();
@@ -44,19 +46,21 @@ class SyncEventRetentionServiceTest {
         assertThat(checkpoint.getSequenceNo()).isEqualTo(42L);
         InOrder order = Mockito.inOrder(checkpointRepository, eventRepository);
         order.verify(checkpointRepository).saveAndFlush(checkpoint);
-        order.verify(eventRepository).deletePublishedBefore(Mockito.any(Instant.class), Mockito.eq(42L));
+        order.verify(eventRepository).deletePublishedBatch(
+                Mockito.any(Instant.class), Mockito.eq(42L), Mockito.eq(SyncEventRetentionService.DELETE_BATCH_SIZE));
     }
 
     @Test
     void cleanupLeavesPendingEventsUntouchedWhenNoPublishedRowsExpired() {
-        Mockito.when(eventRepository.findFirstProtectedSequence(Mockito.any(Instant.class))).thenReturn(1L);
+        Mockito.when(eventRepository.findFirstUnpublishedSequence()).thenReturn(1L);
+        Mockito.when(eventRepository.findFirstSequenceCreatedAtOrAfter(Mockito.any(Instant.class))).thenReturn(10L);
         Mockito.when(checkpointRepository.findForUpdateByCheckpointKey("retention_floor"))
                 .thenReturn(Optional.of(checkpoint(0L)));
 
         service.cleanup();
 
         Mockito.verify(eventRepository, Mockito.never())
-                .deletePublishedBefore(Mockito.any(Instant.class), Mockito.anyLong());
+                .deletePublishedBatch(Mockito.any(Instant.class), Mockito.anyLong(), Mockito.anyInt());
     }
 
     private SyncEventCheckpoint checkpoint(long sequenceNo) {

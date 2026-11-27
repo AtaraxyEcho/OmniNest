@@ -98,8 +98,8 @@ public class NotificationService implements NotificationPublisher, NotificationR
         notificationEmailService.enqueueDelivery(recipientUserId, entity.getId());
         log.info("已创建通知: userId={}, type={}", recipientUserId, type);
 
-        // 清除未读数缓存
-        readThroughCache.invalidate("omninest:notification:unread:" + recipientUserId);
+        // 延迟至事务提交后清除未读数缓存，避免并发读在提交前将旧值回填 30 秒。
+        invalidateUnreadCountAfterCommit(recipientUserId);
 
         return toDto(entity);
     }
@@ -219,8 +219,9 @@ public class NotificationService implements NotificationPublisher, NotificationR
 
     /**
      * 查询用户未读通知数量（缓存 30 秒）。
+     *
+     * <p>不包裹数据库事务：缓存命中率极高，加只读事务会在每次命中 Redis 时空占连接池。</p>
      */
-    @Transactional(readOnly = true)
     public long unreadCount(UUID userId) {
         String cacheKey = "omninest:notification:unread:" + userId;
         Long cached = readThroughCache.getOrLoad(cacheKey, Duration.ofSeconds(30),
@@ -246,7 +247,7 @@ public class NotificationService implements NotificationPublisher, NotificationR
     public int markRead(UUID userId, Collection<UUID> notificationIds) {
         int count = notificationRepository.markRead(userId, notificationIds, Instant.now());
         log.info("已标记通知已读: userId={}, count={}", userId, count);
-        readThroughCache.invalidate("omninest:notification:unread:" + userId);
+        invalidateUnreadCountAfterCommit(userId);
         if (count > 0) {
             recordEvent(userId, null, SyncAction.UPDATED, Map.of("updatedCount", count));
         }
@@ -260,7 +261,7 @@ public class NotificationService implements NotificationPublisher, NotificationR
     public int markAllRead(UUID userId) {
         int count = notificationRepository.markAllRead(userId, Instant.now());
         log.info("已全部标记已读: userId={}, count={}", userId, count);
-        readThroughCache.invalidate("omninest:notification:unread:" + userId);
+        invalidateUnreadCountAfterCommit(userId);
         if (count > 0) {
             recordEvent(userId, null, SyncAction.UPDATED, Map.of("updatedCount", count));
         }
@@ -278,7 +279,7 @@ public class NotificationService implements NotificationPublisher, NotificationR
     public int delete(UUID userId, UUID notificationId) {
         int count = notificationRepository.deleteForRecipient(userId, notificationId);
         if (count > 0) {
-            readThroughCache.invalidate("omninest:notification:unread:" + userId);
+            invalidateUnreadCountAfterCommit(userId);
             recordEvent(userId, notificationId, SyncAction.DELETED, Map.of("deletedCount", count));
             log.info("已删除通知: userId={}, notificationId={}", userId, notificationId);
         }
@@ -295,7 +296,7 @@ public class NotificationService implements NotificationPublisher, NotificationR
     public int clearAll(UUID userId) {
         int count = notificationRepository.deleteAllForRecipient(userId);
         if (count > 0) {
-            readThroughCache.invalidate("omninest:notification:unread:" + userId);
+            invalidateUnreadCountAfterCommit(userId);
             recordEvent(userId, null, SyncAction.DELETED, Map.of("deletedCount", count));
             log.info("已清空通知: userId={}, count={}", userId, count);
         }
@@ -312,8 +313,22 @@ public class NotificationService implements NotificationPublisher, NotificationR
     public void adminPurgeForUser(UUID userId) {
         int count = notificationRepository.deleteAllForRecipient(userId);
         if (count > 0) {
-            readThroughCache.invalidate("omninest:notification:unread:" + userId);
+            invalidateUnreadCountAfterCommit(userId);
         }
+    }
+
+    private void invalidateUnreadCountAfterCommit(UUID userId) {
+        String cacheKey = "omninest:notification:unread:" + userId;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readThroughCache.invalidate(cacheKey);
+                }
+            });
+            return;
+        }
+        readThroughCache.invalidate(cacheKey);
     }
 
     /**

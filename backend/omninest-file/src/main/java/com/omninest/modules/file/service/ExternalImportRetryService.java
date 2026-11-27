@@ -11,7 +11,10 @@ import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -144,10 +147,12 @@ public class ExternalImportRetryService {
     }
 
     /**
-     * 沿 cause 链找第一个业务错误：瞬时故障常被 {@link ExternalImportTransientException} 包一层。
+     * 从最外层异常沿 cause 链向下查找第一个业务错误：业务异常（如配额不足或权限拒绝）
+     * 常包裹底层 IOException，若从叶子根因倒查会漏判并触发无效退避重试。
      */
     private static BusinessException findBusinessError(Throwable exception) {
-        for (Throwable cursor = rootCause(exception); cursor != null; cursor = cursor.getCause()) {
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cursor = exception; cursor != null && visited.add(cursor); cursor = cursor.getCause()) {
             if (cursor instanceof BusinessException businessException) {
                 return businessException;
             }

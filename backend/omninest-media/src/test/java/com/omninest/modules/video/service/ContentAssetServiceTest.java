@@ -6,14 +6,19 @@ import java.util.Map;
 import java.time.Instant;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.service.DerivedAssetRequest;
 import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.service.FileQueryService;
@@ -159,5 +164,23 @@ class ContentAssetServiceTest {
 
         assertThat(assets.get(VIDEO_ID).get("POSTER").url())
                 .isEqualTo("http://localhost:9000/user-files/poster.jpg");
+    }
+
+    @Test
+    void setPrimaryFileAssetRejectsCrossUserPrivateImageFallback() {
+        UUID managerId = UUID.fromString("10000000-0000-0000-0000-000000000002");
+        UUID catalogOwnerPrivateImage = UUID.fromString("70000000-0000-0000-0000-000000000099");
+        doThrow(new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"))
+                .when(fileQueryService).validateOwnedImage(managerId, catalogOwnerPrivateImage);
+
+        assertThatThrownBy(() -> contentAssetService.setPrimaryFileAsset(
+                OWNER_ID,
+                managerId,
+                VIDEO_ID,
+                "MOVIE",
+                "POSTER",
+                catalogOwnerPrivateImage
+        )).isInstanceOf(BusinessException.class);
+        verify(fileQueryService, never()).validateOwnedImage(OWNER_ID, catalogOwnerPrivateImage);
     }
 }

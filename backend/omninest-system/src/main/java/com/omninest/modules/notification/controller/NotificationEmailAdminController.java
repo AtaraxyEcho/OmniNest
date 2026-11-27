@@ -46,7 +46,7 @@ public class NotificationEmailAdminController {
     @PreAuthorize("hasAuthority('" + Permissions.SYSTEM_CONFIG_MANAGE + "')")
     ApiResponse<Void> emailTest(@Valid @RequestBody(required = false) EmailTestRequest request) {
         UUID actorUserId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(actorUserId);
+        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         if (!rateLimitService.tryAcquire(
                 "admin:notification-email-test:" + actorUserId, 3, Duration.ofMinutes(1))) {
             throw new BusinessException(ErrorCode.RATE_LIMITED, "测试邮件发送过于频繁，请稍后再试");

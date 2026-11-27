@@ -26,6 +26,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 背景素材安全扫描失败和退避重试协调服务。
@@ -119,7 +121,8 @@ public class BackdropScanRetryService {
 
     private void settleTerminal(BackdropSecurityScanRequestedEvent event, String title, String message) {
         ingressLifecycleService.markFailed(event.ingressItemId(), false, "BACKDROP_SCAN_DLQ", title);
-        ingressStagingService.releaseObject(event.ingressItemId());
+        // 远端暂存对象清理必须移出数据库事务且捕获异常，避免存储短暂故障回滚死信落库与配额释放。
+        releaseStagingObjectAfterCommit(event.ingressItemId());
         markAssetFailed(event.assetId(), title);
         notificationPublisher.notifyOrLog(
                 event.ownerUserId(),
@@ -128,6 +131,30 @@ public class BackdropScanRetryService {
                 message,
                 Map.of("assetId", event.assetId().toString())
         );
+    }
+
+    private void releaseStagingObjectAfterCommit(UUID ingressItemId) {
+        if (ingressItemId == null) {
+            return;
+        }
+        Runnable releaseAction = () -> {
+            try {
+                ingressStagingService.releaseObject(ingressItemId);
+            } catch (RuntimeException exception) {
+                log.warn("背景素材暂存对象释放失败，交由清道夫兜底回收: ingressItemId={}, errorType={}",
+                        ingressItemId, exception.getClass().getSimpleName());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    releaseAction.run();
+                }
+            });
+            return;
+        }
+        releaseAction.run();
     }
 
     private void markAssetFailed(UUID assetId, String reason) {

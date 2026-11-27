@@ -36,21 +36,42 @@ fi
 # .env 是 Compose 的属性文件而非 shell 脚本（值可能含括号/空格），整体
 # source 会语法错误，只提取所需键。
 read_env_value() {
-    sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '
-'
+    val="$(sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '\r')"
+    case "$val" in
+        \"*\") val="${val#\"}"; val="${val%\"}" ;;
+        \'*\') val="${val#\'}"; val="${val%\'}" ;;
+    esac
+    printf '%s' "$val"
 }
+ENV_BACKUP_KEY="${OMNINEST_BACKUP_ENCRYPTION_KEY:-}"
+ENV_CRED_KEY="${OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY:-}"
 if [ -f .env ]; then
     POSTGRES_DB="$(read_env_value POSTGRES_DB)"
     POSTGRES_USER="$(read_env_value POSTGRES_USER)"
     PROJECT_NAME="$(read_env_value COMPOSE_PROJECT_NAME)"
-    CREDENTIAL_KEY="$(read_env_value OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY)"
-    BACKUP_ENCRYPTION_KEY="$(read_env_value OMNINEST_BACKUP_ENCRYPTION_KEY)"
+    CREDENTIAL_KEY="${ENV_CRED_KEY:-$(read_env_value OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY)}"
+    BACKUP_ENCRYPTION_KEY="${ENV_BACKUP_KEY:-$(read_env_value OMNINEST_BACKUP_ENCRYPTION_KEY)}"
+else
+    CREDENTIAL_KEY="${ENV_CRED_KEY}"
+    BACKUP_ENCRYPTION_KEY="${ENV_BACKUP_KEY}"
 fi
 POSTGRES_DB="${POSTGRES_DB:-omninest}"
 POSTGRES_USER="${POSTGRES_USER:-omninest}"
 PROJECT_NAME="${PROJECT_NAME:-omninest}"
 BACKUP_PASSPHRASE="${BACKUP_ENCRYPTION_KEY:-${CREDENTIAL_KEY:-}}"
 
+umask 077
+WORK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/omninest-restore.XXXXXX")"
+trap 'rm -rf "${WORK_TMP}" 2>/dev/null || true' EXIT
+
+# 恢复前强校验容器已全部停止，避免在运行中的 MinIO/rclone/PostgreSQL 脚下覆写数据卷导致脏写或锁冲突。
+running_containers="$(docker compose -f "${COMPOSE_FILE}" ps -q 2>/dev/null || true)"
+if [ -n "${running_containers}" ]; then
+    echo "错误: 检测到当前部署仍有运行中的容器，请先执行 docker compose -f ${COMPOSE_FILE} down 停止全部服务后再恢复" >&2
+    exit 1
+fi
+
+BACKUP_CRED_KEY_SHA256=""
 if [ "${ENCRYPTED_BACKUP}" = "true" ]; then
     if [ -z "${BACKUP_PASSPHRASE}" ]; then
         echo "错误: 加密备份恢复需要配置 OMNINEST_BACKUP_ENCRYPTION_KEY 或 OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY" >&2
@@ -60,31 +81,50 @@ if [ "${ENCRYPTED_BACKUP}" = "true" ]; then
         echo "错误: 宿主机缺少 openssl 命令，无法解密备份" >&2
         exit 1
     fi
-    EXPECTED_BACKUP_KEY_SHA256="$(sed -n 's/^backup-key-sha256: //p' "${BACKUP_DIR}/MANIFEST.txt" | head -n 1)"
-    CURRENT_BACKUP_KEY_SHA256="$(printf '%s' "${BACKUP_PASSPHRASE}" | sha256sum | cut -d' ' -f1)"
-    if [ -z "${EXPECTED_BACKUP_KEY_SHA256}" ]; then
-        echo "错误: 加密备份的 MANIFEST 缺少 backup-key-sha256，无法校验解密口令" >&2
-        exit 1
-    fi
-    if [ "${EXPECTED_BACKUP_KEY_SHA256}" != "${CURRENT_BACKUP_KEY_SHA256}" ]; then
-        echo "错误: 当前备份解密口令与备份清单不一致，中止恢复以免破坏现有数据" >&2
-        exit 1
-    fi
     export BACKUP_PASSPHRASE
+    if [ -f "${BACKUP_DIR}/KEYCHECK.enc" ]; then
+        keycheck_file="${WORK_TMP}/keycheck.txt"
+        if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -pass env:BACKUP_PASSPHRASE -in "${BACKUP_DIR}/KEYCHECK.enc" > "${keycheck_file}" 2>/dev/null; then
+            echo "错误: 当前备份解密口令无法解密 KEYCHECK.enc，中止恢复以免破坏现有数据" >&2
+            exit 1
+        fi
+        keycheck_header="$(head -n 1 "${keycheck_file}" | tr -d '\r')"
+        if [ "${keycheck_header}" != "omninest-keycheck-v1" ]; then
+            echo "错误: KEYCHECK.enc 哨兵内容异常，当前解密口令与备份不一致，中止恢复" >&2
+            exit 1
+        fi
+        BACKUP_CRED_KEY_SHA256="$(sed -n 's/^credential-key-sha256: //p' "${keycheck_file}" | head -n 1 | tr -d '\r')"
+        rm -f "${keycheck_file}"
+    else
+        # 兼容旧版未生成 KEYCHECK.enc 的加密备份产物
+        EXPECTED_BACKUP_KEY_SHA256="$(sed -n 's/^backup-key-sha256: //p' "${BACKUP_DIR}/MANIFEST.txt" | head -n 1 | tr -d '\r')"
+        CURRENT_BACKUP_KEY_SHA256="$(printf '%s' "${BACKUP_PASSPHRASE}" | sha256sum | cut -d' ' -f1)"
+        if [ -z "${EXPECTED_BACKUP_KEY_SHA256}" ]; then
+            echo "错误: 加密备份既缺少 KEYCHECK.enc 也缺少 backup-key-sha256，无法校验解密口令" >&2
+            exit 1
+        fi
+        if [ "${EXPECTED_BACKUP_KEY_SHA256}" != "${CURRENT_BACKUP_KEY_SHA256}" ]; then
+            echo "错误: 当前备份解密口令与备份清单不一致，中止恢复以免破坏现有数据" >&2
+            exit 1
+        fi
+        BACKUP_CRED_KEY_SHA256="$(sed -n 's/^credential-key-sha256: //p' "${BACKUP_DIR}/MANIFEST.txt" | head -n 1 | tr -d '\r')"
+    fi
+else
+    BACKUP_CRED_KEY_SHA256="$(sed -n 's/^credential-key-sha256: //p' "${BACKUP_DIR}/MANIFEST.txt" | head -n 1 | tr -d '\r')"
 fi
 
 # 加密密钥指纹必须与备份时一致：密钥不同时外部存储凭据、OAuth 密钥与
 # TOTP 秘钥无法解密，恢复出来的数据看似完整但关键功能全部失效。
-BACKUP_KEY_SHA256="$(sed -n 's/^credential-key-sha256: //p' "${BACKUP_DIR}/MANIFEST.txt" | head -n 1)"
-if [ -n "${BACKUP_KEY_SHA256}" ] && [ "${BACKUP_KEY_SHA256}" != "(未配置 OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY)" ]; then
+if [ -n "${BACKUP_CRED_KEY_SHA256}" ] && [ "${BACKUP_CRED_KEY_SHA256}" != "(未配置 OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY)" ]; then
     if [ -z "${CREDENTIAL_KEY:-}" ]; then
-        echo "错误: 备份记录了指纹 ${BACKUP_KEY_SHA256}，但当前 .env 未配置 OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY" >&2
+        echo "错误: 备份记录了指纹 ${BACKUP_CRED_KEY_SHA256}，但当前 .env 未配置 OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY" >&2
         exit 1
     fi
     CURRENT_KEY_SHA256="$(printf '%s' "${CREDENTIAL_KEY}" | sha256sum | cut -d' ' -f1)"
-    if [ "${CURRENT_KEY_SHA256}" != "${BACKUP_KEY_SHA256}" ]; then
+    if [ "${CURRENT_KEY_SHA256}" != "${BACKUP_CRED_KEY_SHA256}" ]; then
         echo "错误: 当前 OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY 与备份不一致" >&2
-        echo "      备份指纹: ${BACKUP_KEY_SHA256}" >&2
+        echo "      备份指纹: ${BACKUP_CRED_KEY_SHA256}" >&2
         echo "      当前指纹: ${CURRENT_KEY_SHA256}" >&2
         echo "      使用错误密钥恢复会让外部存储凭据、OAuth 密钥与 TOTP 秘钥永久无法解密。" >&2
         exit 1
@@ -97,20 +137,25 @@ fi
 # 容器内先解到卷内暂存目录，解包成功后才清空目标并搬回：归档损坏或口令错误时
 # 目标卷保持原样，不会出现"删干净了但没解开"的半恢复。同卷 mv 不额外占用空间。
 RESTORE_INTO_VOLUME_SCRIPT='set -e
+owner="$1"
 staging=/data/.omninest-restore
 rm -rf "$staging"
 mkdir -p "$staging"
 tar xzf - -C "$staging"
 find /data -mindepth 1 -maxdepth 1 ! -name .omninest-restore -exec rm -rf {} \;
 for entry in "$staging"/* "$staging"/.[!.]* "$staging"/..?*; do
-  [ -e "$entry" ] || continue
+  [ -e "$entry" ] || [ -L "$entry" ] || continue
   mv "$entry" /data/
 done
-rmdir "$staging"'
+rmdir "$staging"
+if [ -n "$owner" ]; then
+  chown -R "$owner" /data
+fi'
 
 restore_volume() {
     volume="$1"
     archive="$2"
+    owner="${3:-}"
     if [ "${ENCRYPTED_BACKUP}" = "true" ]; then
         enc_archive="${archive}.enc"
         if [ ! -f "${BACKUP_DIR}/${enc_archive}" ]; then
@@ -120,14 +165,14 @@ restore_volume() {
         docker volume create "${PROJECT_NAME}_${volume}" >/dev/null
         # POSIX sh 没有 pipefail：左侧 openssl 的退出码必须用状态文件取回，
         # 否则解密失败会被右侧 docker 的 0 掩盖成"恢复成功"。
-        status_file="${TMPDIR:-/tmp}/omninest-restore-decrypt.$$.status"
+        status_file="${WORK_TMP}/decrypt.status"
         rm -f "${status_file}"
         set +e
         { openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
             -pass env:BACKUP_PASSPHRASE -in "${BACKUP_DIR}/${enc_archive}"
           echo $? > "${status_file}"; } \
-            | docker run --rm -i -v "${PROJECT_NAME}_${volume}:/data" alpine \
-                sh -c "${RESTORE_INTO_VOLUME_SCRIPT}"
+            | docker run --rm -i -v "${PROJECT_NAME}_${volume}:/data" alpine:3.21 \
+                sh -c "${RESTORE_INTO_VOLUME_SCRIPT}" -- "${owner}"
         extract_status=$?
         set -e
         decrypt_status="$(cat "${status_file}" 2>/dev/null || echo 1)"
@@ -147,24 +192,24 @@ restore_volume() {
         return 0
     fi
     docker volume create "${PROJECT_NAME}_${volume}" >/dev/null
-    docker run --rm -i -v "${PROJECT_NAME}_${volume}:/data" alpine \
-        sh -c "${RESTORE_INTO_VOLUME_SCRIPT}" < "${BACKUP_DIR}/${archive}"
+    docker run --rm -i -v "${PROJECT_NAME}_${volume}:/data" alpine:3.21 \
+        sh -c "${RESTORE_INTO_VOLUME_SCRIPT}" -- "${owner}" < "${BACKUP_DIR}/${archive}"
 }
 
 echo "[1/6] 恢复 MinIO 数据卷..."
 restore_volume omninest-minio minio-data.tar.gz
 
-echo "[2/6] 恢复 rclone 配置与本地卷..."
-restore_volume omninest-rclone rclone-config.tar.gz
-restore_volume omninest-rclone-local rclone-local-data.tar.gz
-restore_volume omninest-rclone-imports rclone-imports-data.tar.gz
+echo "[2/6] 恢复 rclone 配置与本地卷（对齐 UID/GID 10001:10001）..."
+restore_volume omninest-rclone rclone-config.tar.gz 10001:10001
+restore_volume omninest-rclone-local rclone-local-data.tar.gz 10001:10001
+restore_volume omninest-rclone-imports rclone-imports-data.tar.gz 10001:10001
 
 echo "[3/6] 启动 PostgreSQL..."
 docker compose -f "${COMPOSE_FILE}" up -d postgres
 # 等待 PostgreSQL 就绪：首次初始化（建库、恢复基线卷）耗时不定，固定 sleep 会竞态失败。
 attempts=0
 until docker compose -f "${COMPOSE_FILE}" exec -T postgres \
-        pg_isready -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" >/dev/null 2>&1; do
+        pg_isready -h 127.0.0.1 -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" >/dev/null 2>&1; do
     attempts=$((attempts + 1))
     if [ "$attempts" -ge 30 ]; then
         echo "错误: PostgreSQL 在 ${attempts} 次探测（约 60 秒）后仍未就绪" >&2
@@ -181,7 +226,7 @@ docker compose -f "${COMPOSE_FILE}" exec -T postgres \
 if [ "${ENCRYPTED_BACKUP}" = "true" ]; then
     # 解密与导入同样要分别取退出码：任何一端失败都必须中止，
     # 不能以管道右端的 0 掩盖左端的解密失败。
-    status_file="${TMPDIR:-/tmp}/omninest-restore-decrypt.$$.status"
+    status_file="${WORK_TMP}/pg-decrypt.status"
     rm -f "${status_file}"
     set +e
     { openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \

@@ -83,7 +83,6 @@ public class MediaAutoImportRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void recoverStaleTask(UUID taskId, Instant heartbeatCutoff) {
-        Map<String, Object> payload = taskRecordService.taskPayload(taskId);
         StaleTaskRecovery recovery = taskRecordService.recoverStaleTask(
                 taskId,
                 "MEDIA_AUTO_IMPORT",
@@ -94,6 +93,7 @@ public class MediaAutoImportRetryService {
         if (!recovery.recovered()) {
             return;
         }
+        Map<String, Object> payload = taskRecordService.taskPayload(taskId);
         if (recovery.deadLetter()) {
             notificationPublisher.notifyOrLog(
                     recovery.ownerUserId(),
@@ -102,23 +102,30 @@ public class MediaAutoImportRetryService {
                     null,
                     Map.of(
                             "taskId", taskId.toString(),
-                            "fileName", String.valueOf(payload.get("fileName")),
+                            "fileName", String.valueOf(payload.getOrDefault("fileName", "")),
                             "errorCode", "WORKER_HEARTBEAT_TIMEOUT"
                     )
             );
             return;
         }
-        FileUploadedEvent file = new FileUploadedEvent(
-                recovery.resourceId(),
-                UUID.fromString(String.valueOf(payload.get("fileObjectId"))),
-                recovery.ownerUserId(),
-                "",
-                "",
-                String.valueOf(payload.get("fileName")),
-                nullableString(payload.get("mimeType")),
-                numberValue(payload.get("sizeBytes")),
-                Instant.now()
-        );
+        FileUploadedEvent file;
+        try {
+            file = new FileUploadedEvent(
+                    recovery.resourceId(),
+                    UUID.fromString(String.valueOf(payload.get("fileObjectId"))),
+                    recovery.ownerUserId(),
+                    "",
+                    "",
+                    String.valueOf(payload.get("fileName")),
+                    nullableString(payload.get("mimeType")),
+                    numberValue(payload.get("sizeBytes")),
+                    Instant.now()
+            );
+        } catch (RuntimeException exception) {
+            taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            log.error("媒体自动导入任务载荷畸形，转入死信: taskId={}", taskId, exception);
+            return;
+        }
         taskDispatchService.enqueueAt(
                 taskId,
                 QueueNames.TASK_EXCHANGE,

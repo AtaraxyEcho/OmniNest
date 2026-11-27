@@ -133,7 +133,7 @@ public class AdminAuditLogService implements AdminAuditRecorder {
         }
         String ipAddress = clientIpResolver.resolve(
                 servletAttributes.getRequest().getRemoteAddr(),
-                servletAttributes.getRequest().getHeader("X-Forwarded-For"),
+                ClientIpResolver.joinHeaderValues(servletAttributes.getRequest().getHeaders("X-Forwarded-For")),
                 servletAttributes.getRequest().getHeader("X-Real-IP")
         );
         String userAgent = currentUserAgent();

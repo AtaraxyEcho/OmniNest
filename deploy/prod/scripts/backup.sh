@@ -16,15 +16,24 @@ COMPOSE_FILE="docker-compose.yml"
 # .env 是 Compose 的属性文件而非 shell 脚本（值可能含括号/空格，模板的
 # MusicBrainz User-Agent 即如此），整体 source 会语法错误，只提取所需键。
 read_env_value() {
-    sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '
-'
+    val="$(sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '\r')"
+    case "$val" in
+        \"*\") val="${val#\"}"; val="${val%\"}" ;;
+        \'*\') val="${val#\'}"; val="${val%\'}" ;;
+    esac
+    printf '%s' "$val"
 }
+ENV_BACKUP_KEY="${OMNINEST_BACKUP_ENCRYPTION_KEY:-}"
+ENV_CRED_KEY="${OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY:-}"
 if [ -f .env ]; then
     POSTGRES_DB="$(read_env_value POSTGRES_DB)"
     POSTGRES_USER="$(read_env_value POSTGRES_USER)"
     PROJECT_NAME="$(read_env_value COMPOSE_PROJECT_NAME)"
-    CREDENTIAL_KEY="$(read_env_value OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY)"
-    BACKUP_ENCRYPTION_KEY="$(read_env_value OMNINEST_BACKUP_ENCRYPTION_KEY)"
+    CREDENTIAL_KEY="${ENV_CRED_KEY:-$(read_env_value OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY)}"
+    BACKUP_ENCRYPTION_KEY="${ENV_BACKUP_KEY:-$(read_env_value OMNINEST_BACKUP_ENCRYPTION_KEY)}"
+else
+    CREDENTIAL_KEY="${ENV_CRED_KEY}"
+    BACKUP_ENCRYPTION_KEY="${ENV_BACKUP_KEY}"
 fi
 POSTGRES_DB="${POSTGRES_DB:-omninest}"
 POSTGRES_USER="${POSTGRES_USER:-omninest}"
@@ -47,7 +56,7 @@ umask 077
 mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
 # 中断或失败时清掉半成品，避免下次被误认为完整产物。
-trap 'rm -f "${BACKUP_DIR}"/*.tmp "${BACKUP_DIR}"/*.status 2>/dev/null || true' EXIT
+trap 'rm -f "${BACKUP_DIR}"/*.tmp "${BACKUP_DIR}"/.status.* 2>/dev/null || true' EXIT
 
 require_volume() {
     if ! docker volume inspect "${PROJECT_NAME}_$1" >/dev/null 2>&1; then
@@ -62,9 +71,9 @@ encrypt_to_file() {
     target="$1"
     shift
     tmp="${target}.tmp"
-    status="${target}.status"
-    rm -f "${tmp}" "${status}"
-    { "$@"; echo $? > "${status}"; } \
+    status="$(mktemp "${BACKUP_DIR}/.status.XXXXXX")"
+    rm -f "${tmp}"
+    { set +e; "$@"; echo $? > "${status}"; } \
         | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
             -pass env:BACKUP_PASSPHRASE > "${tmp}"
     producer_status="$(cat "${status}" 2>/dev/null || echo 1)"
@@ -84,7 +93,7 @@ backup_volume() {
     require_volume "${volume}"
     # 只读挂载数据卷；tar 输出直接进宿主机 openssl，容器内不写任何备份文件。
     encrypt_to_file "${BACKUP_DIR}/${archive}.enc" \
-        docker run --rm -v "${PROJECT_NAME}_${volume}:/data:ro" alpine \
+        docker run --rm -v "${PROJECT_NAME}_${volume}:/data:ro" alpine:3.21 \
         sh -c 'tar czf - -C /data .'
 }
 
@@ -103,19 +112,29 @@ backup_volume omninest-rclone rclone-config.tar.gz
 backup_volume omninest-rclone-local rclone-local-data.tar.gz
 backup_volume omninest-rclone-imports rclone-imports-data.tar.gz
 
-echo "[4/6] 生成 SHA-256 校验和..."
-(cd "${BACKUP_DIR}" && sha256sum postgres.dump.enc minio-data.tar.gz.enc \
-    rclone-config.tar.gz.enc rclone-local-data.tar.gz.enc rclone-imports-data.tar.gz.enc \
-    > SHA256SUMS)
-chmod 600 "${BACKUP_DIR}/SHA256SUMS"
-
-BACKUP_KEY_SHA256="$(printf '%s' "${BACKUP_PASSPHRASE}" | sha256sum | cut -d' ' -f1)"
 CREDENTIAL_KEY_SHA256=""
 if [ -n "${CREDENTIAL_KEY:-}" ]; then
     CREDENTIAL_KEY_SHA256="$(printf '%s' "${CREDENTIAL_KEY}" | sha256sum | cut -d' ' -f1)"
 fi
 
-echo "[5/6] 写入加密与密钥指纹清单..."
+# 密钥校验哨兵密文化：避免把未加盐密钥哈希落盘在明文 MANIFEST 中成为离线暴力字典校验器。
+emit_keycheck() {
+    printf 'omninest-keycheck-v1\n'
+    if [ -n "${CREDENTIAL_KEY_SHA256}" ]; then
+        printf 'credential-key-sha256: %s\n' "${CREDENTIAL_KEY_SHA256}"
+    else
+        printf 'credential-key-sha256: (未配置 OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY)\n'
+    fi
+}
+
+echo "[4/6] 生成加密密钥哨兵与 SHA-256 校验和..."
+encrypt_to_file "${BACKUP_DIR}/KEYCHECK.enc" emit_keycheck
+(cd "${BACKUP_DIR}" && sha256sum KEYCHECK.enc postgres.dump.enc minio-data.tar.gz.enc \
+    rclone-config.tar.gz.enc rclone-local-data.tar.gz.enc rclone-imports-data.tar.gz.enc \
+    > SHA256SUMS)
+chmod 600 "${BACKUP_DIR}/SHA256SUMS"
+
+echo "[5/6] 写入备份清单..."
 {
     echo "omninest backup ${STAMP}"
     echo "postgres: ${POSTGRES_DB} (custom format dump, encrypted)"
@@ -123,12 +142,7 @@ echo "[5/6] 写入加密与密钥指纹清单..."
     echo "rclone: ${PROJECT_NAME}_omninest-rclone / -local / -imports volume tarballs (encrypted)"
     echo "encryption: aes-256-cbc-pbkdf2-600000"
     echo "integrity: sha256sum -c SHA256SUMS"
-    echo "backup-key-sha256: ${BACKUP_KEY_SHA256}"
-    if [ -n "${CREDENTIAL_KEY_SHA256}" ]; then
-        echo "credential-key-sha256: ${CREDENTIAL_KEY_SHA256}"
-    else
-        echo "credential-key-sha256: (未配置 OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY)"
-    fi
+    echo "keycheck: KEYCHECK.enc (encrypted sentinel)"
 } > "${BACKUP_DIR}/MANIFEST.txt"
 chmod 600 "${BACKUP_DIR}/MANIFEST.txt"
 

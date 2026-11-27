@@ -2,6 +2,7 @@ package com.omninest.modules.file.repository;
 
 import com.omninest.modules.file.domain.FileIngressItem;
 import com.omninest.modules.file.domain.FileIngressStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -29,6 +31,13 @@ public interface FileIngressItemRepository extends JpaRepository<FileIngressItem
      * @return 入库状态
      */
     Optional<FileIngressItem> findByUploadSessionId(UUID uploadSessionId);
+
+    /**
+     * 按入库记录主键加悲观写锁，保护无上传会话的入库条目晋升幂等。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT item FROM FileIngressItem item WHERE item.id = :id")
+    Optional<FileIngressItem> findByIdForUpdate(@Param("id") UUID id);
 
     /**
      * 分页查询指定状态下、更新时间早于截止时间的入库记录，供保留期回收使用。

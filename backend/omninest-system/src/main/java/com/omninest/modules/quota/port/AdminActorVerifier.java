@@ -21,6 +21,16 @@ public interface AdminActorVerifier {
     void requireFreshAdminActor(UUID actorUserId);
 
     /**
+     * 校验操作者当前仍具备指定管理权限（超级管理员直接放行），否则抛出未授权或禁止业务异常。
+     *
+     * @param actorUserId 操作者用户标识
+     * @param requiredPermission 所需权限编码
+     */
+    default void requireFreshAdminActor(UUID actorUserId, String requiredPermission) {
+        requireFreshAdminActor(actorUserId);
+    }
+
+    /**
      * 校验操作者当前仍是可用管理员，并返回其是否为超级管理员。
      *
      * <p>批量入口要在循环外一次性判定操作者权限，避免每个目标用户都重复加载一次
@@ -30,6 +40,17 @@ public interface AdminActorVerifier {
      * @return 操作者是否超级管理员
      */
     boolean requireFreshAdminAndCheckSuperAdmin(UUID actorUserId);
+
+    /**
+     * 校验操作者当前仍具备指定管理权限（超级管理员直接放行），并返回其是否为超级管理员。
+     *
+     * @param actorUserId 操作者用户标识
+     * @param requiredPermission 所需权限编码
+     * @return 操作者是否超级管理员
+     */
+    default boolean requireFreshAdminAndCheckSuperAdmin(UUID actorUserId, String requiredPermission) {
+        return requireFreshAdminAndCheckSuperAdmin(actorUserId);
+    }
 
     /**
      * 校验操作者有权修改目标用户的存储配额。

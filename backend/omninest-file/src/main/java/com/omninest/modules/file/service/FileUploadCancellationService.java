@@ -81,11 +81,13 @@ public class FileUploadCancellationService {
             if (objectStorageClient.objectExists(key)) {
                 objectStorageClient.removeObject(key);
             }
+        } else if (objectStorageClient.objectExists(key)) {
+            // 分片已完成合并进入 FINALIZING/SCANNING/REJECTED 时，物理对象已落在 key，直接删除合并产物。
+            objectStorageClient.removeObject(key);
         } else {
             objectStorageClient.abortMultipartUpload(key, target.uploadId());
         }
-        transactionTemplate.executeWithoutResult(
-                status -> finish(ownerUserId, uploadId, target.quotaAlreadyReleased()));
+        transactionTemplate.executeWithoutResult(status -> finish(ownerUserId, uploadId));
     }
 
     /**
@@ -101,7 +103,7 @@ public class FileUploadCancellationService {
         try {
             transactionTemplate.executeWithoutResult(status -> {
                 FileUploadSession session = sessionRepository
-                        .findByUploadIdAndOwnerUserId(uploadId, ownerUserId)
+                        .findForUpdateByUploadIdAndOwnerUserId(uploadId, ownerUserId)
                         .orElse(null);
                 if (session == null
                         || UploadStatus.COMPLETED.getValue().equals(session.getStatus())
@@ -117,8 +119,11 @@ public class FileUploadCancellationService {
                     storageQuotaService.releaseReservation("UPLOAD", session.getId());
                     session.setQuotaReservationId(null);
                 }
-                if (reservationLive && session.getSpaceType() == SpaceType.SHARED) {
+                if (reservationLive
+                        && session.getSpaceType() == SpaceType.SHARED
+                        && !session.isSharedQuotaReleased()) {
                     sharedSpaceQuotaService.releaseReservation(session.getTotalSizeBytes());
+                    session.setSharedQuotaReleased(true);
                 }
                 sessionRepository.save(session);
             });
@@ -152,13 +157,11 @@ public class FileUploadCancellationService {
                 session.getTargetBucket(),
                 session.getTargetObjectKey(),
                 session.getUploadId(),
-                isDirectUpload(session),
-                // REJECTED 会话的共享预留已在终态失败结算中释放，清理任务再次取消时不得重扣。
-                UploadStatus.REJECTED.getValue().equals(status)
+                isDirectUpload(session)
         );
     }
 
-    private void finish(UUID ownerUserId, String uploadId, boolean quotaAlreadyReleased) {
+    private void finish(UUID ownerUserId, String uploadId) {
         FileUploadSession current = sessionRepository
                 .findForUpdateByUploadIdAndOwnerUserId(uploadId, ownerUserId)
                 .orElse(null);
@@ -172,9 +175,10 @@ public class FileUploadCancellationService {
         if (current.getQuotaReservationId() != null) {
             storageQuotaService.releaseReservation("UPLOAD", current.getId());
         }
-        if (current.getSpaceType() == SpaceType.SHARED && !quotaAlreadyReleased) {
-            // 预留释放与会话删除同事务提交：重试取消时若会话已删，不会再重复扣减。
+        if (current.getSpaceType() == SpaceType.SHARED && !current.isSharedQuotaReleased()) {
+            // 预留释放与会话删除同事务提交：以 sharedQuotaReleased 避免 EXPIRED/REJECTED 后的二次扣减。
             sharedSpaceQuotaService.releaseReservation(current.getTotalSizeBytes());
+            current.setSharedQuotaReleased(true);
         }
         sessionRepository.delete(current);
     }
@@ -187,8 +191,7 @@ public class FileUploadCancellationService {
             String targetBucket,
             String targetObjectKey,
             String uploadId,
-            boolean direct,
-            boolean quotaAlreadyReleased
+            boolean direct
     ) {
     }
 }

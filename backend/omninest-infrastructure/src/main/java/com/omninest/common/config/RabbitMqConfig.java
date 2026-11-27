@@ -409,6 +409,8 @@ public class RabbitMqConfig {
         factory.setPrefetchCount(consumerPrefetch());
         factory.setAcknowledgeMode(AcknowledgeMode.AUTO);
         factory.setMessageConverter(rabbitMessageConverter);
+        // 广播队列反序列化坏载荷时禁止无限重投，避免单条坏消息占满消费者线程。
+        factory.setDefaultRequeueRejected(false);
         return factory;
     }
 

@@ -26,6 +26,11 @@ public interface FileObjectRepository extends JpaRepository<FileObject, UUID> {
     Optional<FileObject> findByBucketNameAndObjectKey(String bucketName, String objectKey);
 
     /**
+     * 判断指定存储桶和对象键是否已被已提交的文件对象元数据引用。
+     */
+    boolean existsByBucketNameAndObjectKey(String bucketName, String objectKey);
+
+    /**
      * 查询候选对象键中已有文件元数据引用的键。
      *
      * @param bucketName 存储桶名称

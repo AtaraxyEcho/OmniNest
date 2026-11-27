@@ -162,17 +162,18 @@ class RealtimeStompClient implements RealtimeTransport {
     if (_disposed || !_desired || _client != null) return;
     _setState(RealtimeTransportState.connecting);
     final accessToken = accessTokenResolver();
-    final client = _clientFactory(
+    late final StompClient client;
+    client = _clientFactory(
       StompConfig(
         url: url,
-        onConnect: _onConnect,
-        onDisconnect: _onDisconnect,
-        onStompError: _onStompError,
-        onWebSocketError: _onWebSocketError,
+        onConnect: (frame) => _onConnect(client, frame),
+        onDisconnect: (frame) => _onDisconnect(client, frame),
+        onStompError: (frame) => _onStompError(client, frame),
+        onWebSocketError: (error) => _onWebSocketError(client, error),
         // 反向代理空闲超时、服务端重启或网络切换都会「正常关闭」底层 WebSocket，
         // 走的是 onDone 而不是 onError。不接这个回调时 _client 保持非空、状态停在
         // connected，后续 connect() 被短路，本次会话的推送与通知流永久失效。
-        onWebSocketDone: _onWebSocketDone,
+        onWebSocketDone: () => _onWebSocketDone(client),
         stompConnectHeaders: {'Authorization': 'Bearer $accessToken'},
         reconnectDelay: const Duration(days: 365),
         heartbeatIncoming: const Duration(seconds: 10),
@@ -182,18 +183,19 @@ class RealtimeStompClient implements RealtimeTransport {
     _client = client;
     _connectTimeoutTimer?.cancel();
     _connectTimeoutTimer = Timer(_handshakeTimeout, () {
-      if (_disposed || _client == null) return;
+      if (_disposed || !identical(_client, client)) return;
       if (_state != RealtimeTransportState.connecting) return;
-      _handleConnectionLoss('STOMP 握手超时');
+      _handleConnectionLoss(client, 'STOMP 握手超时');
     });
     client.activate();
   }
 
-  void _onWebSocketDone() {
-    _handleConnectionLoss('WebSocket 连接已关闭');
+  void _onWebSocketDone(StompClient source) {
+    _handleConnectionLoss(source, 'WebSocket 连接已关闭');
   }
 
-  void _onConnect(StompFrame frame) {
+  void _onConnect(StompClient source, StompFrame frame) {
+    if (!identical(_client, source)) return;
     _connectTimeoutTimer?.cancel();
     _connectTimeoutTimer = null;
     if (_disposed || !_desired) {
@@ -203,24 +205,24 @@ class RealtimeStompClient implements RealtimeTransport {
     _reconnectAttempt = 0;
     _setState(RealtimeTransportState.connected);
     try {
-      _client?.subscribe(
+      source.subscribe(
         destination: '/user/queue/sync',
-        callback: _onSyncFrame,
+        callback: (f) => _onSyncFrame(source, f),
       );
-      _client?.subscribe(
+      source.subscribe(
         destination: '/user/queue/notifications',
-        callback: _onNotificationFrame,
+        callback: (f) => _onNotificationFrame(source, f),
       );
     } on StompBadStateException {
       // CONNECT 与 SUBSCRIBE 之间底层 WebSocket 已断开时，库在发送帧的位置抛状态异常。
       // 不接住它会逃逸到 zone，并把状态留在 connected、_client 指向已失效连接，
       // 本会话的推送与通知流从此不会再重连。
-      _handleConnectionLoss('订阅帧发送时连接已断开');
+      _handleConnectionLoss(source, '订阅帧发送时连接已断开');
     }
   }
 
-  void _onSyncFrame(StompFrame frame) {
-    if (_disposed) return;
+  void _onSyncFrame(StompClient source, StompFrame frame) {
+    if (_disposed || !identical(_client, source)) return;
     final json = _decodeFrame(frame);
     if (json == null) return;
     try {
@@ -232,8 +234,8 @@ class RealtimeStompClient implements RealtimeTransport {
     }
   }
 
-  void _onNotificationFrame(StompFrame frame) {
-    if (_disposed) return;
+  void _onNotificationFrame(StompClient source, StompFrame frame) {
+    if (_disposed || !identical(_client, source)) return;
     final json = _decodeFrame(frame);
     if (json != null) {
       _notifications.add(json);
@@ -254,20 +256,22 @@ class RealtimeStompClient implements RealtimeTransport {
     }
   }
 
-  void _onDisconnect(StompFrame frame) {
-    _handleConnectionLoss('STOMP 连接断开');
+  void _onDisconnect(StompClient source, StompFrame frame) {
+    _handleConnectionLoss(source, 'STOMP 连接断开');
   }
 
-  void _onStompError(StompFrame frame) {
-    _handleConnectionLoss('STOMP 协议错误');
+  void _onStompError(StompClient source, StompFrame frame) {
+    _handleConnectionLoss(source, 'STOMP 协议错误');
   }
 
-  void _onWebSocketError(dynamic error) {
-    _handleConnectionLoss('WebSocket 连接失败');
+  void _onWebSocketError(StompClient source, dynamic error) {
+    _handleConnectionLoss(source, 'WebSocket 连接失败');
   }
 
-  void _handleConnectionLoss(String message) {
-    if (_disposed) return;
+  void _handleConnectionLoss(StompClient source, String message) {
+    // 旧客户端在 deactivate() 后仍可能异步触发断连/错误回调：必须核对引用同一性，
+    // 防止旧连接迟到的回调把刚建连的新连接拆毁。
+    if (_disposed || !identical(_client, source)) return;
     _connectTimeoutTimer?.cancel();
     _connectTimeoutTimer = null;
     final client = _client;

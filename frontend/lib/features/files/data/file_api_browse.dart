@@ -101,7 +101,7 @@ mixin FileApiBrowse on FileApiBase {
           fileId.isNotEmpty &&
           url != null &&
           url.isNotEmpty) {
-        prewarmDownloadUrl(fileId, url, now);
+        prewarmDownloadUrl(fileId, apiClient.resolveUrl(url), now);
       }
     }
   }
@@ -293,7 +293,7 @@ mixin FileApiBrowse on FileApiBase {
       '/files/$fileId/download-url',
     );
     final data = parseData(response.data);
-    return data['downloadUrl'] as String;
+    return apiClient.resolveUrl(data['downloadUrl'] as String);
   }
 
   /// 共享空间/定向分享文件的下载地址；所有者调用也会回退到普通下载地址。
@@ -302,7 +302,7 @@ mixin FileApiBrowse on FileApiBase {
       '/files/$fileId/download-url/shared',
     );
     final data = parseData(response.data);
-    return data['downloadUrl'] as String;
+    return apiClient.resolveUrl(data['downloadUrl'] as String);
   }
 
   /// 通过签名地址读取有界文本预览。
@@ -317,8 +317,9 @@ mixin FileApiBrowse on FileApiBase {
   }
 
   Future<String> _readTextPreview(String url) async {
+    final resolvedUrl = apiClient.resolveUrl(url);
     final response = await _uploadDio.get<ResponseBody>(
-      url,
+      resolvedUrl,
       options: Options(
         responseType: ResponseType.stream,
         headers: {'Range': 'bytes=0-${FileApiBase._textPreviewMaxBytes - 1}'},

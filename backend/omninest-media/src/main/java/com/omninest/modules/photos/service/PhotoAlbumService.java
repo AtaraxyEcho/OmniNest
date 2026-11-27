@@ -368,6 +368,7 @@ public class PhotoAlbumService {
         ResourceShareLinkService.ShareTarget target =
                 resourceShareLinkService.resolveTarget(rawToken, "PHOTO_ITEM");
         photoItemRepository.findByOwnerUserIdAndId(target.ownerUserId(), target.resourceId())
+                .filter(photo -> photo.getDeletedAt() == null)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "图片不存在"));
         return resourceShareLinkService.issueConsumedSession(
                 rawToken, password, "PHOTO_ITEM", clientAddress);
@@ -379,6 +380,7 @@ public class PhotoAlbumService {
         ResourceShareLinkDto link = resourceShareLinkService.requireSession(
                 rawToken, sessionToken, "PHOTO_ITEM");
         PhotoItem photo = photoItemRepository.findById(link.resourceId())
+                .filter(item -> item.getDeletedAt() == null)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "图片不存在"));
         PhotoItemDto dto = libraryService.photo(photo.getOwnerUserId(), photo.getId());
         return applySharePolicy(dto, link.includeLocation(), link.originalQuality());

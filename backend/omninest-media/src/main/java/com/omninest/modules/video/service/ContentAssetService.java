@@ -1,10 +1,13 @@
 package com.omninest.modules.video.service;
 
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.modules.media.domain.AssetType;
 import com.omninest.modules.media.domain.ResourceType;
 import com.omninest.modules.video.domain.ContentAsset;
 import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.service.DerivedAssetRequest;
 import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
@@ -13,6 +16,7 @@ import com.omninest.modules.video.domain.MediaVideoItem;
 import com.omninest.modules.video.dto.MovieDtos.MovieContentAssetDto;
 import com.omninest.modules.video.dto.MovieDtos.ScrapeCandidateDto;
 import com.omninest.modules.video.repository.ContentAssetRepository;
+import java.io.IOException;
 import java.time.Instant;
 import java.net.URI;
 import java.util.ArrayList;
@@ -252,15 +256,77 @@ public class ContentAssetService {
     }
 
     /**
-     * 从已入库文件设置主资源，支持共享媒体库非所有者管理员上传海报并写入资源所有者名下。
+     * 在事务外将操作者拥有的图片复制为资源所有者名下的 DERIVED 派生资产。
      *
-     * @param ownerUserId 业务资源实际所有者 ID（ContentAsset 归属）
-     * @param fileOwnerUserId 提交该图片文件的操作者 ID（用于校验文件所有权）
-     * @param resourceId 业务资源 ID
-     * @param resourceType 业务资源类型
-     * @param assetType 资源类型
-     * @param fileNodeId 文件节点 ID
-     * @return 文件节点 ID
+     * <p>统一解决三类问题：① 禁止共享库管理员借回退校验读取目录所有者私密网盘图片（IDOR）；
+     * ② 管理员上传自身网盘图片后目录所有者名下可正常签发下载链接；③ 影片删除清理派生资产时
+     * 不再误删用户网盘原图。</p>
+     */
+    public UUID materializeDerivedImageFromUserFile(
+            UUID catalogOwnerId,
+            UUID operatorUserId,
+            UUID resourceId,
+            String resourceType,
+            String assetType,
+            UUID sourceFileNodeId
+    ) {
+        if (catalogOwnerId == null || operatorUserId == null || resourceId == null || sourceFileNodeId == null) {
+            return null;
+        }
+        fileQueryService.validateOwnedImage(operatorUserId, sourceFileNodeId);
+        try (FileContentStream stream = fileQueryService.openOwnedFileContent(operatorUserId, sourceFileNodeId)) {
+            String rawName = (stream.fileName() == null || stream.fileName().isBlank())
+                    ? assetType.toLowerCase(Locale.ROOT) + ".jpg"
+                    : stream.fileName();
+            // 附加随机前缀生成独立派生节点路径，避免与既有派生海报同名时原地覆写活对象或破坏恢复原图快照。
+            String fileName = UUID.randomUUID().toString().substring(0, 8) + "_" + rawName;
+            String mimeType = (stream.mimeType() == null || stream.mimeType().isBlank())
+                    ? "image/jpeg"
+                    : stream.mimeType();
+            return derivedAssetStorageService.store(
+                    catalogOwnerId,
+                    resourceType,
+                    resourceId,
+                    assetType,
+                    fileName,
+                    mimeType,
+                    stream.inputStream(),
+                    SpaceType.PERSONAL
+            );
+        } catch (IOException exception) {
+            throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "读取自定义图片失败");
+        }
+    }
+
+    /** 事务回滚时补偿回收本次新建的派生资产节点。 */
+    public void deleteDerivedAssetQuietly(UUID catalogOwnerId, UUID fileNodeId) {
+        if (catalogOwnerId == null || fileNodeId == null) {
+            return;
+        }
+        try {
+            derivedAssetStorageService.deleteOwned(catalogOwnerId, fileNodeId);
+        } catch (RuntimeException exception) {
+            log.warn("补偿清理派生内容资产失败: fileNodeId={}, errorType={}",
+                    fileNodeId, exception.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * 恢复服务端快照中记录的原始主资产（仅允许来自服务端 manualMetadataOriginal，不接受用户输入）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public UUID restorePrimaryFileAsset(
+            UUID ownerUserId,
+            UUID resourceId,
+            String resourceType,
+            String assetType,
+            UUID fileNodeId
+    ) {
+        return setPrimaryFileAsset(ownerUserId, ownerUserId, resourceId, resourceType, assetType, fileNodeId);
+    }
+
+    /**
+     * 从已入库文件设置主资源，严格校验提交该图片的操作者所有权，禁止回退到其他用户私密文件。
      */
     @Transactional(rollbackFor = Exception.class)
     public UUID setPrimaryFileAsset(
@@ -274,17 +340,8 @@ public class ContentAssetService {
         if (ownerUserId == null || resourceId == null || fileNodeId == null) {
             return null;
         }
-        // 入参来自用户提交的元数据表单：优先校验操作者拥有的上传图；跨所有者管理员恢复原始海报时回退校验资源所有者。
         UUID validatorUserId = fileOwnerUserId == null ? ownerUserId : fileOwnerUserId;
-        try {
-            fileQueryService.validateOwnedImage(validatorUserId, fileNodeId);
-        } catch (RuntimeException exception) {
-            if (!validatorUserId.equals(ownerUserId)) {
-                fileQueryService.validateOwnedImage(ownerUserId, fileNodeId);
-            } else {
-                throw exception;
-            }
-        }
+        fileQueryService.validateOwnedImage(validatorUserId, fileNodeId);
         ContentAsset asset = contentAssetRepository
                 .findPrimaryAsset(ownerUserId, resourceType, resourceId, assetType)
                 .orElse(null);
