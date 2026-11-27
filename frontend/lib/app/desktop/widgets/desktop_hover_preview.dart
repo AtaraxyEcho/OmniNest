@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -46,10 +47,24 @@ class DesktopHoverPreview extends ConsumerStatefulWidget {
       _DesktopHoverPreviewState();
 }
 
+class _CachedPreviewEntry {
+  const _CachedPreviewEntry({
+    required this.frames,
+    required this.cachedAt,
+    required this.sessionEpoch,
+  });
+
+  final VideoPreviewFrames frames;
+  final DateTime cachedAt;
+  final int sessionEpoch;
+}
+
 class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
     with SingleTickerProviderStateMixin {
-  static final LinkedHashMap<String, VideoPreviewFrames> _framesCache =
-      LinkedHashMap<String, VideoPreviewFrames>();
+  static const Duration _cacheTtl = Duration(minutes: 5);
+  static final LinkedHashMap<String, _CachedPreviewEntry> _framesCache =
+      LinkedHashMap<String, _CachedPreviewEntry>();
+  static int? _lastSessionEpoch;
 
   Timer? _delayTimer;
   Timer? _stopTimer;
@@ -135,16 +150,30 @@ class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
     });
   }
 
-  Future<void> _ensureKeyframesLoaded() async {
+  Future<void> _ensureKeyframesLoaded({bool bypassCache = false}) async {
     final key = _cacheKey;
     if (key == null) {
       return;
     }
+    final epoch = ref.read(sessionEpochProvider);
+    if (_lastSessionEpoch != epoch) {
+      _framesCache.clear();
+      _lastSessionEpoch = epoch;
+    }
     final generation = ++_loadGeneration;
-    final cached = _framesCache[key];
-    if (cached != null) {
-      unawaited(_activatePreview(cached, generation));
-      return;
+    final now = DateTime.now();
+    if (!bypassCache) {
+      final cached = _framesCache[key];
+      if (cached != null) {
+        if (cached.sessionEpoch == epoch &&
+            now.difference(cached.cachedAt) < _cacheTtl) {
+          unawaited(
+            _activatePreview(cached.frames, generation, fromCache: true),
+          );
+          return;
+        }
+        _framesCache.remove(key);
+      }
     }
     try {
       final api = ref.read(movieApiProvider);
@@ -159,23 +188,33 @@ class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
       if (!mounted || generation != _loadGeneration || !widget.active) {
         return;
       }
-      // 仅在预览动图已就绪时长期缓存，避免把首次悬停时的未就绪态锁死在内存里，
-      // 确保后台生成完成后下次悬停立刻切入 Animated WebP 秒播。
+      if (ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
+      // 仅在预览动图已就绪时缓存并绑定会话代次与 TTL，防止签名令牌过期或换号残留。
       if (result.previewClipReady &&
           result.previewClipUrl != null &&
           result.previewClipUrl!.isNotEmpty) {
-        _framesCache[key] = result;
+        _framesCache[key] = _CachedPreviewEntry(
+          frames: result,
+          cachedAt: DateTime.now(),
+          sessionEpoch: epoch,
+        );
         if (_framesCache.length > 64) {
           _framesCache.remove(_framesCache.keys.first);
         }
       }
-      unawaited(_activatePreview(result, generation));
+      unawaited(_activatePreview(result, generation, fromCache: false));
     } catch (_) {
       // 关键帧提取或网络暂不可用时静默沿用静态图缓推预览，不打断卡片浏览。
     }
   }
 
-  Future<void> _activatePreview(VideoPreviewFrames data, int generation) async {
+  Future<void> _activatePreview(
+    VideoPreviewFrames data,
+    int generation, {
+    required bool fromCache,
+  }) async {
     if (!mounted || !_previewing || generation != _loadGeneration) {
       return;
     }
@@ -194,6 +233,15 @@ class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
           _readyFrames.clear();
           _frameIndex = 0;
         });
+        return;
+      }
+      if (fromCache) {
+        // 缓存中的签名链接可能已过期：立即驱逐并重新拉取一次新令牌。
+        final key = _cacheKey;
+        if (key != null) {
+          _framesCache.remove(key);
+        }
+        await _ensureKeyframesLoaded(bypassCache: true);
         return;
       }
     }
@@ -308,12 +356,9 @@ class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
     _cycleTimer = null;
     _pan.stop();
     if (_previewing && mounted) {
-      setState(() {
-        _previewing = false;
-        _readyClipUrl = null;
-        _readyFrames.clear();
-        _frameIndex = 0;
-      });
+      // 仅置位 `_previewing = false` 让外层 `AnimatedOpacity` 播放淡出退场；
+      // 淡出结束回调 `onEnd` 再清理 `_readyClipUrl`/`_readyFrames` 释放缓存。
+      setState(() => _previewing = false);
     } else {
       _readyClipUrl = null;
       _readyFrames.clear();
@@ -381,14 +426,26 @@ class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
                     : _formatTimestamp(currentFrame.positionSeconds))
                 : widget.badgeLabel.toUpperCase());
 
+    final showLayer = _previewing || hasClip || currentFrame != null;
     return IgnorePointer(
       child: AnimatedOpacity(
         duration: DesktopMotion.of(context, DesktopMotion.hoverPreviewFade),
         curve: DesktopMotion.ease,
         opacity: _previewing ? 1 : 0,
         alwaysIncludeSemantics: true,
+        onEnd: () {
+          if (!_previewing &&
+              mounted &&
+              (_readyClipUrl != null || _readyFrames.isNotEmpty)) {
+            setState(() {
+              _readyClipUrl = null;
+              _readyFrames.clear();
+              _frameIndex = 0;
+            });
+          }
+        },
         child:
-            _previewing
+            showLayer
                 ? RepaintBoundary(
                   child: ColoredBox(
                     color: Colors.black,

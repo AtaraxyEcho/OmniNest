@@ -47,7 +47,9 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
       readPositionSeconds: () => _player.state.position.inSeconds,
       readDurationSeconds: () {
         final playerDuration = _player.state.duration.inSeconds;
-        return playerDuration > 0 ? playerDuration : plan.durationSeconds;
+        // 与 _syncCurrentProgress 保持一致：fMP4 流的 playerDuration 常为已缓冲长度，
+        // 优先使用播放计划总时长避免未看完被误判为 100% 完成。
+        return plan.durationSeconds > 0 ? plan.durationSeconds : playerDuration;
       },
       computeCompleted:
           (position, duration) => isMoviePlaybackCompleted(position, duration),

@@ -90,9 +90,6 @@ class _DesktopNpStylePanelState extends ConsumerState<DesktopNpStylePanel> {
     final style = ref.watch(desktopNpStyleProvider);
     final controller = ref.read(desktopNpStyleProvider.notifier);
     final hue = widget.hueColor ?? skin.accent;
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
 
     final screenWidth = MediaQuery.sizeOf(context).width;
     final drawerWidth =
@@ -204,7 +201,6 @@ class _DesktopNpStylePanelState extends ConsumerState<DesktopNpStylePanel> {
                             ? _buildBackgroundTab(
                               context,
                               l10n: l10n,
-                              isZh: isZh,
                               hue: hue,
                               style: style,
                               controller: controller,
@@ -212,7 +208,6 @@ class _DesktopNpStylePanelState extends ConsumerState<DesktopNpStylePanel> {
                             : _buildLyricsTab(
                               context,
                               l10n: l10n,
-                              isZh: isZh,
                               style: style,
                               controller: controller,
                             ),

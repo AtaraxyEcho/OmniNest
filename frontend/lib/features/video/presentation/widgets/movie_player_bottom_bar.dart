@@ -39,6 +39,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
     required this.isFullscreen,
     required this.formatDuration,
     required this.playing,
+    this.initialPlaying = false,
     required this.onPlayPause,
     required this.isMobile,
     this.onPreviousEpisode,
@@ -75,6 +76,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
   final bool isFullscreen;
   final String Function(Duration) formatDuration;
   final Stream<bool> playing;
+  final bool initialPlaying;
   final VoidCallback onPlayPause;
   final bool isMobile;
   final VoidCallback? onPreviousEpisode;
@@ -250,7 +252,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
       return _buildInlineControls(
         context,
         key: const Key('moviePlayerControlsCompact'),
-        showVolumeSlider: true,
+        showVolumeSlider: false,
         showSpeed: true,
         compactTime: true,
       );
@@ -424,6 +426,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
           ),
         _PlayPauseButton(
           playing: playing,
+          initialPlaying: initialPlaying,
           onPressed: onPlayPause,
           size: targetSize,
           iconSize: isMobile ? 26.0 : 21.0,
@@ -534,12 +537,14 @@ enum _MoviePlayerControlDensity { compact, medium, expanded }
 class _PlayPauseButton extends StatelessWidget {
   const _PlayPauseButton({
     required this.playing,
+    this.initialPlaying = false,
     required this.onPressed,
     required this.size,
     this.iconSize = 28,
   });
 
   final Stream<bool> playing;
+  final bool initialPlaying;
   final VoidCallback onPressed;
   final double size;
   final double iconSize;
@@ -548,9 +553,9 @@ class _PlayPauseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return StreamBuilder<bool>(
       stream: playing,
-      initialData: false,
+      initialData: initialPlaying,
       builder: (context, snapshot) {
-        final isPlaying = snapshot.data ?? false;
+        final isPlaying = snapshot.data ?? initialPlaying;
         return MoviePlayerIconButton(
           glyph:
               isPlaying

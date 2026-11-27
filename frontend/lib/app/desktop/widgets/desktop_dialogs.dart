@@ -409,7 +409,14 @@ class DesktopDrawerFrame extends StatelessWidget {
   }
 }
 
+/// 当前是否存在正在展示的桌面弹层/抽屉，供全局键盘拦截器让出 Esc 与快捷键。
+bool get hasOpenDesktopModal => _openModalCount > 0;
+
 OverlayState _resolveDesktopOverlay(BuildContext context) {
+  final scoped = _DesktopModalOverlayInherited.maybeOverlayOf(context);
+  if (scoped != null && scoped.mounted) {
+    return scoped;
+  }
   final ancestor = Overlay.maybeOf(context, rootOverlay: true);
   if (ancestor != null) {
     return ancestor;

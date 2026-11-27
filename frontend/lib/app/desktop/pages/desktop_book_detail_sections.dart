@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
@@ -334,7 +335,7 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
             quote: bookmark.chapterTitle ?? l10n.desktopBookBookmark,
             note: bookmark.note ?? '',
             meta:
-                '${(bookmark.progressPercent).round()}%'
+                '${normalizeReaderProgressPercent(bookmark.progressPercent).round()}%'
                 '${bookmark.createdAt == null ? '' : ' · ${_shortDate(bookmark.createdAt!)}'}',
             color: skin.warm,
             bookmark: true,
@@ -453,8 +454,8 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
   }
 
   Future<void> _editMetadata() async {
-    final l10n = AppLocalizations.of(context);
     // 样例 MetaEditor 是右侧抽屉（`ui.tsx` 的 Drawer + Portal 全窗口 scrim）。
+    // 保存/恢复成功提示已由抽屉内部按动作区分弹出，此处仅刷新详情避免重复 Toast。
     final saved = await showDesktopDrawer<bool>(
       context,
       width: 480,
@@ -462,11 +463,6 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     );
     if (saved == true && mounted) {
       ref.invalidate(readerItemDetailProvider(widget.item.id));
-      showDesktopToast(
-        context,
-        l10n.desktopBookMetadataSaved,
-        kind: DesktopToastKind.success,
-      );
     }
   }
 

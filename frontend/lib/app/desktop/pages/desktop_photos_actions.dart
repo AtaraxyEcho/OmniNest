@@ -563,7 +563,6 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
     required PhotoBrowseSource source,
   }) {
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final locale = Localizations.localeOf(context).toString();
     final taken = photo.dateTaken ?? photo.createdAt;
     final takenText =
@@ -597,21 +596,18 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
       badge: photo.isVideo ? 'VIDEO' : photo.format.toUpperCase(),
       squareArt: false,
       chips: photo.tags,
-      chipsLabel: isZh ? '标签' : 'Tags',
-      factsLabel: isZh ? 'EXIF 拍摄信息' : 'EXIF METADATA',
+      chipsLabel: l10n.desktopPhotosTags,
+      factsLabel: l10n.desktopPhotosExifMetadata,
       facts: [
-        if (camera.isNotEmpty) MapEntry(isZh ? '相机型号' : 'Camera', camera),
+        if (camera.isNotEmpty) MapEntry(l10n.desktopPhotosCameraModel, camera),
         if (photo.lensModel != null && photo.lensModel!.trim().isNotEmpty)
-          MapEntry(isZh ? '镜头' : 'Lens', photo.lensModel!.trim()),
+          MapEntry(l10n.desktopPhotosLens, photo.lensModel!.trim()),
         if (exposureParts.isNotEmpty)
-          MapEntry(
-            isZh ? '光圈 / 快门 / ISO' : 'Exposure',
-            exposureParts.join(' · '),
-          ),
-        if (location != null) MapEntry(isZh ? '拍摄地点' : 'Location', location),
+          MapEntry(l10n.desktopPhotosExposure, exposureParts.join(' · ')),
+        if (location != null) MapEntry(l10n.desktopPhotosLocation, location),
         if (resolution != null)
-          MapEntry(isZh ? '分辨率' : 'Resolution', resolution),
-        MapEntry(isZh ? '拍摄时间' : 'Date taken', takenText),
+          MapEntry(l10n.desktopPhotosResolution, resolution),
+        MapEntry(l10n.desktopPhotosDateTaken, takenText),
         MapEntry(
           l10n.desktopFilesSize,
           '${formatFileSize(photo.fileSize)} · ${photo.format.toUpperCase()}',
@@ -688,7 +684,6 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
       return;
     }
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final totalBytes = selectedItems.fold<int>(
       0,
       (sum, item) => sum + item.fileSize,
@@ -699,19 +694,16 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
       DesktopDetailData(
         id: 'photos-multi:${selectedItems.map((e) => e.id).join(",")}',
         kind: 'photo',
-        title:
-            isZh
-                ? '已选 ${selectedItems.length} 项'
-                : '${selectedItems.length} items selected',
+        title: l10n.desktopSelectedItemsCount(selectedItems.length),
         subtitle: formatFileSize(totalBytes),
         imageUrl: selectedItems.first.coverUrl ?? selectedItems.first.sourceUrl,
         fallbackIcon: DesktopIcons.image,
         badge: '${selectedItems.length}',
         squareArt: false,
-        factsLabel: isZh ? '批量汇总' : 'SELECTION SUMMARY',
+        factsLabel: l10n.desktopSelectionSummary,
         facts: [
-          MapEntry(isZh ? '照片' : 'Photos', '$photoCount'),
-          MapEntry(isZh ? '视频' : 'Videos', '$videoCount'),
+          MapEntry(l10n.desktopPhotosPhotosLabel, '$photoCount'),
+          MapEntry(l10n.desktopPhotosVideosLabel, '$videoCount'),
           MapEntry(l10n.desktopFilesSize, formatFileSize(totalBytes)),
         ],
         primary: DesktopDetailAction(

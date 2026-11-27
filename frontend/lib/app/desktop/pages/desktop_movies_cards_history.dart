@@ -100,44 +100,6 @@ class _WideGrid extends StatelessWidget {
   }
 }
 
-/// History 沿用影片浏览的海报网格，观看进度压在海报底缘。
-class _HistoryGrid extends StatelessWidget {
-  const _HistoryGrid({required this.entries});
-
-  final List<MovieWatchHistory> entries;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth <= 0) {
-          return const SizedBox.shrink();
-        }
-        final columns = _posterGridColumns(context, constraints.maxWidth);
-        const gap = 22.0;
-        final width = math.max(
-          0.0,
-          (constraints.maxWidth - gap * (columns - 1)) / columns,
-        );
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (var index = 0; index < entries.length; index++)
-              SizedBox(
-                width: width,
-                child: DesktopStagger(
-                  index: index,
-                  child: _HistoryPoster(entry: entries[index]),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
 class _HistoryPoster extends ConsumerStatefulWidget {
   const _HistoryPoster({required this.entry});
 
@@ -519,8 +481,8 @@ Future<void> _editMovieMetadataById(
     final center = ref.read(movieCenterControllerProvider).asData?.value;
     final known = center?.movies.where((item) => item.id == itemId).firstOrNull;
     final item = known ?? await ref.read(movieDetailProvider(itemId).future);
-    if (!context.mounted) return;
-    await showDesktopMovieMetadataDialog(context, item!);
+    if (!context.mounted || item == null) return;
+    await showDesktopMovieMetadataDialog(context, item);
   } on Object catch (error) {
     if (!context.mounted) return;
     showDesktopToast(

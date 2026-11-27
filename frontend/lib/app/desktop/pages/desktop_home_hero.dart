@@ -705,20 +705,21 @@ class _QuietWindowState extends State<_QuietWindow> {
                             DesktopPalette.quietWindowInk,
                           ),
                         ),
+                        if (widget.resumeTitle != null &&
+                            widget.resumeProgress > 0) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            '· ${widget.resumeProgress.round()}%',
+                            style: DesktopType.quietMicro(
+                              DesktopPalette.quietWindowInk.withValues(
+                                alpha: 0.82,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  if (widget.resumeTitle != null && widget.resumeProgress > 0)
-                    Positioned(
-                      top: 23,
-                      right: 24,
-                      child: Text(
-                        '${widget.resumeProgress.round()}%',
-                        style: DesktopType.quietMicro(
-                          DesktopPalette.quietWindowInk,
-                        ),
-                      ),
-                    ),
                   Positioned(
                     left: 28,
                     right: 28,

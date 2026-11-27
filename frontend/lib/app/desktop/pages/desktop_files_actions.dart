@@ -64,6 +64,18 @@ extension _FilesPageActions on _DesktopFilesPageState {
       if (state.selectedFileIds.contains(node.id)) node,
   ];
 
+  FileBrowserState _latestFileState(FileBrowserState fallback) =>
+      ref.read(fileBrowserControllerProvider).asData?.value ?? fallback;
+
+  void _purgeSelectedOrNode(
+    FileBrowserController controller,
+    FileBrowserState fallback,
+    FileNode node,
+  ) {
+    final targets = _selectedNodes(_latestFileState(fallback));
+    _showPurgeDialog(context, controller, targets.isEmpty ? [node] : targets);
+  }
+
   bool _isPagedSection(FileManagerSection section) => switch (section) {
     FileManagerSection.allFiles ||
     FileManagerSection.sharedSpace ||
@@ -110,6 +122,19 @@ extension _FilesPageActions on _DesktopFilesPageState {
   // ── 动作 ────────────────────────────────────────────────────────────
 
   void _applyInitialSection(FileManagerSection current) {
+    final folderId = widget.initialFolderId;
+    if (folderId != null &&
+        folderId.isNotEmpty &&
+        _appliedFolderId != folderId) {
+      _appliedFolderId = folderId;
+      _openInitialFolderById(
+        mountedCheck: () => mounted,
+        ref: ref,
+        folderId: folderId,
+        folderName: widget.initialFolderName,
+      );
+      return;
+    }
     final target = widget.initialSection;
     if (target == null || _appliedSection == target) {
       return;
@@ -181,7 +206,6 @@ extension _FilesPageActions on _DesktopFilesPageState {
     FileBrowserController? controller,
     bool recycle = false,
   }) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final isShared = sharedSpace || node.spaceType == SpaceType.shared;
     final FileBrowserController activeController =
         controller ?? ref.read(fileBrowserControllerProvider.notifier);
@@ -256,7 +280,7 @@ extension _FilesPageActions on _DesktopFilesPageState {
         ),
         MapEntry(l10n.desktopFilesModified, modifiedText),
         MapEntry(
-          isZh ? '完整路径' : 'Path',
+          l10n.desktopFilesFullPath,
           node.normalizedPath.isEmpty ? '/' : node.normalizedPath,
         ),
         MapEntry(
@@ -315,7 +339,6 @@ extension _FilesPageActions on _DesktopFilesPageState {
     required FileBrowserState state,
     required FileBrowserController controller,
   }) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final recycle = state.section == FileManagerSection.recycleBin;
     final sharedSpace =
         state.spaceType == 'SHARED' ||
@@ -350,15 +373,12 @@ extension _FilesPageActions on _DesktopFilesPageState {
     return DesktopDetailData(
       id: 'files-multi:${nodes.map((n) => n.id).join(",")}',
       kind: 'file',
-      title: isZh ? '已选 ${nodes.length} 项' : '${nodes.length} items selected',
-      subtitle:
-          isZh
-              ? '总大小 ${formatFileSize(totalBytes)}'
-              : 'Total ${formatFileSize(totalBytes)}',
+      title: l10n.desktopSelectedItemsCount(nodes.length),
+      subtitle: l10n.desktopSelectedTotalSize(formatFileSize(totalBytes)),
       fallbackIcon: DesktopIcons.check,
       badge: '${nodes.length}',
       squareArt: true,
-      factsLabel: isZh ? '批量汇总' : 'SELECTION SUMMARY',
+      factsLabel: l10n.desktopSelectionSummary,
       facts: [
         MapEntry(l10n.desktopFilesFilterFolders, '$folderCount'),
         MapEntry(l10n.desktopFilesFilesGroup, '$fileCount'),
@@ -648,6 +668,10 @@ extension _FilesPageActions on _DesktopFilesPageState {
     if (!mounted) {
       return;
     }
+    if (ref.read(fileBrowserControllerProvider).asData?.value.lastActionError !=
+        null) {
+      return;
+    }
     ref.read(desktopShellProvider.notifier).clearDetail();
     showDesktopToast(
       context,
@@ -666,6 +690,10 @@ extension _FilesPageActions on _DesktopFilesPageState {
     final messenger = AppLocalizations.of(context);
     await controller.batchRestoreFiles();
     if (!mounted) {
+      return;
+    }
+    if (ref.read(fileBrowserControllerProvider).asData?.value.lastActionError !=
+        null) {
       return;
     }
     ref.read(desktopShellProvider.notifier).clearDetail();

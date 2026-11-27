@@ -69,7 +69,7 @@ class DesktopReadingCard extends ConsumerWidget {
         onAction: () => context.go(DesktopRoutes.reader),
       );
     } else {
-      final progress = (book.progressPercent ?? 0) / 100;
+      final progress = normalizeReaderProgressFraction(book.progressPercent);
       final tone = DesktopPalette.bookToneFor(book.id);
       content = DesktopHover(
         cursor: SystemMouseCursors.click,

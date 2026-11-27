@@ -4,14 +4,14 @@ extension _NpLyricsTab on _DesktopNpStylePanelState {
   Widget _buildLyricsTab(
     BuildContext context, {
     required AppLocalizations l10n,
-    required bool isZh,
     required DesktopNpStyle style,
     required DesktopNpStyleController controller,
   }) {
-    final sizeLabels =
-        isZh
-            ? const <String>['小', '中', '大']
-            : const <String>['Small', 'Medium', 'Large'];
+    final sizeLabels = <String>[
+      l10n.desktopNpSizeSmall,
+      l10n.desktopNpSizeMedium,
+      l10n.desktopNpSizeLarge,
+    ];
     final activeSizeIndex = desktopNpLyricScales
         .indexWhere((s) => (s - style.lyricScale).abs() < 0.01)
         .clamp(0, 2);
@@ -80,10 +80,7 @@ extension _NpLyricsTab on _DesktopNpStylePanelState {
         const SizedBox(height: 12),
         // Current line / Other lines 分目标切换
         _DarkSeg(
-          labels: <String>[
-            isZh ? '当前行' : 'Current line',
-            isZh ? '其他行' : 'Other lines',
-          ],
+          labels: <String>[l10n.desktopNpCurrentLine, l10n.desktopNpOtherLines],
           index: _lyricTarget,
           small: true,
           onChanged: _selectLyricTarget,
@@ -91,7 +88,7 @@ extension _NpLyricsTab on _DesktopNpStylePanelState {
         const SizedBox(height: 10),
         if (_lyricTarget == 0) ...[
           _toggleRow(
-            label: isZh ? '跟随封面色调' : 'Follow cover colour',
+            label: l10n.desktopNpFollowCoverColor,
             value: style.fillAuto,
             onChanged:
                 (v) => unawaited(controller.apply(style.copyWith(fillAuto: v))),
@@ -116,7 +113,7 @@ extension _NpLyricsTab on _DesktopNpStylePanelState {
           ),
           const SizedBox(height: 10),
           _sliderRow(
-            label: isZh ? '其他行不透明度' : 'Other lines opacity',
+            label: l10n.desktopNpOtherLinesOpacity,
             readout: '${style.baseOpacity}%',
             value: style.baseOpacity.toDouble(),
             min: 8,
@@ -152,7 +149,7 @@ extension _NpLyricsTab on _DesktopNpStylePanelState {
         ),
         const SizedBox(height: 10),
         _sliderRow(
-          label: isZh ? '上下边缘渐隐' : 'Top and bottom fade',
+          label: l10n.desktopNpTopBottomFade,
           readout: '${style.lyricFade}%',
           value: style.lyricFade.toDouble(),
           max: 40,
@@ -207,17 +204,12 @@ class _LyricLivePreviewState extends State<_LyricLivePreview> {
 
   @override
   Widget build(BuildContext context) {
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
-    final lines =
-        isZh
-            ? const <String>['晨光里的微澜静静散开', '呼吸慢慢沉入温柔的宁静', '再也没有什么需要背负']
-            : const <String>[
-              'Held in the glow of the morning',
-              'Breathing slowly into the quiet',
-              'Nothing left to carry',
-            ];
+    final l10n = AppLocalizations.of(context);
+    final lines = <String>[
+      l10n.desktopNpPreviewLine1,
+      l10n.desktopNpPreviewLine2,
+      l10n.desktopNpPreviewLine3,
+    ];
     final style = widget.style;
     final fillPaint = style.effectiveFillPaint(widget.hueColor);
     final basePaint = style.basePaint;

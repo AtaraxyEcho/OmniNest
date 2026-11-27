@@ -13,17 +13,20 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
         _fetchAndDisplayWebVTT(sub.url!, generation);
       }
     } else if (sub.isEmbedded) {
-      // Desktop/Android：内嵌字幕按 stream index 选择（libmpv 原生支持）
+      // Desktop/Android：将容器全局 streamIndex 映射到 libmpv 字幕轨道后再切换。
+      final plan = _readPlaybackPlan().asData?.value;
       unawaited(
-        _player.setSubtitleTrack(
-          SubtitleTrack('${sub.streamIndex}', sub.label, sub.language),
-        ),
+        _player.setSubtitleTrack(_resolveEmbeddedSubtitleTrack(sub, plan)),
       );
     } else if (sub.isExternal) {
-      // Desktop/Android 外挂字幕
+      // Desktop/Android 外挂字幕：缺少有效地址时不强解。
+      final url = sub.url?.trim();
+      if (url == null || url.isEmpty) {
+        return;
+      }
       unawaited(
         _player.setSubtitleTrack(
-          SubtitleTrack.uri(sub.url!, title: sub.label, language: sub.language),
+          SubtitleTrack.uri(url, title: sub.label, language: sub.language),
         ),
       );
     } else {

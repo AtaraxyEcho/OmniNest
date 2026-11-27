@@ -15743,4 +15743,473 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopMusicEmptyQueueHint => '双击任意曲目或点击播放专辑，接下来要播的歌曲会列在这里。';
+
+  @override
+  String get readerPdfNoOutline => '此 PDF 未包含目录';
+
+  @override
+  String get readerPdfSearching => '正在搜索…';
+
+  @override
+  String get desktopDockFolderOverview => '当前目录概览';
+
+  @override
+  String desktopDockFolderCounts(int folders, int files) {
+    return '$folders 个文件夹 · $files 个文件';
+  }
+
+  @override
+  String get desktopDockSpace => '所属空间';
+
+  @override
+  String get desktopDockPath => '当前路径';
+
+  @override
+  String get desktopDockFilesHint => '单击任意文件或文件夹可在此查看缩略图、属性、共享状态与版本记录。';
+
+  @override
+  String get desktopDockLibraryOverview => '图库概览';
+
+  @override
+  String get desktopDockOpenLatestPhoto => '查看最新照片';
+
+  @override
+  String get desktopDockLibraryStats => '图库统计';
+
+  @override
+  String get desktopDockPhotoCount => '照片数量';
+
+  @override
+  String get desktopDockVideoCount => '视频数量';
+
+  @override
+  String get desktopDockDateRange => '拍摄时间范围';
+
+  @override
+  String get desktopDockLoadedSize => '已加载占用';
+
+  @override
+  String get desktopDockPhotosHint =>
+      '勾选照片、点击卡片右上角 i 或右键「检查信息」可查看完整 EXIF 拍摄参数。';
+
+  @override
+  String get desktopDockAudioQuality => '音质参数';
+
+  @override
+  String get desktopDockMusicHint => '单击曲目行可在此查看音质参数与快捷操作，双击立即播放。';
+
+  @override
+  String get desktopDockMoviesHint => '单击影片直达详情页；右键卡片「快速查看」可在此预览简介与参数。';
+
+  @override
+  String get desktopDockReaderHint => '单击书籍直接开始阅读；右键书籍可在此查看进度与出版信息。';
+
+  @override
+  String get desktopDockInspectorTitle => '智能检查器';
+
+  @override
+  String get desktopDockInspectorHint => '选中文件、照片或曲目后，这里会实时展示缩略图、元信息与快捷操作。';
+
+  @override
+  String get desktopDockContextInspector => '上下文检查器';
+
+  @override
+  String get desktopDockQuickJump => '快速前往';
+
+  @override
+  String get desktopFilesSharedFolders => '共享目录';
+
+  @override
+  String get desktopFilesAllShared => '全部共享文件';
+
+  @override
+  String get desktopFilesQuickViews => '快捷视图';
+
+  @override
+  String get desktopFilesRecentlyUpdated => '最近更新';
+
+  @override
+  String get desktopFilesUploadedByMe => '我上传的';
+
+  @override
+  String get desktopFilesCollaboration => '协作分享';
+
+  @override
+  String get desktopFilesManage => '管理';
+
+  @override
+  String get desktopFilesNoSubfolders => '暂无子文件夹';
+
+  @override
+  String get desktopFilesNoMatchingFolders => '未找到匹配目录';
+
+  @override
+  String get desktopFilesFullPath => '完整路径';
+
+  @override
+  String desktopSelectedItemsCount(int count) {
+    return '已选 $count 项';
+  }
+
+  @override
+  String desktopSelectedTotalSize(String size) {
+    return '总大小 $size';
+  }
+
+  @override
+  String get desktopSelectionSummary => '批量汇总';
+
+  @override
+  String get desktopFilesLinkSharingHint => '外链与协作者共享';
+
+  @override
+  String get desktopFilesNoVersionHistory => '暂无历史版本记录';
+
+  @override
+  String get desktopMusicNoFavoritePermission => '当前账号暂无收藏权限';
+
+  @override
+  String get desktopMusicLocalFavoriteOnly => '暂仅支持收藏本地曲目';
+
+  @override
+  String get desktopMusicBrowseMusic => '浏览音乐';
+
+  @override
+  String get desktopMusicCurrentLyric => '回到当前';
+
+  @override
+  String get desktopMusicEmptyLyricsHint => '为这首曲目添加歌词后，它们将随播放进度同步滚动。';
+
+  @override
+  String get desktopMusicFieldBitrate => '码率';
+
+  @override
+  String get desktopMusicFieldSampleRate => '采样率';
+
+  @override
+  String get desktopMusicFieldGenre => '流派';
+
+  @override
+  String get desktopMusicOpenAlbum => '前往专辑';
+
+  @override
+  String get desktopPhotosExifMetadata => 'EXIF 拍摄信息';
+
+  @override
+  String get desktopPhotosCameraModel => '相机型号';
+
+  @override
+  String get desktopPhotosLens => '镜头';
+
+  @override
+  String get desktopPhotosResolution => '分辨率';
+
+  @override
+  String get desktopPhotosDateTaken => '拍摄时间';
+
+  @override
+  String get desktopPhotosPhotosLabel => '照片';
+
+  @override
+  String get desktopPhotosVideosLabel => '视频';
+
+  @override
+  String get desktopPhotosShowMore => '显示更多';
+
+  @override
+  String get desktopBookUnderOneMinute => '< 1 分钟';
+
+  @override
+  String desktopBookMinutesOnly(int minutes) {
+    return '$minutes 分钟';
+  }
+
+  @override
+  String desktopBookHoursOnly(int hours) {
+    return '$hours 小时';
+  }
+
+  @override
+  String desktopBookHoursMinutes(int hours, int minutes) {
+    return '$hours 小时 $minutes 分钟';
+  }
+
+  @override
+  String get desktopBookFinished => '已读完';
+
+  @override
+  String desktopBookRemainingTime(String duration) {
+    return '预计剩余 $duration';
+  }
+
+  @override
+  String desktopBookWeeklyTotal(String duration) {
+    return '本周累计 $duration';
+  }
+
+  @override
+  String get desktopBookMarkedRead => '已标记为已读';
+
+  @override
+  String get desktopBookMarkedUnread => '已标记为未读';
+
+  @override
+  String get desktopBookMarkRead => '标为已读';
+
+  @override
+  String get desktopBookMarkUnread => '标为未读';
+
+  @override
+  String desktopPagerSummary(int from, int to, String total) {
+    return '显示 $from–$to / 共 $total 项';
+  }
+
+  @override
+  String get desktopPagerFirst => '首页';
+
+  @override
+  String get desktopPagerPrev => '上一页';
+
+  @override
+  String get desktopPagerNext => '下一页';
+
+  @override
+  String get desktopPagerLast => '末页';
+
+  @override
+  String get desktopPagerRows => '每页';
+
+  @override
+  String desktopSubtitleCount(int count) {
+    return '共 $count 条字幕轨';
+  }
+
+  @override
+  String desktopSubtitleDeleteConfirm(String label) {
+    return '确认删除外挂字幕「$label」？此操作无法撤销。';
+  }
+
+  @override
+  String get desktopSubtitleUnknownLang => '未知语言';
+
+  @override
+  String get desktopSubtitleLangZhHans => '简体中文';
+
+  @override
+  String get desktopSubtitleLangZhHant => '繁体中文';
+
+  @override
+  String get desktopColorRecent => '最近使用';
+
+  @override
+  String get desktopHomeNewBadge => '新入库';
+
+  @override
+  String get desktopMusicLoadMore => '加载更多';
+
+  @override
+  String get desktopMusicQueueEmptyHint => '从曲库中选择曲目加入队列，编排接下来要听的歌。';
+
+  @override
+  String get desktopNpHideTranslation => '隐藏歌词翻译';
+
+  @override
+  String get desktopNpShowTranslation => '显示歌词翻译';
+
+  @override
+  String get desktopNpTranslationBadge => '译';
+
+  @override
+  String desktopPhotosTripDays(String rangeText, int days) {
+    return '$rangeText · $days 天';
+  }
+
+  @override
+  String desktopPhotosShowingCount(int shown, int total) {
+    return '已显示 $shown / $total';
+  }
+
+  @override
+  String get desktopPhotosInspectInfo => '检查信息';
+
+  @override
+  String get desktopReaderNoReading => '无阅读';
+
+  @override
+  String get desktopSeriesContinue => '继续播放';
+
+  @override
+  String get desktopSeriesWatched => '已看完';
+
+  @override
+  String get desktopSeriesExportEpisodeNfo => '导出单集 NFO';
+
+  @override
+  String desktopMediaImportSkippedDuplicates(int count) {
+    return '已跳过 $count 个重复文件';
+  }
+
+  @override
+  String desktopMediaImportSupportedWithHidden(String types, int count) {
+    return '仅支持 $types · 已隐藏 $count 个不支持或空文件';
+  }
+
+  @override
+  String desktopMediaImportSupportedOnly(String types) {
+    return '支持格式：$types';
+  }
+
+  @override
+  String get desktopMediaImportImportableOnly => '仅看可导入';
+
+  @override
+  String get desktopMediaImportShowAll => '显示全部';
+
+  @override
+  String get desktopMediaImportScanningDropped => '正在扫描拖入的文件与文件夹…';
+
+  @override
+  String get desktopMediaImportDropFilesOrFolders => '拖拽文件或文件夹到此处';
+
+  @override
+  String desktopMediaImportRecursiveHint(String types) {
+    return '支持递归扫描子文件夹 · 格式：$types';
+  }
+
+  @override
+  String get desktopMediaImportChooseFolder => '选择文件夹';
+
+  @override
+  String desktopMediaImportFolderClickToOpen(String folderLabel) {
+    return '$folderLabel · 单击进入';
+  }
+
+  @override
+  String get desktopMediaImportEmptyFile => '空文件 (0 B)';
+
+  @override
+  String get desktopMediaImportUnsupported => '不支持的格式';
+
+  @override
+  String desktopMediaImportFilteredItems(int count) {
+    return '已过滤 $count 个未添加项目';
+  }
+
+  @override
+  String desktopMediaImportUnsupportedExt(String ext) {
+    return '不支持的格式 .$ext';
+  }
+
+  @override
+  String desktopMediaImportMoreItemsHidden(int count) {
+    return '另有 $count 项未显示';
+  }
+
+  @override
+  String get desktopNpBgNoteLibrary => '使用壁纸库中的壁纸，视频、动图与极光将保持动态流动，不会修改全局桌面壁纸。';
+
+  @override
+  String get desktopNpBgNoteDynamic => '动态壁纸已开启：色彩会随音乐流动并跟随播放状态。';
+
+  @override
+  String get desktopNpBgNoteStatic => '静态背景。选择极光或频谱脉动可启用动态壁纸。';
+
+  @override
+  String get desktopNpFollowCoverColor => '跟随封面色调';
+
+  @override
+  String get desktopNpTopColor => '起始色';
+
+  @override
+  String get desktopNpBottomColor => '结束色';
+
+  @override
+  String get desktopNpGradientDirection => '渐变方向';
+
+  @override
+  String get desktopNpDirectionTopToBottom => '从上到下';
+
+  @override
+  String get desktopNpDirectionBottomToTop => '从下到上';
+
+  @override
+  String get desktopNpDirectionDiagonal => '对角渐变';
+
+  @override
+  String get desktopNpWholeLineSubtitle => '整行纯色或渐变';
+
+  @override
+  String get desktopNpHalvesSubtitle => '上下各自独立配色';
+
+  @override
+  String get desktopNpUpperHalf => '上半区';
+
+  @override
+  String get desktopNpLowerHalf => '下半区';
+
+  @override
+  String get desktopNpWholeLyric => '整行歌词';
+
+  @override
+  String get desktopNpSolid => '纯色';
+
+  @override
+  String get desktopNpStartColor => '起始色';
+
+  @override
+  String get desktopNpColor => '颜色';
+
+  @override
+  String get desktopNpEndColor => '结束色';
+
+  @override
+  String get desktopNpSizeSmall => '小';
+
+  @override
+  String get desktopNpSizeMedium => '中';
+
+  @override
+  String get desktopNpSizeLarge => '大';
+
+  @override
+  String get desktopNpCurrentLine => '当前行';
+
+  @override
+  String get desktopNpOtherLines => '其他行';
+
+  @override
+  String get desktopNpOtherLinesOpacity => '其他行不透明度';
+
+  @override
+  String get desktopNpTopBottomFade => '上下边缘渐隐';
+
+  @override
+  String get desktopNpPreviewLine1 => '晨光里的微澜静静散开';
+
+  @override
+  String get desktopNpPreviewLine2 => '呼吸慢慢沉入温柔的宁静';
+
+  @override
+  String get desktopNpPreviewLine3 => '再也没有什么需要背负';
+
+  @override
+  String get desktopGlobeClickZoomIn => '点击放大';
+
+  @override
+  String get desktopGlobeControlsHint => '拖拽旋转 · 双击或 Ctrl + 滚轮缩放 · ← → 切换地点';
+
+  @override
+  String get desktopGlobePaused => '已暂停';
+
+  @override
+  String get desktopGlobeStop => '停止';
+
+  @override
+  String get desktopGlobeZoomOut => '缩小';
+
+  @override
+  String get desktopGlobeResetZoom => '重置为 1.0× 并居中';
+
+  @override
+  String get desktopGlobeZoomIn => '放大';
 }

@@ -344,7 +344,6 @@ class _EpisodeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final watched = history?.completed == true;
     final progress =
         history != null && history!.durationSeconds > 0
@@ -562,7 +561,7 @@ class _EpisodeRow extends StatelessWidget {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                isZh ? '继续播放' : 'Continue',
+                                l10n.desktopSeriesContinue,
                                 style: DesktopType.micro(
                                   skin.accent,
                                 ).copyWith(fontWeight: FontWeight.w600),
@@ -572,7 +571,7 @@ class _EpisodeRow extends StatelessWidget {
                         )
                       else if (watched)
                         Tooltip(
-                          message: isZh ? '已看完' : 'Watched',
+                          message: l10n.desktopSeriesWatched,
                           child: Container(
                             width: 24,
                             height: 24,
@@ -604,7 +603,7 @@ class _EpisodeRow extends StatelessWidget {
                         ),
                         DesktopIconButton(
                           icon: DesktopIcons.download,
-                          tooltip: isZh ? '导出单集 NFO' : 'Export episode NFO',
+                          tooltip: l10n.desktopSeriesExportEpisodeNfo,
                           onPressed: anyBusy ? null : onExportNfo,
                         ),
                       ],

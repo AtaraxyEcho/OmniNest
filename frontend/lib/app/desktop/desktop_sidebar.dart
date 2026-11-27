@@ -147,7 +147,13 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
       desktopShellProvider.select((s) => s.sidebarExpanded),
     );
     final expanded = !veryNarrow && rawExpanded;
-    _syncLabelAnimation(context, expanded);
+    if (_lastExpanded != expanded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _syncLabelAnimation(context, expanded);
+        }
+      });
+    }
     final compact = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.compact),
     );
@@ -283,7 +289,9 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                                 icon: DesktopIcons.heart,
                                 label: l10n.photosTabFavorites,
                                 count: photoFavCount,
-                                active: false,
+                                active:
+                                    widget.path ==
+                                    '${DesktopRoutes.photos}?section=favorites',
                                 expanded: expanded,
                                 labelOpacity: _labelOpacity,
                                 height: subItemHeight,
@@ -291,7 +299,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                                 onTap:
                                     () => desktopGo(
                                       context,
-                                      DesktopRoutes.photos,
+                                      '${DesktopRoutes.photos}?section=favorites',
                                     ),
                               ),
                               const SizedBox(height: 1),
@@ -299,7 +307,9 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                                 icon: DesktopIcons.film,
                                 label: l10n.desktopContinueWatching,
                                 count: continueCount,
-                                active: false,
+                                active:
+                                    widget.path ==
+                                    '${DesktopRoutes.movies}?section=history',
                                 expanded: expanded,
                                 labelOpacity: _labelOpacity,
                                 height: subItemHeight,
@@ -307,7 +317,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                                 onTap:
                                     () => desktopGo(
                                       context,
-                                      DesktopRoutes.movies,
+                                      '${DesktopRoutes.movies}?section=history',
                                     ),
                               ),
                             ],

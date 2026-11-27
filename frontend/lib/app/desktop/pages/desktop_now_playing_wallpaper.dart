@@ -226,12 +226,12 @@ class _NpBackdropState extends ConsumerState<_NpBackdrop>
                       saturation: 1.5,
                       brightness: 0.55,
                     ),
-                    child: Image.network(
-                      widget.cover!,
+                    child: DesktopCover(
+                      url: widget.cover,
+                      kind: DesktopCoverKind.music,
                       fit: BoxFit.cover,
                       cacheWidth: 256,
-                      filterQuality: FilterQuality.low,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      fallback: const SizedBox.shrink(),
                     ),
                   ),
                 ),

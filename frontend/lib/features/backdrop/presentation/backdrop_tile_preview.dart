@@ -19,6 +19,8 @@ class BackdropTilePreview extends StatelessWidget {
     required this.backdrop,
     this.maxDecodeWidth = 720,
     this.blurSigma = 0,
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     super.key,
   });
 
@@ -29,6 +31,9 @@ class BackdropTilePreview extends StatelessWidget {
 
   /// 复刻壁纸用户模糊的 sigma；`<= 0.05` 视为不模糊（与壁纸层阈值一致）。
   final double blurSigma;
+
+  final BoxFit fit;
+  final Alignment alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +58,8 @@ class BackdropTilePreview extends StatelessWidget {
         return AppBackdropImage(
           url: thumbnailUrl,
           cacheKey: 'backdrop-preview:${backdrop.id}',
-          fit: BoxFit.cover,
+          fit: fit,
+          alignment: alignment,
           // 瓦片只有百来像素宽，按显示器物理像素解码会为每个素材留一张
           // 4K 位图；720 档已远超显示采样率，像素上不引入可辨差异。
           maxDecodeWidth: maxDecodeWidth,
@@ -65,7 +71,8 @@ class BackdropTilePreview extends StatelessWidget {
         return AppBackdropImage(
           url: backdrop.path,
           cacheKey: 'backdrop-preview-full:${backdrop.id}',
-          fit: BoxFit.cover,
+          fit: fit,
+          alignment: alignment,
           maxDecodeWidth: maxDecodeWidth,
         );
       }

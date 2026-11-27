@@ -684,17 +684,27 @@ class DesktopShellController extends Notifier<DesktopShellState> {
 
   void setPanel(DesktopPanel panel) => state = state.copyWith(panel: panel);
 
-  void toggleCommandPalette() =>
-      state = state.copyWith(
-        commandPaletteOpen: !state.commandPaletteOpen,
-        panel: DesktopPanel.none,
-        menu: null,
-      );
+  void toggleCommandPalette() {
+    final nextOpen = !state.commandPaletteOpen;
+    state = state.copyWith(
+      commandPaletteOpen: nextOpen,
+      shortcutsOpen: nextOpen ? false : state.shortcutsOpen,
+      panel: DesktopPanel.none,
+      menu: null,
+    );
+  }
 
   void setCommandPalette(bool open) =>
-      state = state.copyWith(commandPaletteOpen: open);
+      state = state.copyWith(
+        commandPaletteOpen: open,
+        shortcutsOpen: open ? false : state.shortcutsOpen,
+      );
 
-  void setShortcuts(bool open) => state = state.copyWith(shortcutsOpen: open);
+  void setShortcuts(bool open) =>
+      state = state.copyWith(
+        shortcutsOpen: open,
+        commandPaletteOpen: open ? false : state.commandPaletteOpen,
+      );
 
   void openMenu(Offset position, List<DesktopMenuItem> items) =>
       state = state.copyWith(
@@ -704,18 +714,18 @@ class DesktopShellController extends Notifier<DesktopShellState> {
 
   void closeMenu() => state = state.copyWith(menu: null);
 
-  /// Esc 的逐层收束：菜单 → 命令面板 → 快捷键 → 顶栏浮层 → 详情坞。
+  /// Esc 的逐层收束（严格匹配视觉层叠顺序）：菜单 → 快捷键 → 命令面板 → 顶栏浮层 → 详情坞。
   bool dismissTopLayer() {
     if (state.menu != null) {
       closeMenu();
       return true;
     }
-    if (state.commandPaletteOpen) {
-      setCommandPalette(false);
-      return true;
-    }
     if (state.shortcutsOpen) {
       setShortcuts(false);
+      return true;
+    }
+    if (state.commandPaletteOpen) {
+      setCommandPalette(false);
       return true;
     }
     if (state.panel != DesktopPanel.none) {

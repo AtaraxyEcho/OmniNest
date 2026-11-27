@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -104,7 +103,27 @@ DesktopMoviesTab desktopMoviesTabFromSection(String? section) {
 class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   late DesktopMoviesTab _tab = widget.initialTab;
   _MoviesSort _sort = _MoviesSort.recent;
+  bool _restoredStorage = false;
   final ScrollController _scroll = ScrollController();
+
+  static const String _tabStorageKey = 'desktop-movies-tab';
+  static const String _sortStorageKey = 'desktop-movies-sort';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_restoredStorage) return;
+    _restoredStorage = true;
+    final bucket = PageStorage.maybeOf(context);
+    if (bucket == null) return;
+    if (widget.initialTab == DesktopMoviesTab.forYou) {
+      final savedTab = bucket.readState(context, identifier: _tabStorageKey);
+      if (savedTab is DesktopMoviesTab) _tab = savedTab;
+    }
+    final savedSort = bucket.readState(context, identifier: _sortStorageKey);
+    if (savedSort is _MoviesSort) _sort = savedSort;
+  }
+
   final GlobalKey<MediaImportButtonState> _mediaImportKey =
       GlobalKey<MediaImportButtonState>();
   bool _matchMetadataAfterImport = true;
@@ -144,6 +163,9 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
 
   void _openTab(DesktopMoviesTab tab) {
     setState(() => _tab = tab);
+    PageStorage.maybeOf(
+      context,
+    )?.writeState(context, tab, identifier: _tabStorageKey);
     _ensureDesktopMoviesTabData(ref, tab);
     if (_scroll.hasClients) {
       _scroll.animateTo(
@@ -487,6 +509,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
 
     return DesktopSliverPage(
       controller: _scroll,
+      scrollStorageKey: const PageStorageKey<String>('desktop-movies-scroll'),
       topPadding: DesktopMetrics.pageTopPaddingCompact,
       slivers: [
         SliverToBoxAdapter(
@@ -521,7 +544,17 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _SortRow(sort: _sort, onSort: (v) => setState(() => _sort = v)),
+              if (_tab != DesktopMoviesTab.history &&
+                  _tab != DesktopMoviesTab.continueWatching)
+                _SortRow(
+                  sort: _sort,
+                  onSort: (v) {
+                    setState(() => _sort = v);
+                    PageStorage.maybeOf(
+                      context,
+                    )?.writeState(context, v, identifier: _sortStorageKey);
+                  },
+                ),
               if (initialLoading || tabLoading)
                 _MoviesLoadingTracks(tab: _tab)
               else if (_tab == DesktopMoviesTab.forYou) ...[
@@ -628,7 +661,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                     child:
                         _tab == DesktopMoviesTab.continueWatching
                             ? _WideGrid(items: continueWatching)
-                            : _HistoryGrid(entries: history),
+                            : const SizedBox.shrink(),
                   )
                 else
                   Padding(
@@ -671,6 +704,10 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
           _SeriesSliverGrid(items: _sortedSeries(series)),
         if (!initialLoading && _tab == DesktopMoviesTab.anime)
           _SeriesSliverGrid(items: _sortedSeries(anime)),
+        if (!initialLoading &&
+            _tab == DesktopMoviesTab.history &&
+            history.isNotEmpty)
+          _HistorySliverGrid(entries: history),
         if (!initialLoading &&
             !tabLoading &&
             !dashboardState.isLoading &&

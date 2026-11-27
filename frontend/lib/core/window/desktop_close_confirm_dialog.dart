@@ -134,14 +134,14 @@ class _DesktopCloseConfirmDialogState extends State<DesktopCloseConfirmDialog> {
           onPressed: () => closeDesktopModal(context),
         ),
         DesktopButton(
-          label: l10n.desktopCloseDialogMinimize,
+          label: l10n.desktopCloseDialogExit,
           variant: DesktopButtonVariant.soft,
-          onPressed: () => _submit(DesktopCloseAction.minimizeToTray),
+          onPressed: () => _submit(DesktopCloseAction.exitApp),
         ),
         DesktopButton(
-          label: l10n.desktopCloseDialogExit,
+          label: l10n.desktopCloseDialogMinimize,
           variant: DesktopButtonVariant.primary,
-          onPressed: () => _submit(DesktopCloseAction.exitApp),
+          onPressed: () => _submit(DesktopCloseAction.minimizeToTray),
         ),
       ],
     );

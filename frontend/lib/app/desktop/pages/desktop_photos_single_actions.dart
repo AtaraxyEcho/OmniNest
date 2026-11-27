@@ -17,10 +17,7 @@ extension _DesktopPhotosSingleActions on _DesktopPhotosPageState {
         onPressed: () => _openPhoto(photo, photos, source),
       ),
       DesktopMenuItem(
-        label:
-            Localizations.localeOf(context).languageCode == 'zh'
-                ? '检查信息'
-                : l10n.desktopOpenDetails,
+        label: l10n.desktopPhotosInspectInfo,
         icon: DesktopIcons.info,
         onPressed: () => _inspectPhoto(photo, photos, source: source),
       ),

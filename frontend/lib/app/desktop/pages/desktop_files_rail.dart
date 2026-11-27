@@ -53,7 +53,6 @@ class _FilesRailState extends State<_FilesRail> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final state = widget.state;
     final shared = state?.spaceType == 'SHARED';
     final sharedQuickRecent =
@@ -140,9 +139,9 @@ class _FilesRailState extends State<_FilesRail> {
       ];
     } else {
       leadingItems = <Widget>[
-        _RailGroupLabel(isZh ? '共享目录' : 'Shared folders'),
+        _RailGroupLabel(l10n.desktopFilesSharedFolders),
         _RailItem(
-          label: isZh ? '全部共享文件' : 'All shared files',
+          label: l10n.desktopFilesAllShared,
           icon: DesktopIcons.users,
           active:
               widget.section == FileManagerSection.allFiles &&
@@ -154,20 +153,20 @@ class _FilesRailState extends State<_FilesRail> {
         ),
       ];
       trailingItems = <Widget>[
-        _RailGroupLabel(isZh ? '快捷视图' : 'Quick views', gap: true),
+        _RailGroupLabel(l10n.desktopFilesQuickViews, gap: true),
         _RailItem(
-          label: isZh ? '最近更新' : 'Recently updated',
+          label: l10n.desktopFilesRecentlyUpdated,
           icon: DesktopIcons.clock,
           active: sharedQuickRecent,
           onTap: widget.onSharedRecent,
         ),
         _RailItem(
-          label: isZh ? '我上传的' : 'Uploaded by me',
+          label: l10n.desktopFilesUploadedByMe,
           icon: DesktopIcons.upload,
           active: sharedQuickUploaded,
           onTap: widget.onSharedUploadedByMe,
         ),
-        _RailGroupLabel(isZh ? '协作分享' : 'Collaboration', gap: true),
+        _RailGroupLabel(l10n.desktopFilesCollaboration, gap: true),
         _RailItem(
           label: l10n.filesSharedWithMe,
           icon: DesktopIcons.user,
@@ -184,7 +183,7 @@ class _FilesRailState extends State<_FilesRail> {
               widget.section == FileManagerSection.shareManagement,
           onTap: () => widget.onSection(FileManagerSection.myShares),
         ),
-        _RailGroupLabel(isZh ? '管理' : 'Manage', gap: true),
+        _RailGroupLabel(l10n.desktopFilesManage, gap: true),
         _RailItem(
           label: l10n.filesRecycleBin,
           icon: DesktopIcons.trash,

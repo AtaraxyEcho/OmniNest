@@ -90,7 +90,6 @@ class _ReadingBars extends StatelessWidget {
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     // 后端按契约返回最近 14 天；截取尾部仍可兼容旧服务端返回更长序列。
     // 旧服务端暂时没有数据时仍保留 14 根基线柱，避免右卡片结构塌缩。
     final visibleDays =
@@ -119,7 +118,7 @@ class _ReadingBars extends StatelessWidget {
               day == null
                   ? null
                   : (day.minutes <= 0
-                      ? (isZh ? '无阅读' : 'No reading')
+                      ? l10n.desktopReaderNoReading
                       : '${day.minutes} min'),
         ),
     ];

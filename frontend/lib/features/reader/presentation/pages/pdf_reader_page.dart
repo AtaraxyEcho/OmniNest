@@ -10,17 +10,17 @@ import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
-import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
-import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/features/reader/application/reader_book_provider.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/application/reader_preferences_controller.dart';
 import 'package:omninest/features/reader/application/reader_progress_sync_service.dart';
 import 'package:omninest/features/reader/application/reader_session_recorder.dart';
+import 'package:omninest/features/reader/domain/reader_bookmark.dart';
 import 'package:omninest/features/reader/domain/reader_progress.dart';
 import 'package:omninest/features/reader/presentation/widgets/pdf_reader_desktop_chrome.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_panel_coordinator.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_progress_indicator.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_shortcuts.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_comfort_filter.dart';
@@ -33,9 +33,16 @@ import 'package:pdfrx/pdfrx.dart';
 /// 进度契约：charOffset=当前页（1 起），chapterId 固定 `pdf`，
 /// progressPercent = 当前页 / 总页数。
 class PdfReaderPage extends ConsumerStatefulWidget {
-  const PdfReaderPage({required this.itemId, super.key});
+  const PdfReaderPage({
+    required this.itemId,
+    this.fromStart = false,
+    super.key,
+  });
 
   final String itemId;
+
+  /// 为 true 时忽略历史续读进度，从第 1 页开始阅读。
+  final bool fromStart;
 
   @override
   ConsumerState<PdfReaderPage> createState() => _PdfReaderPageState();
@@ -58,6 +65,12 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
   int _totalPages = 0;
   DateTime _lastSyncAt = DateTime.fromMillisecondsSinceEpoch(0);
   final PdfViewerController _viewerController = PdfViewerController();
+
+  /// pdfrx 2.6.5 在构造 PdfTextSearcher 时立即订阅 controller!.document.events，
+  /// 必须在查看器就绪后延迟初始化，避免加载中退出或未挂载时触发空检查崩溃。
+  PdfTextSearcher? _textSearcher;
+  final ReaderPanelCoordinator _panelCoordinator = ReaderPanelCoordinator();
+  List<PdfOutlineNode> _outline = const <PdfOutlineNode>[];
   final ReaderCommandGate _volumeKeyGate = ReaderCommandGate();
   VoidCallback? _volumeKeyEventCancel;
   bool _volumeKeyPagingPushed = false;
@@ -99,14 +112,15 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _recordSession();
-    if (!_exitStarted) {
+    if (!_exitStarted && _viewerReady && _totalPages > 0) {
       // 非正常路由退出（深链顶掉、外层直接销毁）不会走 _handleExit：
-      // 最后一个节流窗口内的页码仍需落盘并补报，否则续读指针停在旧位置。
+      // 仅在文档已就绪且总页数有效时落盘补报，避免加载中退出把已存进度覆写回第 1 页。
       _exitStarted = true;
       // 页面已卸载：上报失败不能变成未捕获异步异常，本地落盘机会已经用掉。
       unawaited(_syncProgress(force: true).onError<Object>((_, _) {}));
     }
     _volumeKeyEventCancel?.call();
+    _textSearcher?.dispose();
     _desktopFocusNode.dispose();
     if (_volumeKeyPagingPushed) {
       _volumeKeyPagingPushed = false;
@@ -189,7 +203,10 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       _error = null;
     });
     try {
-      final restore = await _resolveRestoreTarget();
+      final restore =
+          widget.fromStart
+              ? (page: 1, percentFallback: null)
+              : await _resolveRestoreTarget();
       if (!mounted) {
         return;
       }
@@ -310,6 +327,9 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     if (totalPages > 0) {
       currentPage = currentPage.clamp(1, totalPages);
     }
+    if (controller.isReady) {
+      _textSearcher ??= PdfTextSearcher(controller);
+    }
     setState(() {
       _totalPages = totalPages;
       _currentPage = currentPage;
@@ -321,6 +341,14 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     if (currentPage > 1) {
       await controller.goToPage(pageNumber: currentPage);
     }
+    try {
+      final outline = await document.loadOutline();
+      if (mounted && outline.isNotEmpty) {
+        setState(() => _outline = outline);
+      }
+    } on Object {
+      // 无目录或目录损坏不影响阅读正文。
+    }
     await _syncProgress(force: true);
   }
 
@@ -328,6 +356,9 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
   ///
   /// 本地进度即时落盘：它是离线与崩溃后的唯一副本，也是下次打开的优先恢复源。
   Future<void> _syncProgress({bool force = false}) async {
+    if (!_viewerReady || _totalPages <= 0) {
+      return;
+    }
     final now = DateTime.now();
     if (!force && now.difference(_lastSyncAt) < const Duration(seconds: 2)) {
       return;
@@ -386,6 +417,8 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     unawaited(
       _finishReading().whenComplete(() {
         container.invalidate(readerItemDetailProvider(widget.itemId));
+        container.invalidate(readerStatsProvider);
+        container.invalidate(readerCenterControllerProvider);
       }),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -468,8 +501,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
                 const <String, dynamic>{},
           );
           final useDesktopChrome =
-              DesktopShellScope.isHosted(context) ||
-              (!isMobilePlatform && MediaQuery.sizeOf(context).width >= 820);
+              DesktopShellScope.isHosted(context) || !isMobilePlatform;
           if (useDesktopChrome) {
             return _buildDesktopReader(context, l10n, readerSettings);
           }
@@ -492,7 +524,16 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
                   tooltip: l10n.readerSettingsTitle,
                   icon: const Icon(Icons.tune_rounded),
                   onPressed:
-                      () => _showPdfComfortSheet(context, readerSettings),
+                      () => showPdfMobileComfortSheet(
+                        context: context,
+                        initialSettings: readerSettings,
+                        onChanged:
+                            (next) => unawaited(
+                              ref
+                                  .read(readerPreferencesProvider.notifier)
+                                  .save(next.toJson()),
+                            ),
+                      ),
                 ),
               ],
             ),
@@ -549,6 +590,54 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     unawaited(_viewerController.setZoom(_viewerController.centerPosition, 1.0));
   }
 
+  void _togglePanel(ReaderPanelType panel) {
+    setState(() {
+      _panelCoordinator.toggle(panel);
+      if (_panelCoordinator.isOpen) _chromeVisible = true;
+    });
+  }
+
+  void _closePanel() {
+    if (_panelCoordinator.close()) {
+      setState(() {});
+      _desktopFocusNode.requestFocus();
+    }
+  }
+
+  void _jumpToOutlineNode(PdfOutlineNode node) {
+    final dest = node.dest;
+    if (dest == null || !_viewerReady) return;
+    setState(() => _currentPage = dest.pageNumber.clamp(1, _totalPages));
+    unawaited(_viewerController.goToDest(dest));
+    unawaited(_syncProgress());
+    _closePanel();
+  }
+
+  Future<void> _toggleCurrentPageBookmark(
+    List<ReaderBookmark> bookmarks,
+  ) async {
+    if (!_viewerReady || _totalPages <= 0) return;
+    final dataManager = ref.read(readerDataManagerProvider);
+    final existing =
+        bookmarks.where((b) => b.charOffset == _currentPage).firstOrNull;
+    if (existing != null) {
+      await dataManager.deleteBookmark(existing.id);
+    } else {
+      await dataManager.createBookmark(
+        itemId: widget.itemId,
+        chapterId: 'pdf',
+        charOffset: _currentPage,
+        progressPercent: (_currentPage / _totalPages).clamp(0.0, 1.0),
+      );
+    }
+    if (mounted) ref.invalidate(readerItemBookmarksProvider(widget.itemId));
+  }
+
+  Future<void> _deleteBookmark(ReaderBookmark bookmark) async {
+    await ref.read(readerDataManagerProvider).deleteBookmark(bookmark.id);
+    if (mounted) ref.invalidate(readerItemBookmarksProvider(widget.itemId));
+  }
+
   Widget _buildDesktopReader(
     BuildContext context,
     AppLocalizations l10n,
@@ -556,6 +645,10 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
   ) {
     final detail =
         ref.watch(readerItemDetailProvider(widget.itemId)).asData?.value;
+    final bookmarks =
+        ref.watch(readerItemBookmarksProvider(widget.itemId)).asData?.value ??
+        const <ReaderBookmark>[];
+    final isBookmarked = bookmarks.any((b) => b.charOffset == _currentPage);
     final bookTitle =
         (detail?.item.title.trim().isNotEmpty ?? false)
             ? detail!.item.title.trim()
@@ -569,23 +662,24 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       chromeVisible: _chromeVisible,
       viewerReady: _viewerReady,
       viewer: _buildViewerBody(),
+      activePanel: _panelCoordinator.active,
+      outline: _outline,
+      textSearcher: _textSearcher,
+      bookmarks: bookmarks,
+      isCurrentPageBookmarked: isBookmarked,
       onBack: () => unawaited(_handleExit()),
       onJumpToPage: _jumpToPage,
       onZoomOut: () => _zoomBy(false),
       onZoomReset: _resetZoom,
       onZoomIn: () => _zoomBy(true),
-      onComfortTap:
-          () => unawaited(
-            showPdfDesktopComfortDialog(
-              context: context,
-              initialSettings: readerSettings,
-              onChanged:
-                  (next) => unawaited(
-                    ref
-                        .read(readerPreferencesProvider.notifier)
-                        .save(next.toJson()),
-                  ),
-            ),
+      onTogglePanel: _togglePanel,
+      onClosePanel: _closePanel,
+      onToggleBookmark: () => unawaited(_toggleCurrentPageBookmark(bookmarks)),
+      onDeleteBookmark: (bm) => unawaited(_deleteBookmark(bm)),
+      onSelectOutlineNode: _jumpToOutlineNode,
+      onSettingsChanged:
+          (next) => unawaited(
+            ref.read(readerPreferencesProvider.notifier).save(next.toJson()),
           ),
       onToggleChrome: () => setState(() => _chromeVisible = !_chromeVisible),
     );
@@ -594,6 +688,10 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
   /// 渲染主体：原生端按页映射会话文件，Web 端回退到内存字节。
   Widget _buildViewerBody() {
     final params = PdfViewerParams(
+      pagePaintCallbacks: [
+        (canvas, pageRect, page) =>
+            _textSearcher?.pageTextMatchPaintCallback(canvas, pageRect, page),
+      ],
       onViewerReady: (document, controller) {
         unawaited(_handleViewerReady(document, controller));
       },
@@ -626,77 +724,6 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       controller: _viewerController,
       initialPageNumber: _currentPage,
       params: params,
-    );
-  }
-
-  /// 顶栏快捷护眼调节：亮度与暖色实时预览并同步到云端偏好。
-  void _showPdfComfortSheet(
-    BuildContext context,
-    ReaderViewSettings initialSettings,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) {
-        var current = initialSettings;
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            void update(ReaderViewSettings next) {
-              setModalState(() => current = next);
-              unawaited(
-                ref
-                    .read(readerPreferencesProvider.notifier)
-                    .save(next.toJson()),
-              );
-            }
-
-            return MobileSheetSemantics(
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(l10n.readerBrightness),
-                          Text('${current.brightness}%'),
-                        ],
-                      ),
-                      AppSlider(
-                        value: current.brightness.toDouble(),
-                        min: 30,
-                        max: 100,
-                        divisions: 70,
-                        onChanged:
-                            (v) =>
-                                update(current.copyWith(brightness: v.round())),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(l10n.readerWarmth),
-                          Text('${current.warmth}%'),
-                        ],
-                      ),
-                      AppSlider(
-                        value: current.warmth.toDouble(),
-                        min: 0,
-                        max: 60,
-                        divisions: 60,
-                        onChanged:
-                            (v) => update(current.copyWith(warmth: v.round())),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 }

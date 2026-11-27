@@ -127,6 +127,7 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
                           draggedId: photo.id,
                           movingIds: movingIds,
                           movingPhotos: movingPhotos,
+                          tileWidth: tileWidth,
                           feedbackWidth: feedbackWidth,
                           feedbackHeight: feedbackHeight,
                           fanOffsets: const <_PhotoFlyOffset>[],
@@ -339,9 +340,9 @@ class _JustifiedPhotosState extends State<_JustifiedPhotos>
   get _onSecondaryTap => widget.onSecondaryTap;
   @override
   void Function(PhotoItem photo, List<PhotoItem> photos)? get _onInspect =>
-      widget.onInspect;
+      null;
   @override
-  bool get _selectionMode => widget.selectionMode;
+  bool get _selectionMode => false;
   @override
   String? get _orderContext => widget.orderContext;
   @override

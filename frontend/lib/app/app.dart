@@ -14,6 +14,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 import 'package:omninest/app/locale/application/locale_controller.dart';
 import 'package:omninest/app/desktop_tray_locale_binding.dart';
+import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
@@ -86,9 +87,14 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
       if (count == null || count <= 0 || !mounted) {
         return;
       }
+      final feedbackContext =
+          desktopCloseNavigatorKey.currentContext ?? context;
+      if (!feedbackContext.mounted) {
+        return;
+      }
       showOmniFeedback(
-        context,
-        AppLocalizations.of(context).syncReplayPendingWarning(count),
+        feedbackContext,
+        AppLocalizations.of(feedbackContext).syncReplayPendingWarning(count),
         severity: OmniFeedbackSeverity.warning,
       );
     });
@@ -208,6 +214,29 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
     // 在进入桌面/移动壳层、standaloneRoute 与 authenticated 分支之前用持久
     // GlobalKey 保活 Router，跨登录态与壳层模式切换仅 reparent，绝不销毁重建。
     content = KeyedSubtree(key: _routerSubtreeKey, child: content);
+    // 前台通知提示挂在桌面壳层内部，确保桌面形态下命中 DesktopToastScope
+    // 走新版底部磨砂 Toast，且点击「查看」打开右上角通知抽屉而非移动通知页。
+    final router = ref.read(appRouterProvider);
+    content = NotificationForegroundToast(
+      onOpenNotifications:
+          !mobileForm
+              ? () {
+                final activePath = desktopActiveRoutePath(router);
+                if (desktopShellModeForPath(activePath) !=
+                    DesktopShellMode.chrome) {
+                  if (router.canPop()) {
+                    router.pop();
+                  } else {
+                    router.go(DesktopRoutes.home);
+                  }
+                }
+                ref
+                    .read(desktopShellProvider.notifier)
+                    .setPanel(DesktopPanel.notifications);
+              }
+              : null,
+      child: content,
+    );
     // 桌面形态最小内容宽护栏：桌面浏览器缩窗低于 1024 时固定宽度横向
     // 滚动，不落入各模块与移动壳层并行的窄窗自适配分支；无 hover 指针的
     // 设备例外，让它们直接走模块窄屏布局。
@@ -221,7 +250,6 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
     final authenticated =
         ref.watch(authSessionProvider).asData?.value.isAuthenticated ?? false;
     if (!mobileForm) {
-      final router = ref.read(appRouterProvider);
       final standaloneRoute =
           desktopShellModeForPath(desktopActiveRoutePath(router)) ==
           DesktopShellMode.standalone;
@@ -240,7 +268,6 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
         content = DesktopThemeScope(child: content);
       }
     } else {
-      final router = ref.read(appRouterProvider);
       final standaloneRoute =
           desktopShellModeForPath(desktopActiveRoutePath(router)) ==
           DesktopShellMode.standalone;
@@ -255,13 +282,11 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
       // 供自绘排版取用的「仅系统缩放」口径同样封顶，否则阅读页测量
       // 会与实际渲染字号在超大无障碍档位下分叉。
       systemScaler: ComposedScaler(systemScaler, 1),
-      child: NotificationForegroundToast(
-        child: DeviceFormFactorListener(
-          child: DesktopFormMinWidth(
-            mobileForm: mobileForm,
-            hoverCapable: hoverCapable,
-            child: layered,
-          ),
+      child: DeviceFormFactorListener(
+        child: DesktopFormMinWidth(
+          mobileForm: mobileForm,
+          hoverCapable: hoverCapable,
+          child: layered,
         ),
       ),
     );
@@ -310,6 +335,11 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
       width: MediaQuery.sizeOf(navigatorContext).width,
     );
     if (!mobileForm) {
+      final router = ref.read(appRouterProvider);
+      if (desktopShellModeForPath(desktopActiveRoutePath(router)) !=
+          DesktopShellMode.chrome) {
+        return;
+      }
       ref.read(desktopShellProvider.notifier).toggleCommandPalette();
       return;
     }

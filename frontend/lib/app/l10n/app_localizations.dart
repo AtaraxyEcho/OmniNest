@@ -29507,6 +29507,858 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Double-click any track or start an album to line up upcoming songs here.'**
   String get desktopMusicEmptyQueueHint;
+
+  /// No description provided for @readerPdfNoOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'This PDF has no outline'**
+  String get readerPdfNoOutline;
+
+  /// No description provided for @readerPdfSearching.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching…'**
+  String get readerPdfSearching;
+
+  /// No description provided for @desktopDockFolderOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'FOLDER OVERVIEW'**
+  String get desktopDockFolderOverview;
+
+  /// No description provided for @desktopDockFolderCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'{folders} folders · {files} files'**
+  String desktopDockFolderCounts(int folders, int files);
+
+  /// No description provided for @desktopDockSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Space'**
+  String get desktopDockSpace;
+
+  /// No description provided for @desktopDockPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Path'**
+  String get desktopDockPath;
+
+  /// No description provided for @desktopDockFilesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select any file or folder to inspect preview, metadata, sharing, and version history.'**
+  String get desktopDockFilesHint;
+
+  /// No description provided for @desktopDockLibraryOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'LIBRARY OVERVIEW'**
+  String get desktopDockLibraryOverview;
+
+  /// No description provided for @desktopDockOpenLatestPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Open latest'**
+  String get desktopDockOpenLatestPhoto;
+
+  /// No description provided for @desktopDockLibraryStats.
+  ///
+  /// In en, this message translates to:
+  /// **'LIBRARY STATS'**
+  String get desktopDockLibraryStats;
+
+  /// No description provided for @desktopDockPhotoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get desktopDockPhotoCount;
+
+  /// No description provided for @desktopDockVideoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get desktopDockVideoCount;
+
+  /// No description provided for @desktopDockDateRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Date range'**
+  String get desktopDockDateRange;
+
+  /// No description provided for @desktopDockLoadedSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Loaded size'**
+  String get desktopDockLoadedSize;
+
+  /// No description provided for @desktopDockPhotosHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select photos, click the card info badge, or right-click to inspect EXIF details.'**
+  String get desktopDockPhotosHint;
+
+  /// No description provided for @desktopDockAudioQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio quality'**
+  String get desktopDockAudioQuality;
+
+  /// No description provided for @desktopDockMusicHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Click any track to inspect audio metadata, or double-click to play.'**
+  String get desktopDockMusicHint;
+
+  /// No description provided for @desktopDockMoviesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Click any title to open details, or right-click for quick look.'**
+  String get desktopDockMoviesHint;
+
+  /// No description provided for @desktopDockReaderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Click a book to read, or right-click to inspect reading progress.'**
+  String get desktopDockReaderHint;
+
+  /// No description provided for @desktopDockInspectorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspector'**
+  String get desktopDockInspectorTitle;
+
+  /// No description provided for @desktopDockInspectorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a file, photo, or track to inspect preview, metadata, and quick actions.'**
+  String get desktopDockInspectorHint;
+
+  /// No description provided for @desktopDockContextInspector.
+  ///
+  /// In en, this message translates to:
+  /// **'CONTEXT INSPECTOR'**
+  String get desktopDockContextInspector;
+
+  /// No description provided for @desktopDockQuickJump.
+  ///
+  /// In en, this message translates to:
+  /// **'QUICK JUMP'**
+  String get desktopDockQuickJump;
+
+  /// No description provided for @desktopFilesSharedFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared folders'**
+  String get desktopFilesSharedFolders;
+
+  /// No description provided for @desktopFilesAllShared.
+  ///
+  /// In en, this message translates to:
+  /// **'All shared files'**
+  String get desktopFilesAllShared;
+
+  /// No description provided for @desktopFilesQuickViews.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick views'**
+  String get desktopFilesQuickViews;
+
+  /// No description provided for @desktopFilesRecentlyUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently updated'**
+  String get desktopFilesRecentlyUpdated;
+
+  /// No description provided for @desktopFilesUploadedByMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded by me'**
+  String get desktopFilesUploadedByMe;
+
+  /// No description provided for @desktopFilesCollaboration.
+  ///
+  /// In en, this message translates to:
+  /// **'Collaboration'**
+  String get desktopFilesCollaboration;
+
+  /// No description provided for @desktopFilesManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get desktopFilesManage;
+
+  /// No description provided for @desktopFilesNoSubfolders.
+  ///
+  /// In en, this message translates to:
+  /// **'No subfolders yet'**
+  String get desktopFilesNoSubfolders;
+
+  /// No description provided for @desktopFilesNoMatchingFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching folders'**
+  String get desktopFilesNoMatchingFolders;
+
+  /// No description provided for @desktopFilesFullPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Path'**
+  String get desktopFilesFullPath;
+
+  /// No description provided for @desktopSelectedItemsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items selected'**
+  String desktopSelectedItemsCount(int count);
+
+  /// No description provided for @desktopSelectedTotalSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Total {size}'**
+  String desktopSelectedTotalSize(String size);
+
+  /// No description provided for @desktopSelectionSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'SELECTION SUMMARY'**
+  String get desktopSelectionSummary;
+
+  /// No description provided for @desktopFilesLinkSharingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Link & collaborator sharing'**
+  String get desktopFilesLinkSharingHint;
+
+  /// No description provided for @desktopFilesNoVersionHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'No version history yet'**
+  String get desktopFilesNoVersionHistory;
+
+  /// No description provided for @desktopMusicNoFavoritePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'You do not have permission to manage favorites'**
+  String get desktopMusicNoFavoritePermission;
+
+  /// No description provided for @desktopMusicLocalFavoriteOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only local tracks can be favorited'**
+  String get desktopMusicLocalFavoriteOnly;
+
+  /// No description provided for @desktopMusicBrowseMusic.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse music'**
+  String get desktopMusicBrowseMusic;
+
+  /// No description provided for @desktopMusicCurrentLyric.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get desktopMusicCurrentLyric;
+
+  /// No description provided for @desktopMusicEmptyLyricsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add lyrics to this track and they will scroll in time with the music.'**
+  String get desktopMusicEmptyLyricsHint;
+
+  /// No description provided for @desktopMusicFieldBitrate.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitrate'**
+  String get desktopMusicFieldBitrate;
+
+  /// No description provided for @desktopMusicFieldSampleRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Sample rate'**
+  String get desktopMusicFieldSampleRate;
+
+  /// No description provided for @desktopMusicFieldGenre.
+  ///
+  /// In en, this message translates to:
+  /// **'Genre'**
+  String get desktopMusicFieldGenre;
+
+  /// No description provided for @desktopMusicOpenAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Open album'**
+  String get desktopMusicOpenAlbum;
+
+  /// No description provided for @desktopPhotosExifMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'EXIF METADATA'**
+  String get desktopPhotosExifMetadata;
+
+  /// No description provided for @desktopPhotosCameraModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get desktopPhotosCameraModel;
+
+  /// No description provided for @desktopPhotosLens.
+  ///
+  /// In en, this message translates to:
+  /// **'Lens'**
+  String get desktopPhotosLens;
+
+  /// No description provided for @desktopPhotosResolution.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolution'**
+  String get desktopPhotosResolution;
+
+  /// No description provided for @desktopPhotosDateTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Date taken'**
+  String get desktopPhotosDateTaken;
+
+  /// No description provided for @desktopPhotosPhotosLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get desktopPhotosPhotosLabel;
+
+  /// No description provided for @desktopPhotosVideosLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get desktopPhotosVideosLabel;
+
+  /// No description provided for @desktopPhotosShowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get desktopPhotosShowMore;
+
+  /// No description provided for @desktopBookUnderOneMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'< 1m'**
+  String get desktopBookUnderOneMinute;
+
+  /// No description provided for @desktopBookMinutesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m'**
+  String desktopBookMinutesOnly(int minutes);
+
+  /// No description provided for @desktopBookHoursOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h'**
+  String desktopBookHoursOnly(int hours);
+
+  /// No description provided for @desktopBookHoursMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h {minutes}m'**
+  String desktopBookHoursMinutes(int hours, int minutes);
+
+  /// No description provided for @desktopBookFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get desktopBookFinished;
+
+  /// No description provided for @desktopBookRemainingTime.
+  ///
+  /// In en, this message translates to:
+  /// **'{duration} left'**
+  String desktopBookRemainingTime(String duration);
+
+  /// No description provided for @desktopBookWeeklyTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{duration} read this week'**
+  String desktopBookWeeklyTotal(String duration);
+
+  /// No description provided for @desktopBookMarkedRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as read'**
+  String get desktopBookMarkedRead;
+
+  /// No description provided for @desktopBookMarkedUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as unread'**
+  String get desktopBookMarkedUnread;
+
+  /// No description provided for @desktopBookMarkRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark Read'**
+  String get desktopBookMarkRead;
+
+  /// No description provided for @desktopBookMarkUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark Unread'**
+  String get desktopBookMarkUnread;
+
+  /// No description provided for @desktopPagerSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {from}–{to} of {total}'**
+  String desktopPagerSummary(int from, int to, String total);
+
+  /// No description provided for @desktopPagerFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'First page'**
+  String get desktopPagerFirst;
+
+  /// No description provided for @desktopPagerPrev.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get desktopPagerPrev;
+
+  /// No description provided for @desktopPagerNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get desktopPagerNext;
+
+  /// No description provided for @desktopPagerLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Last page'**
+  String get desktopPagerLast;
+
+  /// No description provided for @desktopPagerRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows'**
+  String get desktopPagerRows;
+
+  /// No description provided for @desktopSubtitleCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 subtitle track} other{{count} subtitle tracks}}'**
+  String desktopSubtitleCount(int count);
+
+  /// No description provided for @desktopSubtitleDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete external subtitle \"{label}\"? This cannot be undone.'**
+  String desktopSubtitleDeleteConfirm(String label);
+
+  /// No description provided for @desktopSubtitleUnknownLang.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get desktopSubtitleUnknownLang;
+
+  /// No description provided for @desktopSubtitleLangZhHans.
+  ///
+  /// In en, this message translates to:
+  /// **'Chinese (Simplified)'**
+  String get desktopSubtitleLangZhHans;
+
+  /// No description provided for @desktopSubtitleLangZhHant.
+  ///
+  /// In en, this message translates to:
+  /// **'Chinese (Traditional)'**
+  String get desktopSubtitleLangZhHant;
+
+  /// No description provided for @desktopColorRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'RECENT'**
+  String get desktopColorRecent;
+
+  /// No description provided for @desktopHomeNewBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get desktopHomeNewBadge;
+
+  /// No description provided for @desktopMusicLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get desktopMusicLoadMore;
+
+  /// No description provided for @desktopMusicQueueEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add tracks from your library to line up what plays next.'**
+  String get desktopMusicQueueEmptyHint;
+
+  /// No description provided for @desktopNpHideTranslation.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide translation'**
+  String get desktopNpHideTranslation;
+
+  /// No description provided for @desktopNpShowTranslation.
+  ///
+  /// In en, this message translates to:
+  /// **'Show translation'**
+  String get desktopNpShowTranslation;
+
+  /// No description provided for @desktopNpTranslationBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'TR'**
+  String get desktopNpTranslationBadge;
+
+  /// No description provided for @desktopPhotosTripDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{rangeText} · {days} days'**
+  String desktopPhotosTripDays(String rangeText, int days);
+
+  /// No description provided for @desktopPhotosShowingCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {shown} of {total}'**
+  String desktopPhotosShowingCount(int shown, int total);
+
+  /// No description provided for @desktopPhotosInspectInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Open details'**
+  String get desktopPhotosInspectInfo;
+
+  /// No description provided for @desktopReaderNoReading.
+  ///
+  /// In en, this message translates to:
+  /// **'No reading'**
+  String get desktopReaderNoReading;
+
+  /// No description provided for @desktopSeriesContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get desktopSeriesContinue;
+
+  /// No description provided for @desktopSeriesWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Watched'**
+  String get desktopSeriesWatched;
+
+  /// No description provided for @desktopSeriesExportEpisodeNfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Export episode NFO'**
+  String get desktopSeriesExportEpisodeNfo;
+
+  /// No description provided for @desktopMediaImportSkippedDuplicates.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped {count} duplicate files'**
+  String desktopMediaImportSkippedDuplicates(int count);
+
+  /// No description provided for @desktopMediaImportSupportedWithHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Supports {types} · {count} unsupported or empty hidden'**
+  String desktopMediaImportSupportedWithHidden(String types, int count);
+
+  /// No description provided for @desktopMediaImportSupportedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Supported formats: {types}'**
+  String desktopMediaImportSupportedOnly(String types);
+
+  /// No description provided for @desktopMediaImportImportableOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Importable only'**
+  String get desktopMediaImportImportableOnly;
+
+  /// No description provided for @desktopMediaImportShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get desktopMediaImportShowAll;
+
+  /// No description provided for @desktopMediaImportScanningDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning dropped files and folders…'**
+  String get desktopMediaImportScanningDropped;
+
+  /// No description provided for @desktopMediaImportDropFilesOrFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop files or folders here'**
+  String get desktopMediaImportDropFilesOrFolders;
+
+  /// No description provided for @desktopMediaImportRecursiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scans subfolders recursively · Formats: {types}'**
+  String desktopMediaImportRecursiveHint(String types);
+
+  /// No description provided for @desktopMediaImportChooseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder'**
+  String get desktopMediaImportChooseFolder;
+
+  /// No description provided for @desktopMediaImportFolderClickToOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'{folderLabel} · Click to open'**
+  String desktopMediaImportFolderClickToOpen(String folderLabel);
+
+  /// No description provided for @desktopMediaImportEmptyFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty file (0 B)'**
+  String get desktopMediaImportEmptyFile;
+
+  /// No description provided for @desktopMediaImportUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported'**
+  String get desktopMediaImportUnsupported;
+
+  /// No description provided for @desktopMediaImportFilteredItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Filtered out {count} unsupported items'**
+  String desktopMediaImportFilteredItems(int count);
+
+  /// No description provided for @desktopMediaImportUnsupportedExt.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported format .{ext}'**
+  String desktopMediaImportUnsupportedExt(String ext);
+
+  /// No description provided for @desktopMediaImportMoreItemsHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more items not shown'**
+  String desktopMediaImportMoreItemsHidden(int count);
+
+  /// No description provided for @desktopNpBgNoteLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses a wallpaper from your library. Videos, GIFs and live aurora keep moving without changing your desktop wallpaper.'**
+  String get desktopNpBgNoteLibrary;
+
+  /// No description provided for @desktopNpBgNoteDynamic.
+  ///
+  /// In en, this message translates to:
+  /// **'Dynamic wallpaper is on: colours flow with the music and follow the playing state.'**
+  String get desktopNpBgNoteDynamic;
+
+  /// No description provided for @desktopNpBgNoteStatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Static background. Pick Aurora or Spectrum pulse for a dynamic wallpaper.'**
+  String get desktopNpBgNoteStatic;
+
+  /// No description provided for @desktopNpFollowCoverColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow cover colour'**
+  String get desktopNpFollowCoverColor;
+
+  /// No description provided for @desktopNpTopColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Top colour'**
+  String get desktopNpTopColor;
+
+  /// No description provided for @desktopNpBottomColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom colour'**
+  String get desktopNpBottomColor;
+
+  /// No description provided for @desktopNpGradientDirection.
+  ///
+  /// In en, this message translates to:
+  /// **'Direction'**
+  String get desktopNpGradientDirection;
+
+  /// No description provided for @desktopNpDirectionTopToBottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Top to bottom'**
+  String get desktopNpDirectionTopToBottom;
+
+  /// No description provided for @desktopNpDirectionBottomToTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom to top'**
+  String get desktopNpDirectionBottomToTop;
+
+  /// No description provided for @desktopNpDirectionDiagonal.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagonal'**
+  String get desktopNpDirectionDiagonal;
+
+  /// No description provided for @desktopNpWholeLineSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'One solid or gradient'**
+  String get desktopNpWholeLineSubtitle;
+
+  /// No description provided for @desktopNpHalvesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Two independent halves'**
+  String get desktopNpHalvesSubtitle;
+
+  /// No description provided for @desktopNpUpperHalf.
+  ///
+  /// In en, this message translates to:
+  /// **'Upper half'**
+  String get desktopNpUpperHalf;
+
+  /// No description provided for @desktopNpLowerHalf.
+  ///
+  /// In en, this message translates to:
+  /// **'Lower half'**
+  String get desktopNpLowerHalf;
+
+  /// No description provided for @desktopNpWholeLyric.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole lyric'**
+  String get desktopNpWholeLyric;
+
+  /// No description provided for @desktopNpSolid.
+  ///
+  /// In en, this message translates to:
+  /// **'Solid'**
+  String get desktopNpSolid;
+
+  /// No description provided for @desktopNpStartColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Start colour'**
+  String get desktopNpStartColor;
+
+  /// No description provided for @desktopNpColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Colour'**
+  String get desktopNpColor;
+
+  /// No description provided for @desktopNpEndColor.
+  ///
+  /// In en, this message translates to:
+  /// **'End colour'**
+  String get desktopNpEndColor;
+
+  /// No description provided for @desktopNpSizeSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Small'**
+  String get desktopNpSizeSmall;
+
+  /// No description provided for @desktopNpSizeMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get desktopNpSizeMedium;
+
+  /// No description provided for @desktopNpSizeLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large'**
+  String get desktopNpSizeLarge;
+
+  /// No description provided for @desktopNpCurrentLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Current line'**
+  String get desktopNpCurrentLine;
+
+  /// No description provided for @desktopNpOtherLines.
+  ///
+  /// In en, this message translates to:
+  /// **'Other lines'**
+  String get desktopNpOtherLines;
+
+  /// No description provided for @desktopNpOtherLinesOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Other lines opacity'**
+  String get desktopNpOtherLinesOpacity;
+
+  /// No description provided for @desktopNpTopBottomFade.
+  ///
+  /// In en, this message translates to:
+  /// **'Top and bottom fade'**
+  String get desktopNpTopBottomFade;
+
+  /// No description provided for @desktopNpPreviewLine1.
+  ///
+  /// In en, this message translates to:
+  /// **'Held in the glow of the morning'**
+  String get desktopNpPreviewLine1;
+
+  /// No description provided for @desktopNpPreviewLine2.
+  ///
+  /// In en, this message translates to:
+  /// **'Breathing slowly into the quiet'**
+  String get desktopNpPreviewLine2;
+
+  /// No description provided for @desktopNpPreviewLine3.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing left to carry'**
+  String get desktopNpPreviewLine3;
+
+  /// No description provided for @desktopGlobeClickZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Click to zoom in'**
+  String get desktopGlobeClickZoomIn;
+
+  /// No description provided for @desktopGlobeControlsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to rotate · Pinch, Ctrl + scroll or double-click to zoom · ← → switch'**
+  String get desktopGlobeControlsHint;
+
+  /// No description provided for @desktopGlobePaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get desktopGlobePaused;
+
+  /// No description provided for @desktopGlobeStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get desktopGlobeStop;
+
+  /// No description provided for @desktopGlobeZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get desktopGlobeZoomOut;
+
+  /// No description provided for @desktopGlobeResetZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to 1.0× and center'**
+  String get desktopGlobeResetZoom;
+
+  /// No description provided for @desktopGlobeZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get desktopGlobeZoomIn;
 }
 
 class _AppLocalizationsDelegate

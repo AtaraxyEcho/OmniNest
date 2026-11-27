@@ -281,10 +281,13 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
     required Set<String> seededTrackIds,
     bool shuffle = false,
   }) async {
-    final controller = ref.read(musicCenterControllerProvider.notifier);
+    // 使用容器级引用继续流式追加：切到「正在播放」或其它页面后不会中途断流。
+    final container = ProviderScope.containerOf(context, listen: false);
+    final controller = container.read(musicCenterControllerProvider.notifier);
     final knownIds = <String>{...seededTrackIds};
-    while (mounted) {
-      final current = ref.read(musicCenterControllerProvider).asData?.value;
+    while (true) {
+      final current =
+          container.read(musicCenterControllerProvider).asData?.value;
       final playlist = current?.selectedPlaylist;
       if (current == null || playlist == null || playlist.id != playlistId) {
         return;
@@ -295,8 +298,8 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
       }
       final beforeCount = current.selectedPlaylistTracks.length;
       await controller.loadMorePlaylistTracks();
-      if (!mounted) return;
-      final latest = ref.read(musicCenterControllerProvider).asData?.value;
+      final latest =
+          container.read(musicCenterControllerProvider).asData?.value;
       if (latest == null ||
           latest.selectedPlaylist?.id != playlistId ||
           latest.selectedPlaylistTracks.length <= beforeCount) {
@@ -317,10 +320,12 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
     required Set<String> seededTrackIds,
     required String startTrackId,
   }) async {
-    final controller = ref.read(musicCenterControllerProvider.notifier);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final controller = container.read(musicCenterControllerProvider.notifier);
     final knownIds = <String>{...seededTrackIds};
-    while (mounted) {
-      final current = ref.read(musicCenterControllerProvider).asData?.value;
+    while (true) {
+      final current =
+          container.read(musicCenterControllerProvider).asData?.value;
       if (current == null ||
           !current.hasMoreTracks ||
           !current.playbackItems.any(
@@ -330,8 +335,8 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
       }
       final beforeCount = current.tracks.length;
       await controller.loadMoreTracks();
-      if (!mounted) return;
-      final latest = ref.read(musicCenterControllerProvider).asData?.value;
+      final latest =
+          container.read(musicCenterControllerProvider).asData?.value;
       if (latest == null || latest.tracks.length <= beforeCount) {
         return;
       }
@@ -544,10 +549,30 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                 .read(musicCenterControllerProvider.notifier)
                 .loadMoreArtistTracks(),
           );
+        } else if (selectedAlbum != null &&
+            notification.metrics.extentAfter < 320 &&
+            state?.detailPaging.hasMore == true &&
+            state?.detailPaging.loadingMore != true) {
+          unawaited(
+            ref
+                .read(musicCenterControllerProvider.notifier)
+                .loadMoreAlbumTracks(),
+          );
+        } else if (selectedAlbum == null &&
+            selectedArtist == null &&
+            selectedPlaylist == null &&
+            _tab == DesktopMusicTab.tracks &&
+            notification.metrics.extentAfter < 320 &&
+            state?.hasMoreTracks == true &&
+            state?.tracksLoadingMore != true) {
+          unawaited(
+            ref.read(musicCenterControllerProvider.notifier).loadMoreTracks(),
+          );
         }
         return false;
       },
       child: DesktopSliverPage(
+        scrollStorageKey: const PageStorageKey<String>('desktop-music-scroll'),
         topPadding: DesktopMetrics.pageTopPaddingCompact,
         slivers: [
           if (selectedArtist != null)
@@ -575,7 +600,7 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
               child: _AlbumDetail(
                 album: selectedAlbum,
                 tracks: albumTracks,
-                currentId: state?.currentItem?.playableKey,
+                currentId: state?.currentItem?.track.id,
                 playing: state?.isPlaying ?? false,
                 onBack:
                     () =>
@@ -664,7 +689,7 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                   onSeeAlbums:
                       () => setState(() => _tab = DesktopMusicTab.albums),
                   onOpenAlbum: (album) => _openAlbum(album).ignore(),
-                  onPlayPlaylist: _openPlaylist,
+                  onPlayPlaylist: _playPlaylistDirect,
                   onPlayOnlinePlaylist:
                       (playlist) => _playOnlinePlaylist(playlist).ignore(),
                   onPlayOnlineTracks: _playOnlineTracks,

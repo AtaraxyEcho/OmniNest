@@ -129,7 +129,6 @@ extension _DesktopMediaImportDialogUI on _DesktopMediaImportDialogState {
             : l10n.desktopMediaImportNoCompatibleFiles,
       );
     }
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 340),
       child: Scrollbar(
@@ -172,10 +171,9 @@ extension _DesktopMediaImportDialogUI on _DesktopMediaImportDialogState {
             if (node.isFolder) {
               return _candidateRow(
                 name: node.name,
-                detail:
-                    isZh
-                        ? '${l10n.filesFolder} · 单击进入'
-                        : '${l10n.filesFolder} · Click to open',
+                detail: l10n.desktopMediaImportFolderClickToOpen(
+                  l10n.filesFolder,
+                ),
                 selected: false,
                 isFolder: true,
                 icon: DesktopIcons.folder,
@@ -188,8 +186,8 @@ extension _DesktopMediaImportDialogUI on _DesktopMediaImportDialogState {
             if (!importable) {
               final reasonText =
                   node.sizeBytes == 0
-                      ? (isZh ? '空文件 (0 B)' : 'Empty file (0 B)')
-                      : (isZh ? '不支持的格式' : 'Unsupported');
+                      ? l10n.desktopMediaImportEmptyFile
+                      : l10n.desktopMediaImportUnsupported;
               return _candidateRow(
                 name: node.name,
                 detail:
@@ -515,7 +513,7 @@ extension _DesktopMediaImportDialogUI on _DesktopMediaImportDialogState {
 
   Widget _rejectedReportCard(DesktopSkin skin) {
     if (_rejectedItems.isEmpty) return const SizedBox.shrink();
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     final preview = _rejectedItems.take(6).toList(growable: false);
     final overflow = _rejectedItems.length - preview.length;
     return Padding(
@@ -536,9 +534,7 @@ extension _DesktopMediaImportDialogUI on _DesktopMediaImportDialogState {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    isZh
-                        ? '已过滤 ${_rejectedItems.length} 个未添加项目'
-                        : 'Filtered out ${_rejectedItems.length} unsupported items',
+                    l10n.desktopMediaImportFilteredItems(_rejectedItems.length),
                     style: DesktopType.denseStrong(skin.bad),
                   ),
                 ),
@@ -573,10 +569,10 @@ extension _DesktopMediaImportDialogUI on _DesktopMediaImportDialogState {
                     const SizedBox(width: 12),
                     Text(
                       item.reason == ImportRejectReason.emptyFile
-                          ? (isZh ? '空文件 (0 B)' : 'Empty file (0 B)')
-                          : (isZh
-                              ? '不支持的格式 .${item.extension.isEmpty ? '?' : item.extension}'
-                              : 'Unsupported format .${item.extension.isEmpty ? '?' : item.extension}'),
+                          ? l10n.desktopMediaImportEmptyFile
+                          : l10n.desktopMediaImportUnsupportedExt(
+                            item.extension.isEmpty ? '?' : item.extension,
+                          ),
                       style: DesktopType.caption(skin.bad),
                     ),
                   ],
@@ -586,7 +582,7 @@ extension _DesktopMediaImportDialogUI on _DesktopMediaImportDialogState {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  isZh ? '另有 $overflow 项未显示' : '$overflow more items not shown',
+                  l10n.desktopMediaImportMoreItemsHidden(overflow),
                   style: DesktopType.caption(skin.text3),
                 ),
               ),

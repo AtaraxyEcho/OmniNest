@@ -16,7 +16,10 @@ enum _WindowControlGlyph { minimize, maximize, restore, close }
 ///
 /// 标题栏与登录/首启/启动页共用同一份，避免前置页另写一套尺寸与配色。
 class DesktopWindowControls extends ConsumerWidget {
-  const DesktopWindowControls({super.key});
+  const DesktopWindowControls({this.height, super.key});
+
+  /// 可选高度覆盖（例如窄窗标题栏 55px），未传时沿用默认标题栏高度。
+  final double? height;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,7 +48,7 @@ class DesktopWindowControls extends ConsumerWidget {
                 label: label,
                 child: Container(
                   width: 46,
-                  height: DesktopMetrics.titleBarHeight,
+                  height: height ?? DesktopMetrics.titleBarHeight,
                   color:
                       hovered
                           ? (danger ? const Color(0xFFC4423B) : skin.raise2)
@@ -240,6 +243,28 @@ class DesktopWindowChrome extends ConsumerWidget {
   }
 }
 
+/// 仅在非全屏 Windows/Linux 桌面端展示窗口三键（用于「正在播放」等长驻沉浸页）。
+class DesktopImmersiveWindowControls extends ConsumerWidget {
+  const DesktopImmersiveWindowControls({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!isDesktopPlatform || defaultTargetPlatform == TargetPlatform.macOS) {
+      return const SizedBox.shrink();
+    }
+    final isFullscreen = ref.watch(
+      windowChromeControllerProvider.select((state) => state.isFullscreen),
+    );
+    if (isFullscreen) {
+      return const SizedBox.shrink();
+    }
+    return const Align(
+      alignment: Alignment.topRight,
+      child: DesktopWindowControls(),
+    );
+  }
+}
+
 /// 沉浸页顶栏空白处通用窗口拖拽区：拖动移动窗口，双击切换最大化，
 /// 默认使用 `HitTestBehavior.translucent` 不阻塞子按钮单击；当作为独立底层铺满空隙时
 /// 可显式传 `HitTestBehavior.opaque` 阻止双击穿透到下层缩放画布。
@@ -256,6 +281,10 @@ class DesktopWindowDragRegion extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!isDesktopPlatform) return child;
+    final isFullscreen = ref.watch(
+      windowChromeControllerProvider.select((state) => state.isFullscreen),
+    );
+    if (isFullscreen) return child;
     final chrome = ref.read(windowChromeControllerProvider.notifier);
     return GestureDetector(
       behavior: behavior,
@@ -263,5 +292,23 @@ class DesktopWindowDragRegion extends ConsumerWidget {
       onDoubleTap: () => chrome.toggleMaximize(),
       child: child,
     );
+  }
+}
+
+/// macOS 非全屏无边框窗口左上角交通灯避让占位，避免返回键与系统三键重叠。
+class DesktopMacOsTrafficLightGap extends ConsumerWidget {
+  const DesktopMacOsTrafficLightGap({this.width = 64, super.key});
+
+  final double width;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!isDesktopPlatform || defaultTargetPlatform != TargetPlatform.macOS) {
+      return const SizedBox.shrink();
+    }
+    final isFullscreen = ref.watch(
+      windowChromeControllerProvider.select((state) => state.isFullscreen),
+    );
+    return isFullscreen ? const SizedBox.shrink() : SizedBox(width: width);
   }
 }

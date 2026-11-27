@@ -7803,5 +7803,315 @@
   "desktopMusicEmptyPlaylists": "No playlists yet",
   "desktopMusicEmptyPlaylistsHint": "Create a playlist to collect your favorite tracks in one place.",
   "desktopMusicEmptyQueue": "Up next is empty",
-  "desktopMusicEmptyQueueHint": "Double-click any track or start an album to line up upcoming songs here."
+  "desktopMusicEmptyQueueHint": "Double-click any track or start an album to line up upcoming songs here.",
+  "readerPdfNoOutline": "This PDF has no outline",
+  "readerPdfSearching": "Searching…",
+  "desktopDockFolderOverview": "FOLDER OVERVIEW",
+  "desktopDockFolderCounts": "{folders} folders · {files} files",
+  "@desktopDockFolderCounts": {
+    "placeholders": {
+      "folders": {
+        "type": "int"
+      },
+      "files": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopDockSpace": "Space",
+  "desktopDockPath": "Path",
+  "desktopDockFilesHint": "Select any file or folder to inspect preview, metadata, sharing, and version history.",
+  "desktopDockLibraryOverview": "LIBRARY OVERVIEW",
+  "desktopDockOpenLatestPhoto": "Open latest",
+  "desktopDockLibraryStats": "LIBRARY STATS",
+  "desktopDockPhotoCount": "Photos",
+  "desktopDockVideoCount": "Videos",
+  "desktopDockDateRange": "Date range",
+  "desktopDockLoadedSize": "Loaded size",
+  "desktopDockPhotosHint": "Select photos, click the card info badge, or right-click to inspect EXIF details.",
+  "desktopDockAudioQuality": "Audio quality",
+  "desktopDockMusicHint": "Click any track to inspect audio metadata, or double-click to play.",
+  "desktopDockMoviesHint": "Click any title to open details, or right-click for quick look.",
+  "desktopDockReaderHint": "Click a book to read, or right-click to inspect reading progress.",
+  "desktopDockInspectorTitle": "Inspector",
+  "desktopDockInspectorHint": "Select a file, photo, or track to inspect preview, metadata, and quick actions.",
+  "desktopDockContextInspector": "CONTEXT INSPECTOR",
+  "desktopDockQuickJump": "QUICK JUMP",
+  "desktopFilesSharedFolders": "Shared folders",
+  "desktopFilesAllShared": "All shared files",
+  "desktopFilesQuickViews": "Quick views",
+  "desktopFilesRecentlyUpdated": "Recently updated",
+  "desktopFilesUploadedByMe": "Uploaded by me",
+  "desktopFilesCollaboration": "Collaboration",
+  "desktopFilesManage": "Manage",
+  "desktopFilesNoSubfolders": "No subfolders yet",
+  "desktopFilesNoMatchingFolders": "No matching folders",
+  "desktopFilesFullPath": "Path",
+  "desktopSelectedItemsCount": "{count} items selected",
+  "@desktopSelectedItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopSelectedTotalSize": "Total {size}",
+  "@desktopSelectedTotalSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopSelectionSummary": "SELECTION SUMMARY",
+  "desktopFilesLinkSharingHint": "Link & collaborator sharing",
+  "desktopFilesNoVersionHistory": "No version history yet",
+  "desktopMusicNoFavoritePermission": "You do not have permission to manage favorites",
+  "desktopMusicLocalFavoriteOnly": "Only local tracks can be favorited",
+  "desktopMusicBrowseMusic": "Browse music",
+  "desktopMusicCurrentLyric": "Current",
+  "desktopMusicEmptyLyricsHint": "Add lyrics to this track and they will scroll in time with the music.",
+  "desktopMusicFieldBitrate": "Bitrate",
+  "desktopMusicFieldSampleRate": "Sample rate",
+  "desktopMusicFieldGenre": "Genre",
+  "desktopMusicOpenAlbum": "Open album",
+  "desktopPhotosExifMetadata": "EXIF METADATA",
+  "desktopPhotosCameraModel": "Camera",
+  "desktopPhotosLens": "Lens",
+  "desktopPhotosResolution": "Resolution",
+  "desktopPhotosDateTaken": "Date taken",
+  "desktopPhotosPhotosLabel": "Photos",
+  "desktopPhotosVideosLabel": "Videos",
+  "desktopPhotosShowMore": "Show more",
+  "desktopBookUnderOneMinute": "< 1m",
+  "desktopBookMinutesOnly": "{minutes}m",
+  "@desktopBookMinutesOnly": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookHoursOnly": "{hours}h",
+  "@desktopBookHoursOnly": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookHoursMinutes": "{hours}h {minutes}m",
+  "@desktopBookHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookFinished": "Finished",
+  "desktopBookRemainingTime": "{duration} left",
+  "@desktopBookRemainingTime": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopBookWeeklyTotal": "{duration} read this week",
+  "@desktopBookWeeklyTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopBookMarkedRead": "Marked as read",
+  "desktopBookMarkedUnread": "Marked as unread",
+  "desktopBookMarkRead": "Mark Read",
+  "desktopBookMarkUnread": "Mark Unread",
+  "desktopPagerSummary": "Showing {from}–{to} of {total}",
+  "@desktopPagerSummary": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopPagerFirst": "First page",
+  "desktopPagerPrev": "Previous page",
+  "desktopPagerNext": "Next page",
+  "desktopPagerLast": "Last page",
+  "desktopPagerRows": "Rows",
+  "desktopSubtitleCount": "{count, plural, =1{1 subtitle track} other{{count} subtitle tracks}}",
+  "@desktopSubtitleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopSubtitleDeleteConfirm": "Delete external subtitle \"{label}\"? This cannot be undone.",
+  "@desktopSubtitleDeleteConfirm": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopSubtitleUnknownLang": "Unknown",
+  "desktopSubtitleLangZhHans": "Chinese (Simplified)",
+  "desktopSubtitleLangZhHant": "Chinese (Traditional)",
+  "desktopColorRecent": "RECENT",
+  "desktopHomeNewBadge": "New",
+  "desktopMusicLoadMore": "Load more",
+  "desktopMusicQueueEmptyHint": "Add tracks from your library to line up what plays next.",
+  "desktopNpHideTranslation": "Hide translation",
+  "desktopNpShowTranslation": "Show translation",
+  "desktopNpTranslationBadge": "TR",
+  "desktopPhotosTripDays": "{rangeText} · {days} days",
+  "@desktopPhotosTripDays": {
+    "placeholders": {
+      "rangeText": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopPhotosShowingCount": "Showing {shown} of {total}",
+  "@desktopPhotosShowingCount": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopPhotosInspectInfo": "Open details",
+  "desktopReaderNoReading": "No reading",
+  "desktopSeriesContinue": "Continue",
+  "desktopSeriesWatched": "Watched",
+  "desktopSeriesExportEpisodeNfo": "Export episode NFO",
+  "desktopMediaImportSkippedDuplicates": "Skipped {count} duplicate files",
+  "@desktopMediaImportSkippedDuplicates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMediaImportSupportedWithHidden": "Supports {types} · {count} unsupported or empty hidden",
+  "@desktopMediaImportSupportedWithHidden": {
+    "placeholders": {
+      "types": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMediaImportSupportedOnly": "Supported formats: {types}",
+  "@desktopMediaImportSupportedOnly": {
+    "placeholders": {
+      "types": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMediaImportImportableOnly": "Importable only",
+  "desktopMediaImportShowAll": "Show all",
+  "desktopMediaImportScanningDropped": "Scanning dropped files and folders…",
+  "desktopMediaImportDropFilesOrFolders": "Drop files or folders here",
+  "desktopMediaImportRecursiveHint": "Scans subfolders recursively · Formats: {types}",
+  "@desktopMediaImportRecursiveHint": {
+    "placeholders": {
+      "types": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMediaImportChooseFolder": "Choose folder",
+  "desktopMediaImportFolderClickToOpen": "{folderLabel} · Click to open",
+  "@desktopMediaImportFolderClickToOpen": {
+    "placeholders": {
+      "folderLabel": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMediaImportEmptyFile": "Empty file (0 B)",
+  "desktopMediaImportUnsupported": "Unsupported",
+  "desktopMediaImportFilteredItems": "Filtered out {count} unsupported items",
+  "@desktopMediaImportFilteredItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMediaImportUnsupportedExt": "Unsupported format .{ext}",
+  "@desktopMediaImportUnsupportedExt": {
+    "placeholders": {
+      "ext": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMediaImportMoreItemsHidden": "{count} more items not shown",
+  "@desktopMediaImportMoreItemsHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopNpBgNoteLibrary": "Uses a wallpaper from your library. Videos, GIFs and live aurora keep moving without changing your desktop wallpaper.",
+  "desktopNpBgNoteDynamic": "Dynamic wallpaper is on: colours flow with the music and follow the playing state.",
+  "desktopNpBgNoteStatic": "Static background. Pick Aurora or Spectrum pulse for a dynamic wallpaper.",
+  "desktopNpFollowCoverColor": "Follow cover colour",
+  "desktopNpTopColor": "Top colour",
+  "desktopNpBottomColor": "Bottom colour",
+  "desktopNpGradientDirection": "Direction",
+  "desktopNpDirectionTopToBottom": "Top to bottom",
+  "desktopNpDirectionBottomToTop": "Bottom to top",
+  "desktopNpDirectionDiagonal": "Diagonal",
+  "desktopNpWholeLineSubtitle": "One solid or gradient",
+  "desktopNpHalvesSubtitle": "Two independent halves",
+  "desktopNpUpperHalf": "Upper half",
+  "desktopNpLowerHalf": "Lower half",
+  "desktopNpWholeLyric": "Whole lyric",
+  "desktopNpSolid": "Solid",
+  "desktopNpStartColor": "Start colour",
+  "desktopNpColor": "Colour",
+  "desktopNpEndColor": "End colour",
+  "desktopNpSizeSmall": "Small",
+  "desktopNpSizeMedium": "Medium",
+  "desktopNpSizeLarge": "Large",
+  "desktopNpCurrentLine": "Current line",
+  "desktopNpOtherLines": "Other lines",
+  "desktopNpOtherLinesOpacity": "Other lines opacity",
+  "desktopNpTopBottomFade": "Top and bottom fade",
+  "desktopNpPreviewLine1": "Held in the glow of the morning",
+  "desktopNpPreviewLine2": "Breathing slowly into the quiet",
+  "desktopNpPreviewLine3": "Nothing left to carry",
+  "desktopGlobeClickZoomIn": "Click to zoom in",
+  "desktopGlobeControlsHint": "Drag to rotate · Pinch, Ctrl + scroll or double-click to zoom · ← → switch",
+  "desktopGlobePaused": "Paused",
+  "desktopGlobeStop": "Stop",
+  "desktopGlobeZoomOut": "Zoom out",
+  "desktopGlobeResetZoom": "Reset to 1.0× and center",
+  "desktopGlobeZoomIn": "Zoom in"
 }

@@ -79,6 +79,7 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
               Container(
                 width: 64,
                 height: 64,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
@@ -89,13 +90,6 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
                       Color.lerp(skin.accent, skin.bg, 0.35)!,
                     ],
                   ),
-                  image:
-                      widget.avatarUrl == null || widget.avatarUrl!.isEmpty
-                          ? null
-                          : DecorationImage(
-                            image: NetworkImage(widget.avatarUrl!),
-                            fit: BoxFit.cover,
-                          ),
                 ),
                 alignment: Alignment.center,
                 child:
@@ -106,7 +100,20 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
                               : name.characters.first.toUpperCase(),
                           style: DesktopType.displaySm(skin.accentInk),
                         )
-                        : null,
+                        : Image.network(
+                          widget.avatarUrl!,
+                          fit: BoxFit.cover,
+                          width: 64,
+                          height: 64,
+                          cacheWidth: 160,
+                          errorBuilder:
+                              (context, error, stack) => Text(
+                                name.isEmpty
+                                    ? '·'
+                                    : name.characters.first.toUpperCase(),
+                                style: DesktopType.displaySm(skin.accentInk),
+                              ),
+                        ),
               ),
               const SizedBox(width: 18),
               Expanded(

@@ -8,15 +8,10 @@ class _AlbumCard extends ConsumerWidget {
 
   Future<void> _playAlbum(BuildContext context, WidgetRef ref) async {
     final controller = ref.read(musicCenterControllerProvider.notifier);
-    final state = ref.read(musicCenterControllerProvider).asData?.value;
-    final matched =
-        state?.tracks
-            .where((track) => track.albumTitle == album.title)
-            .toList(growable: false) ??
-        const <MusicTrack>[];
-    if (matched.isNotEmpty) {
+    final tracks = await controller.fetchAlbumTracks(album);
+    if (tracks.isNotEmpty) {
       await controller.playItems(
-        matched.map(MusicPlayableItem.local).toList(growable: false),
+        tracks.map(MusicPlayableItem.local).toList(growable: false),
         source: MusicQueueSource(
           kind: MusicQueueSourceKind.album,
           id: album.id,
@@ -28,18 +23,14 @@ class _AlbumCard extends ConsumerWidget {
     onTap();
   }
 
-  void _enqueueAlbum(BuildContext context, WidgetRef ref) {
+  Future<void> _enqueueAlbum(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
     final controller = ref.read(musicCenterControllerProvider.notifier);
-    final state = ref.read(musicCenterControllerProvider).asData?.value;
-    final matched =
-        state?.tracks
-            .where((track) => track.albumTitle == album.title)
-            .toList(growable: false) ??
-        const <MusicTrack>[];
-    if (matched.isNotEmpty) {
+    final tracks = await controller.fetchAlbumTracks(album);
+    if (!context.mounted) return;
+    if (tracks.isNotEmpty) {
       controller.enqueueItems(
-        matched.map(MusicPlayableItem.local),
+        tracks.map(MusicPlayableItem.local),
         playNext: false,
       );
       showDesktopToast(context, l10n.musicAddToQueue, icon: DesktopIcons.queue);
@@ -59,7 +50,7 @@ class _AlbumCard extends ConsumerWidget {
       DesktopMenuItem(
         label: l10n.musicAddToQueue,
         icon: DesktopIcons.queue,
-        onPressed: () => _enqueueAlbum(context, ref),
+        onPressed: () => unawaited(_enqueueAlbum(context, ref)),
       ),
       const DesktopMenuItem.separator(),
       DesktopMenuItem(
@@ -602,10 +593,7 @@ class _TracksViewState extends State<_TracksView> {
             padding: const EdgeInsets.only(top: 14),
             child: Center(
               child: DesktopButton(
-                label:
-                    Localizations.localeOf(context).languageCode == 'zh'
-                        ? '加载更多'
-                        : 'Load more',
+                label: l10n.desktopMusicLoadMore,
                 variant: DesktopButtonVariant.soft,
                 busy: widget.loadingMoreOnline,
                 onPressed:

@@ -47,6 +47,7 @@ class _StorageDistribution extends ConsumerStatefulWidget {
 class _StorageDistributionState extends ConsumerState<_StorageDistribution> {
   bool _scanningDuplicates = false;
   int? _hoveredSegmentIndex;
+  FileDuplicateSummary? _duplicateSummary;
 
   static Color _color(String category) {
     return switch (category.toUpperCase()) {
@@ -65,6 +66,9 @@ class _StorageDistributionState extends ConsumerState<_StorageDistribution> {
       'VIDEO' => l10n.desktopStorageVideo,
       'IMAGE' => l10n.desktopStoragePhotos,
       'AUDIO' => l10n.desktopStorageMusic,
+      'NOVEL' => l10n.filesCategoryNovel,
+      'COMIC' => l10n.filesCategoryComic,
+      'ARCHIVE' => l10n.filesCategoryArchive,
       _ => l10n.desktopStorageDocuments,
     };
   }
@@ -87,10 +91,14 @@ class _StorageDistributionState extends ConsumerState<_StorageDistribution> {
       'DOCUMENT': 0,
     };
     for (final item in stats.typeDistribution) {
-      final category = switch (item.category.toUpperCase()) {
-        'VIDEO' => 'VIDEO',
-        'IMAGE' => 'IMAGE',
-        'AUDIO' => 'AUDIO',
+      final upper = item.category.toUpperCase();
+      final category = switch (upper) {
+        'VIDEO' ||
+        'IMAGE' ||
+        'AUDIO' ||
+        'NOVEL' ||
+        'COMIC' ||
+        'ARCHIVE' => upper,
         _ => 'DOCUMENT',
       };
       categoryBytes.update(
@@ -264,6 +272,43 @@ class _StorageDistributionState extends ConsumerState<_StorageDistribution> {
             onPressed: _scanningDuplicates ? null : _scanDuplicates,
           ),
         ),
+        if (_duplicateSummary != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: skin.raise,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: skin.line),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _duplicateSummary!.duplicateGroupCount == 0
+                        ? (_duplicateSummary!.filesWithoutVerifiedHash == 0
+                            ? l10n.desktopStorageDuplicateScanNone
+                            : l10n.desktopStorageDuplicateScanNonePartial)
+                        : l10n.desktopStorageDuplicateScanFound(
+                          formatFileSize(_duplicateSummary!.reclaimableBytes),
+                        ),
+                    style: DesktopType.dense(skin.text2),
+                  ),
+                ),
+                if (_duplicateSummary!.duplicateGroupCount > 0) ...[
+                  const SizedBox(width: 10),
+                  DesktopButton(
+                    label: l10n.desktopNavFiles,
+                    icon: DesktopIcons.folder,
+                    variant: DesktopButtonVariant.ghost,
+                    onPressed:
+                        () => desktopGo(context, DesktopRoutes.filesStorage),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -274,6 +319,7 @@ class _StorageDistributionState extends ConsumerState<_StorageDistribution> {
     try {
       final summary = await ref.read(fileRepositoryProvider).scanDuplicates();
       if (!mounted) return;
+      setState(() => _duplicateSummary = summary);
       if (summary.duplicateGroupCount == 0) {
         showDesktopToast(
           context,

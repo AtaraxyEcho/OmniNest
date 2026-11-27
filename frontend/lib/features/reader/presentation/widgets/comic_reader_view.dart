@@ -146,6 +146,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
   ComicAnchor _anchor = const ComicAnchor(pageId: '', pageIndex: 0);
 
   bool _showControls = true;
+  bool _hoveringControls = false;
   late ComicReadingMode _readingMode;
   late ComicReaderDisplaySettings _displaySettings;
   ReaderViewSettings _settings = ReaderViewSettings();
@@ -921,17 +922,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
               visibleEndPageIndex: visibleEndPageIndex,
               resolvePreviewPageRange:
                   _isPagedMode && useSpread && slots.isNotEmpty
-                      ? (previewPageIndex) {
-                        final slotIdx = _slotIndexForPage(
-                          slots,
-                          previewPageIndex,
-                        );
-                        final slot = slots[slotIdx];
-                        return (
-                          start: slot.startPageIndex,
-                          end: slot.endPageIndex,
-                        );
-                      }
+                      ? (idx) => _resolveSpreadPreviewRange(slots, idx)
                       : null,
               zoomScale: _isPagedMode ? _currentZoomScale : 1.0,
               onResetZoom: _imageZoomed ? _resetCurrentSlotZoom : null,
@@ -944,6 +935,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
               onSeek: _jumpToPage,
               onShowContents: () => _togglePanel(ReaderPanelType.contents),
               onSwitchReadingMode: supportsPageMode ? _switchReadingMode : null,
+              onHoverChanged: _setControlsHovered,
             ),
             ComicPageIndicator(
               visible: !topBarVisible,
@@ -1002,6 +994,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
               onRotatePage: _totalPages > 0 ? _rotateCurrentPage : null,
               onSelectReadingMode: supportsPageMode ? _selectReadingMode : null,
               onSwitchReadingMode: supportsPageMode ? _switchReadingMode : null,
+              onHoverChanged: _setControlsHovered,
             ),
           ],
         ),

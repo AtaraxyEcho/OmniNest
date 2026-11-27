@@ -18,7 +18,6 @@ class _GlobeControlBar extends StatefulWidget {
     required this.onZoomOut,
     required this.onResetZoom,
     required this.onZoomIn,
-    required this.isZh,
   });
 
   final bool heroTheme;
@@ -35,7 +34,6 @@ class _GlobeControlBar extends StatefulWidget {
   final VoidCallback onZoomOut;
   final VoidCallback onResetZoom;
   final VoidCallback onZoomIn;
-  final bool isZh;
 
   @override
   State<_GlobeControlBar> createState() => _GlobeControlBarState();
@@ -46,6 +44,7 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final isDark = skin.isDark;
     final fg =
@@ -63,10 +62,7 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
             ? (isDark ? Colors.white.withValues(alpha: 0.12) : skin.line)
             : skin.line2;
 
-    final hintText =
-        widget.isZh
-            ? '拖拽旋转 · 双击或 Ctrl + 滚轮缩放 · ← → 切换地点'
-            : 'Drag to rotate · Pinch, Ctrl + scroll or double-click to zoom · ← → switch';
+    final hintText = l10n.desktopGlobeControlsHint;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _barHovered = true),
@@ -141,9 +137,9 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
                           ? DesktopIcons.pause
                           : DesktopIcons.play,
                   label:
-                      widget.isZh
-                          ? (widget.autoRotate ? '自动旋转' : '已暂停')
-                          : (widget.autoRotate ? 'Auto-rotate' : 'Paused'),
+                      widget.autoRotate
+                          ? l10n.desktopGlobeAutoRotate
+                          : l10n.desktopGlobePaused,
                   active: widget.autoRotate,
                   fg: fg,
                   fg2: fg2,
@@ -154,7 +150,7 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
                   const SizedBox(width: 2),
                   _BarPillButton(
                     icon: DesktopIcons.pin,
-                    label: widget.isZh ? '路线' : 'Route',
+                    label: l10n.desktopGlobeRoute,
                     active: widget.routeOn,
                     fg: fg,
                     fg2: fg2,
@@ -168,9 +164,9 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
                     icon:
                         widget.flying ? DesktopIcons.pause : DesktopIcons.play,
                     label:
-                        widget.isZh
-                            ? (widget.flying ? '停止' : '飞越路线')
-                            : (widget.flying ? 'Stop' : 'Fly route'),
+                        widget.flying
+                            ? l10n.desktopGlobeStop
+                            : l10n.desktopGlobeFlyRoute,
                     active: widget.flying,
                     fg: fg,
                     fg2: fg2,
@@ -189,12 +185,11 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
                   enabled: widget.canZoomOut,
                   color: fg2,
                   hoverBg: glass2,
-                  tooltip: widget.isZh ? '缩小' : 'Zoom out',
+                  tooltip: l10n.desktopGlobeZoomOut,
                   onTap: widget.onZoomOut,
                 ),
                 Tooltip(
-                  message:
-                      widget.isZh ? '重置为 1.0× 并居中' : 'Reset to 1.0× and center',
+                  message: l10n.desktopGlobeResetZoom,
                   child: MouseRegion(
                     cursor: SystemMouseCursors.click,
                     child: GestureDetector(
@@ -218,7 +213,7 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
                   enabled: widget.canZoomIn,
                   color: fg2,
                   hoverBg: glass2,
-                  tooltip: widget.isZh ? '放大' : 'Zoom in',
+                  tooltip: l10n.desktopGlobeZoomIn,
                   onTap: widget.onZoomIn,
                 ),
               ],

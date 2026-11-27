@@ -16326,4 +16326,494 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopMusicEmptyQueueHint =>
       'Double-click any track or start an album to line up upcoming songs here.';
+
+  @override
+  String get readerPdfNoOutline => 'This PDF has no outline';
+
+  @override
+  String get readerPdfSearching => 'Searching…';
+
+  @override
+  String get desktopDockFolderOverview => 'FOLDER OVERVIEW';
+
+  @override
+  String desktopDockFolderCounts(int folders, int files) {
+    return '$folders folders · $files files';
+  }
+
+  @override
+  String get desktopDockSpace => 'Space';
+
+  @override
+  String get desktopDockPath => 'Path';
+
+  @override
+  String get desktopDockFilesHint =>
+      'Select any file or folder to inspect preview, metadata, sharing, and version history.';
+
+  @override
+  String get desktopDockLibraryOverview => 'LIBRARY OVERVIEW';
+
+  @override
+  String get desktopDockOpenLatestPhoto => 'Open latest';
+
+  @override
+  String get desktopDockLibraryStats => 'LIBRARY STATS';
+
+  @override
+  String get desktopDockPhotoCount => 'Photos';
+
+  @override
+  String get desktopDockVideoCount => 'Videos';
+
+  @override
+  String get desktopDockDateRange => 'Date range';
+
+  @override
+  String get desktopDockLoadedSize => 'Loaded size';
+
+  @override
+  String get desktopDockPhotosHint =>
+      'Select photos, click the card info badge, or right-click to inspect EXIF details.';
+
+  @override
+  String get desktopDockAudioQuality => 'Audio quality';
+
+  @override
+  String get desktopDockMusicHint =>
+      'Click any track to inspect audio metadata, or double-click to play.';
+
+  @override
+  String get desktopDockMoviesHint =>
+      'Click any title to open details, or right-click for quick look.';
+
+  @override
+  String get desktopDockReaderHint =>
+      'Click a book to read, or right-click to inspect reading progress.';
+
+  @override
+  String get desktopDockInspectorTitle => 'Inspector';
+
+  @override
+  String get desktopDockInspectorHint =>
+      'Select a file, photo, or track to inspect preview, metadata, and quick actions.';
+
+  @override
+  String get desktopDockContextInspector => 'CONTEXT INSPECTOR';
+
+  @override
+  String get desktopDockQuickJump => 'QUICK JUMP';
+
+  @override
+  String get desktopFilesSharedFolders => 'Shared folders';
+
+  @override
+  String get desktopFilesAllShared => 'All shared files';
+
+  @override
+  String get desktopFilesQuickViews => 'Quick views';
+
+  @override
+  String get desktopFilesRecentlyUpdated => 'Recently updated';
+
+  @override
+  String get desktopFilesUploadedByMe => 'Uploaded by me';
+
+  @override
+  String get desktopFilesCollaboration => 'Collaboration';
+
+  @override
+  String get desktopFilesManage => 'Manage';
+
+  @override
+  String get desktopFilesNoSubfolders => 'No subfolders yet';
+
+  @override
+  String get desktopFilesNoMatchingFolders => 'No matching folders';
+
+  @override
+  String get desktopFilesFullPath => 'Path';
+
+  @override
+  String desktopSelectedItemsCount(int count) {
+    return '$count items selected';
+  }
+
+  @override
+  String desktopSelectedTotalSize(String size) {
+    return 'Total $size';
+  }
+
+  @override
+  String get desktopSelectionSummary => 'SELECTION SUMMARY';
+
+  @override
+  String get desktopFilesLinkSharingHint => 'Link & collaborator sharing';
+
+  @override
+  String get desktopFilesNoVersionHistory => 'No version history yet';
+
+  @override
+  String get desktopMusicNoFavoritePermission =>
+      'You do not have permission to manage favorites';
+
+  @override
+  String get desktopMusicLocalFavoriteOnly =>
+      'Only local tracks can be favorited';
+
+  @override
+  String get desktopMusicBrowseMusic => 'Browse music';
+
+  @override
+  String get desktopMusicCurrentLyric => 'Current';
+
+  @override
+  String get desktopMusicEmptyLyricsHint =>
+      'Add lyrics to this track and they will scroll in time with the music.';
+
+  @override
+  String get desktopMusicFieldBitrate => 'Bitrate';
+
+  @override
+  String get desktopMusicFieldSampleRate => 'Sample rate';
+
+  @override
+  String get desktopMusicFieldGenre => 'Genre';
+
+  @override
+  String get desktopMusicOpenAlbum => 'Open album';
+
+  @override
+  String get desktopPhotosExifMetadata => 'EXIF METADATA';
+
+  @override
+  String get desktopPhotosCameraModel => 'Camera';
+
+  @override
+  String get desktopPhotosLens => 'Lens';
+
+  @override
+  String get desktopPhotosResolution => 'Resolution';
+
+  @override
+  String get desktopPhotosDateTaken => 'Date taken';
+
+  @override
+  String get desktopPhotosPhotosLabel => 'Photos';
+
+  @override
+  String get desktopPhotosVideosLabel => 'Videos';
+
+  @override
+  String get desktopPhotosShowMore => 'Show more';
+
+  @override
+  String get desktopBookUnderOneMinute => '< 1m';
+
+  @override
+  String desktopBookMinutesOnly(int minutes) {
+    return '${minutes}m';
+  }
+
+  @override
+  String desktopBookHoursOnly(int hours) {
+    return '${hours}h';
+  }
+
+  @override
+  String desktopBookHoursMinutes(int hours, int minutes) {
+    return '${hours}h ${minutes}m';
+  }
+
+  @override
+  String get desktopBookFinished => 'Finished';
+
+  @override
+  String desktopBookRemainingTime(String duration) {
+    return '$duration left';
+  }
+
+  @override
+  String desktopBookWeeklyTotal(String duration) {
+    return '$duration read this week';
+  }
+
+  @override
+  String get desktopBookMarkedRead => 'Marked as read';
+
+  @override
+  String get desktopBookMarkedUnread => 'Marked as unread';
+
+  @override
+  String get desktopBookMarkRead => 'Mark Read';
+
+  @override
+  String get desktopBookMarkUnread => 'Mark Unread';
+
+  @override
+  String desktopPagerSummary(int from, int to, String total) {
+    return 'Showing $from–$to of $total';
+  }
+
+  @override
+  String get desktopPagerFirst => 'First page';
+
+  @override
+  String get desktopPagerPrev => 'Previous page';
+
+  @override
+  String get desktopPagerNext => 'Next page';
+
+  @override
+  String get desktopPagerLast => 'Last page';
+
+  @override
+  String get desktopPagerRows => 'Rows';
+
+  @override
+  String desktopSubtitleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count subtitle tracks',
+      one: '1 subtitle track',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String desktopSubtitleDeleteConfirm(String label) {
+    return 'Delete external subtitle \"$label\"? This cannot be undone.';
+  }
+
+  @override
+  String get desktopSubtitleUnknownLang => 'Unknown';
+
+  @override
+  String get desktopSubtitleLangZhHans => 'Chinese (Simplified)';
+
+  @override
+  String get desktopSubtitleLangZhHant => 'Chinese (Traditional)';
+
+  @override
+  String get desktopColorRecent => 'RECENT';
+
+  @override
+  String get desktopHomeNewBadge => 'New';
+
+  @override
+  String get desktopMusicLoadMore => 'Load more';
+
+  @override
+  String get desktopMusicQueueEmptyHint =>
+      'Add tracks from your library to line up what plays next.';
+
+  @override
+  String get desktopNpHideTranslation => 'Hide translation';
+
+  @override
+  String get desktopNpShowTranslation => 'Show translation';
+
+  @override
+  String get desktopNpTranslationBadge => 'TR';
+
+  @override
+  String desktopPhotosTripDays(String rangeText, int days) {
+    return '$rangeText · $days days';
+  }
+
+  @override
+  String desktopPhotosShowingCount(int shown, int total) {
+    return 'Showing $shown of $total';
+  }
+
+  @override
+  String get desktopPhotosInspectInfo => 'Open details';
+
+  @override
+  String get desktopReaderNoReading => 'No reading';
+
+  @override
+  String get desktopSeriesContinue => 'Continue';
+
+  @override
+  String get desktopSeriesWatched => 'Watched';
+
+  @override
+  String get desktopSeriesExportEpisodeNfo => 'Export episode NFO';
+
+  @override
+  String desktopMediaImportSkippedDuplicates(int count) {
+    return 'Skipped $count duplicate files';
+  }
+
+  @override
+  String desktopMediaImportSupportedWithHidden(String types, int count) {
+    return 'Supports $types · $count unsupported or empty hidden';
+  }
+
+  @override
+  String desktopMediaImportSupportedOnly(String types) {
+    return 'Supported formats: $types';
+  }
+
+  @override
+  String get desktopMediaImportImportableOnly => 'Importable only';
+
+  @override
+  String get desktopMediaImportShowAll => 'Show all';
+
+  @override
+  String get desktopMediaImportScanningDropped =>
+      'Scanning dropped files and folders…';
+
+  @override
+  String get desktopMediaImportDropFilesOrFolders =>
+      'Drop files or folders here';
+
+  @override
+  String desktopMediaImportRecursiveHint(String types) {
+    return 'Scans subfolders recursively · Formats: $types';
+  }
+
+  @override
+  String get desktopMediaImportChooseFolder => 'Choose folder';
+
+  @override
+  String desktopMediaImportFolderClickToOpen(String folderLabel) {
+    return '$folderLabel · Click to open';
+  }
+
+  @override
+  String get desktopMediaImportEmptyFile => 'Empty file (0 B)';
+
+  @override
+  String get desktopMediaImportUnsupported => 'Unsupported';
+
+  @override
+  String desktopMediaImportFilteredItems(int count) {
+    return 'Filtered out $count unsupported items';
+  }
+
+  @override
+  String desktopMediaImportUnsupportedExt(String ext) {
+    return 'Unsupported format .$ext';
+  }
+
+  @override
+  String desktopMediaImportMoreItemsHidden(int count) {
+    return '$count more items not shown';
+  }
+
+  @override
+  String get desktopNpBgNoteLibrary =>
+      'Uses a wallpaper from your library. Videos, GIFs and live aurora keep moving without changing your desktop wallpaper.';
+
+  @override
+  String get desktopNpBgNoteDynamic =>
+      'Dynamic wallpaper is on: colours flow with the music and follow the playing state.';
+
+  @override
+  String get desktopNpBgNoteStatic =>
+      'Static background. Pick Aurora or Spectrum pulse for a dynamic wallpaper.';
+
+  @override
+  String get desktopNpFollowCoverColor => 'Follow cover colour';
+
+  @override
+  String get desktopNpTopColor => 'Top colour';
+
+  @override
+  String get desktopNpBottomColor => 'Bottom colour';
+
+  @override
+  String get desktopNpGradientDirection => 'Direction';
+
+  @override
+  String get desktopNpDirectionTopToBottom => 'Top to bottom';
+
+  @override
+  String get desktopNpDirectionBottomToTop => 'Bottom to top';
+
+  @override
+  String get desktopNpDirectionDiagonal => 'Diagonal';
+
+  @override
+  String get desktopNpWholeLineSubtitle => 'One solid or gradient';
+
+  @override
+  String get desktopNpHalvesSubtitle => 'Two independent halves';
+
+  @override
+  String get desktopNpUpperHalf => 'Upper half';
+
+  @override
+  String get desktopNpLowerHalf => 'Lower half';
+
+  @override
+  String get desktopNpWholeLyric => 'Whole lyric';
+
+  @override
+  String get desktopNpSolid => 'Solid';
+
+  @override
+  String get desktopNpStartColor => 'Start colour';
+
+  @override
+  String get desktopNpColor => 'Colour';
+
+  @override
+  String get desktopNpEndColor => 'End colour';
+
+  @override
+  String get desktopNpSizeSmall => 'Small';
+
+  @override
+  String get desktopNpSizeMedium => 'Medium';
+
+  @override
+  String get desktopNpSizeLarge => 'Large';
+
+  @override
+  String get desktopNpCurrentLine => 'Current line';
+
+  @override
+  String get desktopNpOtherLines => 'Other lines';
+
+  @override
+  String get desktopNpOtherLinesOpacity => 'Other lines opacity';
+
+  @override
+  String get desktopNpTopBottomFade => 'Top and bottom fade';
+
+  @override
+  String get desktopNpPreviewLine1 => 'Held in the glow of the morning';
+
+  @override
+  String get desktopNpPreviewLine2 => 'Breathing slowly into the quiet';
+
+  @override
+  String get desktopNpPreviewLine3 => 'Nothing left to carry';
+
+  @override
+  String get desktopGlobeClickZoomIn => 'Click to zoom in';
+
+  @override
+  String get desktopGlobeControlsHint =>
+      'Drag to rotate · Pinch, Ctrl + scroll or double-click to zoom · ← → switch';
+
+  @override
+  String get desktopGlobePaused => 'Paused';
+
+  @override
+  String get desktopGlobeStop => 'Stop';
+
+  @override
+  String get desktopGlobeZoomOut => 'Zoom out';
+
+  @override
+  String get desktopGlobeResetZoom => 'Reset to 1.0× and center';
+
+  @override
+  String get desktopGlobeZoomIn => 'Zoom in';
 }

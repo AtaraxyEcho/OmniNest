@@ -24,7 +24,6 @@ import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_np_style_panel.dart';
-import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_track_hue.dart';
 import 'package:omninest/app/desktop/widgets/desktop_visualizer.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
@@ -112,12 +111,12 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
     required MusicPlayableItem? item,
     required MusicTrack track,
     required bool canManageOwnActivity,
-    required bool isZh,
   }) async {
+    final l10n = AppLocalizations.of(context);
     if (!canManageOwnActivity) {
       showDesktopToast(
         context,
-        isZh ? '当前账号暂无收藏权限' : 'You do not have permission to manage favorites',
+        l10n.desktopMusicNoFavoritePermission,
         kind: DesktopToastKind.warn,
         icon: DesktopIcons.info,
       );
@@ -126,7 +125,7 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
     if (item?.ref is! LocalMusicRef) {
       showDesktopToast(
         context,
-        isZh ? '暂仅支持收藏本地曲目' : 'Only local tracks can be favorited',
+        l10n.desktopMusicLocalFavoriteOnly,
         kind: DesktopToastKind.info,
         icon: DesktopIcons.info,
       );
@@ -166,9 +165,6 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
     final outerTheme = Theme.of(context);
     final accent = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.accent),
@@ -212,11 +208,12 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
     final npStyle = ref.watch(desktopNpStyleProvider);
     final hueColor = desktopTrackHue(track?.hue, darkSkin.accent);
 
-    if (playing && track != null && !_spin.isAnimating && !reduceMotion) {
-      _spin.repeat();
-    } else if ((!playing || track == null || reduceMotion) &&
-        _spin.isAnimating) {
-      _spin.stop();
+    final shouldSpin = playing && track != null && !reduceMotion;
+    if (shouldSpin != _spin.isAnimating) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        shouldSpin ? _spin.repeat() : _spin.stop();
+      });
     }
 
     final cover = track?.coverUrl;
@@ -278,61 +275,43 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
       child: Focus(
         autofocus: true,
         onKeyEvent: (node, event) {
+          final f = FocusManager.instance.primaryFocus?.context;
+          if (f != null &&
+              (f.widget is EditableText ||
+                  f.findAncestorWidgetOfExactType<EditableText>() != null)) {
+            return KeyEventResult.ignored;
+          }
           final isDown = event is KeyDownEvent;
           final isRepeat = event is KeyRepeatEvent;
-          if (!isDown && !isRepeat) {
-            return KeyEventResult.ignored;
-          }
+          if (!isDown && !isRepeat) return KeyEventResult.ignored;
           final key = event.logicalKey;
           if (isDown && key == LogicalKeyboardKey.escape) {
-            if (_styleOpen) {
-              setState(() => _styleOpen = false);
-            } else {
-              _close();
-            }
+            _styleOpen ? setState(() => _styleOpen = false) : _close();
             return KeyEventResult.handled;
           }
-          if (isDown && key == LogicalKeyboardKey.space) {
-            if (track != null) {
-              unawaited(actions.togglePlayback());
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
+          if (isDown && key == LogicalKeyboardKey.space && track != null) {
+            unawaited(actions.togglePlayback());
+            return KeyEventResult.handled;
           }
-          if (key == LogicalKeyboardKey.arrowLeft) {
-            if (track != null) {
-              seekBy(-_seekStep);
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
+          if (key == LogicalKeyboardKey.arrowLeft && track != null) {
+            seekBy(-_seekStep);
+            return KeyEventResult.handled;
           }
-          if (key == LogicalKeyboardKey.arrowRight) {
-            if (track != null) {
-              seekBy(_seekStep);
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
+          if (key == LogicalKeyboardKey.arrowRight && track != null) {
+            seekBy(_seekStep);
+            return KeyEventResult.handled;
           }
-          if (key == LogicalKeyboardKey.arrowUp) {
-            if (engine != null) {
-              setEngineVolume(engine.state.volume + _volumeStep);
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
+          if (key == LogicalKeyboardKey.arrowUp && engine != null) {
+            setEngineVolume(engine.state.volume + _volumeStep);
+            return KeyEventResult.handled;
           }
-          if (key == LogicalKeyboardKey.arrowDown) {
-            if (engine != null) {
-              setEngineVolume(engine.state.volume - _volumeStep);
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
+          if (key == LogicalKeyboardKey.arrowDown && engine != null) {
+            setEngineVolume(engine.state.volume - _volumeStep);
+            return KeyEventResult.handled;
           }
-          if (isDown && key == LogicalKeyboardKey.keyM) {
-            if (engine != null) {
-              toggleMute();
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
+          if (isDown && key == LogicalKeyboardKey.keyM && engine != null) {
+            toggleMute();
+            return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;
         },
@@ -368,7 +347,7 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
                     Expanded(
                       child: _NowPlayingEmptyState(
                         title: l10n.desktopNothingPlaying,
-                        browseLabel: isZh ? '浏览音乐' : 'Browse music',
+                        browseLabel: l10n.desktopMusicBrowseMusic,
                         onBrowse: _browseMusic,
                       ),
                     )
@@ -449,7 +428,6 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
                                               track: track,
                                               canManageOwnActivity:
                                                   canManageOwnActivity,
-                                              isZh: isZh,
                                             );
                                           },
                                           onBrowseMusic: _browseMusic,
@@ -770,10 +748,7 @@ class _NowPlayingTopBar extends StatelessWidget {
                 ),
               ],
               const SizedBox(width: 12),
-              const Align(
-                alignment: Alignment.topRight,
-                child: DesktopWindowControls(),
-              ),
+              const DesktopImmersiveWindowControls(),
             ],
           ),
         ],

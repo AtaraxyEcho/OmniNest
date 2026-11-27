@@ -6,6 +6,7 @@ import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_focus_outline.dart';
 import 'package:omninest/app/desktop/widgets/desktop_select.dart';
+import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/motion_token.dart';
@@ -73,7 +74,7 @@ class DesktopPager extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.maybeLocaleOf(context)?.languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     final safePageSize = pageSize > 0 ? pageSize : 10;
     final totalPages = math.max(
       1,
@@ -84,10 +85,11 @@ class DesktopPager extends StatelessWidget {
     final from = currentPage * safePageSize + 1;
     final to = math.min(totalItems, currentOneBased * safePageSize);
 
-    final summary =
-        isZh
-            ? '显示 $from–$to / 共 ${_formatCount(totalItems)} 项'
-            : 'Showing $from–$to of ${_formatCount(totalItems)}';
+    final summary = l10n.desktopPagerSummary(
+      from,
+      to,
+      _formatCount(totalItems),
+    );
 
     final tokens = _pageTokens(currentOneBased, totalPages);
     // 永远先拷贝：默认 pageSizeOptions 是 const 列表，直接 sort 会抛
@@ -121,14 +123,14 @@ class DesktopPager extends StatelessWidget {
             children: [
               _PagerButton(
                 icon: DesktopIcons.firstPage,
-                tooltip: isZh ? '首页' : 'First page',
+                tooltip: l10n.desktopPagerFirst,
                 enabled: currentPage > 0,
                 onTap: () => onPageChanged(0),
               ),
               const SizedBox(width: 4),
               _PagerButton(
                 icon: DesktopIcons.left,
-                tooltip: isZh ? '上一页' : 'Previous page',
+                tooltip: l10n.desktopPagerPrev,
                 enabled: currentPage > 0,
                 onTap: () => onPageChanged(currentPage - 1),
               ),
@@ -158,14 +160,14 @@ class DesktopPager extends StatelessWidget {
               const SizedBox(width: 4),
               _PagerButton(
                 icon: DesktopIcons.chevron,
-                tooltip: isZh ? '下一页' : 'Next page',
+                tooltip: l10n.desktopPagerNext,
                 enabled: currentPage < totalPages - 1,
                 onTap: () => onPageChanged(currentPage + 1),
               ),
               const SizedBox(width: 4),
               _PagerButton(
                 icon: DesktopIcons.lastPage,
-                tooltip: isZh ? '末页' : 'Last page',
+                tooltip: l10n.desktopPagerLast,
                 enabled: currentPage < totalPages - 1,
                 onTap: () => onPageChanged(totalPages - 1),
               ),
@@ -176,7 +178,7 @@ class DesktopPager extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  isZh ? '每页' : 'Rows',
+                  l10n.desktopPagerRows,
                   style: DesktopType.caption(skin.text3),
                 ),
                 const SizedBox(width: 8),

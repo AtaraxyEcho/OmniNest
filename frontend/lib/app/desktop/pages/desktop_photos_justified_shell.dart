@@ -8,8 +8,6 @@ class _JustifiedPhotos extends StatefulWidget {
     required this.onActivate,
     required this.onToggleSelect,
     this.onSecondaryTap,
-    this.onInspect,
-    this.selectionMode = false,
     this.orderContext,
     this.onOrderChanged,
     this.showCaption = true,
@@ -28,8 +26,6 @@ class _JustifiedPhotos extends StatefulWidget {
     Offset globalPosition,
   )?
   onSecondaryTap;
-  final void Function(PhotoItem photo, List<PhotoItem> photos)? onInspect;
-  final bool selectionMode;
   final String? orderContext;
   final _PhotoOrderChanged? onOrderChanged;
   final bool showCaption;

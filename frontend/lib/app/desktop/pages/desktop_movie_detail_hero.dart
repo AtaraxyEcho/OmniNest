@@ -147,15 +147,22 @@ class _HeroState extends State<_Hero> {
                                     _qualityLabel(item, l10n),
                                     solid: true,
                                   ),
-                                DesktopChip(_kindLabel(item, l10n)),
+                                DesktopChip(
+                                  _kindLabel(item, l10n),
+                                  tone: Colors.white,
+                                ),
                                 if ((item.contentRating ?? '')
                                     .trim()
                                     .isNotEmpty)
-                                  DesktopChip(item.contentRating!.trim()),
+                                  DesktopChip(
+                                    item.contentRating!.trim(),
+                                    tone: Colors.white,
+                                  ),
                                 if (widget.watched)
                                   DesktopChip(
                                     l10n.videoWatched,
                                     icon: DesktopIcons.check,
+                                    tone: Colors.white,
                                   ),
                                 if (_notScraped(item))
                                   DesktopChip(

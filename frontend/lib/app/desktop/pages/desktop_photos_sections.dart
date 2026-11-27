@@ -491,7 +491,6 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
             : _resolvedCoords[selectedName];
 
     final locale = Localizations.localeOf(context);
-    final isZh = locale.languageCode == 'zh';
     final tripSummary = _computePlaceTripSummary(photos, locale);
 
     // 按各地点最早拍摄时间排序生成旅行路线（对齐样例 `Photos.tsx:223` tripOrder）。
@@ -585,14 +584,15 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
-                                isZh
-                                    ? '已显示 ${photos.length} / $displayCount'
-                                    : 'Showing ${photos.length} of $displayCount',
+                                l10n.desktopPhotosShowingCount(
+                                  photos.length,
+                                  displayCount,
+                                ),
                                 style: DesktopType.caption(skin.text3),
                               ),
                               const SizedBox(width: 14),
                               DesktopButton(
-                                label: isZh ? '显示更多' : 'Show more',
+                                label: l10n.desktopPhotosShowMore,
                                 variant: DesktopButtonVariant.soft,
                                 busy: _loading,
                                 onPressed:

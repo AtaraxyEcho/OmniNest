@@ -105,7 +105,13 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
     if (dockOpen && !_mountedContent) {
       _mountedContent = true;
     }
-    _syncContentAnimation(context, dockOpen);
+    if (_lastOpen != dockOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _syncContentAnimation(context, dockOpen);
+        }
+      });
+    }
 
     final innerContent =
         _mountedContent
@@ -164,20 +170,16 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
                           ),
                           const SizedBox(height: 16),
                           Expanded(
-                            child: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (dockTab == DesktopDockTab.details)
-                                    _DetailsBody(detail: detail)
-                                  else
-                                    const _QueueBody(),
-                                  const SizedBox(
-                                    height: DesktopMetrics.playerBarClearance,
-                                  ),
-                                ],
-                              ),
-                            ),
+                            child:
+                                dockTab == DesktopDockTab.details
+                                    ? SingleChildScrollView(
+                                      padding: const EdgeInsets.only(
+                                        bottom:
+                                            DesktopMetrics.playerBarClearance,
+                                      ),
+                                      child: _DetailsBody(detail: detail),
+                                    )
+                                    : const _QueueBody(),
                           ),
                         ],
                       ),

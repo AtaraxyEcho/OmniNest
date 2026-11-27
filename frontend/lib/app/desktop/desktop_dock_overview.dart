@@ -75,7 +75,6 @@ class _FilesContextOverview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final state = ref.watch(
       fileBrowserControllerProvider.select((async) => async.asData?.value),
     );
@@ -115,15 +114,12 @@ class _FilesContextOverview extends ConsumerWidget {
       children: [
         _OverviewHeroCard(
           icon: shared ? DesktopIcons.users : DesktopIcons.folderFilled,
-          eyebrow: isZh ? '当前目录概览' : 'FOLDER OVERVIEW',
+          eyebrow: l10n.desktopDockFolderOverview,
           title:
               breadcrumbs.isEmpty
                   ? (shared ? l10n.filesSharedSpace : l10n.desktopFilesAll)
                   : breadcrumbs.last.name,
-          subtitle:
-              isZh
-                  ? '$folderCount 个文件夹 · $fileCount 个文件'
-                  : '$folderCount folders · $fileCount files',
+          subtitle: l10n.desktopDockFolderCounts(folderCount, fileCount),
         ),
         const SizedBox(height: 14),
         if (canCreateOrUpload)
@@ -160,22 +156,17 @@ class _FilesContextOverview extends ConsumerWidget {
         DesktopKeyValues(
           entries: [
             MapEntry(
-              isZh ? '所属空间' : 'Space',
+              l10n.desktopDockSpace,
               shared ? l10n.importToSharedSpace : l10n.importToPersonalSpace,
             ),
-            MapEntry(isZh ? '当前路径' : 'Path', pathLabel),
+            MapEntry(l10n.desktopDockPath, pathLabel),
             MapEntry(l10n.desktopFilesFilterFolders, '$folderCount'),
             MapEntry(l10n.desktopFilesFilesGroup, '$fileCount'),
             MapEntry(l10n.desktopFilesSize, formatFileSize(totalBytes)),
           ],
         ),
         const SizedBox(height: 12),
-        Text(
-          isZh
-              ? '单击任意文件或文件夹可在此查看缩略图、属性、共享状态与版本记录。'
-              : 'Select any file or folder to inspect preview, metadata, sharing, and version history.',
-          style: DesktopType.caption(skin.text3),
-        ),
+        Text(l10n.desktopDockFilesHint, style: DesktopType.caption(skin.text3)),
       ],
     );
   }
@@ -193,7 +184,6 @@ class _PhotosContextOverview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final dashboard = ref.watch(
       photoDashboardProvider.select((async) => async.asData?.value),
     );
@@ -249,7 +239,7 @@ class _PhotosContextOverview extends ConsumerWidget {
         ] else ...[
           _OverviewHeroCard(
             icon: DesktopIcons.image,
-            eyebrow: isZh ? '图库概览' : 'LIBRARY OVERVIEW',
+            eyebrow: l10n.desktopDockLibraryOverview,
             title: l10n.modulePhotosTitle,
             subtitle: l10n.desktopPhotosCount(totalPhotos, totalVideos),
           ),
@@ -271,7 +261,7 @@ class _PhotosContextOverview extends ConsumerWidget {
               runSpacing: 8,
               children: [
                 DesktopButton(
-                  label: isZh ? '查看最新照片' : 'Open latest',
+                  label: l10n.desktopDockOpenLatestPhoto,
                   icon: DesktopIcons.image,
                   variant: DesktopButtonVariant.primary,
                   onPressed: () {
@@ -289,28 +279,23 @@ class _PhotosContextOverview extends ConsumerWidget {
               ],
             ),
           ),
-        DesktopEyebrow(isZh ? '图库统计' : 'LIBRARY STATS'),
+        DesktopEyebrow(l10n.desktopDockLibraryStats),
         DesktopKeyValues(
           entries: [
-            MapEntry(isZh ? '照片数量' : 'Photos', '$totalPhotos'),
-            MapEntry(isZh ? '视频数量' : 'Videos', '$totalVideos'),
+            MapEntry(l10n.desktopDockPhotoCount, '$totalPhotos'),
+            MapEntry(l10n.desktopDockVideoCount, '$totalVideos'),
             if (dashboard != null)
               MapEntry(l10n.photosTabAlbums, '${dashboard.totalAlbums}'),
             if (dashboard != null)
               MapEntry(l10n.photosTabFavorites, '${dashboard.totalFavorites}'),
-            MapEntry(isZh ? '拍摄时间范围' : 'Date range', rangeText),
+            MapEntry(l10n.desktopDockDateRange, rangeText),
             if (loadedBytes > 0)
-              MapEntry(
-                isZh ? '已加载占用' : 'Loaded size',
-                formatFileSize(loadedBytes),
-              ),
+              MapEntry(l10n.desktopDockLoadedSize, formatFileSize(loadedBytes)),
           ],
         ),
         const SizedBox(height: 12),
         Text(
-          isZh
-              ? '勾选照片、点击卡片右上角 i 或右键「检查信息」可查看完整 EXIF 拍摄参数。'
-              : 'Select photos, click the card info badge, or right-click to inspect EXIF details.',
+          l10n.desktopDockPhotosHint,
           style: DesktopType.caption(skin.text3),
         ),
       ],
@@ -327,7 +312,6 @@ class _DefaultContextOverview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final currentItem = ref.watch(
       musicCenterControllerProvider.select(
         (async) => async.asData?.value.currentItem,
@@ -440,7 +424,7 @@ class _DefaultContextOverview extends ConsumerWidget {
               if (format != null && format.isNotEmpty)
                 MapEntry(l10n.musicFieldFormat, format),
               if (quality != null && quality.isNotEmpty)
-                MapEntry(isZh ? '音质参数' : 'Audio quality', quality),
+                MapEntry(l10n.desktopDockAudioQuality, quality),
             ],
           ),
         ],
@@ -452,30 +436,22 @@ class _DefaultContextOverview extends ConsumerWidget {
       final p when p.startsWith(DesktopRoutes.music) => (
         DesktopIcons.music,
         l10n.desktopNavMusic,
-        isZh
-            ? '单击曲目行可在此查看音质参数与快捷操作，双击立即播放。'
-            : 'Click any track to inspect audio metadata, or double-click to play.',
+        l10n.desktopDockMusicHint,
       ),
       final p when p.startsWith(DesktopRoutes.movies) => (
         DesktopIcons.film,
         l10n.desktopNavMovies,
-        isZh
-            ? '单击影片直达详情页；右键卡片「快速查看」可在此预览简介与参数。'
-            : 'Click any title to open details, or right-click for quick look.',
+        l10n.desktopDockMoviesHint,
       ),
       final p when p.startsWith(DesktopRoutes.reader) => (
         DesktopIcons.book,
         l10n.desktopNavReader,
-        isZh
-            ? '单击书籍直接开始阅读；右键书籍可在此查看进度与出版信息。'
-            : 'Click a book to read, or right-click to inspect reading progress.',
+        l10n.desktopDockReaderHint,
       ),
       _ => (
         DesktopIcons.info,
-        isZh ? '智能检查器' : 'Inspector',
-        isZh
-            ? '选中文件、照片或曲目后，这里会实时展示缩略图、元信息与快捷操作。'
-            : 'Select a file, photo, or track to inspect preview, metadata, and quick actions.',
+        l10n.desktopDockInspectorTitle,
+        l10n.desktopDockInspectorHint,
       ),
     };
 
@@ -484,13 +460,13 @@ class _DefaultContextOverview extends ConsumerWidget {
       children: [
         _OverviewHeroCard(
           icon: icon,
-          eyebrow: isZh ? '上下文检查器' : 'CONTEXT INSPECTOR',
+          eyebrow: l10n.desktopDockContextInspector,
           title: title,
           subtitle: desc,
         ),
         if (hasRouter) ...[
           const SizedBox(height: 16),
-          DesktopEyebrow(isZh ? '快速前往' : 'QUICK JUMP'),
+          DesktopEyebrow(l10n.desktopDockQuickJump),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,

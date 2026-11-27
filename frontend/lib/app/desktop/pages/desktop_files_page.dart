@@ -63,10 +63,17 @@ part 'desktop_files_external_account.dart';
 
 /// 桌面文件页（样例 `Files.tsx`）。
 class DesktopFilesPage extends ConsumerStatefulWidget {
-  const DesktopFilesPage({this.initialSection, super.key});
+  const DesktopFilesPage({
+    this.initialSection,
+    this.initialFolderId,
+    this.initialFolderName,
+    super.key,
+  });
 
   /// `?section=` 深链（工具总入口按分区直达）。
   final FileManagerSection? initialSection;
+  final String? initialFolderId;
+  final String? initialFolderName;
 
   @override
   ConsumerState<DesktopFilesPage> createState() => _DesktopFilesPageState();
@@ -79,6 +86,7 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
   static const double _defaultRailWidth = 244.0;
   double _railWidth = _defaultRailWidth;
   FileManagerSection? _appliedSection;
+  String? _appliedFolderId;
   String? _selectionAnchorId;
   bool _dragging = false;
   String? _externalHoverId;
@@ -100,7 +108,14 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
     setState(() => _dragging = value);
   }
 
-  GlobalKey _folderKey(String id) => _folderKeys.putIfAbsent(id, GlobalKey.new);
+  GlobalKey _folderKey(String id) {
+    if (_folderKeys.length > 120) {
+      _folderKeys.removeWhere(
+        (keyId, key) => keyId != id && key.currentContext == null,
+      );
+    }
+    return _folderKeys.putIfAbsent(id, GlobalKey.new);
+  }
 
   String? _folderAt(Offset globalPosition) {
     for (final entry in _folderKeys.entries) {

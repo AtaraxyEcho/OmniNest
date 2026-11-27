@@ -472,10 +472,12 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
                                 '/photos/${photo.id}/edit',
                               ),
                           onShare: () {
+                            if (_slideshow && !_slideshowPaused) {
+                              _toggleSlideshowPause();
+                            }
                             setState(() {
                               _info = false;
-                              _shareOpen = true;
-                              _shareScrimMounted = true;
+                              _shareOpen = _shareScrimMounted = true;
                             });
                           },
                           onDelete: () => unawaited(_moveToTrash(photo)),
@@ -879,36 +881,34 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   KeyEventResult _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    final photo = _currentPhoto();
+    final isVideo = photo?.isVideo == true;
+    final canEdit = !isVideo && !_shareOpen && !_slideshow;
     if (key == LogicalKeyboardKey.escape) {
-      if (_slideshow) {
+      if (_shareOpen) {
+        setState(() => _shareOpen = false);
+      } else if (_slideshow) {
         _toggleSlideshow();
-      } else if (_info) {
-        _setInfoOpen(false);
       } else {
-        _close();
+        _info ? _setInfoOpen(false) : _close();
       }
     } else if (key == LogicalKeyboardKey.arrowRight) {
       _step(1);
     } else if (key == LogicalKeyboardKey.arrowLeft) {
       _step(-1);
     } else if (key == LogicalKeyboardKey.delete && !_shareOpen && !_slideshow) {
-      final photo = _currentPhoto();
       if (photo != null) unawaited(_moveToTrash(photo));
     } else if (key == LogicalKeyboardKey.keyI && !_slideshow) {
       _setInfoOpen(!_info);
-    } else if (key == LogicalKeyboardKey.keyR && !_shareOpen && !_slideshow) {
+    } else if (canEdit && key == LogicalKeyboardKey.keyR) {
       setState(() => _rotation += 90);
-    } else if (key == LogicalKeyboardKey.equal ||
-        key == LogicalKeyboardKey.add) {
+    } else if (!isVideo &&
+        (key == LogicalKeyboardKey.equal || key == LogicalKeyboardKey.add)) {
       _setScale(_scale + 0.5);
-    } else if (key == LogicalKeyboardKey.minus) {
+    } else if (!isVideo && key == LogicalKeyboardKey.minus) {
       _setScale(_scale - 0.5);
     } else if (key == LogicalKeyboardKey.space) {
-      if (_slideshow) {
-        _toggleSlideshowPause();
-      } else {
-        _toggleSlideshow();
-      }
+      _slideshow ? _toggleSlideshowPause() : _toggleSlideshow();
     } else {
       return KeyEventResult.ignored;
     }

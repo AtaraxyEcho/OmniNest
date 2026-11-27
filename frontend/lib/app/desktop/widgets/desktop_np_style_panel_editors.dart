@@ -11,9 +11,6 @@ class _PaintEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -23,7 +20,7 @@ class _PaintEditor extends StatelessWidget {
             Expanded(
               child: _SplitModeCard(
                 title: l10n.desktopNpWholeLine,
-                subtitle: isZh ? '整行纯色或渐变' : 'One solid or gradient',
+                subtitle: l10n.desktopNpWholeLineSubtitle,
                 halves: false,
                 selected: !paint.split,
                 onTap:
@@ -36,7 +33,7 @@ class _PaintEditor extends StatelessWidget {
             Expanded(
               child: _SplitModeCard(
                 title: l10n.desktopNpHalves,
-                subtitle: isZh ? '上下各自独立配色' : 'Two independent halves',
+                subtitle: l10n.desktopNpHalvesSubtitle,
                 halves: true,
                 selected: paint.split,
                 onTap: () => onChanged(paint.copyWith(split: true)),
@@ -70,13 +67,13 @@ class _PaintEditor extends StatelessWidget {
         const SizedBox(height: 10),
         if (paint.split) ...[
           _ZoneEditor(
-            label: isZh ? '上半区' : 'Upper half',
+            label: l10n.desktopNpUpperHalf,
             zone: paint.top,
             onChanged: (top) => onChanged(paint.copyWith(top: top)),
           ),
           const SizedBox(height: 8),
           _ZoneEditor(
-            label: isZh ? '下半区' : 'Lower half',
+            label: l10n.desktopNpLowerHalf,
             zone: paint.bottom,
             onChanged: (bot) => onChanged(paint.copyWith(bottom: bot)),
           ),
@@ -113,7 +110,7 @@ class _PaintEditor extends StatelessWidget {
           ),
         ] else
           _ZoneEditor(
-            label: isZh ? '整行歌词' : 'Whole lyric',
+            label: l10n.desktopNpWholeLyric,
             zone: paint.top,
             onChanged:
                 (top) => onChanged(paint.copyWith(top: top, bottom: top)),
@@ -136,9 +133,7 @@ class _ZoneEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -173,7 +168,7 @@ class _ZoneEditor extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           _DarkSeg(
-            labels: <String>[isZh ? '纯色' : 'Solid', isZh ? '渐变' : 'Gradient'],
+            labels: <String>[l10n.desktopNpSolid, l10n.desktopNpGradient],
             index: zone.gradient ? 1 : 0,
             small: true,
             onChanged: (idx) {
@@ -186,9 +181,7 @@ class _ZoneEditor extends StatelessWidget {
           const SizedBox(height: 8),
           DesktopColorField(
             label:
-                zone.gradient
-                    ? (isZh ? '起始色' : 'Start colour')
-                    : (isZh ? '颜色' : 'Colour'),
+                zone.gradient ? l10n.desktopNpStartColor : l10n.desktopNpColor,
             value: zone.start,
             onChanged:
                 (c) => onChanged(
@@ -198,7 +191,7 @@ class _ZoneEditor extends StatelessWidget {
           if (zone.gradient) ...[
             const SizedBox(height: 8),
             DesktopColorField(
-              label: isZh ? '结束色' : 'End colour',
+              label: l10n.desktopNpEndColor,
               value: zone.end,
               onChanged: (c) => onChanged(zone.copyWith(end: c)),
             ),

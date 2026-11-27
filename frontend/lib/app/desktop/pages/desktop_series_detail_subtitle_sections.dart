@@ -184,7 +184,6 @@ class _SeriesFileRow extends StatelessWidget {
     required this.episode,
     required this.busy,
     required this.anyBusy,
-    required this.isZh,
     required this.onProbe,
     required this.onExportNfo,
   });
@@ -192,7 +191,6 @@ class _SeriesFileRow extends StatelessWidget {
   final MovieVideoItem episode;
   final bool busy;
   final bool anyBusy;
-  final bool isZh;
   final VoidCallback onProbe;
   final VoidCallback onExportNfo;
 
@@ -316,7 +314,7 @@ class _SeriesFileRow extends StatelessWidget {
                   ),
                   DesktopIconButton(
                     icon: DesktopIcons.download,
-                    tooltip: isZh ? '导出单集 NFO' : 'Export episode NFO',
+                    tooltip: l10n.desktopSeriesExportEpisodeNfo,
                     onPressed: anyBusy ? null : onExportNfo,
                   ),
                 ],

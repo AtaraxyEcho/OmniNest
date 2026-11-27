@@ -95,7 +95,9 @@ Future<void> _showPurgeDialog(
     if (nodes.length == 1) {
       await controller.purgeFile(nodes.first);
     } else {
-      await controller.batchPurgeFiles();
+      await controller.batchPurgeFiles(
+        fileIds: nodes.map((node) => node.id).toList(growable: false),
+      );
     }
   } on Object catch (error) {
     if (context.mounted) {

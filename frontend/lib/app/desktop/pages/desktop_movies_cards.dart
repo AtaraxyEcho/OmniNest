@@ -178,11 +178,19 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
       ),
       DesktopMenuItem(
         label:
-            ref
-                        .read(movieItemHistoryProvider(item.id))
-                        .asData
-                        ?.value
-                        ?.completed ==
+            (ref
+                            .read(movieItemHistoryProvider(item.id))
+                            .asData
+                            ?.value
+                            ?.completed ??
+                        ref
+                            .read(movieCenterControllerProvider)
+                            .asData
+                            ?.value
+                            .watchHistory
+                            .where((entry) => entry.videoItemId == item.id)
+                            .firstOrNull
+                            ?.completed) ==
                     true
                 ? l10n.desktopMoviesMarkUnwatched
                 : l10n.desktopMoviesMarkWatched,

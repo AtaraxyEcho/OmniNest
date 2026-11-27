@@ -6,6 +6,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
 import 'package:omninest/app/appearance/application/font_scale_controller.dart';
@@ -13,6 +14,8 @@ import 'package:omninest/app/desktop/desktop_backdrop_contrast.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/desktop/desktop_brand.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_router_scope.dart';
+import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
@@ -40,6 +43,8 @@ import 'package:omninest/core/version/app_version_api.dart';
 import 'package:omninest/core/version/app_version_controller.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/window/desktop_close_action.dart';
+import 'package:omninest/core/window/desktop_close_behavior_controller.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/notifications/application/notification_preferences_controller.dart';
@@ -107,6 +112,15 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
   };
 
   late DesktopSettingsSection _section = _parseSection(widget.initialSection);
+
+  void _selectSection(DesktopSettingsSection next) {
+    if (_section != next) {
+      setState(() => _section = next);
+    }
+    if (GoRouter.maybeOf(context) != null) {
+      desktopGo(context, '/profile?section=${next.name}');
+    }
+  }
 
   @override
   void didUpdateWidget(covariant DesktopSettingsPage oldWidget) {
@@ -232,7 +246,7 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
                                     section ==
                                         DesktopSettingsSection.backdrop &&
                                     backdropLive,
-                                onTap: () => setState(() => _section = section),
+                                onTap: () => _selectSection(section),
                               ),
                           ],
                         ),
@@ -269,10 +283,7 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
                                           section ==
                                               DesktopSettingsSection.backdrop &&
                                           backdropLive,
-                                      onTap:
-                                          () => setState(
-                                            () => _section = section,
-                                          ),
+                                      onTap: () => _selectSection(section),
                                     ),
                                 ],
                               ),
@@ -320,6 +331,10 @@ class _AppearanceSection extends ConsumerWidget {
     final themeMode = ref.watch(appearanceControllerProvider);
     final locale = ref.watch(localeControllerProvider);
     final fontScale = ref.watch(fontScaleControllerProvider);
+    final closeAction =
+        isDesktopPlatform
+            ? ref.watch(desktopCloseBehaviorProvider).asData?.value
+            : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -431,6 +446,38 @@ class _AppearanceSection extends ConsumerWidget {
                   label: l10n.desktopCompactDensity,
                 ),
               ),
+              if (isDesktopPlatform)
+                _SettingsPreferenceRow(
+                  title: l10n.desktopCloseBehaviorTitle,
+                  hint: l10n.desktopCloseDialogBody,
+                  child: DesktopSeg<String>(
+                    options: const ['ask', 'minimize', 'exit'],
+                    value: switch (closeAction) {
+                      DesktopCloseAction.minimizeToTray => 'minimize',
+                      DesktopCloseAction.exitApp => 'exit',
+                      null => 'ask',
+                    },
+                    small: true,
+                    labelOf:
+                        (option) => switch (option) {
+                          'minimize' => l10n.desktopCloseDialogMinimize,
+                          'exit' => l10n.desktopCloseBehaviorExit,
+                          _ => l10n.desktopCloseBehaviorAsk,
+                        },
+                    onChanged: (option) {
+                      final next = switch (option) {
+                        'minimize' => DesktopCloseAction.minimizeToTray,
+                        'exit' => DesktopCloseAction.exitApp,
+                        _ => null,
+                      };
+                      unawaited(
+                        ref
+                            .read(desktopCloseBehaviorProvider.notifier)
+                            .setAction(next),
+                      );
+                    },
+                  ),
+                ),
             ],
           ),
         ),

@@ -278,6 +278,17 @@ class _BackdropMasterCard extends ConsumerWidget {
                             BackdropTilePreview(
                               backdrop: selected,
                               maxDecodeWidth: 1440,
+                              fit: switch (settings.fit) {
+                                AppBackdropFit.contain => BoxFit.contain,
+                                AppBackdropFit.fill => BoxFit.fill,
+                                AppBackdropFit.cover => BoxFit.cover,
+                              },
+                              alignment: switch (settings.alignment) {
+                                AppBackdropAlignment.top => Alignment.topCenter,
+                                AppBackdropAlignment.bottom =>
+                                  Alignment.bottomCenter,
+                                AppBackdropAlignment.center => Alignment.center,
+                              },
                               // 取景框是默认作用域下唯一能看到模糊效果的地方；
                               // 视频壁纸在壁纸层不做全屏模糊，这里同样不糊。
                               blurSigma:

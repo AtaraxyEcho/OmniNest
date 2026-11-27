@@ -684,18 +684,18 @@ void scheduleFileOAuthStatusFeedback({
       return;
     }
     final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     unawaited(
       ref.read(fileBrowserControllerProvider.notifier).showExternalStorage(),
     );
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
+    showOmniFeedback(
+      context,
+      status == 'success'
+          ? l10n.filesExternalOAuthSuccess
+          : l10n.filesExternalOAuthFailed,
+      severity:
           status == 'success'
-              ? l10n.filesExternalOAuthSuccess
-              : l10n.filesExternalOAuthFailed,
-        ),
-      ),
+              ? OmniFeedbackSeverity.success
+              : OmniFeedbackSeverity.error,
     );
   });
 }

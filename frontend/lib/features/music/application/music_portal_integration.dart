@@ -167,7 +167,7 @@ class MusicPortalActions {
     }
     return _ref
         .read(musicCenterControllerProvider.notifier)
-        .playItems(queue, startIndex: index);
+        .playQueueIndex(index);
   }
 
   /// 就地播放整张专辑（补全曲目后以专辑全部曲目为队列），供 Library

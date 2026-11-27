@@ -4,7 +4,6 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
   Widget _buildBackgroundTab(
     BuildContext context, {
     required AppLocalizations l10n,
-    required bool isZh,
     required Color hue,
     required DesktopNpStyle style,
     required DesktopNpStyleController controller,
@@ -14,18 +13,9 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
         style.background == DesktopNpBackground.spectrum ||
         style.background == DesktopNpBackground.library;
     final note = switch (style.background) {
-      DesktopNpBackground.library =>
-        isZh
-            ? '使用壁纸库中的壁纸，视频、动图与极光将保持动态流动，不会修改全局桌面壁纸。'
-            : 'Uses a wallpaper from your library. Videos, GIFs and live aurora keep moving without changing your desktop wallpaper.',
-      _ when isDynamic =>
-        isZh
-            ? '动态壁纸已开启：色彩会随音乐流动并跟随播放状态。'
-            : 'Dynamic wallpaper is on: colours flow with the music and follow the playing state.',
-      _ =>
-        isZh
-            ? '静态背景。选择极光或频谱脉动可启用动态壁纸。'
-            : 'Static background. Pick Aurora or Spectrum pulse for a dynamic wallpaper.',
+      DesktopNpBackground.library => l10n.desktopNpBgNoteLibrary,
+      _ when isDynamic => l10n.desktopNpBgNoteDynamic,
+      _ => l10n.desktopNpBgNoteStatic,
     };
 
     final bgEntries = <MapEntry<DesktopNpBackground, String>>[
@@ -160,17 +150,17 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
         if (style.background == DesktopNpBackground.gradient) ...[
           const SizedBox(height: 14),
           _toggleRow(
-            label: isZh ? '跟随封面色调' : 'Follow cover colour',
+            label: l10n.desktopNpFollowCoverColor,
             value: style.gradAuto,
             onChanged:
                 (v) => unawaited(controller.apply(style.copyWith(gradAuto: v))),
           ),
           if (!style.gradAuto) ...[
             const SizedBox(height: 8),
-            _fieldLabel(isZh ? '起始色' : 'Top colour'),
+            _fieldLabel(l10n.desktopNpTopColor),
             const SizedBox(height: 6),
             DesktopColorField(
-              label: isZh ? '起始色' : 'Top colour',
+              label: l10n.desktopNpTopColor,
               value: style.gradStart,
               swatches: const <Color>[
                 Color(0xFFFF7E5F),
@@ -185,10 +175,10 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
                       unawaited(controller.apply(style.copyWith(gradStart: c))),
             ),
             const SizedBox(height: 10),
-            _fieldLabel(isZh ? '结束色' : 'Bottom colour'),
+            _fieldLabel(l10n.desktopNpBottomColor),
             const SizedBox(height: 6),
             DesktopColorField(
-              label: isZh ? '结束色' : 'Bottom colour',
+              label: l10n.desktopNpBottomColor,
               value: style.gradEnd,
               swatches: const <Color>[
                 Color(0xFF3A1C71),
@@ -205,7 +195,7 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
           ],
           const SizedBox(height: 10),
           _sliderRow(
-            label: isZh ? '渐变方向' : 'Direction',
+            label: l10n.desktopNpGradientDirection,
             readout: '${style.gradAngle.round()}°',
             value: style.gradAngle,
             max: 360,
@@ -221,7 +211,7 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
             children: [
               Expanded(
                 child: _GridChoiceButton(
-                  label: isZh ? '从上到下' : 'Top to bottom',
+                  label: l10n.desktopNpDirectionTopToBottom,
                   selected: style.gradAngle.round() == 180,
                   height: 30,
                   onTap:
@@ -233,7 +223,7 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
               const SizedBox(width: 6),
               Expanded(
                 child: _GridChoiceButton(
-                  label: isZh ? '从下到上' : 'Bottom to top',
+                  label: l10n.desktopNpDirectionBottomToTop,
                   selected: style.gradAngle.round() == 0,
                   height: 30,
                   onTap:
@@ -245,7 +235,7 @@ extension _NpBackgroundTab on _DesktopNpStylePanelState {
               const SizedBox(width: 6),
               Expanded(
                 child: _GridChoiceButton(
-                  label: isZh ? '对角渐变' : 'Diagonal',
+                  label: l10n.desktopNpDirectionDiagonal,
                   selected: style.gradAngle.round() == 135,
                   height: 30,
                   onTap:

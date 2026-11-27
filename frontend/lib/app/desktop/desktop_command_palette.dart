@@ -47,6 +47,7 @@ class _Command {
     this.imageUrl,
     this.coverKind = DesktopCoverKind.network,
     this.readerItemId,
+    this.fromRemoteSearch = false,
   });
 
   final String id;
@@ -58,6 +59,7 @@ class _Command {
   final String? imageUrl;
   final DesktopCoverKind coverKind;
   final String? readerItemId;
+  final bool fromRemoteSearch;
 }
 
 /// 命令面板（样例 `Palette`）：Ctrl+K 唤起，跨模块查找 + 命令执行。
@@ -105,8 +107,10 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
     super.dispose();
   }
 
-  void _close() =>
-      ref.read(desktopShellProvider.notifier).setCommandPalette(false);
+  void _close() {
+    ref.read(searchQueryProvider.notifier).updateQuery('');
+    ref.read(desktopShellProvider.notifier).setCommandPalette(false);
+  }
 
   void _run(_Command command) {
     _close();
@@ -128,7 +132,7 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
         index++;
       }
     }
-    return index == needle.length ? 1 : 0;
+    return index == needle.length ? 1 : (command.fromRemoteSearch ? 1 : 0);
   }
 
   List<_Command> _commands(AppLocalizations l10n) {

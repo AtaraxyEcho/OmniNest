@@ -3,19 +3,20 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
-import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
-import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
-import 'package:omninest/app/theme/desktop/desktop_skin.dart';
-import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/features/reader/domain/reader_bookmark.dart';
+import 'package:omninest/features/reader/presentation/widgets/pdf_reader_desktop_panels.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_comfort_filter.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_panel_coordinator.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
+import 'package:pdfrx/pdfrx.dart';
 
-/// 桌面端 PDF 整页容器：承载键盘快捷键、64px 悬浮顶栏、底部页码滑杆与沉浸态恢复按钮。
+/// 桌面端 PDF 整页容器：承载键盘快捷键、64px 悬浮顶栏、底部页码滑杆、右侧毛玻璃抽屉与沉浸态恢复按钮。
 class PdfDesktopReaderScaffold extends StatelessWidget {
   const PdfDesktopReaderScaffold({
     required this.focusNode,
@@ -26,12 +27,22 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
     required this.chromeVisible,
     required this.viewerReady,
     required this.viewer,
+    required this.activePanel,
+    required this.outline,
+    required this.textSearcher,
+    required this.bookmarks,
+    required this.isCurrentPageBookmarked,
     required this.onBack,
     required this.onJumpToPage,
     required this.onZoomOut,
     required this.onZoomReset,
     required this.onZoomIn,
-    required this.onComfortTap,
+    required this.onTogglePanel,
+    required this.onClosePanel,
+    required this.onToggleBookmark,
+    required this.onDeleteBookmark,
+    required this.onSelectOutlineNode,
+    required this.onSettingsChanged,
     required this.onToggleChrome,
     super.key,
   });
@@ -44,12 +55,22 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
   final bool chromeVisible;
   final bool viewerReady;
   final Widget viewer;
+  final ReaderPanelType? activePanel;
+  final List<PdfOutlineNode> outline;
+  final PdfTextSearcher? textSearcher;
+  final List<ReaderBookmark> bookmarks;
+  final bool isCurrentPageBookmarked;
   final VoidCallback onBack;
   final ValueChanged<int> onJumpToPage;
   final VoidCallback onZoomOut;
   final VoidCallback onZoomReset;
   final VoidCallback onZoomIn;
-  final VoidCallback onComfortTap;
+  final ValueChanged<ReaderPanelType> onTogglePanel;
+  final VoidCallback onClosePanel;
+  final VoidCallback onToggleBookmark;
+  final ValueChanged<ReaderBookmark> onDeleteBookmark;
+  final ValueChanged<PdfOutlineNode> onSelectOutlineNode;
+  final ValueChanged<ReaderViewSettings> onSettingsChanged;
   final VoidCallback onToggleChrome;
 
   KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
@@ -57,6 +78,26 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
+    final ctrlOrMeta =
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    if (ctrlOrMeta && key == LogicalKeyboardKey.keyF) {
+      onTogglePanel(ReaderPanelType.search);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      if (activePanel != null) {
+        onClosePanel();
+      } else if (!chromeVisible) {
+        onToggleChrome();
+      } else {
+        onBack();
+      }
+      return KeyEventResult.handled;
+    }
+    if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
+      return KeyEventResult.ignored;
+    }
     if (key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.pageUp) {
       onJumpToPage(currentPage - 1);
@@ -82,16 +123,26 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
       onZoomReset();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.keyF || key == LogicalKeyboardKey.keyM) {
-      onToggleChrome();
+    if (key == LogicalKeyboardKey.keyT) {
+      onTogglePanel(ReaderPanelType.contents);
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.escape) {
-      if (!chromeVisible) {
-        onToggleChrome();
-      } else {
-        onBack();
-      }
+    if (key == LogicalKeyboardKey.keyB) {
+      onToggleBookmark();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyN) {
+      onTogglePanel(ReaderPanelType.annotations);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.question ||
+        (key == LogicalKeyboardKey.slash &&
+            HardwareKeyboard.instance.isShiftPressed)) {
+      onTogglePanel(ReaderPanelType.shortcuts);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyF || key == LogicalKeyboardKey.keyM) {
+      onToggleChrome();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -101,6 +152,7 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final animDuration = DesktopMotion.of(context, DesktopMotion.fast);
+    final topBarVisible = chromeVisible || activePanel != null;
 
     return Focus(
       autofocus: true,
@@ -117,53 +169,22 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
                 child: viewer,
               ),
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                ignoring: !chromeVisible,
-                child: AnimatedOpacity(
-                  opacity: chromeVisible ? 1 : 0,
-                  duration: animDuration,
-                  alwaysIncludeSemantics: true,
-                  child: AnimatedSlide(
-                    offset:
-                        chromeVisible ? Offset.zero : const Offset(0, -0.25),
-                    duration: animDuration,
-                    curve: DesktopMotion.ease,
-                    child: PdfDesktopTopBar(
-                      settings: settings,
-                      title: title,
-                      currentPage: currentPage,
-                      totalPages: totalPages,
-                      immersive: !chromeVisible,
-                      viewerReady: viewerReady,
-                      onBack: onBack,
-                      onZoomOut: onZoomOut,
-                      onZoomReset: onZoomReset,
-                      onZoomIn: onZoomIn,
-                      onComfortTap: onComfortTap,
-                      onToggleImmersive: onToggleChrome,
-                    ),
-                  ),
-                ),
-              ),
-            ),
             if (totalPages > 1)
               Positioned(
                 left: 24,
                 right: 24,
                 bottom: 20,
                 child: IgnorePointer(
-                  ignoring: !chromeVisible,
+                  ignoring: !chromeVisible || activePanel != null,
                   child: AnimatedOpacity(
-                    opacity: chromeVisible ? 1 : 0,
+                    opacity: chromeVisible && activePanel == null ? 1 : 0,
                     duration: animDuration,
                     alwaysIncludeSemantics: true,
                     child: AnimatedSlide(
                       offset:
-                          chromeVisible ? Offset.zero : const Offset(0, 0.3),
+                          chromeVisible && activePanel == null
+                              ? Offset.zero
+                              : const Offset(0, 0.3),
                       duration: animDuration,
                       curve: DesktopMotion.ease,
                       child: PdfDesktopBottomBar(
@@ -177,7 +198,61 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
                   ),
                 ),
               ),
-            if (!chromeVisible)
+            if (activePanel != null)
+              Positioned.fill(
+                child: PdfDesktopPanelOverlay(
+                  active: activePanel!,
+                  settings: settings,
+                  currentPage: currentPage,
+                  totalPages: totalPages,
+                  outline: outline,
+                  textSearcher: textSearcher,
+                  bookmarks: bookmarks,
+                  onClose: onClosePanel,
+                  onSelectOutlineNode: onSelectOutlineNode,
+                  onJumpToPage: onJumpToPage,
+                  onDeleteBookmark: onDeleteBookmark,
+                  onSettingsChanged: onSettingsChanged,
+                ),
+              ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                ignoring: !topBarVisible,
+                child: AnimatedOpacity(
+                  opacity: topBarVisible ? 1 : 0,
+                  duration: animDuration,
+                  alwaysIncludeSemantics: true,
+                  child: AnimatedSlide(
+                    offset:
+                        topBarVisible ? Offset.zero : const Offset(0, -0.25),
+                    duration: animDuration,
+                    curve: DesktopMotion.ease,
+                    child: PdfDesktopTopBar(
+                      settings: settings,
+                      title: title,
+                      currentPage: currentPage,
+                      totalPages: totalPages,
+                      immersive: !chromeVisible,
+                      viewerReady: viewerReady,
+                      activePanel: activePanel,
+                      isBookmarked: isCurrentPageBookmarked,
+                      bookmarkCount: bookmarks.length,
+                      onBack: onBack,
+                      onZoomOut: onZoomOut,
+                      onZoomReset: onZoomReset,
+                      onZoomIn: onZoomIn,
+                      onTogglePanel: onTogglePanel,
+                      onToggleBookmark: onToggleBookmark,
+                      onToggleImmersive: onToggleChrome,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (!topBarVisible)
               Positioned(
                 top: 16,
                 right: 20,
@@ -207,7 +282,7 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
   }
 }
 
-/// 桌面端 PDF 阅读器 64px 顶栏：含窗口拖拽区、衬线书名、缩放控制、护眼调节与沉浸开关。
+/// 桌面端 PDF 阅读器 64px 顶栏：含窗口拖拽区、衬线书名、缩放控制、目录/搜索/书签/设置/快捷键抽屉与沉浸开关。
 class PdfDesktopTopBar extends StatelessWidget {
   const PdfDesktopTopBar({
     required this.settings,
@@ -216,11 +291,15 @@ class PdfDesktopTopBar extends StatelessWidget {
     required this.totalPages,
     required this.immersive,
     required this.viewerReady,
+    required this.activePanel,
+    required this.isBookmarked,
+    required this.bookmarkCount,
     required this.onBack,
     required this.onZoomOut,
     required this.onZoomReset,
     required this.onZoomIn,
-    required this.onComfortTap,
+    required this.onTogglePanel,
+    required this.onToggleBookmark,
     required this.onToggleImmersive,
     super.key,
   });
@@ -231,11 +310,15 @@ class PdfDesktopTopBar extends StatelessWidget {
   final int totalPages;
   final bool immersive;
   final bool viewerReady;
+  final ReaderPanelType? activePanel;
+  final bool isBookmarked;
+  final int bookmarkCount;
   final VoidCallback onBack;
   final VoidCallback onZoomOut;
   final VoidCallback onZoomReset;
   final VoidCallback onZoomIn;
-  final VoidCallback onComfortTap;
+  final ValueChanged<ReaderPanelType> onTogglePanel;
+  final VoidCallback onToggleBookmark;
   final VoidCallback onToggleImmersive;
 
   @override
@@ -268,6 +351,7 @@ class PdfDesktopTopBar extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
                       children: [
+                        const DesktopMacOsTrafficLightGap(),
                         _PdfChromeIconButton(
                           icon: DesktopIcons.left,
                           tooltip: l10n.readerClose,
@@ -344,10 +428,71 @@ class PdfDesktopTopBar extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         _PdfChromeIconButton(
+                          icon: Icons.toc_rounded,
+                          tooltip: '${l10n.readerTableOfContents} (T)',
+                          foreground: foreground,
+                          active: activePanel == ReaderPanelType.contents,
+                          accent: settings.accentColor,
+                          onPressed:
+                              () => onTogglePanel(ReaderPanelType.contents),
+                        ),
+                        const SizedBox(width: 2),
+                        _PdfChromeIconButton(
+                          icon: Icons.search_rounded,
+                          tooltip: '${l10n.readerSearchInBook} (Ctrl+F)',
+                          foreground: foreground,
+                          active: activePanel == ReaderPanelType.search,
+                          accent: settings.accentColor,
+                          onPressed:
+                              viewerReady
+                                  ? () => onTogglePanel(ReaderPanelType.search)
+                                  : null,
+                        ),
+                        const SizedBox(width: 2),
+                        _PdfChromeIconButton(
+                          icon:
+                              isBookmarked
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_border_rounded,
+                          tooltip:
+                              isBookmarked
+                                  ? l10n.readerRemoveBookmark
+                                  : '${l10n.readerAddBookmark} (B)',
+                          foreground: foreground,
+                          active: isBookmarked,
+                          accent: settings.accentColor,
+                          onPressed: viewerReady ? onToggleBookmark : null,
+                        ),
+                        const SizedBox(width: 2),
+                        _PdfChromeIconButton(
+                          icon: Icons.bookmarks_outlined,
+                          tooltip:
+                              '${l10n.readerBookmarksTab(bookmarkCount)} (N)',
+                          foreground: foreground,
+                          active: activePanel == ReaderPanelType.annotations,
+                          accent: settings.accentColor,
+                          onPressed:
+                              () => onTogglePanel(ReaderPanelType.annotations),
+                        ),
+                        const SizedBox(width: 2),
+                        _PdfChromeIconButton(
                           icon: Icons.tune_rounded,
                           tooltip: l10n.readerSettingsTitle,
                           foreground: foreground,
-                          onPressed: onComfortTap,
+                          active: activePanel == ReaderPanelType.settings,
+                          accent: settings.accentColor,
+                          onPressed:
+                              () => onTogglePanel(ReaderPanelType.settings),
+                        ),
+                        const SizedBox(width: 2),
+                        _PdfChromeIconButton(
+                          icon: Icons.keyboard_rounded,
+                          tooltip: '${l10n.readerShortcutsTitle} (?)',
+                          foreground: foreground,
+                          active: activePanel == ReaderPanelType.shortcuts,
+                          accent: settings.accentColor,
+                          onPressed:
+                              () => onTogglePanel(ReaderPanelType.shortcuts),
                         ),
                         const SizedBox(width: 2),
                         _PdfChromeIconButton(
@@ -493,83 +638,67 @@ class PdfDesktopBottomBar extends StatelessWidget {
   }
 }
 
-/// 桌面端 PDF 护眼调节弹框（替代移动端底部表单）。
-Future<void> showPdfDesktopComfortDialog({
+/// 移动端 PDF 顶栏快捷护眼调节底部表单：亮度与暖色实时预览并同步到云端偏好。
+void showPdfMobileComfortSheet({
   required BuildContext context,
   required ReaderViewSettings initialSettings,
   required ValueChanged<ReaderViewSettings> onChanged,
 }) {
   final l10n = AppLocalizations.of(context);
-  return showDesktopDialog<void>(
-    context,
-    builder: (dialogContext) {
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (sheetContext) {
       var current = initialSettings;
       return StatefulBuilder(
         builder: (context, setModalState) {
-          final skin = DesktopSkin.of(context);
           void update(ReaderViewSettings next) {
             setModalState(() => current = next);
             onChanged(next);
           }
 
-          return DesktopDialog(
-            title: l10n.readerSettingsTitle,
-            width: 400,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          return MobileSheetSemantics(
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      l10n.readerBrightness,
-                      style: DesktopType.denseStrong(skin.text),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(l10n.readerBrightness),
+                        Text('${current.brightness}%'),
+                      ],
                     ),
-                    Text(
-                      '${current.brightness}%',
-                      style: DesktopType.numeric(skin.text2),
+                    AppSlider(
+                      value: current.brightness.toDouble(),
+                      min: 30,
+                      max: 100,
+                      divisions: 70,
+                      onChanged:
+                          (v) =>
+                              update(current.copyWith(brightness: v.round())),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(l10n.readerWarmth),
+                        Text('${current.warmth}%'),
+                      ],
+                    ),
+                    AppSlider(
+                      value: current.warmth.toDouble(),
+                      min: 0,
+                      max: 60,
+                      divisions: 60,
+                      onChanged:
+                          (v) => update(current.copyWith(warmth: v.round())),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                DesktopSlider(
-                  value: current.brightness.toDouble(),
-                  min: 30,
-                  max: 100,
-                  onChanged:
-                      (v) => update(current.copyWith(brightness: v.round())),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      l10n.readerWarmth,
-                      style: DesktopType.denseStrong(skin.text),
-                    ),
-                    Text(
-                      '${current.warmth}%',
-                      style: DesktopType.numeric(skin.text2),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                DesktopSlider(
-                  value: current.warmth.toDouble(),
-                  min: 0,
-                  max: 60,
-                  onChanged: (v) => update(current.copyWith(warmth: v.round())),
-                ),
-              ],
-            ),
-            actions: [
-              DesktopButton(
-                label: l10n.coreClose,
-                variant: DesktopButtonVariant.soft,
-                onPressed: () => closeDesktopModal(dialogContext),
               ),
-            ],
+            ),
           );
         },
       );
@@ -583,12 +712,16 @@ class _PdfChromeIconButton extends StatefulWidget {
     required this.tooltip,
     required this.foreground,
     required this.onPressed,
+    this.active = false,
+    this.accent,
   });
 
   final IconData icon;
   final String tooltip;
   final Color foreground;
   final VoidCallback? onPressed;
+  final bool active;
+  final Color? accent;
 
   @override
   State<_PdfChromeIconButton> createState() => _PdfChromeIconButtonState();
@@ -600,6 +733,7 @@ class _PdfChromeIconButtonState extends State<_PdfChromeIconButton> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
+    final activeAccent = widget.accent ?? widget.foreground;
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
@@ -616,7 +750,9 @@ class _PdfChromeIconButtonState extends State<_PdfChromeIconButton> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color:
-                  enabled && _hovered
+                  widget.active
+                      ? activeAccent.withValues(alpha: 0.16)
+                      : enabled && _hovered
                       ? widget.foreground.withValues(alpha: 0.10)
                       : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
@@ -624,7 +760,12 @@ class _PdfChromeIconButtonState extends State<_PdfChromeIconButton> {
             child: Icon(
               widget.icon,
               size: 18,
-              color: widget.foreground.withValues(alpha: enabled ? 0.92 : 0.32),
+              color:
+                  widget.active
+                      ? activeAccent
+                      : widget.foreground.withValues(
+                        alpha: enabled ? 0.92 : 0.32,
+                      ),
             ),
           ),
         ),

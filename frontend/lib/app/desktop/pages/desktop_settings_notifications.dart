@@ -24,16 +24,28 @@ class _NotificationsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
     final prefsAsync = ref.watch(notificationPreferencesProvider);
     final prefs = prefsAsync.asData?.value;
     if (prefs == null) {
       return _Card(
         title: l10n.settingsNotification,
-        child: Text(
-          prefsAsync.hasError ? l10n.notificationLoadFailed : '',
-          style: DesktopType.dense(skin.text3),
-        ),
+        child:
+            prefsAsync.hasError
+                ? DesktopErrorView(
+                  message: l10n.notificationLoadFailed,
+                  onRetry:
+                      () => ref.invalidate(notificationPreferencesProvider),
+                )
+                : const Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DesktopSkeletonBox(height: 44),
+                    SizedBox(height: 10),
+                    DesktopSkeletonBox(height: 44),
+                    SizedBox(height: 10),
+                    DesktopSkeletonBox(height: 44),
+                  ],
+                ),
       );
     }
     final controller = ref.read(notificationPreferencesProvider.notifier);
@@ -213,7 +225,7 @@ class _DesktopQuietHoursFields extends StatelessWidget {
       context: context,
       initialTime: _parseQuietHoursTime(isStart ? start : end),
     );
-    if (picked == null) {
+    if (!context.mounted || picked == null) {
       return;
     }
     final formatted = _formatQuietHoursTime(picked);

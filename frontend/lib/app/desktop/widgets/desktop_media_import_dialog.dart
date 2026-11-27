@@ -420,12 +420,10 @@ class _DesktopMediaImportDialogState
       }
     });
     if (filtered.duplicateCount > 0 && mounted) {
-      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      final l10n = AppLocalizations.of(context);
       showDesktopToast(
         context,
-        isZh
-            ? '已跳过 ${filtered.duplicateCount} 个重复文件'
-            : 'Skipped ${filtered.duplicateCount} duplicate files',
+        l10n.desktopMediaImportSkippedDuplicates(filtered.duplicateCount),
         kind: DesktopToastKind.info,
         icon: DesktopIcons.info,
       );
@@ -526,15 +524,14 @@ class _DesktopMediaImportDialogState
 
   Widget _hiddenFilesNotice(DesktopSkin skin) {
     final hidden = _hiddenFilesCount;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     final summaryText =
         hidden > 0
-            ? (isZh
-                ? '仅支持 $_supportedTypesSummary · 已隐藏 $hidden 个不支持或空文件'
-                : 'Supports $_supportedTypesSummary · $hidden unsupported or empty hidden')
-            : (isZh
-                ? '支持格式：$_supportedTypesSummary'
-                : 'Supported formats: $_supportedTypesSummary');
+            ? l10n.desktopMediaImportSupportedWithHidden(
+              _supportedTypesSummary,
+              hidden,
+            )
+            : l10n.desktopMediaImportSupportedOnly(_supportedTypesSummary);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Container(
@@ -561,8 +558,8 @@ class _DesktopMediaImportDialogState
               DesktopLink(
                 label:
                     _showUnsupported
-                        ? (isZh ? '仅看可导入' : 'Importable only')
-                        : (isZh ? '显示全部' : 'Show all'),
+                        ? l10n.desktopMediaImportImportableOnly
+                        : l10n.desktopMediaImportShowAll,
                 trailing: false,
                 onPressed:
                     () => setState(() => _showUnsupported = !_showUnsupported),
@@ -575,7 +572,6 @@ class _DesktopMediaImportDialogState
   }
 
   Widget _dropZone(AppLocalizations l10n, DesktopSkin skin) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final borderColor =
         _dragOver ? skin.accent : skin.line2.withValues(alpha: 0.9);
     final fillColor =
@@ -614,20 +610,14 @@ class _DesktopMediaImportDialogState
                         ? l10n.filesImportScanning
                         : l10n.filesDropToUpload)
                     : (_scanningDrop
-                        ? (isZh
-                            ? '正在扫描拖入的文件与文件夹…'
-                            : 'Scanning dropped files and folders…')
-                        : (isZh
-                            ? '拖拽文件或文件夹到此处'
-                            : 'Drop files or folders here')),
+                        ? l10n.desktopMediaImportScanningDropped
+                        : l10n.desktopMediaImportDropFilesOrFolders),
                 style: DesktopType.denseStrong(skin.text),
               ),
               if (!kIsWeb) ...[
                 const SizedBox(height: 4),
                 Text(
-                  isZh
-                      ? '支持递归扫描子文件夹 · 格式：$_supportedTypesSummary'
-                      : 'Scans subfolders recursively · Formats: $_supportedTypesSummary',
+                  l10n.desktopMediaImportRecursiveHint(_supportedTypesSummary),
                   textAlign: TextAlign.center,
                   style: DesktopType.caption(skin.text3),
                 ),
@@ -647,7 +637,7 @@ class _DesktopMediaImportDialogState
                   ),
                   if (!kIsWeb)
                     DesktopButton(
-                      label: isZh ? '选择文件夹' : 'Choose folder',
+                      label: l10n.desktopMediaImportChooseFolder,
                       icon: DesktopIcons.folder,
                       variant: DesktopButtonVariant.ghost,
                       onPressed: _scanningDrop ? null : _chooseDeviceFolder,

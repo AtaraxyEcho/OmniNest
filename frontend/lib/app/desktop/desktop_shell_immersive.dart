@@ -80,7 +80,6 @@ class _DesktopImmersiveCanvas extends ConsumerWidget {
               child: const SizedBox.expand(),
             ),
           ),
-        const DesktopToasts(),
       ],
     );
   }

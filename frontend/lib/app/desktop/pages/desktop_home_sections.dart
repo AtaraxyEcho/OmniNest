@@ -8,6 +8,7 @@ import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
@@ -319,12 +320,11 @@ class _FreshCard extends ConsumerWidget {
           );
     }
 
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     return _WideCard(
       imageUrl: item.backdropImageUrl ?? item.posterImageUrl,
       title: item.title,
       caption: captionParts.join(' · '),
-      badge: isZh ? '新入库' : 'New',
+      badge: l10n.desktopHomeNewBadge,
       onTap: () => context.push(movieDetailRoute(item)),
       onPlay: () => context.push(DesktopRoutes.moviePlay(item.id)),
       onSecondaryTapDown:

@@ -24,9 +24,16 @@ import 'package:omninest/features/notifications/presentation/utils/notification_
 /// 打开期间抑制（同屏冗余）。是否弹出、是否带正文、是否出声一律取服务端
 /// 通知偏好，本地快照仅作首帧缓存。
 class NotificationForegroundToast extends ConsumerStatefulWidget {
-  const NotificationForegroundToast({required this.child, super.key});
+  const NotificationForegroundToast({
+    required this.child,
+    this.onOpenNotifications,
+    super.key,
+  });
 
   final Widget child;
+
+  /// 可选的通知查看回调（桌面形态由组合根注入，打开右上角通知抽屉而非跳转移动通知页）。
+  final VoidCallback? onOpenNotifications;
 
   @override
   ConsumerState<NotificationForegroundToast> createState() =>
@@ -101,8 +108,9 @@ class _NotificationForegroundToastState
       context,
       title,
       actionLabel: AppLocalizations.of(context).notificationForegroundToastView,
-      // push：通知是打断，看完要能回到被打断的那一页。
-      onAction: () => router.push('/notifications'),
+      // 桌面形态通过组合根回调打开右上角通知抽屉；移动端 push 通知中心便于返回。
+      onAction:
+          widget.onOpenNotifications ?? () => router.push('/notifications'),
     );
   }
 }

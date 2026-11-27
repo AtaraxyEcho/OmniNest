@@ -71,6 +71,41 @@ class _SeriesSliverGrid extends StatelessWidget {
   }
 }
 
+class _HistorySliverGrid extends StatelessWidget {
+  const _HistorySliverGrid({required this.entries});
+
+  final List<MovieWatchHistory> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _posterGridColumns(
+          context,
+          constraints.crossAxisExtent,
+        );
+        return SliverPadding(
+          padding: const EdgeInsets.only(bottom: DesktopMetrics.sectionGap + 8),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: 22,
+              mainAxisSpacing: 22,
+              childAspectRatio: 2 / 3,
+            ),
+            itemCount: entries.length,
+            itemBuilder:
+                (context, index) => DesktopStagger(
+                  index: index < 12 ? index : 0,
+                  child: _HistoryPoster(entry: entries[index]),
+                ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// 构造桌面影院 Hero 横幅条目：优先精选带背景图条目，缺电影时回退已扫描系列，避免纯剧集库误显空态。
 List<MovieVideoItem> _buildDesktopHeroItems({
   required List<MovieVideoItem> recentItems,

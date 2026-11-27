@@ -4,12 +4,16 @@ part of 'movie_player_page.dart';
 extension _MoviePlayerPageTracks on _MoviePlayerPageState {
   void _switchAudioMode(String mode) {
     if (_audioMode == mode) return;
+    // 切换音轨前记录当前播放秒数，重开流后原地续播不跳回片头或旧断点。
+    final currentSeconds = _player.state.position.inSeconds;
     _updateState(() => _audioMode = mode);
-    // 重新加载播放流
     _loadedUrl = null;
     final plan = _readPlaybackPlan();
     if (plan is AsyncData<PlaybackPlan>) {
-      _openIfNeeded(plan.value);
+      _openIfNeeded(
+        plan.value,
+        overrideResumeSeconds: currentSeconds > 0 ? currentSeconds : null,
+      );
     }
   }
 
@@ -17,14 +21,70 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
     return plan.hasAudioCache || _availableAudioTracks.isNotEmpty;
   }
 
+  void _pauseBackgroundMusic() {
+    final musicState = ref.read(musicCenterControllerProvider).asData?.value;
+    if (musicState?.isPlaying == true) {
+      ref.read(musicCenterControllerProvider.notifier).setPlaying(false);
+    }
+  }
+
+  /// 将后端内嵌字幕映射到 libmpv 实际枚举出的字幕轨道。
+  ///
+  /// 后端 `streamIndex` 是容器全局 0-based 流号，而 libmpv 字幕 ID 为字幕内
+  /// 1-based 序号；先按排序后的字幕序号对齐，再辅以语言/标题校验避免错轨。
+  SubtitleTrack _resolveEmbeddedSubtitleTrack(
+    PlaybackSubtitle sub,
+    PlaybackPlan? plan,
+  ) {
+    final embedded =
+        (plan?.subtitles.where((item) => item.isEmbedded).toList() ??
+              <PlaybackSubtitle>[])
+          ..sort((a, b) => (a.streamIndex ?? 0).compareTo(b.streamIndex ?? 0));
+    final ordinal = embedded.indexWhere((item) => item.id == sub.id);
+    final ordinalId =
+        ordinal >= 0 ? '${ordinal + 1}' : '${sub.streamIndex ?? 1}';
+    final subLang = sub.language.trim().toLowerCase();
+    final subTitle = sub.label.trim().toLowerCase();
+
+    if (_availableEmbeddedSubtitles.isNotEmpty) {
+      final byId =
+          _availableEmbeddedSubtitles
+              .where((track) => track.id == ordinalId)
+              .firstOrNull;
+      if (byId != null &&
+          (subLang.isEmpty ||
+              byId.language == null ||
+              byId.language!.trim().toLowerCase() == subLang)) {
+        return byId;
+      }
+      final byMeta =
+          _availableEmbeddedSubtitles.where((track) {
+            final langMatch =
+                subLang.isNotEmpty &&
+                track.language?.trim().toLowerCase() == subLang;
+            final titleMatch =
+                subTitle.isNotEmpty &&
+                track.title?.trim().toLowerCase() == subTitle;
+            return (langMatch && titleMatch) || titleMatch || langMatch;
+          }).firstOrNull;
+      if (byMeta != null) {
+        return byMeta;
+      }
+      if (ordinal >= 0 && ordinal < _availableEmbeddedSubtitles.length) {
+        return _availableEmbeddedSubtitles[ordinal];
+      }
+    }
+    return SubtitleTrack(ordinalId, sub.label, sub.language);
+  }
+
   List<SubtitleTrack> _embeddedSubtitlesFor(PlaybackPlan plan) {
-    final persistedIndexes =
+    final persistedIds =
         plan.subtitles
             .where((subtitle) => subtitle.isEmbedded)
-            .map((subtitle) => subtitle.streamIndex.toString())
+            .map((subtitle) => _resolveEmbeddedSubtitleTrack(subtitle, plan).id)
             .toSet();
     return _availableEmbeddedSubtitles
-        .where((track) => !persistedIndexes.contains(track.id))
+        .where((track) => !persistedIds.contains(track.id))
         .toList(growable: false);
   }
 
@@ -50,7 +110,7 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
     return AppLocalizations.of(context).videoOriginalAspectRatio;
   }
 
-  void _openIfNeeded(PlaybackPlan plan) {
+  void _openIfNeeded(PlaybackPlan plan, {int? overrideResumeSeconds}) {
     _currentDurationSeconds = plan.durationSeconds;
     // 只在首次打开流时应用默认音频模式。切换音轨会把 _loadedUrl 置空，
     // 不能再用它判断“首次加载”，否则用户选择会被立即覆盖回 cached。
@@ -75,13 +135,14 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
     // 进度接近片尾（≥95%）视为已看完，从头播放。
     final isMainItem = plan.videoItemId == widget.videoItemId;
     final resumeSeconds =
-        widget.fromStart && isMainItem
+        overrideResumeSeconds ??
+        (widget.fromStart && isMainItem
             ? 0
             : resolveMovieResumeSeconds(
               isMainItem: isMainItem,
               positionSeconds: plan.positionSeconds,
               durationSeconds: plan.durationSeconds,
-            );
+            ));
 
     // 取消上一次的 tracks / playing / error 监听
     _tracksSub?.cancel();
@@ -105,6 +166,9 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
 
     _playingSub = _player.stream.playing.listen((playing) {
       if (!mounted || generation != _openGeneration) return;
+      if (playing) {
+        _pauseBackgroundMusic();
+      }
       if (_isPlaying != playing) {
         _updateState(() => _isPlaying = playing);
       }
@@ -114,6 +178,7 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       if (!mounted || generation != _openGeneration) {
         return;
       }
+      _pauseBackgroundMusic();
       try {
         devLog('[_openIfNeeded] 正在打开播放器... resumeSeconds=$resumeSeconds');
         await _player.open(
@@ -135,7 +200,7 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
         if (mounted && generation == _openGeneration) {
           _updateState(() {
             _isBuffering = false;
-            _playbackError = '$e';
+            _playbackError = userFacingErrorText(e);
             _showControls = true;
           });
         }

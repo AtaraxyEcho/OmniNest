@@ -7114,5 +7114,315 @@
   "desktopMusicEmptyPlaylists": "暂无歌单",
   "desktopMusicEmptyPlaylistsHint": "点击上方新建歌单，把常听曲目收拢到一起。",
   "desktopMusicEmptyQueue": "播放队列为空",
-  "desktopMusicEmptyQueueHint": "双击任意曲目或点击播放专辑，接下来要播的歌曲会列在这里。"
+  "desktopMusicEmptyQueueHint": "双击任意曲目或点击播放专辑，接下来要播的歌曲会列在这里。",
+  "readerPdfNoOutline": "此 PDF 未包含目录",
+  "readerPdfSearching": "正在搜索…",
+  "desktopDockFolderOverview": "当前目录概览",
+  "desktopDockFolderCounts": "{folders} 个文件夹 · {files} 个文件",
+  "@desktopDockFolderCounts": {
+    "placeholders": {
+      "folders": {
+        "type": "int"
+      },
+      "files": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopDockSpace": "所属空间",
+  "desktopDockPath": "当前路径",
+  "desktopDockFilesHint": "单击任意文件或文件夹可在此查看缩略图、属性、共享状态与版本记录。",
+  "desktopDockLibraryOverview": "图库概览",
+  "desktopDockOpenLatestPhoto": "查看最新照片",
+  "desktopDockLibraryStats": "图库统计",
+  "desktopDockPhotoCount": "照片数量",
+  "desktopDockVideoCount": "视频数量",
+  "desktopDockDateRange": "拍摄时间范围",
+  "desktopDockLoadedSize": "已加载占用",
+  "desktopDockPhotosHint": "勾选照片、点击卡片右上角 i 或右键「检查信息」可查看完整 EXIF 拍摄参数。",
+  "desktopDockAudioQuality": "音质参数",
+  "desktopDockMusicHint": "单击曲目行可在此查看音质参数与快捷操作，双击立即播放。",
+  "desktopDockMoviesHint": "单击影片直达详情页；右键卡片「快速查看」可在此预览简介与参数。",
+  "desktopDockReaderHint": "单击书籍直接开始阅读；右键书籍可在此查看进度与出版信息。",
+  "desktopDockInspectorTitle": "智能检查器",
+  "desktopDockInspectorHint": "选中文件、照片或曲目后，这里会实时展示缩略图、元信息与快捷操作。",
+  "desktopDockContextInspector": "上下文检查器",
+  "desktopDockQuickJump": "快速前往",
+  "desktopFilesSharedFolders": "共享目录",
+  "desktopFilesAllShared": "全部共享文件",
+  "desktopFilesQuickViews": "快捷视图",
+  "desktopFilesRecentlyUpdated": "最近更新",
+  "desktopFilesUploadedByMe": "我上传的",
+  "desktopFilesCollaboration": "协作分享",
+  "desktopFilesManage": "管理",
+  "desktopFilesNoSubfolders": "暂无子文件夹",
+  "desktopFilesNoMatchingFolders": "未找到匹配目录",
+  "desktopFilesFullPath": "完整路径",
+  "desktopSelectedItemsCount": "已选 {count} 项",
+  "@desktopSelectedItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopSelectedTotalSize": "总大小 {size}",
+  "@desktopSelectedTotalSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopSelectionSummary": "批量汇总",
+  "desktopFilesLinkSharingHint": "外链与协作者共享",
+  "desktopFilesNoVersionHistory": "暂无历史版本记录",
+  "desktopMusicNoFavoritePermission": "当前账号暂无收藏权限",
+  "desktopMusicLocalFavoriteOnly": "暂仅支持收藏本地曲目",
+  "desktopMusicBrowseMusic": "浏览音乐",
+  "desktopMusicCurrentLyric": "回到当前",
+  "desktopMusicEmptyLyricsHint": "为这首曲目添加歌词后，它们将随播放进度同步滚动。",
+  "desktopMusicFieldBitrate": "码率",
+  "desktopMusicFieldSampleRate": "采样率",
+  "desktopMusicFieldGenre": "流派",
+  "desktopMusicOpenAlbum": "前往专辑",
+  "desktopPhotosExifMetadata": "EXIF 拍摄信息",
+  "desktopPhotosCameraModel": "相机型号",
+  "desktopPhotosLens": "镜头",
+  "desktopPhotosResolution": "分辨率",
+  "desktopPhotosDateTaken": "拍摄时间",
+  "desktopPhotosPhotosLabel": "照片",
+  "desktopPhotosVideosLabel": "视频",
+  "desktopPhotosShowMore": "显示更多",
+  "desktopBookUnderOneMinute": "< 1 分钟",
+  "desktopBookMinutesOnly": "{minutes} 分钟",
+  "@desktopBookMinutesOnly": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookHoursOnly": "{hours} 小时",
+  "@desktopBookHoursOnly": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookHoursMinutes": "{hours} 小时 {minutes} 分钟",
+  "@desktopBookHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookFinished": "已读完",
+  "desktopBookRemainingTime": "预计剩余 {duration}",
+  "@desktopBookRemainingTime": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopBookWeeklyTotal": "本周累计 {duration}",
+  "@desktopBookWeeklyTotal": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopBookMarkedRead": "已标记为已读",
+  "desktopBookMarkedUnread": "已标记为未读",
+  "desktopBookMarkRead": "标为已读",
+  "desktopBookMarkUnread": "标为未读",
+  "desktopPagerSummary": "显示 {from}–{to} / 共 {total} 项",
+  "@desktopPagerSummary": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopPagerFirst": "首页",
+  "desktopPagerPrev": "上一页",
+  "desktopPagerNext": "下一页",
+  "desktopPagerLast": "末页",
+  "desktopPagerRows": "每页",
+  "desktopSubtitleCount": "共 {count} 条字幕轨",
+  "@desktopSubtitleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopSubtitleDeleteConfirm": "确认删除外挂字幕「{label}」？此操作无法撤销。",
+  "@desktopSubtitleDeleteConfirm": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopSubtitleUnknownLang": "未知语言",
+  "desktopSubtitleLangZhHans": "简体中文",
+  "desktopSubtitleLangZhHant": "繁体中文",
+  "desktopColorRecent": "最近使用",
+  "desktopHomeNewBadge": "新入库",
+  "desktopMusicLoadMore": "加载更多",
+  "desktopMusicQueueEmptyHint": "从曲库中选择曲目加入队列，编排接下来要听的歌。",
+  "desktopNpHideTranslation": "隐藏歌词翻译",
+  "desktopNpShowTranslation": "显示歌词翻译",
+  "desktopNpTranslationBadge": "译",
+  "desktopPhotosTripDays": "{rangeText} · {days} 天",
+  "@desktopPhotosTripDays": {
+    "placeholders": {
+      "rangeText": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopPhotosShowingCount": "已显示 {shown} / {total}",
+  "@desktopPhotosShowingCount": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopPhotosInspectInfo": "检查信息",
+  "desktopReaderNoReading": "无阅读",
+  "desktopSeriesContinue": "继续播放",
+  "desktopSeriesWatched": "已看完",
+  "desktopSeriesExportEpisodeNfo": "导出单集 NFO",
+  "desktopMediaImportSkippedDuplicates": "已跳过 {count} 个重复文件",
+  "@desktopMediaImportSkippedDuplicates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMediaImportSupportedWithHidden": "仅支持 {types} · 已隐藏 {count} 个不支持或空文件",
+  "@desktopMediaImportSupportedWithHidden": {
+    "placeholders": {
+      "types": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMediaImportSupportedOnly": "支持格式：{types}",
+  "@desktopMediaImportSupportedOnly": {
+    "placeholders": {
+      "types": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMediaImportImportableOnly": "仅看可导入",
+  "desktopMediaImportShowAll": "显示全部",
+  "desktopMediaImportScanningDropped": "正在扫描拖入的文件与文件夹…",
+  "desktopMediaImportDropFilesOrFolders": "拖拽文件或文件夹到此处",
+  "desktopMediaImportRecursiveHint": "支持递归扫描子文件夹 · 格式：{types}",
+  "@desktopMediaImportRecursiveHint": {
+    "placeholders": {
+      "types": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMediaImportChooseFolder": "选择文件夹",
+  "desktopMediaImportFolderClickToOpen": "{folderLabel} · 单击进入",
+  "@desktopMediaImportFolderClickToOpen": {
+    "placeholders": {
+      "folderLabel": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMediaImportEmptyFile": "空文件 (0 B)",
+  "desktopMediaImportUnsupported": "不支持的格式",
+  "desktopMediaImportFilteredItems": "已过滤 {count} 个未添加项目",
+  "@desktopMediaImportFilteredItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMediaImportUnsupportedExt": "不支持的格式 .{ext}",
+  "@desktopMediaImportUnsupportedExt": {
+    "placeholders": {
+      "ext": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMediaImportMoreItemsHidden": "另有 {count} 项未显示",
+  "@desktopMediaImportMoreItemsHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopNpBgNoteLibrary": "使用壁纸库中的壁纸，视频、动图与极光将保持动态流动，不会修改全局桌面壁纸。",
+  "desktopNpBgNoteDynamic": "动态壁纸已开启：色彩会随音乐流动并跟随播放状态。",
+  "desktopNpBgNoteStatic": "静态背景。选择极光或频谱脉动可启用动态壁纸。",
+  "desktopNpFollowCoverColor": "跟随封面色调",
+  "desktopNpTopColor": "起始色",
+  "desktopNpBottomColor": "结束色",
+  "desktopNpGradientDirection": "渐变方向",
+  "desktopNpDirectionTopToBottom": "从上到下",
+  "desktopNpDirectionBottomToTop": "从下到上",
+  "desktopNpDirectionDiagonal": "对角渐变",
+  "desktopNpWholeLineSubtitle": "整行纯色或渐变",
+  "desktopNpHalvesSubtitle": "上下各自独立配色",
+  "desktopNpUpperHalf": "上半区",
+  "desktopNpLowerHalf": "下半区",
+  "desktopNpWholeLyric": "整行歌词",
+  "desktopNpSolid": "纯色",
+  "desktopNpStartColor": "起始色",
+  "desktopNpColor": "颜色",
+  "desktopNpEndColor": "结束色",
+  "desktopNpSizeSmall": "小",
+  "desktopNpSizeMedium": "中",
+  "desktopNpSizeLarge": "大",
+  "desktopNpCurrentLine": "当前行",
+  "desktopNpOtherLines": "其他行",
+  "desktopNpOtherLinesOpacity": "其他行不透明度",
+  "desktopNpTopBottomFade": "上下边缘渐隐",
+  "desktopNpPreviewLine1": "晨光里的微澜静静散开",
+  "desktopNpPreviewLine2": "呼吸慢慢沉入温柔的宁静",
+  "desktopNpPreviewLine3": "再也没有什么需要背负",
+  "desktopGlobeClickZoomIn": "点击放大",
+  "desktopGlobeControlsHint": "拖拽旋转 · 双击或 Ctrl + 滚轮缩放 · ← → 切换地点",
+  "desktopGlobePaused": "已暂停",
+  "desktopGlobeStop": "停止",
+  "desktopGlobeZoomOut": "缩小",
+  "desktopGlobeResetZoom": "重置为 1.0× 并居中",
+  "desktopGlobeZoomIn": "放大"
 }

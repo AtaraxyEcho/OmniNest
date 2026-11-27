@@ -163,7 +163,6 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final isDark = skin.isDark;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     // 样例 polish.css:806-807 沉浸双态变量（深色黑底白字 / 浅色冷纸深字）。
     final bg =
@@ -214,9 +213,7 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
     final tripLabel =
         trip == null
             ? null
-            : (isZh
-                ? '${trip.rangeText} · ${trip.days} 天'
-                : '${trip.rangeText} · ${trip.days} days');
+            : l10n.desktopPhotosTripDays(trip.rangeText, trip.days);
     final coordsText = _formatCoords(widget.resolvedCoords);
     final subItems = <String>[
       if (region.isNotEmpty) region,

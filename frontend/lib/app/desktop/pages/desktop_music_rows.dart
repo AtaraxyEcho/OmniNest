@@ -313,12 +313,12 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
         label: l10n.musicAddToQueue,
         icon: DesktopIcons.queue,
         onPressed: () {
-          ref
-              .read(musicCenterControllerProvider.notifier)
-              .enqueue(MusicPlayableItem.local(track));
+          ref.read(musicCenterControllerProvider.notifier).enqueueItems([
+            MusicPlayableItem.local(track),
+          ], playNext: false);
           showDesktopToast(
             context,
-            l10n.musicPlayNextAdded,
+            l10n.musicAddToQueue,
             icon: DesktopIcons.queue,
           );
         },
@@ -384,7 +384,6 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
 
   DesktopDetailData _buildDetailData(AppLocalizations l10n) {
     final track = widget.track;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final duration = track.durationSeconds;
     final sampleRateText =
         track.sampleRate != null && track.sampleRate! > 0
@@ -421,13 +420,14 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
               : formatDesktopClock(Duration(seconds: duration)),
         ),
         MapEntry(l10n.musicFieldFormat, track.format.toUpperCase()),
-        if (bitrateText != null) MapEntry(isZh ? '码率' : 'Bitrate', bitrateText),
+        if (bitrateText != null)
+          MapEntry(l10n.desktopMusicFieldBitrate, bitrateText),
         if (sampleRateText != null)
-          MapEntry(isZh ? '采样率' : 'Sample rate', sampleRateText),
+          MapEntry(l10n.desktopMusicFieldSampleRate, sampleRateText),
         if (track.fileSize != null && track.fileSize! > 0)
           MapEntry(l10n.desktopFilesSize, _formatAudioBytes(track.fileSize!)),
         if (track.genre != null && track.genre!.trim().isNotEmpty)
-          MapEntry(isZh ? '流派' : 'Genre', track.genre!.trim()),
+          MapEntry(l10n.desktopMusicFieldGenre, track.genre!.trim()),
       ],
       primary: DesktopDetailAction(
         label: l10n.desktopPlay,
@@ -449,7 +449,7 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
       extraActions: [
         if (matchingAlbum != null)
           DesktopDetailAction(
-            label: isZh ? '前往专辑' : 'Open album',
+            label: l10n.desktopMusicOpenAlbum,
             icon: DesktopIcons.album,
             onPressed: (ctx, r) {
               unawaited(

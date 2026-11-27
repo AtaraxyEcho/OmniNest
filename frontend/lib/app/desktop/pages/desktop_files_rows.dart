@@ -413,15 +413,16 @@ class _FileInspectorExtraSectionState
   }
 
   Future<void> _loadVersions() async {
+    final requestedId = widget.node.id;
     try {
-      final versions = await widget.controller.listFileVersions(widget.node.id);
-      if (!mounted) return;
+      final versions = await widget.controller.listFileVersions(requestedId);
+      if (!mounted || widget.node.id != requestedId) return;
       setState(() {
         _versions = versions;
         _loadingVersions = false;
       });
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted || widget.node.id != requestedId) return;
       setState(() {
         _versionsError = error;
         _loadingVersions = false;
@@ -455,7 +456,6 @@ class _FileInspectorExtraSectionState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -474,7 +474,7 @@ class _FileInspectorExtraSectionState
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    isZh ? '外链与协作者共享' : 'Link & collaborator sharing',
+                    l10n.desktopFilesLinkSharingHint,
                     style: DesktopType.caption(skin.text2),
                   ),
                 ),
@@ -511,7 +511,7 @@ class _FileInspectorExtraSectionState
             )
           else if (_versions == null || _versions!.isEmpty)
             Text(
-              isZh ? '暂无历史版本记录' : 'No version history yet',
+              l10n.desktopFilesNoVersionHistory,
               style: DesktopType.caption(skin.text3),
             )
           else

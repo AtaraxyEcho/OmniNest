@@ -8,6 +8,7 @@ class _PhotoDragPayload {
     required this.draggedId,
     required this.movingIds,
     required this.movingPhotos,
+    required this.tileWidth,
     required this.feedbackWidth,
     required this.feedbackHeight,
     required this.fanOffsets,
@@ -20,6 +21,7 @@ class _PhotoDragPayload {
   final String draggedId;
   final List<String> movingIds;
   final List<PhotoItem> movingPhotos;
+  final double tileWidth;
   final double feedbackWidth;
   final double feedbackHeight;
   final List<_PhotoFlyOffset> fanOffsets;

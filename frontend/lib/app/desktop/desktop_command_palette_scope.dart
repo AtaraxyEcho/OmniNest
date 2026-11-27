@@ -148,7 +148,10 @@ List<_Command> _remoteSearchCommands(
         run:
             () =>
                 normalizedType == 'folder'
-                    ? desktopGo(context, DesktopRoutes.files)
+                    ? desktopGo(
+                      context,
+                      DesktopRoutes.filesFolder(item.id, name: item.title),
+                    )
                     : desktopPush(context, DesktopRoutes.filePreview(item.id)),
       ),
       _ => null,
@@ -169,6 +172,7 @@ List<_Command> _remoteSearchCommands(
                 : null,
         coverKind: mapped.coverKind,
         readerItemId: mapped.readerItemId,
+        fromRemoteSearch: true,
         run: mapped.run,
       ),
     );

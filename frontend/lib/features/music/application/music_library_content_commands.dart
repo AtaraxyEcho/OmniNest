@@ -526,6 +526,23 @@ extension MusicLibraryContentCommands on MusicCenterController {
     );
   }
 
+  /// 拉取专辑全量曲目（失败时回退已加载曲库页子集），供卡片直接播放或入队。
+  Future<List<MusicTrack>> fetchAlbumTracks(MusicAlbum album) async {
+    try {
+      final fetched = await _api.albumTracks(album.id);
+      if (fetched.isNotEmpty) {
+        return fetched;
+      }
+    } on Exception {
+      // 网络失败时回退已加载曲库子集。
+    }
+    final current = _currentState;
+    return current?.tracks
+            .where((track) => track.albumTitle == album.title)
+            .toList(growable: false) ??
+        const <MusicTrack>[];
+  }
+
   /// 打开专辑详情并加载曲目首页（失败回退已加载页过滤子集）。
   Future<void> openAlbum(MusicAlbum album) async {
     final current = _currentState;

@@ -17,7 +17,7 @@ class _ContinueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final progress = (item.progressPercent ?? 0).clamp(0, 100);
+    final progress = normalizeReaderProgressPercent(item.progressPercent);
     final radius = BorderRadius.circular(DesktopMetrics.radiusHero);
     final startTone = Color.lerp(skin.panelSolid, skin.accent, 0.14)!;
     return DecoratedBox(

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_np_style.dart';
+import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 
@@ -244,9 +245,7 @@ class _DesktopColorPickerState extends State<DesktopColorPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
+    final l10n = AppLocalizations.of(context);
     return Listener(
       onPointerUp: (_) => unawaited(_rememberColor(_ownColor)),
       child: Container(
@@ -360,7 +359,7 @@ class _DesktopColorPickerState extends State<DesktopColorPicker> {
             if (_recent.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(
-                isZh ? '最近使用' : 'RECENT',
+                l10n.desktopColorRecent,
                 style: DesktopType.nano(
                   Colors.white.withValues(alpha: 0.45),
                 ).copyWith(letterSpacing: 1.2),

@@ -297,6 +297,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         initialSection: fileManagerSectionFromRouteName(
                           state.uri.queryParameters['section'],
                         ),
+                        initialFolderId: state.uri.queryParameters['folderId'],
+                        initialFolderName:
+                            state.uri.queryParameters['folderName'],
                       ),
                       mobile: FileBrowserPage(
                         initialSection: fileManagerSectionFromRouteName(
@@ -344,9 +347,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           _animatedRoute(
             '/photos',
-            (state) => const DesktopFormSwitch(
-              desktop: DesktopPhotosPage(),
-              mobile: MobileHostedRoute(child: PhotosPage()),
+            (state) => DesktopFormSwitch(
+              desktop: DesktopPhotosPage(
+                initialTab: desktopPhotosTabFromSection(
+                  state.uri.queryParameters['section'],
+                ),
+              ),
+              mobile: const MobileHostedRoute(child: PhotosPage()),
             ),
           ),
           _animatedRoute(
@@ -586,13 +593,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         (state) => ComicReaderPage(
           itemId: state.pathParameters['itemId']!,
           initialCatalogNodeId: state.uri.queryParameters['catalogNodeId'],
+          fromStart: state.uri.queryParameters['fromStart'] == '1',
         ),
         duration: DesktopMotion.immersiveViewerEnter,
         parentNavigatorKey: rootNavigatorKey,
       ),
       _desktopViewerRoute(
         '/reader/pdfs/:itemId/read',
-        (state) => PdfReaderPage(itemId: state.pathParameters['itemId']!),
+        (state) => PdfReaderPage(
+          itemId: state.pathParameters['itemId']!,
+          fromStart: state.uri.queryParameters['fromStart'] == '1',
+        ),
         duration: DesktopMotion.immersiveViewerEnter,
         parentNavigatorKey: rootNavigatorKey,
       ),

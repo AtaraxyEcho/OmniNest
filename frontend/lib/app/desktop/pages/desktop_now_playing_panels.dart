@@ -56,9 +56,6 @@ class _SidePanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
     final skin = DesktopSkin.of(context);
     final style = ref.watch(desktopNpStyleProvider);
     final timedLyrics = track.lyricLines;
@@ -152,7 +149,6 @@ class _SidePanel extends ConsumerWidget {
               _TranslationToggleChip(
                 active: showTranslation,
                 accent: skin.accent,
-                isZh: isZh,
                 onTap: onToggleTranslation,
               ),
             ],
@@ -198,9 +194,7 @@ class _SidePanel extends ConsumerWidget {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                isZh
-                                    ? '从曲库中选择曲目加入队列，编排接下来要听的歌。'
-                                    : 'Add tracks from your library to line up what plays next.',
+                                l10n.desktopMusicQueueEmptyHint,
                                 textAlign: TextAlign.center,
                                 style: DesktopType.dense(
                                   Colors.white.withValues(alpha: 0.5),
@@ -209,7 +203,7 @@ class _SidePanel extends ConsumerWidget {
                               const SizedBox(height: 16),
                               DesktopButton(
                                 key: const ValueKey('desktop-np-queue-browse'),
-                                label: isZh ? '浏览音乐' : 'Browse music',
+                                label: l10n.desktopMusicBrowseMusic,
                                 icon: DesktopIcons.music,
                                 variant: DesktopButtonVariant.glass,
                                 foregroundOverride: Colors.white,
@@ -372,9 +366,13 @@ class _NowPlayingQueueListState extends State<_NowPlayingQueueList> {
                   child: SizedBox(
                     width: 44,
                     height: 44,
-                    child: DesktopImage(
+                    child: DesktopCover(
                       url: item.track.coverUrl,
+                      kind: DesktopCoverKind.music,
+                      fallbackIcon: DesktopIcons.music,
+                      iconSize: 18,
                       borderRadius: BorderRadius.circular(7),
+                      cacheWidth: 96,
                     ),
                   ),
                 ),
@@ -619,21 +617,20 @@ class _TranslationToggleChip extends StatelessWidget {
   const _TranslationToggleChip({
     required this.active,
     required this.accent,
-    required this.isZh,
     required this.onTap,
   });
 
   final bool active;
   final Color accent;
-  final bool isZh;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final badge = l10n.desktopNpTranslationBadge;
+    final singleGlyph = badge.runes.length == 1;
     final tooltip =
-        isZh
-            ? (active ? '隐藏歌词翻译' : '显示歌词翻译')
-            : (active ? 'Hide translation' : 'Show translation');
+        active ? l10n.desktopNpHideTranslation : l10n.desktopNpShowTranslation;
     return Semantics(
       button: true,
       toggled: active,
@@ -663,7 +660,7 @@ class _TranslationToggleChip extends StatelessWidget {
                 curve: DesktopMotion.ease,
                 height: 32,
                 constraints: const BoxConstraints(minWidth: 32),
-                padding: EdgeInsets.symmetric(horizontal: isZh ? 9 : 10),
+                padding: EdgeInsets.symmetric(horizontal: singleGlyph ? 9 : 10),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: bgColor,
@@ -673,7 +670,7 @@ class _TranslationToggleChip extends StatelessWidget {
                   border: Border.all(color: borderColor),
                 ),
                 child: Text(
-                  isZh ? '译' : 'TR',
+                  badge,
                   textHeightBehavior: const TextHeightBehavior(
                     applyHeightToFirstAscent: false,
                     applyHeightToLastDescent: false,
@@ -681,7 +678,7 @@ class _TranslationToggleChip extends StatelessWidget {
                   style: DesktopType.chip(fgColor).copyWith(
                     fontWeight: FontWeight.w600,
                     height: 1.0,
-                    letterSpacing: isZh ? 0.0 : 0.4,
+                    letterSpacing: singleGlyph ? 0.0 : 0.4,
                   ),
                 ),
               ),

@@ -490,9 +490,7 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
           label: l10n.desktopFilesDeleteForever,
           icon: DesktopIcons.trash,
           danger: true,
-          onPressed:
-              () =>
-                  _showPurgeDialog(context, controller, _selectedNodes(state)),
+          onPressed: () => _purgeSelectedOrNode(controller, state, node),
         ),
       );
     } else {
@@ -521,24 +519,6 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
                   ),
         ),
       );
-      items.add(
-        DesktopMenuItem(
-          label: l10n.desktopFilesDetails,
-          icon: DesktopIcons.info,
-          onPressed:
-              () => ref
-                  .read(desktopShellProvider.notifier)
-                  .showDetail(
-                    _buildFileDetailData(
-                      l10n,
-                      node,
-                      sharedSpace: sharedSpace,
-                      controller: controller,
-                      recycle: recycle,
-                    ),
-                  ),
-        ),
-      );
       if (!sharedSpace) {
         items.add(
           DesktopMenuItem(
@@ -548,13 +528,15 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
           ),
         );
       }
-      items.add(
-        DesktopMenuItem(
-          label: l10n.filesDownload,
-          icon: DesktopIcons.download,
-          onPressed: () => unawaited(_openDownload(controller, node)),
-        ),
-      );
+      if (!node.isFolder) {
+        items.add(
+          DesktopMenuItem(
+            label: l10n.filesDownload,
+            icon: DesktopIcons.download,
+            onPressed: () => unawaited(_openDownload(controller, node)),
+          ),
+        );
+      }
       if (!sharedSpace) {
         items.add(
           DesktopMenuItem(
@@ -586,6 +568,7 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
       items.add(const DesktopMenuItem.separator());
       items.add(
         DesktopMenuItem(
+          label: l10n.filesRename,
           icon: DesktopIcons.edit,
           shortcut: 'F2',
           onPressed: () => _showRenameDialog(context, controller, node),
@@ -611,7 +594,10 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
           icon: DesktopIcons.trash,
           danger: true,
           shortcut: 'Del',
-          onPressed: () => unawaited(_deleteSelected(controller, state)),
+          onPressed:
+              () => unawaited(
+                _deleteSelected(controller, _latestFileState(state)),
+              ),
         ),
       );
     }
@@ -648,7 +634,8 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
         HardwareKeyboard.instance.isMetaPressed;
     final selected = _selectedNodes(state);
     if (meta && event.logicalKey == LogicalKeyboardKey.keyA) {
-      controller.selectAll();
+      final visible = _itemsForSection(state, section, _search.text);
+      controller.selectAll(visible.map((node) => node.id));
       _syncSelectionDetail();
       return KeyEventResult.handled;
     }

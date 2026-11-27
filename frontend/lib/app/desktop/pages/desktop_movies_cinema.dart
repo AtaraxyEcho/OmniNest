@@ -130,10 +130,23 @@ class _CinemaState extends ConsumerState<_Cinema> {
       _scheduleSyncMoviesAmbientCover();
     } else if (widget.items.isNotEmpty &&
         oldWidget.items.isNotEmpty &&
-        oldWidget.items[_index.clamp(0, oldWidget.items.length - 1)].id !=
-            widget.items[_index.clamp(0, widget.items.length - 1)].id) {
+        _cinemaItemKey(
+              oldWidget.items[_index.clamp(0, oldWidget.items.length - 1)],
+              _index,
+            ) !=
+            _cinemaItemKey(
+              widget.items[_index.clamp(0, widget.items.length - 1)],
+              _index,
+            )) {
       _scheduleSyncMoviesAmbientCover();
     }
+  }
+
+  static String _cinemaItemKey(MovieVideoItem item, int index) {
+    if (item.id.isNotEmpty) return item.id;
+    final seriesId = item.seriesId;
+    if (seriesId != null && seriesId.isNotEmpty) return 'series-$seriesId';
+    return 'slide-$index';
   }
 
   void _scheduleSyncMoviesAmbientCover() {
@@ -245,7 +258,8 @@ class _CinemaState extends ConsumerState<_Cinema> {
                             fallback: const ColoredBox(
                               color: DesktopPalette.stageBlack,
                             ),
-                            cacheKey: 'desktop-cinema-${widget.items[i].id}',
+                            cacheKey:
+                                'desktop-cinema-${_cinemaItemKey(widget.items[i], i)}',
                             cacheWidth: heroCacheWidth,
                           ),
                         ),
@@ -262,7 +276,7 @@ class _CinemaState extends ConsumerState<_Cinema> {
                     left: (size.width * 0.04).clamp(28.0, 64.0),
                     bottom: (size.height * 0.06).clamp(34.0, 66.0),
                     child: _CinemaCopy(
-                      key: ValueKey(active.id),
+                      key: ValueKey(_cinemaItemKey(active, _index)),
                       item: active,
                       progress: _progressFor(active),
                     ),

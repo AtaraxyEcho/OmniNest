@@ -43,7 +43,7 @@ _ReaderLibraryQueryResult _buildReaderLibraryQuery({
 
   final visible =
       typedItems.where((item) {
-        final progress = item.progressPercent ?? 0;
+        final progress = normalizeReaderProgressPercent(item.progressPercent);
         final matchesStatus = switch (status) {
           DesktopReaderFilter.all => true,
           DesktopReaderFilter.inProgress => progress > 0 && progress < 90,
@@ -75,9 +75,9 @@ _ReaderLibraryQueryResult _buildReaderLibraryQuery({
       _ReaderSort.author => (a.authorName ?? '').toLowerCase().compareTo(
         (b.authorName ?? '').toLowerCase(),
       ),
-      _ReaderSort.progress => (b.progressPercent ?? 0).compareTo(
-        a.progressPercent ?? 0,
-      ),
+      _ReaderSort.progress => normalizeReaderProgressPercent(
+        b.progressPercent,
+      ).compareTo(normalizeReaderProgressPercent(a.progressPercent)),
       _ReaderSort.added => (b.createdAt ?? DateTime(0)).compareTo(
         a.createdAt ?? DateTime(0),
       ),
@@ -355,7 +355,7 @@ class _ReaderRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
-    final progress = (item.progressPercent ?? 0).clamp(0.0, 100.0);
+    final progress = normalizeReaderProgressPercent(item.progressPercent);
     return GestureDetector(
       onSecondaryTapDown:
           (details) => _openBookContextMenu(

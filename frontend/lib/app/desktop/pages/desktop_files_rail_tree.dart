@@ -476,7 +476,7 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
 
   Widget _buildSharedEmptyGuide(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
       child: Container(
@@ -492,7 +492,7 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                isZh ? '暂无子文件夹' : 'No subfolders yet',
+                l10n.desktopFilesNoSubfolders,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: DesktopType.caption(skin.text3),
@@ -517,7 +517,7 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          isZh ? '新建文件夹' : 'New folder',
+                          l10n.filesNewFolder,
                           style: DesktopType.nano(skin.accent),
                         ),
                       ),
@@ -531,11 +531,11 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
 
   Widget _buildFilterEmptyHint(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: Text(
-        isZh ? '未找到匹配目录' : 'No matching folders',
+        l10n.desktopFilesNoMatchingFolders,
         style: DesktopType.caption(skin.text3),
       ),
     );

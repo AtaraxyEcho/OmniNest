@@ -22,6 +22,16 @@ class DesktopCloseFlow {
   Future<void> Function()? _hideWindow;
   Future<void> Function()? _quitApp;
   bool Function()? _isTrayReady;
+  final ValueNotifier<({int revision, DesktopCloseAction? action})>
+  _rememberedChanges =
+      ValueNotifier<({int revision, DesktopCloseAction? action})>((
+        revision: 0,
+        action: null,
+      ));
+
+  /// 记住偏好变更通知：弹窗勾选「下次不再询问」后实时同步设置页状态。
+  ValueListenable<({int revision, DesktopCloseAction? action})>
+  get rememberedChanges => _rememberedChanges;
 
   /// 注入隐藏窗口、退出应用与托盘就绪判定回调，须在窗口可交互前完成。
   void bind({
@@ -54,9 +64,13 @@ class DesktopCloseFlow {
     final preferences = await SharedPreferences.getInstance();
     if (action == null) {
       await preferences.remove(rememberedActionKey);
-      return;
+    } else {
+      await preferences.setString(rememberedActionKey, action.name);
     }
-    await preferences.setString(rememberedActionKey, action.name);
+    _rememberedChanges.value = (
+      revision: _rememberedChanges.value.revision + 1,
+      action: action,
+    );
   }
 
   /// 处理一次主窗口关闭请求。

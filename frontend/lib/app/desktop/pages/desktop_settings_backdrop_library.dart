@@ -235,7 +235,7 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
             ],
           ),
     );
-    if (confirmed != true) {
+    if (!context.mounted || confirmed != true) {
       return;
     }
     await ref.read(appBackdropControllerProvider.notifier).clearBackdrops();

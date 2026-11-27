@@ -77,129 +77,132 @@ class DesktopTitleBar extends ConsumerWidget {
         color: skin.shellChromeSurface,
         border: Border(bottom: BorderSide(color: skin.line)),
       ),
-      padding: EdgeInsets.only(left: leftPad),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact =
-              constraints.maxWidth <= DesktopMetrics.titleBarCompactBreakpoint;
-          final left = _TitleBarLeft(
-            l10n: l10n,
-            history: history,
-            compactBrand: veryNarrow,
-            compactMargin: compact,
-            hideNavButtons: mediumNarrow,
-            onToggleSidebar: shellController.toggleSidebar,
-            onBack: () {
-              final target = historyController.back();
-              if (target != null && context.mounted) {
-                desktopGo(context, target);
-              }
-            },
-            onForward: () {
-              final target = historyController.forward();
-              if (target != null && context.mounted) {
-                desktopGo(context, target);
-              }
-            },
-          );
-          final search = _SearchPill(
-            key: const ValueKey<String>('desktop-titlebar-search'),
-            label: l10n.desktopSearchPill,
-            hideKbd: veryNarrow,
-            onTap: shellController.toggleCommandPalette,
-          );
-          final right = _TitleBarRight(
-            l10n: l10n,
-            activePanel: activePanel,
-            dockOpen: dockOpen,
-            isDark: isDark,
-            running: running,
-            unread: unread,
-            hideTasks: mediumNarrow,
-            hideSecondaryButtons: veryNarrow,
-            onToggleTheme:
-                () => ref
-                    .read(appearanceControllerProvider.notifier)
-                    .setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark),
-            onToggleTasks:
-                () => shellController.togglePanel(DesktopPanel.tasks),
-            onToggleNotifications:
-                () => shellController.togglePanel(DesktopPanel.notifications),
-            onToggleDock: shellController.toggleDock,
-            onToggleAccount:
-                () => shellController.togglePanel(DesktopPanel.account),
-          );
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 独立底层拖拽区：空白区支持拖拽移动与双击最大化，兄弟层按钮不再参与双击竞争。
+          const DesktopWindowDragRegion(
+            behavior: HitTestBehavior.translucent,
+            child: SizedBox.expand(),
+          ),
+          Padding(
+            padding: EdgeInsets.only(left: leftPad),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact =
+                    constraints.maxWidth <=
+                    DesktopMetrics.titleBarCompactBreakpoint;
+                final left = _TitleBarLeft(
+                  l10n: l10n,
+                  history: history,
+                  compactBrand: veryNarrow,
+                  compactMargin: compact,
+                  hideNavButtons: mediumNarrow,
+                  onToggleSidebar: shellController.toggleSidebar,
+                  onBack: () {
+                    final target = historyController.back();
+                    if (target != null && context.mounted) {
+                      desktopGo(context, target);
+                    }
+                  },
+                  onForward: () {
+                    final target = historyController.forward();
+                    if (target != null && context.mounted) {
+                      desktopGo(context, target);
+                    }
+                  },
+                );
+                final search = _SearchPill(
+                  key: const ValueKey<String>('desktop-titlebar-search'),
+                  label: l10n.desktopSearchPill,
+                  hideKbd: veryNarrow,
+                  onTap: shellController.toggleCommandPalette,
+                );
+                final right = _TitleBarRight(
+                  l10n: l10n,
+                  barHeight: barHeight,
+                  activePanel: activePanel,
+                  dockOpen: dockOpen,
+                  isDark: isDark,
+                  running: running,
+                  unread: unread,
+                  hideTasks: mediumNarrow,
+                  hideSecondaryButtons: veryNarrow,
+                  onToggleTheme:
+                      () => ref
+                          .read(appearanceControllerProvider.notifier)
+                          .setThemeMode(
+                            isDark ? ThemeMode.light : ThemeMode.dark,
+                          ),
+                  onToggleTasks:
+                      () => shellController.togglePanel(DesktopPanel.tasks),
+                  onToggleNotifications:
+                      () => shellController.togglePanel(
+                        DesktopPanel.notifications,
+                      ),
+                  onToggleDock: shellController.toggleDock,
+                  onToggleAccount:
+                      () => shellController.togglePanel(DesktopPanel.account),
+                );
 
-          // 样例 `quiet.css:18, 98`：1fr / minmax(240, 420) / 1fr (gap 18)；
-          // <=1180px 切换为 auto / minmax(160, 1fr) / auto (gap 15)。
-          final gap = veryNarrow ? 10.0 : (compact ? 15.0 : 18.0);
-          return compact
-              ? Row(
-                children: [
-                  left,
-                  SizedBox(width: gap),
-                  Expanded(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 160),
-                      child: search,
-                    ),
-                  ),
-                  SizedBox(width: gap),
-                  right,
-                ],
-              )
-              : Row(
-                children: [
-                  Expanded(
-                    child: Align(alignment: Alignment.centerLeft, child: left),
-                  ),
-                  SizedBox(width: gap),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 240,
-                      maxWidth: 420,
-                    ),
-                    child: search,
-                  ),
-                  SizedBox(width: gap),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: right,
-                    ),
-                  ),
-                ],
-              );
-        },
+                // 样例 `quiet.css:18, 98`：1fr / minmax(240, 420) / 1fr (gap 18)；
+                // <=1180px 切换为 auto / minmax(160, 1fr) / auto (gap 15)。
+                final gap = veryNarrow ? 10.0 : (compact ? 15.0 : 18.0);
+                return compact
+                    ? Row(
+                      children: [
+                        left,
+                        SizedBox(width: gap),
+                        Expanded(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 160),
+                            child: search,
+                          ),
+                        ),
+                        SizedBox(width: gap),
+                        right,
+                      ],
+                    )
+                    : Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: left,
+                          ),
+                        ),
+                        SizedBox(width: gap),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 240,
+                            maxWidth: 420,
+                          ),
+                          child: search,
+                        ),
+                        SizedBox(width: gap),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: right,
+                          ),
+                        ),
+                      ],
+                    );
+              },
+            ),
+          ),
+        ],
       ),
     );
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onPanStart:
-          isDesktopPlatform
-              ? (_) =>
-                  ref
-                      .read(windowChromeControllerProvider.notifier)
-                      .startDragging()
-              : null,
-      onDoubleTap:
-          isDesktopPlatform
-              ? () =>
-                  ref
-                      .read(windowChromeControllerProvider.notifier)
-                      .toggleMaximize()
-              : null,
-      child:
-          skin.isDark
-              ? DesktopGlassSurface(
-                borderRadius: BorderRadius.zero,
-                blur: 26,
-                saturation: 1.4,
-                child: bar,
-              )
-              : bar,
-    );
+    return skin.isDark
+        ? DesktopGlassSurface(
+          borderRadius: BorderRadius.zero,
+          blur: 26,
+          saturation: 1.4,
+          child: bar,
+        )
+        : bar;
   }
 }
 
@@ -266,6 +269,7 @@ class _TitleBarLeft extends StatelessWidget {
 class _TitleBarRight extends StatelessWidget {
   const _TitleBarRight({
     required this.l10n,
+    required this.barHeight,
     required this.activePanel,
     required this.dockOpen,
     required this.isDark,
@@ -281,6 +285,7 @@ class _TitleBarRight extends StatelessWidget {
   });
 
   final AppLocalizations l10n;
+  final double barHeight;
   final DesktopPanel activePanel;
   final bool dockOpen;
   final bool isDark;
@@ -355,7 +360,7 @@ class _TitleBarRight extends StatelessWidget {
           ),
           if (showWinControls) ...[
             const SizedBox(width: 4),
-            const DesktopWindowControls(),
+            DesktopWindowControls(height: barHeight),
           ],
         ],
       ),

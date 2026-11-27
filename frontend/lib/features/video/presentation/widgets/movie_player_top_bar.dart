@@ -50,12 +50,16 @@ class MoviePlayerTopBar extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                const DesktopWindowDragRegion(child: SizedBox.expand()),
+                const DesktopWindowDragRegion(
+                  behavior: HitTestBehavior.opaque,
+                  child: SizedBox.expand(),
+                ),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
+                      if (!isMobile) const DesktopMacOsTrafficLightGap(),
                       MoviePlayerIconButton(
                         glyph: MoviePlayerGlyphKind.back,
                         iconSize: 22,

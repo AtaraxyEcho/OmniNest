@@ -38,6 +38,7 @@ import 'package:omninest/app/desktop/desktop_title_bar.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/providers.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -385,23 +386,23 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
     if (event is! KeyDownEvent || !mounted) {
       return false;
     }
+    // 前景桌面弹层/抽屉打开时完全让出键盘（尤其是 Esc），避免关闭底层详情坞。
+    if (hasOpenDesktopModal) {
+      return false;
+    }
     final shell = ref.read(desktopShellProvider.notifier);
     final keyboard = HardwareKeyboard.instance;
     final mod = keyboard.isControlPressed || keyboard.isMetaPressed;
     final key = event.logicalKey;
+    final inChrome =
+        desktopShellModeForPath(_routePath) == DesktopShellMode.chrome;
 
     if (key == LogicalKeyboardKey.escape) {
-      return shell.dismissTopLayer();
+      return inChrome ? shell.dismissTopLayer() : false;
     }
     if (_isTyping()) {
       return false;
     }
-    // 样例 `DesktopApp.tsx:57-76` 只有**一处** window keydown：导航、侧栏、
-    // 坞这些全局键在任何页面都生效，只有 Space（播放/暂停）在播放器与阅读
-    // 页要让位给页面自己的键位。这里的 `immersive` 只用来挡 Space，不再
-    // 用来整段短路——否则详情页里 Alt 1-6 / Ctrl B / ? 全都会失效。
-    final immersive =
-        desktopShellModeForPath(_routePath) != DesktopShellMode.chrome;
     if (mod && key == LogicalKeyboardKey.keyB) {
       shell.toggleSidebar();
       return true;
@@ -456,12 +457,14 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
       }
       return false;
     }
-    if (key == LogicalKeyboardKey.slash && keyboard.isShiftPressed) {
+    if (inChrome &&
+        key == LogicalKeyboardKey.slash &&
+        keyboard.isShiftPressed) {
       shell.setShortcuts(true);
       return true;
     }
-    if (key == LogicalKeyboardKey.space &&
-        !immersive &&
+    if (inChrome &&
+        key == LogicalKeyboardKey.space &&
         !ref.read(desktopShellProvider).commandPaletteOpen &&
         !_spaceTakenByFocus()) {
       ref.read(musicPortalActionsProvider).togglePlayback();
@@ -636,11 +639,27 @@ class _DesktopThemeScopeState extends ConsumerState<DesktopThemeScope> {
         child: DefaultTextStyle(
           style: DesktopType.body(theme.extension<DesktopSkin>()!.text),
           child: DesktopSkeletonShimmerScope(
-            child: Material(
-              type: MaterialType.transparency,
-              child: ColoredBox(
-                color: theme.scaffoldBackgroundColor,
-                child: DesktopWindowChrome(child: widget.child),
+            child: DesktopToastScope(
+              child: Material(
+                type: MaterialType.transparency,
+                child: BackdropGroup(
+                  child: Overlay.wrap(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Overlay.wrap(
+                          child: DesktopModalOverlayScope(
+                            child: ColoredBox(
+                              color: theme.scaffoldBackgroundColor,
+                              child: DesktopWindowChrome(child: widget.child),
+                            ),
+                          ),
+                        ),
+                        const DesktopToasts(),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

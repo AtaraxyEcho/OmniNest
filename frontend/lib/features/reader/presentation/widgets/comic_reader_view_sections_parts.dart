@@ -158,3 +158,23 @@ class _ComicBookFloatingArrowState extends State<_ComicBookFloatingArrow> {
     );
   }
 }
+
+extension _ComicReaderViewHoverHelpers on ComicReaderViewState {
+  ({int start, int end}) _resolveSpreadPreviewRange(
+    List<_ComicSpreadSlot> slots,
+    int previewPageIndex,
+  ) {
+    final slot = slots[_slotIndexForPage(slots, previewPageIndex)];
+    return (start: slot.startPageIndex, end: slot.endPageIndex);
+  }
+
+  void _setControlsHovered(bool hovered) {
+    if (_hoveringControls == hovered) return;
+    _hoveringControls = hovered;
+    if (hovered) {
+      _hideControlsTimer?.cancel();
+    } else {
+      _scheduleControlsHide();
+    }
+  }
+}

@@ -5,6 +5,7 @@ import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
@@ -94,9 +95,9 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
         final item = value.item;
         _syncAmbientBook(item);
         final progress = value.progress;
-        final percent = (progress?.progressPercent ?? item.progressPercent ?? 0)
-            .toDouble()
-            .clamp(0.0, 100.0);
+        final percent = normalizeReaderProgressPercent(
+          progress?.progressPercent ?? item.progressPercent,
+        );
         final parsed = bookAsync.asData?.value.chapters;
         final chapters =
             value.chapters.isNotEmpty
@@ -344,12 +345,13 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
     ReaderChapter? chapter,
   }) {
     final encodedId = Uri.encodeComponent(itemId);
+    final suffix = resume ? '' : '?fromStart=1';
     if (item.isComic) {
-      desktopPush(context, '/reader/comics/$encodedId/read');
+      desktopPush(context, '/reader/comics/$encodedId/read$suffix');
       return;
     }
     if (item.itemType.toUpperCase() == 'PDF') {
-      desktopPush(context, '/reader/pdfs/$encodedId/read');
+      desktopPush(context, '/reader/pdfs/$encodedId/read$suffix');
       return;
     }
     _openChapter(
@@ -638,25 +640,25 @@ class _HeroDurationLine extends StatelessWidget {
   final bool isComic;
   final int? totalMinutesThisWeek;
 
-  String _formatMinutes(int minutes, bool isZh) {
+  String _formatMinutes(int minutes, AppLocalizations l10n) {
     if (minutes <= 0) {
-      return isZh ? '< 1 分钟' : '< 1m';
+      return l10n.desktopBookUnderOneMinute;
     }
     final hours = minutes ~/ 60;
     final rem = minutes % 60;
     if (hours == 0) {
-      return isZh ? '$rem 分钟' : '${rem}m';
+      return l10n.desktopBookMinutesOnly(rem);
     }
     if (rem == 0) {
-      return isZh ? '$hours 小时' : '${hours}h';
+      return l10n.desktopBookHoursOnly(hours);
     }
-    return isZh ? '$hours 小时 $rem 分钟' : '${hours}h ${rem}m';
+    return l10n.desktopBookHoursMinutes(hours, rem);
   }
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     final estimatedTotalMinutes =
         chaptersCount > 0
             ? chaptersCount * (isComic ? 6 : 14)
@@ -666,16 +668,16 @@ class _HeroDurationLine extends StatelessWidget {
             .round();
     final remainingLabel =
         percent >= 99.5
-            ? (isZh ? '已读完' : 'Finished')
-            : (isZh
-                ? '预计剩余 ${_formatMinutes(remainingMinutes, true)}'
-                : '${_formatMinutes(remainingMinutes, false)} left');
+            ? l10n.desktopBookFinished
+            : l10n.desktopBookRemainingTime(
+              _formatMinutes(remainingMinutes, l10n),
+            );
     final cumulativeMinutes = totalMinutesThisWeek;
     final cumulativeLabel =
         cumulativeMinutes != null && cumulativeMinutes > 0
-            ? (isZh
-                ? '本周累计 ${_formatMinutes(cumulativeMinutes, true)}'
-                : '${_formatMinutes(cumulativeMinutes, false)} read this week')
+            ? l10n.desktopBookWeeklyTotal(
+              _formatMinutes(cumulativeMinutes, l10n),
+            )
             : null;
     final parts = <String>[
       progressLabel,
@@ -713,7 +715,6 @@ class _DesktopBookReadToggleButtonState
     }
     setState(() => _busy = true);
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final markAsRead = !widget.isCompleted;
     try {
       await ref
@@ -736,9 +737,7 @@ class _DesktopBookReadToggleButtonState
       ref.invalidate(readerCenterControllerProvider);
       showDesktopToast(
         context,
-        markAsRead
-            ? (isZh ? '已标记为已读' : 'Marked as read')
-            : (isZh ? '已标记为未读' : 'Marked as unread'),
+        markAsRead ? l10n.desktopBookMarkedRead : l10n.desktopBookMarkedUnread,
         kind: DesktopToastKind.success,
         icon: DesktopIcons.check,
       );
@@ -759,13 +758,10 @@ class _DesktopBookReadToggleButtonState
 
   @override
   Widget build(BuildContext context) {
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     final completed = widget.isCompleted;
     return DesktopButton(
-      label:
-          completed
-              ? (isZh ? '标为未读' : 'Mark Unread')
-              : (isZh ? '标为已读' : 'Mark Read'),
+      label: completed ? l10n.desktopBookMarkUnread : l10n.desktopBookMarkRead,
       icon: completed ? DesktopIcons.undo : DesktopIcons.check,
       variant: DesktopButtonVariant.soft,
       large: true,

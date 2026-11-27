@@ -154,6 +154,7 @@ class _TopBar extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
+                      const DesktopMacOsTrafficLightGap(),
                       DesktopIconButton(
                         icon: DesktopIcons.left,
                         size: 40,
@@ -204,13 +205,14 @@ class _TopBar extends StatelessWidget {
                         tooltip: l10n.photosSlideshow,
                         onPressed: onToggleSlideshow,
                       ),
-                      DesktopIconButton(
-                        icon: DesktopIcons.rotate,
-                        size: 36,
-                        iconSize: 18,
-                        tooltip: l10n.photosRotate,
-                        onPressed: onRotate,
-                      ),
+                      if (!photo.isVideo)
+                        DesktopIconButton(
+                          icon: DesktopIcons.rotate,
+                          size: 36,
+                          iconSize: 18,
+                          tooltip: l10n.photosRotate,
+                          onPressed: onRotate,
+                        ),
                       DesktopConfirmPop(
                         active: favorite,
                         child: DesktopIconButton(
@@ -225,13 +227,14 @@ class _TopBar extends StatelessWidget {
                           onPressed: onToggleFavorite,
                         ),
                       ),
-                      DesktopIconButton(
-                        icon: DesktopIcons.edit,
-                        size: 36,
-                        iconSize: 17,
-                        tooltip: l10n.photosEdit,
-                        onPressed: onEdit,
-                      ),
+                      if (!photo.isVideo)
+                        DesktopIconButton(
+                          icon: DesktopIcons.edit,
+                          size: 36,
+                          iconSize: 17,
+                          tooltip: l10n.photosEdit,
+                          onPressed: onEdit,
+                        ),
                       DesktopIconButton(
                         icon: DesktopIcons.share,
                         size: 36,

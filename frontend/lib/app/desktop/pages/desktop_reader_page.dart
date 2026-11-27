@@ -10,8 +10,11 @@ import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
+import 'package:omninest/app/desktop/pages/desktop_book_metadata_dialog.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
@@ -190,6 +193,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
         return false;
       },
       child: DesktopSliverPage(
+        scrollStorageKey: const PageStorageKey<String>('desktop-reader-scroll'),
         topPadding: DesktopMetrics.pageTopPaddingCompact,
         slivers: [
           SliverToBoxAdapter(
@@ -413,7 +417,8 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
     );
   }
 
-  double _progressOf(ReaderItem item) => item.progressPercent ?? 0;
+  double _progressOf(ReaderItem item) =>
+      normalizeReaderProgressPercent(item.progressPercent);
 
   bool _matches(ReaderItem item) {
     final progress = _progressOf(item);

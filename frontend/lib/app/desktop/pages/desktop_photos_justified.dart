@@ -198,11 +198,11 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
         localPosition.dy <= 36) {
       return;
     }
+    // 详情按钮位于右上角 top: 10, right: 10；按真实瓦片宽度排除右上角热区。
     if (_onInspect != null &&
-        payload.feedbackWidth > 0 &&
-        payload.feedbackHeight > 0 &&
-        localPosition.dx >= payload.feedbackWidth - 40 &&
-        localPosition.dy >= payload.feedbackHeight - 40) {
+        payload.tileWidth > 0 &&
+        localPosition.dx >= payload.tileWidth - 40 &&
+        localPosition.dy <= 40) {
       return;
     }
     if (payload.orderIds.length < 2) return;
@@ -292,6 +292,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
       draggedId: payload.draggedId,
       movingIds: payload.movingIds,
       movingPhotos: payload.movingPhotos,
+      tileWidth: payload.tileWidth,
       feedbackWidth: payload.feedbackWidth,
       feedbackHeight: payload.feedbackHeight,
       fanOffsets: fanOffsets,

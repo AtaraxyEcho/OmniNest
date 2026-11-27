@@ -114,7 +114,12 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
         current != null &&
         currentItem?.ref is LocalMusicRef &&
         canManageOwnActivity;
-    final durationSeconds = current?.durationSeconds ?? 0;
+    final engine = track == null ? null : ref.watch(musicAudioPlaybackProvider);
+    final metaDuration = current?.durationSeconds ?? 0;
+    final durationSeconds =
+        metaDuration > 0
+            ? metaDuration
+            : (engine?.state.duration.inSeconds ?? 0);
     final favorite = current?.favorite ?? false;
     // 时间轴订阅已隔离至 `_IsolatedPlayerSeekBar` 内部：此处不再于顶层
     // 订阅 `musicPortalPlaybackTimelineProvider`，避免播放期间每帧进度
@@ -123,7 +128,6 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
     final dockOpen = ref.watch(desktopShellProvider.select((s) => s.dockOpen));
     final dockTab = ref.watch(desktopShellProvider.select((s) => s.dockTab));
     final shellController = ref.read(desktopShellProvider.notifier);
-    final engine = track == null ? null : ref.watch(musicAudioPlaybackProvider);
 
     return LayoutBuilder(
       builder: (context, viewport) {
@@ -229,20 +233,13 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                           unawaited(_toggleFavorite(current));
                                           return;
                                         }
-                                        final isZh =
-                                            Localizations.localeOf(
-                                              context,
-                                            ).languageCode ==
-                                            'zh';
                                         showDesktopToast(
                                           context,
                                           !canManageOwnActivity
-                                              ? (isZh
-                                                  ? '当前账号暂无收藏权限'
-                                                  : 'You do not have permission to manage favorites')
-                                              : (isZh
-                                                  ? '暂仅支持收藏本地曲目'
-                                                  : 'Only local tracks can be favorited'),
+                                              ? l10n
+                                                  .desktopMusicNoFavoritePermission
+                                              : l10n
+                                                  .desktopMusicLocalFavoriteOnly,
                                           kind: DesktopToastKind.info,
                                           icon: DesktopIcons.info,
                                         );
@@ -746,14 +743,25 @@ class _IsolatedPlayerSeekBarState extends State<_IsolatedPlayerSeekBar> {
     return Consumer(
       builder: (context, ref, _) {
         final timeline = ref.watch(musicPortalPlaybackTimelineProvider);
-        return _PlayerSeekBar(
-          timeline: timeline,
-          scrubSeconds: _scrubSeconds,
-          durationSeconds: widget.durationSeconds,
-          onScrub: (value) => setState(() => _scrubSeconds = value),
-          onCommit: (value) {
-            setState(() => _scrubSeconds = null);
-            timeline.seek(Duration(milliseconds: (value * 1000).round()));
+        final engine = ref.watch(musicAudioPlaybackProvider);
+        return StreamBuilder<Duration>(
+          stream: widget.durationSeconds > 0 ? null : engine.stream.duration,
+          initialData: engine.state.duration,
+          builder: (context, durationSnap) {
+            final effectiveDuration =
+                widget.durationSeconds > 0
+                    ? widget.durationSeconds
+                    : (durationSnap.data?.inSeconds ?? 0);
+            return _PlayerSeekBar(
+              timeline: timeline,
+              scrubSeconds: _scrubSeconds,
+              durationSeconds: effectiveDuration,
+              onScrub: (value) => setState(() => _scrubSeconds = value),
+              onCommit: (value) {
+                setState(() => _scrubSeconds = null);
+                timeline.seek(Duration(milliseconds: (value * 1000).round()));
+              },
+            );
           },
         );
       },

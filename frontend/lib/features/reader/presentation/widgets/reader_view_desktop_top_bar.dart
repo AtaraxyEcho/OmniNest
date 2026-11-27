@@ -102,6 +102,7 @@ class ReaderDesktopTopBar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
+                    const DesktopMacOsTrafficLightGap(),
                     _DesktopIconButton(
                       icon: _ReaderTopIcon.left,
                       label: l10n.readerClose,

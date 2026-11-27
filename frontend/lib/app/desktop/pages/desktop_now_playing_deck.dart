@@ -730,11 +730,16 @@ class _WavePainter extends CustomPainter {
     final playedBottom = Color.lerp(Colors.white, hueColor, 0.55)!;
     final playedTop = Color.lerp(Colors.white, hueColor, 0.20)!;
     final restColor = Colors.white.withValues(alpha: 0.22);
-    final playedPaint = Paint()..style = PaintingStyle.fill;
-    final restPaint =
+    // 绝大多数已播音柱无播放头高亮脉动，共用一份纵向渐变 Shader，避免每帧新建 120 份 Shader。
+    final basePlayedPaint =
         Paint()
-          ..style = PaintingStyle.fill
-          ..color = restColor;
+          ..shader = LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: <Color>[playedBottom, playedTop],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    final boostPlayedPaint = Paint();
+    final restPaint = Paint()..color = restColor;
 
     for (var i = 0; i < bars; i++) {
       final c = (i + 0.5) / bars;
@@ -749,12 +754,8 @@ class _WavePainter extends CustomPainter {
           near * (playing ? 0.50 : 0.28) +
           lens * 0.45 +
           (dragging ? 0.08 : 0.0);
-
-      final barH = (heights[i] * size.height * sc).clamp(
-        3.0,
-        size.height * 1.18,
-      );
-      final half = barH * 0.5;
+      final half =
+          (heights[i] * size.height * sc).clamp(3.0, size.height * 1.18) * 0.5;
       final cx = i * step + step * 0.5;
       final barRect = Rect.fromLTRB(
         cx - barWidth * 0.5,
@@ -766,29 +767,26 @@ class _WavePainter extends CustomPainter {
         barRect,
         Radius.circular(barWidth * 0.5),
       );
-
       final isPlayed = c < progress;
-      final isBeat = near > 0.5 && breathActive;
       var boost = 0.0;
-      if (isBeat) {
-        final delayFrac = ((i % 7) * 0.09) / 0.9;
-        final phase = (beatPhase + delayFrac) % 1.0;
+      if (near > 0.5 && breathActive) {
+        final phase = (beatPhase + ((i % 7) * 0.09) / 0.9) % 1.0;
         boost = 0.35 * (0.5 - 0.5 * math.cos(phase * 2 * math.pi));
       }
-
       if (isPlayed) {
-        final topCol =
-            boost > 0 ? Color.lerp(playedTop, Colors.white, boost)! : playedTop;
-        final botCol =
-            boost > 0
-                ? Color.lerp(playedBottom, Colors.white, boost)!
-                : playedBottom;
-        playedPaint.shader = LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: <Color>[botCol, topCol],
-        ).createShader(barRect);
-        canvas.drawRRect(barRRect, playedPaint);
+        if (boost > 0) {
+          boostPlayedPaint.shader = LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: <Color>[
+              Color.lerp(playedBottom, Colors.white, boost)!,
+              Color.lerp(playedTop, Colors.white, boost)!,
+            ],
+          ).createShader(barRect);
+          canvas.drawRRect(barRRect, boostPlayedPaint);
+        } else {
+          canvas.drawRRect(barRRect, basePlayedPaint);
+        }
       } else {
         restPaint.color =
             boost > 0

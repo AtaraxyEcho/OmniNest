@@ -30,7 +30,7 @@ class PhotoEditorPage extends ConsumerWidget {
     return photoAsync.when(
       data:
           (photo) =>
-              photo.hasCover || photo.sourceUrl != null
+              !photo.isVideo && (photo.hasCover || photo.sourceUrl != null)
                   // 编辑器内部 SafeArea 会把手势导航区让出；外层铺满纯黑，
                   // 避免路由透明背景把 Portal 背景从底栏空隙露出来。
                   ? Scaffold(

@@ -158,3 +158,27 @@ Future<void> _saveSharedItemsToMyFiles(
     );
   }
 }
+
+void _openInitialFolderById({
+  required bool Function() mountedCheck,
+  required WidgetRef ref,
+  required String folderId,
+  String? folderName,
+}) {
+  final trimmed = folderName?.trim();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mountedCheck()) return;
+    final controller = ref.read(fileBrowserControllerProvider.notifier);
+    final node = FileNode(
+      id: folderId,
+      parentId: null,
+      name: (trimmed == null || trimmed.isEmpty) ? folderId : trimmed,
+      isFolder: true,
+      nodeType: 'FOLDER',
+      normalizedPath: '/$folderId',
+      sizeBytes: 0,
+      updatedAt: null,
+    );
+    unawaited(controller.openFolder(node, breadcrumbs: [node]));
+  });
+}

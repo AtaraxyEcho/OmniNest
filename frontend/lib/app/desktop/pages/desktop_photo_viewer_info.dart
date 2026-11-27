@@ -111,10 +111,11 @@ class _InfoPanel extends StatelessWidget {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        for (final label in photo.contentAnalysis!.labels)
-                          DesktopChip(
+                        for (final labelText in {
+                          for (final label in photo.contentAnalysis!.labels)
                             _localizedDesktopPhotoLabel(l10n, label.code),
-                          ),
+                        })
+                          DesktopChip(labelText),
                       ],
                     ),
                   ],

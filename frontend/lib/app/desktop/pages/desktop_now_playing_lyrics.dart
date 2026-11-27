@@ -365,9 +365,6 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
     final timed = widget.lines;
     final plain = widget.plainLines;
     if (timed.isEmpty && plain.isEmpty) {
@@ -390,9 +387,7 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
               ),
               const SizedBox(height: 6),
               Text(
-                isZh
-                    ? '为这首曲目添加歌词后，它们将随播放进度同步滚动。'
-                    : 'Add lyrics to this track and they will scroll in time with the music.',
+                l10n.desktopMusicEmptyLyricsHint,
                 textAlign: TextAlign.center,
                 style: DesktopType.dense(Colors.white.withValues(alpha: 0.52)),
               ),
@@ -590,7 +585,7 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          isZh ? '回到当前' : 'Current',
+                          l10n.desktopMusicCurrentLyric,
                           style: DesktopType.chip(Colors.white),
                         ),
                       ],
@@ -694,9 +689,10 @@ class _LyricRowItem extends StatelessWidget {
       ],
     );
 
-    // 非当前且非悬停行按距离施加平滑景深模糊，上限 2.1px（避免远行突兀变清晰）。
+    // 仅对当前行附近（distance <= 6）施加景深模糊，远距离离屏行改由低透明度承担层次，
+    // 避免百行歌曲同时维护上百层 GPU 离屏 ImageFiltered.blur 表面。
     final blurSigma =
-        (!isCurrent && !isHovered && distance >= 1)
+        (!isCurrent && !isHovered && distance >= 1 && distance <= 6)
             ? (distance * 0.7).clamp(0.0, 2.1)
             : 0.0;
     if (blurSigma > 0) {

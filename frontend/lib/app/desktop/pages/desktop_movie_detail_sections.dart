@@ -218,30 +218,34 @@ class _CastCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ClipOval(
-            child: DesktopCover(
-              url: card.$4,
-              fallback: Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color:
-                      card.$3
-                          ? skin.raise2
-                          : skin.accent.withValues(alpha: 0.16),
-                ),
-                child: Text(
-                  _initials(card.$1),
-                  style: DesktopType.caption(
-                    card.$3 ? skin.text2 : skin.accent,
+          SizedBox(
+            width: 38,
+            height: 38,
+            child: ClipOval(
+              child: DesktopCover(
+                url: card.$4,
+                fallback: Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color:
+                        card.$3
+                            ? skin.raise2
+                            : skin.accent.withValues(alpha: 0.16),
+                  ),
+                  child: Text(
+                    _initials(card.$1),
+                    style: DesktopType.caption(
+                      card.$3 ? skin.text2 : skin.accent,
+                    ),
                   ),
                 ),
+                cacheKey: 'desktop-cast-${card.$1}',
+                cacheWidth: 96,
+                cacheHeight: 96,
               ),
-              cacheKey: 'desktop-cast-${card.$1}',
-              cacheWidth: 96,
-              cacheHeight: 96,
             ),
           ),
           const SizedBox(width: 12),

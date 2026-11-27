@@ -581,8 +581,9 @@ extension FileBrowserSelectionActions on FileBrowserController {
     });
   }
 
-  Future<void> batchPurgeFiles() async {
-    final ids = _currentState?.selectedFileIds;
+  Future<void> batchPurgeFiles({List<String>? fileIds}) async {
+    final ids =
+        fileIds != null ? fileIds.toSet() : _currentState?.selectedFileIds;
     if (ids == null || ids.isEmpty) {
       return;
     }

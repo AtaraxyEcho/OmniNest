@@ -17,6 +17,7 @@ import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_playback_service.dart';
 import 'package:omninest/features/video/application/movie_progress_sync_service.dart';
@@ -318,7 +319,9 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
       return;
     }
     // 原地静默刷新：保留当前视图（避免返回继续观看时整页骨架闪动），
-    // 刷新失败可忽略——进度已由 _syncCurrentProgress 落库。
+    // 并同步失效仪表盘与详情历史缓存，确保首页/详情页进度立即更新。
+    ref.invalidate(movieDashboardProvider);
+    ref.invalidate(movieItemHistoryProvider(widget.videoItemId));
     try {
       await ref
           .read(movieCenterControllerProvider.notifier)
@@ -624,6 +627,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                                     isFullscreen: isFullscreen,
                                     formatDuration: formatMoviePlayerDuration,
                                     playing: _player.stream.playing,
+                                    initialPlaying: _isPlaying,
                                     onPlayPause:
                                         () => unawaited(_requestPlayPause()),
                                     onSeekBackward:
@@ -657,6 +661,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                       if (!_isBuffering)
                         MoviePlayerCenterControls(
                           playing: _player.stream.playing,
+                          initialPlaying: _isPlaying,
                           isMobile: isMobilePlatform,
                           onPlayPause: () => unawaited(_requestPlayPause()),
                           onSeekBackward: () => _seekWithFeedback(-10),

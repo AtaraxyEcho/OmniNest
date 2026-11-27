@@ -71,7 +71,6 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final state = ref.watch(movieSeriesEpisodesProvider(widget.seriesId));
     return state.when(
       loading: () => const DesktopSkeletonRows(count: 4, avatar: false),
@@ -104,7 +103,6 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                       episode: episodes[i],
                       busy: _busyEpisodeId == episodes[i].id,
                       anyBusy: _busyEpisodeId != null,
-                      isZh: isZh,
                       onProbe: () => unawaited(_probeEpisode(episodes[i])),
                       onExportNfo:
                           () => unawaited(_exportEpisodeNfo(episodes[i])),

@@ -317,9 +317,12 @@ extension _ComicReaderViewSections on ComicReaderViewState {
 
   void _scheduleControlsHide() {
     _hideControlsTimer?.cancel();
-    if (_showControls && !_panelCoordinator.isOpen) {
+    if (_showControls && !_panelCoordinator.isOpen && !_hoveringControls) {
       _hideControlsTimer = Timer(const Duration(seconds: 3), () {
-        if (mounted && _showControls && !_panelCoordinator.isOpen) {
+        if (mounted &&
+            _showControls &&
+            !_panelCoordinator.isOpen &&
+            !_hoveringControls) {
           _update(() => _showControls = false);
         }
       });
@@ -742,11 +745,18 @@ extension _ComicReaderViewSections on ComicReaderViewState {
     }
     final size = viewportSize ?? MediaQuery.sizeOf(context);
     final focal = focalPoint ?? Offset(size.width / 2, size.height / 2);
-    final dx = (focal.dx * (1 - clamped)).clamp(
+    // 保留当前平移焦点：先把屏幕焦点反投影回旧变换下的图像坐标，再按新倍率重建位移。
+    final current = ctrl.value;
+    final oldScale = current.getMaxScaleOnAxis().clamp(1.0, 4.0);
+    final oldTx = current.storage[12];
+    final oldTy = current.storage[13];
+    final sceneX = (focal.dx - oldTx) / oldScale;
+    final sceneY = (focal.dy - oldTy) / oldScale;
+    final dx = (focal.dx - sceneX * clamped).clamp(
       size.width * (1 - clamped),
       0.0,
     );
-    final dy = (focal.dy * (1 - clamped)).clamp(
+    final dy = (focal.dy - sceneY * clamped).clamp(
       size.height * (1 - clamped),
       0.0,
     );

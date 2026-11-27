@@ -307,6 +307,7 @@ class _MetadataEditDialogState extends ConsumerState<_MetadataEditDialog> {
       _posterUrlError = null;
       _saving = true;
     });
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final commands = ref.read(movieMetadataCommandsProvider);
       String? uploadedPosterFileId;
@@ -346,7 +347,7 @@ class _MetadataEditDialogState extends ConsumerState<_MetadataEditDialog> {
                 : null,
         metadataStatus: 'MANUAL',
       );
-      ref.invalidate(movieDetailProvider(widget.item.id));
+      container.invalidate(movieDetailProvider(widget.item.id));
       if (!mounted) {
         return;
       }

@@ -12,6 +12,7 @@ import 'package:omninest/features/video/presentation/widgets/movie_player_icons.
 class MoviePlayerCenterControls extends StatelessWidget {
   const MoviePlayerCenterControls({
     required this.playing,
+    this.initialPlaying = false,
     required this.isMobile,
     required this.onPlayPause,
     required this.onSeekBackward,
@@ -20,6 +21,7 @@ class MoviePlayerCenterControls extends StatelessWidget {
   });
 
   final Stream<bool> playing;
+  final bool initialPlaying;
   final bool isMobile;
   final VoidCallback onPlayPause;
   final VoidCallback onSeekBackward;
@@ -35,9 +37,9 @@ class MoviePlayerCenterControls extends StatelessWidget {
           Center(
             child: StreamBuilder<bool>(
               stream: playing,
-              initialData: false,
+              initialData: initialPlaying,
               builder: (context, snapshot) {
-                final isPlaying = snapshot.data ?? false;
+                final isPlaying = snapshot.data ?? initialPlaying;
                 if (!isMobile && isPlaying) {
                   return const SizedBox.shrink();
                 }

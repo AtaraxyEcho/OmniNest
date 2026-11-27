@@ -52,4 +52,12 @@ abstract final class DesktopRoutes {
   static String photoAlbumDetail(String id) => '/photos/albums/$id';
   static String bookDetail(String id) => '/reader/items/$id';
   static String filePreview(String id) => '/files/preview/$id';
+  static String filesFolder(String id, {String? name}) =>
+      Uri(
+        path: files,
+        queryParameters: <String, String>{
+          'folderId': id,
+          if (name != null && name.isNotEmpty) 'folderName': name,
+        },
+      ).toString();
 }

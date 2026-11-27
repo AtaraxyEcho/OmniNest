@@ -49,7 +49,7 @@ Future<void> _openBookReadingFromDock(
 }
 
 void _showBookQuickLook(WidgetRef ref, AppLocalizations l10n, ReaderItem item) {
-  final progress = (item.progressPercent ?? 0).clamp(0.0, 100.0);
+  final progress = normalizeReaderProgressPercent(item.progressPercent);
   final hasCover = item.coverUrl != null && item.coverUrl!.trim().isNotEmpty;
   final paper = hasCover ? null : DesktopPalette.bookToneFor(item.id);
   final readingLabel =
@@ -157,7 +157,7 @@ void _openBookContextMenu({
   required VoidCallback onRead,
 }) {
   final l10n = AppLocalizations.of(context);
-  final progress = (item.progressPercent ?? 0).clamp(0.0, 100.0);
+  final progress = normalizeReaderProgressPercent(item.progressPercent);
   final readLabel =
       progress > 0 && progress < 90
           ? l10n.desktopReaderContinueAction
@@ -171,11 +171,15 @@ void _openBookContextMenu({
     DesktopMenuItem(
       label: l10n.readerDetailEditMeta,
       icon: DesktopIcons.edit,
-      onPressed:
-          () => desktopPush(
+      onPressed: () {
+        unawaited(
+          showDesktopDrawer<bool>(
             context,
-            '/reader/items/${Uri.encodeComponent(item.id)}/metadata',
+            width: 480,
+            builder: (_) => DesktopBookMetadataDrawer(item: item),
           ),
+        );
+      },
     ),
     DesktopMenuItem(
       label: l10n.readerDetailComplete,
@@ -210,7 +214,7 @@ class _BookCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
-    final progress = (item.progressPercent ?? 0).clamp(0, 100);
+    final progress = normalizeReaderProgressPercent(item.progressPercent);
     return DesktopHover(
       builder: (context, hovered) {
         return AnimatedContainer(

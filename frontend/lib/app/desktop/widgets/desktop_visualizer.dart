@@ -55,9 +55,11 @@ class _DesktopVisualizerState extends State<DesktopVisualizer>
   @override
   void dispose() {
     _ticker.dispose();
+    _paintRevision.dispose();
     super.dispose();
   }
 
+  final ValueNotifier<int> _paintRevision = ValueNotifier<int>(0);
   bool _reducedMotion = false;
 
   @override
@@ -67,17 +69,34 @@ class _DesktopVisualizerState extends State<DesktopVisualizer>
     _syncTicker();
   }
 
-  /// 只有「正在播放」才值得逐帧推进。
-  ///
-  /// 此前 ticker 在 initState 里无条件启动，且永不停止：没有音乐时也以
-  /// 60fps 空跑弹簧公式并每帧 setState，播放条所在的毛玻璃子树跟着每帧
-  /// 重建。停止播放后柱子会自然回落到静止高度，回落完成即可停表——静止
-  /// 后的画面与继续空转逐像素一致。
+  bool _isSettledAtRest() {
+    for (var i = 0; i < _value.length; i++) {
+      if ((_value[i] - 0.05).abs() > 0.0005 || _velocity[i].abs() > 0.0005) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// 播放中或暂停后的自然回落阶段才推进 ticker；回落归零后立即停表（0 帧开销）。
   void _syncTicker() {
-    final animated = widget.playing && !_reducedMotion;
-    if (animated && !_ticker.isActive) {
+    if (_reducedMotion) {
+      if (_ticker.isActive) {
+        _ticker.stop();
+      }
+      if (!_isSettledAtRest()) {
+        for (var i = 0; i < _value.length; i++) {
+          _value[i] = 0.05;
+          _velocity[i] = 0;
+        }
+        _paintRevision.value++;
+      }
+      return;
+    }
+    final needsRun = widget.playing || !_isSettledAtRest();
+    if (needsRun && !_ticker.isActive) {
       _ticker.start();
-    } else if (!animated && _ticker.isActive) {
+    } else if (!needsRun && _ticker.isActive) {
       _ticker.stop();
     }
   }
@@ -116,23 +135,20 @@ class _DesktopVisualizerState extends State<DesktopVisualizer>
       _ticker.stop();
     }
     if (mounted) {
-      setState(() {});
+      // 经 repaint Listenable 直接驱动 CustomPainter 重绘，避免 60fps 触发 Widget build。
+      _paintRevision.value++;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // 每帧 setState 的是这根频谱自己：单独成层后重绘只发生在这里，
-    // 不会把父级（播放条玻璃、NP 面板）一起拖进每帧重录。
     return RepaintBoundary(
       child: CustomPaint(
         painter: _VisualizerPainter(
-          // `_tick` 原地改 `_value`，列表引用始终不变；若直接传引用，
-          // `shouldRepaint` 的 `old.values != values` 永远为 false，柱高
-          // 每帧算了却不会画出来——表现就是播放时频谱完全静止。
-          values: List<double>.of(_value),
+          values: _value,
           color: widget.color,
           devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+          repaint: _paintRevision,
         ),
         size: Size.infinite,
       ),
@@ -145,6 +161,7 @@ class _VisualizerPainter extends CustomPainter {
     required this.values,
     required this.color,
     required this.devicePixelRatio,
+    super.repaint,
   });
 
   final List<double> values;

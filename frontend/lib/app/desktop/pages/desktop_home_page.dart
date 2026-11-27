@@ -237,6 +237,7 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
     return Scrollbar(
       controller: _scroll,
       child: SingleChildScrollView(
+        key: const PageStorageKey<String>('desktop-home-scroll'),
         controller: _scroll,
         child: DesktopPage(
           topPadding:

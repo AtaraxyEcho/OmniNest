@@ -194,15 +194,17 @@ class _TimelineTrack extends StatelessWidget {
                   );
                 },
               ),
-              // 已播放轨道：同步 4px → 7px 增高。
-              AnimatedContainer(
-                duration: animDuration,
-                curve: Curves.easeOutCubic,
-                height: trackHeight,
+              // 已播放轨道：拖动时宽度零延迟跟手，仅高度按 hover/drag 平滑过渡。
+              SizedBox(
                 width: maxWidth * clampedValue,
-                decoration: BoxDecoration(
-                  color: playedColor,
-                  borderRadius: BorderRadius.circular(trackRadius),
+                child: AnimatedContainer(
+                  duration: animDuration,
+                  curve: Curves.easeOutCubic,
+                  height: trackHeight,
+                  decoration: BoxDecoration(
+                    color: playedColor,
+                    borderRadius: BorderRadius.circular(trackRadius),
+                  ),
                 ),
               ),
               // 交互与无障碍由 AppSlider 承接，视觉轨道与弹簧圆点由自定义层渲染。

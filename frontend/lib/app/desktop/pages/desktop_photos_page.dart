@@ -96,8 +96,23 @@ enum DesktopPhotosTab { library, albums, places, favorites, trash }
 typedef _PhotoOrderChanged =
     Future<void> Function(String contextKey, List<String> ids, int movedCount);
 
+DesktopPhotosTab desktopPhotosTabFromSection(String? section) {
+  return switch (section) {
+    'albums' => DesktopPhotosTab.albums,
+    'places' => DesktopPhotosTab.places,
+    'favorites' => DesktopPhotosTab.favorites,
+    'trash' => DesktopPhotosTab.trash,
+    _ => DesktopPhotosTab.library,
+  };
+}
+
 class DesktopPhotosPage extends ConsumerStatefulWidget {
-  const DesktopPhotosPage({super.key});
+  const DesktopPhotosPage({
+    this.initialTab = DesktopPhotosTab.library,
+    super.key,
+  });
+
+  final DesktopPhotosTab initialTab;
 
   @override
   ConsumerState<DesktopPhotosPage> createState() => _DesktopPhotosPageState();
@@ -106,7 +121,7 @@ class DesktopPhotosPage extends ConsumerStatefulWidget {
 class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
   static const Duration _photosGateTimeout = Duration(milliseconds: 400);
 
-  DesktopPhotosTab _tab = DesktopPhotosTab.library;
+  late DesktopPhotosTab _tab = widget.initialTab;
   final ScrollController _photosScrollController = ScrollController();
   bool _loadingMorePhotos = false;
   bool _morePhotosCheckScheduled = false;
@@ -367,6 +382,9 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
             },
             child: DesktopSliverPage(
               controller: _photosScrollController,
+              scrollStorageKey: const PageStorageKey<String>(
+                'desktop-photos-scroll',
+              ),
               topPadding: DesktopMetrics.pageTopPaddingCompact,
               slivers: [
                 DesktopStickySliver(
@@ -403,6 +421,9 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                                 _selectionMode = false;
                                 _lastSelectedPhotoId = null;
                               });
+                              ref
+                                  .read(desktopShellProvider.notifier)
+                                  .clearDetail();
                               if (value == DesktopPhotosTab.library ||
                                   value == DesktopPhotosTab.favorites) {
                                 _checkForMorePhotosAfterFrame();
@@ -489,6 +510,11 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                                     _selectionMode = true;
                                   }
                                 });
+                                if (selectionActive) {
+                                  ref
+                                      .read(desktopShellProvider.notifier)
+                                      .clearDetail();
+                                }
                               },
                             ),
                           if (_tab == DesktopPhotosTab.library)
@@ -571,7 +597,54 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                     onResetOrder: _resetPhotoOrder,
                     hoverStateOf: _hoverStateForDay,
                   )
-                else
+                else if (_tab == DesktopPhotosTab.favorites &&
+                    favorites != null) ...[
+                  if (photoOrders.containsKey('favorites'))
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: DesktopLink(
+                            label: l10n.desktopPhotosResetOrder,
+                            onPressed: () => _resetPhotoOrder('favorites'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  _SliverJustifiedPhotos(
+                    photos: applyPhotoDisplayOrder(
+                      favorites.items,
+                      photoOrders['favorites'],
+                    ),
+                    targetHeight: 200,
+                    selection: _selection,
+                    selectionMode: _selectionMode,
+                    onActivate:
+                        (photo, favoritePhotos) => _activatePhoto(
+                          photo,
+                          favoritePhotos,
+                          source: PhotoBrowseSource.favorites,
+                        ),
+                    onToggleSelect: _toggleSelect,
+                    onSecondaryTap:
+                        (photo, favoritePhotos, globalPos) =>
+                            _openPhotoContextMenu(
+                              photo,
+                              favoritePhotos,
+                              globalPos,
+                              source: PhotoBrowseSource.favorites,
+                            ),
+                    onInspect:
+                        (photo, favoritePhotos) => _inspectPhoto(
+                          photo,
+                          favoritePhotos,
+                          source: PhotoBrowseSource.favorites,
+                        ),
+                    orderContext: 'favorites',
+                    onOrderChanged: _savePhotoOrder,
+                  ),
+                ] else
                   SliverToBoxAdapter(
                     child: switch (_tab) {
                       DesktopPhotosTab.library => const SizedBox.shrink(),
@@ -606,79 +679,15 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                               ),
                             ),
                       DesktopPhotosTab.favorites =>
-                        favorites == null && favoritesAsync!.hasError
+                        favoritesAsync!.hasError
                             ? DesktopErrorView(
                               message: errorReason(favoritesAsync.error!, l10n),
                               onRetry:
                                   () => ref.invalidate(photoFavoritesProvider),
                             )
-                            : DesktopSkeletonSwitcher(
-                              regionId: 'photos-favorites',
-                              hasData: favorites != null,
-                              loading:
-                                  favorites == null &&
-                                  favoritesAsync!.isLoading,
-                              skeleton: const DesktopSkeletonPhotoGrid(
-                                targetHeight: 200,
-                                showGroupHeaders: false,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (photoOrders.containsKey('favorites'))
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 12,
-                                      ),
-                                      child: Align(
-                                        alignment: Alignment.centerRight,
-                                        child: DesktopLink(
-                                          label: l10n.desktopPhotosResetOrder,
-                                          onPressed:
-                                              () =>
-                                                  _resetPhotoOrder('favorites'),
-                                        ),
-                                      ),
-                                    ),
-                                  _JustifiedPhotos(
-                                    photos: applyPhotoDisplayOrder(
-                                      favorites?.items ?? const <PhotoItem>[],
-                                      photoOrders['favorites'],
-                                    ),
-                                    targetHeight: 200,
-                                    selection: _selection,
-                                    selectionMode: _selectionMode,
-                                    onActivate:
-                                        (photo, favoritePhotos) =>
-                                            _activatePhoto(
-                                              photo,
-                                              favoritePhotos,
-                                              source:
-                                                  PhotoBrowseSource.favorites,
-                                            ),
-                                    onToggleSelect: _toggleSelect,
-                                    onSecondaryTap:
-                                        (photo, favoritePhotos, globalPos) =>
-                                            _openPhotoContextMenu(
-                                              photo,
-                                              favoritePhotos,
-                                              globalPos,
-                                              source:
-                                                  PhotoBrowseSource.favorites,
-                                            ),
-                                    onInspect:
-                                        (photo, favoritePhotos) =>
-                                            _inspectPhoto(
-                                              photo,
-                                              favoritePhotos,
-                                              source:
-                                                  PhotoBrowseSource.favorites,
-                                            ),
-                                    orderContext: 'favorites',
-                                    onOrderChanged: _savePhotoOrder,
-                                  ),
-                                ],
-                              ),
+                            : const DesktopSkeletonPhotoGrid(
+                              targetHeight: 200,
+                              showGroupHeaders: false,
                             ),
                       DesktopPhotosTab.albums =>
                         albums == null && albumsAsync!.hasError

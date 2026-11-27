@@ -638,8 +638,6 @@ class _DesktopPhotoViewerTransitionState
         _flightFallbackCacheWidth = anchor.tileCacheWidth;
         _lastLandingPhotoId = targetPhotoId;
         _lastLandingAspectRatio = targetRect.width / targetRect.height;
-        _lastStageCachePhotoId = targetPhotoId;
-        _lastStageCacheWidth = _flightCacheWidth;
         // 若舞台已完成高清解码则复用舞台的量化宽度，否则复用卡片已缓存的位图，
         // 确保退场首帧同样 100% 命中 ImageCache 零解码顿挫。
         _flightCacheWidth =
@@ -653,6 +651,8 @@ class _DesktopPhotoViewerTransitionState
                   scale: 2,
                 )
                 : anchor.tileCacheWidth;
+        _lastStageCachePhotoId = targetPhotoId;
+        _lastStageCacheWidth = _flightCacheWidth;
       } else {
         _clearFlightPlan();
       }

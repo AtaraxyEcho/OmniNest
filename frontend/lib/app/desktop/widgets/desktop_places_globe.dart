@@ -513,7 +513,6 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final routeList = _routePlaces;
     final routeOrderIndex = <String, int>{
       for (var i = 0; i < routeList.length; i++) routeList[i].name: i + 1,
@@ -710,7 +709,7 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
                           textColor: skin.text,
                           text3Color: skin.text3,
                           shadow: skin.shadow,
-                          zoomInHint: isZh ? '点击放大' : 'Click to zoom in',
+                          zoomInHint: l10n.desktopGlobeClickZoomIn,
                           onTap: () => _openCluster(cluster),
                         )
                       else
@@ -807,7 +806,6 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
                   onZoomOut: () => _zoomBy(1 / 1.6),
                   onResetZoom: _resetZoomAndCenter,
                   onZoomIn: () => _zoomBy(1.6),
-                  isZh: isZh,
                 ),
               ),
             ],

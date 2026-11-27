@@ -43,7 +43,6 @@ class DesktopSubtitlePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     return Align(
       alignment: Alignment.topLeft,
@@ -58,9 +57,7 @@ class DesktopSubtitlePanel extends StatelessWidget {
                   child:
                       leading ??
                       Text(
-                        isZh
-                            ? '共 ${tracks.length} 条字幕轨'
-                            : '${tracks.length} subtitle track${tracks.length == 1 ? '' : 's'}',
+                        l10n.desktopSubtitleCount(tracks.length),
                         style: DesktopType.dense(skin.text2),
                       ),
                 ),
@@ -111,14 +108,10 @@ class DesktopSubtitlePanel extends StatelessWidget {
 
   Future<void> _confirmDelete(BuildContext context, SubtitleTrack track) async {
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final confirmed = await showDesktopConfirm(
       context,
       title: l10n.videoDeleteSubtitleTooltip,
-      message:
-          isZh
-              ? '确认删除外挂字幕「${track.label}」？此操作无法撤销。'
-              : 'Delete external subtitle "${track.label}"? This cannot be undone.',
+      message: l10n.desktopSubtitleDeleteConfirm(track.label),
       confirmLabel: l10n.videoDeleteSubtitleTooltip,
       cancelLabel: l10n.videoCancel,
       destructive: true,
@@ -145,8 +138,7 @@ class _DesktopSubtitleRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final languageLabel = _readableLanguage(track.language, isZh: isZh);
+    final languageLabel = _readableLanguage(track.language, l10n);
     final formatLabel = _formatBadge(track);
     final sourceLabel =
         track.embedded
@@ -285,10 +277,10 @@ class _SubtitleBadge extends StatelessWidget {
   }
 }
 
-String _readableLanguage(String raw, {required bool isZh}) {
+String _readableLanguage(String raw, AppLocalizations l10n) {
   final code = raw.trim().toLowerCase();
   if (code.isEmpty || code == 'und' || code == 'unknown') {
-    return isZh ? '未知语言' : 'Unknown';
+    return l10n.desktopSubtitleUnknownLang;
   }
   return switch (code) {
     'zh' ||
@@ -296,11 +288,8 @@ String _readableLanguage(String raw, {required bool isZh}) {
     'zh-hans' ||
     'chi' ||
     'zho' ||
-    'chs' => isZh ? '简体中文' : 'Chinese (Simplified)',
-    'zh-tw' ||
-    'zh-hk' ||
-    'zh-hant' ||
-    'cht' => isZh ? '繁体中文' : 'Chinese (Traditional)',
+    'chs' => l10n.desktopSubtitleLangZhHans,
+    'zh-tw' || 'zh-hk' || 'zh-hant' || 'cht' => l10n.desktopSubtitleLangZhHant,
     'en' || 'eng' || 'en-us' || 'en-gb' => 'English',
     'ja' || 'jpn' => '日本語',
     'ko' || 'kor' => '한국어',

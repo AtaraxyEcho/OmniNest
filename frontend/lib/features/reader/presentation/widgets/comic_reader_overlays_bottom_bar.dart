@@ -20,6 +20,7 @@ class ComicReaderBottomBar extends StatefulWidget {
     this.resolvePreviewPageRange,
     this.zoomScale = 1.0,
     this.onResetZoom,
+    this.onHoverChanged,
     super.key,
   });
 
@@ -51,6 +52,7 @@ class ComicReaderBottomBar extends StatefulWidget {
   /// 当前缩放倍率（> 1.02 时展示可点击复位徽标）。
   final double zoomScale;
   final VoidCallback? onResetZoom;
+  final ValueChanged<bool>? onHoverChanged;
 
   @override
   State<ComicReaderBottomBar> createState() => _ComicReaderBottomBarState();
@@ -140,244 +142,249 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
       bottom: 0,
       child: IgnorePointer(
         ignoring: !widget.visible,
-        child: AnimatedContainer(
-          duration:
-              MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
-          transform: Matrix4.translationValues(0, widget.visible ? 0 : 8, 0),
-          child: AnimatedOpacity(
-            opacity: widget.visible ? 1 : 0,
+        child: MouseRegion(
+          onEnter: (_) => widget.onHoverChanged?.call(true),
+          onExit: (_) => widget.onHoverChanged?.call(false),
+          child: AnimatedContainer(
             duration:
                 MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
                     : const Duration(milliseconds: 350),
             curve: Curves.easeOutCubic,
-            alwaysIncludeSemantics: true,
-            child: DecoratedBox(
-              decoration:
-                  bookMode
-                      ? const BoxDecoration()
-                      : BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            settings.surfaceColor.withValues(alpha: 0),
-                            settings.surfaceColor.withValues(alpha: 0.94),
-                          ],
-                          stops: const [0, 0.6],
-                        ),
-                      ),
-              child: SafeArea(
-                top: false,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final layout = ReaderControlLayout.resolve(
-                      viewport: Size(
-                        constraints.maxWidth,
-                        MediaQuery.sizeOf(context).height,
-                      ),
-                      fontSize: AppTypography.titleMedium,
-                    );
-                    final compact =
-                        layout.density == ReaderControlDensity.compact;
-
-                    if (!compact) {
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(40, 10, 40, 18),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 900),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 152,
-                                  child: Text(
-                                    pageLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontSize: AppTypography.bodySmall,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Directionality(
-                                    textDirection:
-                                        widget.isRtl
-                                            ? TextDirection.rtl
-                                            : TextDirection.ltr,
-                                    child: _ComicPageSlider(
-                                      currentPageIndex: displayEndIndex,
-                                      totalPages: totalPages,
-                                      maxPage: maxPage,
-                                      settings: settings,
-                                      onPreviewChanged: _handlePreviewChanged,
-                                      onSeek: widget.onSeek,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                if (widget.zoomScale > 1.02 &&
-                                    widget.onResetZoom != null) ...[
-                                  GestureDetector(
-                                    onTap: widget.onResetZoom,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: settings.accentColor.withValues(
-                                          alpha: 0.16,
-                                        ),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        '${(widget.zoomScale * 100).round()}%',
-                                        style: TextStyle(
-                                          color: settings.accentColor,
-                                          fontSize: AppTypography.bodySmall,
-                                          fontWeight: FontWeight.w600,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                ],
-                                SizedBox(
-                                  width: 78,
-                                  child: Text(
-                                    widget.isRtl
-                                        ? '${l10n.readerProgressPercent(percent)} · RTL'
-                                        : l10n.readerProgressPercent(percent),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.right,
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontSize: AppTypography.bodySmall,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+            transform: Matrix4.translationValues(0, widget.visible ? 0 : 8, 0),
+            child: AnimatedOpacity(
+              opacity: widget.visible ? 1 : 0,
+              duration:
+                  MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 350),
+              curve: Curves.easeOutCubic,
+              alwaysIncludeSemantics: true,
+              child: DecoratedBox(
+                decoration:
+                    bookMode
+                        ? const BoxDecoration()
+                        : BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              settings.surfaceColor.withValues(alpha: 0),
+                              settings.surfaceColor.withValues(alpha: 0.94),
+                            ],
+                            stops: const [0, 0.6],
                           ),
                         ),
+                child: SafeArea(
+                  top: false,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final layout = ReaderControlLayout.resolve(
+                        viewport: Size(
+                          constraints.maxWidth,
+                          MediaQuery.sizeOf(context).height,
+                        ),
+                        fontSize: AppTypography.titleMedium,
                       );
-                    }
+                      final compact =
+                          layout.density == ReaderControlDensity.compact;
 
-                    return Material(
-                      color: settings.controlSurfaceColor.withValues(
-                        alpha: 0.94,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Directionality(
-                              textDirection:
-                                  widget.isRtl
-                                      ? TextDirection.rtl
-                                      : TextDirection.ltr,
-                              child: _ComicPageSlider(
-                                currentPageIndex: displayEndIndex,
-                                totalPages: totalPages,
-                                maxPage: maxPage,
-                                settings: settings,
-                                onPreviewChanged: _handlePreviewChanged,
-                                onSeek: widget.onSeek,
-                              ),
-                            ),
-                            SizedBox(
-                              height: 48,
+                      if (!compact) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(40, 10, 40, 18),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 900),
                               child: Row(
                                 children: [
-                                  _ComicControlButton(
-                                    icon: Icons.chevron_left_rounded,
-                                    tooltip:
-                                        widget.isRtl
-                                            ? l10n.readerNextPage
-                                            : l10n.readerPreviousPage,
-                                    settings: settings,
-                                    onPressed:
-                                        widget.isRtl
-                                            ? widget.onNext
-                                            : widget.onPrevious,
-                                  ),
-                                  Expanded(
+                                  SizedBox(
+                                    width: 152,
                                     child: Text(
-                                      totalPages <= 0
-                                          ? '0 / 0'
-                                          : (showDualRange
-                                              ? '${displayStartIndex + 1}–${displayEndIndex + 1} / $totalPages'
-                                              : '${displayStartIndex + 1} / $totalPages'),
-                                      textAlign: TextAlign.center,
+                                      pageLabel,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: settings.onSurfaceColor,
-                                        fontSize: AppTypography.bodyMedium,
-                                        fontWeight: FontWeight.w700,
+                                        color: textColor,
+                                        fontSize: AppTypography.bodySmall,
                                         fontFeatures: const [
                                           FontFeature.tabularFigures(),
                                         ],
                                       ),
                                     ),
                                   ),
-                                  _ComicControlButton(
-                                    icon: Icons.chevron_right_rounded,
-                                    tooltip:
-                                        widget.isRtl
-                                            ? l10n.readerPreviousPage
-                                            : l10n.readerNextPage,
-                                    settings: settings,
-                                    onPressed:
-                                        widget.isRtl
-                                            ? widget.onPrevious
-                                            : widget.onNext,
-                                  ),
-                                  _ComicControlButton(
-                                    icon: Icons.toc_rounded,
-                                    tooltip: l10n.readerTableOfContents,
-                                    settings: settings,
-                                    onPressed: widget.onShowContents,
-                                  ),
-                                  if (widget.onSwitchReadingMode != null)
-                                    _ComicControlButton(
-                                      icon:
-                                          widget.isPageMode
-                                              ? Icons.swap_vert_rounded
-                                              : Icons.swap_horiz_rounded,
-                                      tooltip:
-                                          widget.isPageMode
-                                              ? l10n.readerComicModeScroll
-                                              : l10n.readerComicModePage,
-                                      settings: settings,
-                                      onPressed: widget.onSwitchReadingMode!,
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Directionality(
+                                      textDirection:
+                                          widget.isRtl
+                                              ? TextDirection.rtl
+                                              : TextDirection.ltr,
+                                      child: _ComicPageSlider(
+                                        currentPageIndex: displayEndIndex,
+                                        totalPages: totalPages,
+                                        maxPage: maxPage,
+                                        settings: settings,
+                                        onPreviewChanged: _handlePreviewChanged,
+                                        onSeek: widget.onSeek,
+                                      ),
                                     ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  if (widget.zoomScale > 1.02 &&
+                                      widget.onResetZoom != null) ...[
+                                    GestureDetector(
+                                      onTap: widget.onResetZoom,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: settings.accentColor
+                                              .withValues(alpha: 0.16),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${(widget.zoomScale * 100).round()}%',
+                                          style: TextStyle(
+                                            color: settings.accentColor,
+                                            fontSize: AppTypography.bodySmall,
+                                            fontWeight: FontWeight.w600,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  SizedBox(
+                                    width: 78,
+                                    child: Text(
+                                      widget.isRtl
+                                          ? '${l10n.readerProgressPercent(percent)} · RTL'
+                                          : l10n.readerProgressPercent(percent),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontSize: AppTypography.bodySmall,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                          ],
+                          ),
+                        );
+                      }
+
+                      return Material(
+                        color: settings.controlSurfaceColor.withValues(
+                          alpha: 0.94,
                         ),
-                      ),
-                    );
-                  },
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Directionality(
+                                textDirection:
+                                    widget.isRtl
+                                        ? TextDirection.rtl
+                                        : TextDirection.ltr,
+                                child: _ComicPageSlider(
+                                  currentPageIndex: displayEndIndex,
+                                  totalPages: totalPages,
+                                  maxPage: maxPage,
+                                  settings: settings,
+                                  onPreviewChanged: _handlePreviewChanged,
+                                  onSeek: widget.onSeek,
+                                ),
+                              ),
+                              SizedBox(
+                                height: 48,
+                                child: Row(
+                                  children: [
+                                    _ComicControlButton(
+                                      icon: Icons.chevron_left_rounded,
+                                      tooltip:
+                                          widget.isRtl
+                                              ? l10n.readerNextPage
+                                              : l10n.readerPreviousPage,
+                                      settings: settings,
+                                      onPressed:
+                                          widget.isRtl
+                                              ? widget.onNext
+                                              : widget.onPrevious,
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        totalPages <= 0
+                                            ? '0 / 0'
+                                            : (showDualRange
+                                                ? '${displayStartIndex + 1}–${displayEndIndex + 1} / $totalPages'
+                                                : '${displayStartIndex + 1} / $totalPages'),
+                                        textAlign: TextAlign.center,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: settings.onSurfaceColor,
+                                          fontSize: AppTypography.bodyMedium,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    _ComicControlButton(
+                                      icon: Icons.chevron_right_rounded,
+                                      tooltip:
+                                          widget.isRtl
+                                              ? l10n.readerPreviousPage
+                                              : l10n.readerNextPage,
+                                      settings: settings,
+                                      onPressed:
+                                          widget.isRtl
+                                              ? widget.onPrevious
+                                              : widget.onNext,
+                                    ),
+                                    _ComicControlButton(
+                                      icon: Icons.toc_rounded,
+                                      tooltip: l10n.readerTableOfContents,
+                                      settings: settings,
+                                      onPressed: widget.onShowContents,
+                                    ),
+                                    if (widget.onSwitchReadingMode != null)
+                                      _ComicControlButton(
+                                        icon:
+                                            widget.isPageMode
+                                                ? Icons.swap_vert_rounded
+                                                : Icons.swap_horiz_rounded,
+                                        tooltip:
+                                            widget.isPageMode
+                                                ? l10n.readerComicModeScroll
+                                                : l10n.readerComicModePage,
+                                        settings: settings,
+                                        onPressed: widget.onSwitchReadingMode!,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),

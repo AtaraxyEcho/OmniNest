@@ -337,8 +337,7 @@ class _DesktopContextMenuState extends ConsumerState<DesktopContextMenu>
 
   @override
   Widget build(BuildContext context) {
-    final shell = ref.watch(desktopShellProvider);
-    final menu = shell.menu;
+    final menu = ref.watch(desktopShellProvider.select((s) => s.menu));
     if (menu == null) {
       return const SizedBox.shrink();
     }

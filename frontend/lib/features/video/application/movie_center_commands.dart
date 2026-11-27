@@ -485,6 +485,7 @@ extension MovieCenterCommands on MovieCenterController {
           ),
         );
       }
+      centerRef.invalidate(movieDashboardProvider);
     } on Exception catch (e) {
       _setError(userFacingErrorText(e));
       rethrow;

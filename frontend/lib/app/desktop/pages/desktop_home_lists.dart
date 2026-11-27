@@ -21,6 +21,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
+import 'package:omninest/features/notifications/presentation/utils/notification_type_l10n.dart';
 import 'package:omninest/features/photos/photo_dashboard.dart';
 
 /// 最近照片条（样例 `.photo-strip`）：初始严格等宽，悬停目标扩展至 3 倍权重。
@@ -125,12 +126,14 @@ class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip> {
                               width: itemWidth + trailingGap,
                               padding: EdgeInsets.only(right: trailingGap),
                               child: GestureDetector(
-                                onTap:
-                                    () => context.push(
-                                      DesktopRoutes.photoDetail(
-                                        photos[index].id,
-                                      ),
-                                    ),
+                                onTap: () {
+                                  ref
+                                      .read(photoBrowseScopeProvider.notifier)
+                                      .set(photos, PhotoBrowseSource.library);
+                                  context.push(
+                                    DesktopRoutes.photoDetail(photos[index].id),
+                                  );
+                                },
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(14),
                                   child: Stack(
@@ -157,23 +160,39 @@ class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip> {
                                         curve: MotionToken.curve,
                                         opacity: _hovered == index ? 1 : 0,
                                         alwaysIncludeSemantics: true,
-                                        child: Align(
-                                          alignment: Alignment.bottomLeft,
-                                          child: Padding(
-                                            padding: const EdgeInsets.fromLTRB(
-                                              12,
-                                              12,
-                                              12,
-                                              10,
+                                        child: DecoratedBox(
+                                          decoration: const BoxDecoration(
+                                            gradient: LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              stops: [0.55, 1.0],
+                                              colors: [
+                                                Color(0x00000000),
+                                                Color(0x99000000),
+                                              ],
                                             ),
-                                            child: Text(
-                                              // 样例标签显示 `place`，不是照片标题。
-                                              _photoPlaceLabel(photos[index]) ??
-                                                  '',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: DesktopType.caption(
-                                                DesktopPalette.onStage,
+                                          ),
+                                          child: Align(
+                                            alignment: Alignment.bottomLeft,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    12,
+                                                    12,
+                                                    12,
+                                                    10,
+                                                  ),
+                                              child: Text(
+                                                // 样例标签显示 `place`，不是照片标题。
+                                                _photoPlaceLabel(
+                                                      photos[index],
+                                                    ) ??
+                                                    '',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: DesktopType.caption(
+                                                  DesktopPalette.onStage,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -513,52 +532,68 @@ class _DesktopActivityTimelineState
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: 14,
-                                top: 3,
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          (items[index].title ?? '').isNotEmpty
-                                              ? items[index].title!
-                                              : items[index].type,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: DesktopType.denseStrong(
-                                            skin.text,
-                                          ),
-                                        ),
-                                        if ((items[index].message ?? '')
-                                            .isNotEmpty)
-                                          Text(
-                                            items[index].message!,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: DesktopType.caption(
-                                              skin.text3,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap:
+                                    () => ref
+                                        .read(desktopShellProvider.notifier)
+                                        .setPanel(DesktopPanel.notifications),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: 14,
+                                    top: 3,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              (items[index].title ?? '')
+                                                      .isNotEmpty
+                                                  ? items[index].title!
+                                                  : (synthesizedNotificationText(
+                                                        items[index],
+                                                        l10n,
+                                                      ) ??
+                                                      l10n.desktopNotifications),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: DesktopType.denseStrong(
+                                                skin.text,
+                                              ),
                                             ),
-                                          ),
-                                      ],
-                                    ),
+                                            if ((items[index].message ?? '')
+                                                .isNotEmpty)
+                                              Text(
+                                                items[index].message!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: DesktopType.caption(
+                                                  skin.text3,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        _formatRelativeTime(
+                                          l10n,
+                                          items[index].createdAt,
+                                        ),
+                                        style: DesktopType.caption(skin.text3),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    _formatRelativeTime(
-                                      l10n,
-                                      items[index].createdAt,
-                                    ),
-                                    style: DesktopType.caption(skin.text3),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ),

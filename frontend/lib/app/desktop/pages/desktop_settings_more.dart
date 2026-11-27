@@ -403,7 +403,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
   bool get _canSubmitPasswordChange =>
       !_saving &&
       _current.text.isNotEmpty &&
-      _passwordStrength >= 2 &&
+      _next.text.length >= 8 &&
       _next.text.length <= 64 &&
       utf8.encode(_next.text).length <= 72 &&
       _next.text == _confirm.text;

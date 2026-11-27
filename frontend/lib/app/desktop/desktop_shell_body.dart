@@ -121,61 +121,74 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
       child: Material(
         type: MaterialType.transparency,
         textStyle: widget.bodyTextStyle,
-        child: Overlay.wrap(
-          child:
-              hostedOrImmersive
-                  // 将 BackdropGroup / DesktopWindowFrame / _AmbientLayer 稳定挂载在
-                  // chrome 与 immersive 共享底层，避免进出沉浸页时环境光双缓冲销毁重建。
-                  ? BackdropGroup(
-                    child: DesktopWindowFrame(
-                      child: ColoredBox(
-                        color:
-                            mode == DesktopShellMode.chrome &&
-                                    backdropActive &&
-                                    routePath == DesktopRoutes.home
-                                ? Colors.transparent
-                                : skin.bg,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Offstage(
-                              offstage: backdropActive,
-                              child: TickerMode(
-                                enabled: !backdropActive,
-                                child: _AmbientLayer(
-                                  key: const ValueKey('desktop-shared-ambient'),
-                                  path: widget.path,
+        child: BackdropGroup(
+          child: Overlay.wrap(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Overlay.wrap(
+                  child: DesktopModalOverlayScope(
+                    child:
+                        hostedOrImmersive
+                            // 将 DesktopWindowFrame / _AmbientLayer 稳定挂载在
+                            // chrome 与 immersive 共享底层，避免进出沉浸页时环境光双缓冲销毁重建。
+                            ? DesktopWindowFrame(
+                              child: ColoredBox(
+                                color:
+                                    mode == DesktopShellMode.chrome &&
+                                            backdropActive &&
+                                            routePath == DesktopRoutes.home
+                                        ? Colors.transparent
+                                        : skin.bg,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    Offstage(
+                                      offstage: backdropActive,
+                                      child: TickerMode(
+                                        enabled: !backdropActive,
+                                        child: _AmbientLayer(
+                                          key: const ValueKey(
+                                            'desktop-shared-ambient',
+                                          ),
+                                          path: widget.path,
+                                        ),
+                                      ),
+                                    ),
+                                    if (routerManaged ||
+                                        backdropActive ||
+                                        mode == DesktopShellMode.chrome)
+                                      DesktopBackdropLayer(path: widget.path),
+                                    if (routerManaged)
+                                      widget.child
+                                    else if (mode == DesktopShellMode.chrome)
+                                      _Workspace(
+                                        path: widget.path,
+                                        suppressRouteEnter:
+                                            _suppressNextRouteEnter,
+                                        child: widget.child,
+                                      )
+                                    else
+                                      _DesktopImmersiveCanvas(
+                                        path: widget.path,
+                                        child: widget.child,
+                                      ),
+                                  ],
                                 ),
                               ),
-                            ),
-                            if (routerManaged ||
-                                backdropActive ||
-                                mode == DesktopShellMode.chrome)
-                              DesktopBackdropLayer(path: widget.path),
-                            if (routerManaged)
-                              widget.child
-                            else if (mode == DesktopShellMode.chrome)
-                              _Workspace(
-                                path: widget.path,
-                                suppressRouteEnter: _suppressNextRouteEnter,
-                                child: widget.child,
-                              )
-                            else
-                              _DesktopImmersiveCanvas(
-                                path: widget.path,
+                            )
+                            : DesktopWindowChrome(
+                              child: ColoredBox(
+                                color: widget.scaffoldBackgroundColor,
                                 child: widget.child,
                               ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )
-                  : DesktopWindowChrome(
-                    child: ColoredBox(
-                      color: widget.scaffoldBackgroundColor,
-                      child: widget.child,
-                    ),
+                            ),
                   ),
+                ),
+                const DesktopToasts(),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -243,15 +256,32 @@ class DesktopWorkspaceShell extends StatelessWidget {
   }
 }
 
-class _DesktopWorkspaceContent extends ConsumerWidget {
+class _DesktopWorkspaceContent extends ConsumerStatefulWidget {
   const _DesktopWorkspaceContent({required this.path, required this.child});
 
   final String path;
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final routePath = Uri.tryParse(path)?.path ?? path.split('?').first;
+  ConsumerState<_DesktopWorkspaceContent> createState() =>
+      _DesktopWorkspaceContentState();
+}
+
+class _DesktopWorkspaceContentState
+    extends ConsumerState<_DesktopWorkspaceContent> {
+  PageStorageBucket _storageBucket = PageStorageBucket();
+  int? _sessionEpoch;
+
+  @override
+  Widget build(BuildContext context) {
+    final epoch = ref.watch(sessionEpochProvider);
+    if (_sessionEpoch != null && _sessionEpoch != epoch) {
+      // 切换账号或登出重登时重置工作区滚动与分页缓存，避免跨账号残留视图位置。
+      _storageBucket = PageStorageBucket();
+    }
+    _sessionEpoch = epoch;
+    final routePath =
+        Uri.tryParse(widget.path)?.path ?? widget.path.split('?').first;
     final backdropConfigured = ref.watch(
       appBackdropControllerProvider.select(
         (async) => async.asData?.value.hasActiveBackdrop ?? false,
@@ -265,7 +295,10 @@ class _DesktopWorkspaceContent extends ConsumerWidget {
     return DesktopShellScope(
       hosted: true,
       backdropActive: backdropActive,
-      child: _Workspace(path: path, child: child),
+      child: PageStorage(
+        bucket: _storageBucket,
+        child: _Workspace(path: widget.path, child: widget.child),
+      ),
     );
   }
 }
@@ -358,7 +391,6 @@ class _Workspace extends ConsumerWidget {
           child: const DesktopPlayerBar(),
         ),
         const DesktopPanelLayer(),
-        const DesktopToasts(),
         const DesktopContextMenu(),
         // 保持 DesktopPresence 常驻，关闭时才能完整播放 220ms pres-pop-out 退场动画。
         Positioned.fill(

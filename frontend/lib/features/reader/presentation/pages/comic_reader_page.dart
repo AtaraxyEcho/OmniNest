@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/features/reader/application/reader_comic_service.dart';
@@ -20,6 +22,7 @@ class ComicReaderPage extends ConsumerStatefulWidget {
   const ComicReaderPage({
     required this.itemId,
     this.initialCatalogNodeId,
+    this.fromStart = false,
     super.key,
   });
 
@@ -27,6 +30,9 @@ class ComicReaderPage extends ConsumerStatefulWidget {
 
   /// 可选初始目录节点 ID，用于从目录页跳转到指定章节。
   final String? initialCatalogNodeId;
+
+  /// 为 true 时忽略历史续读进度，从第 1 页开始阅读。
+  final bool fromStart;
 
   @override
   ConsumerState<ComicReaderPage> createState() => _ComicReaderPageState();
@@ -98,9 +104,15 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage> {
             // 否则续读留下的滚动位置会把读者又带回上一次看的那一页。
             initialPage = idx;
             _initialIntraPageOffset = 0.0;
+          } else if (widget.fromStart) {
+            initialPage = 0;
+            _initialIntraPageOffset = 0.0;
           } else {
             initialPage = await _resolveInitialPage(comicService, manifest);
           }
+        } else if (widget.fromStart) {
+          initialPage = 0;
+          _initialIntraPageOffset = 0.0;
         } else {
           initialPage = await _resolveInitialPage(comicService, manifest);
         }
@@ -150,8 +162,16 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage> {
     }
     _leaving = true;
     final container = ProviderScope.containerOf(context, listen: false);
+    if (isDesktopPlatform &&
+        container.read(windowChromeControllerProvider).isFullscreen) {
+      unawaited(
+        container
+            .read(windowChromeControllerProvider.notifier)
+            .setFullscreen(false),
+      );
+    }
     final itemId = widget.itemId;
-    // 后台异步刷写进度并在完成后失效详情 Provider，不阻塞返回转场动画。
+    // 后台异步刷写进度并在完成后失效详情、书库与统计缓存，不阻塞返回转场动画。
     unawaited(
       _flushReadingProgress()
           .catchError((Object _) {
@@ -159,6 +179,8 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage> {
           })
           .whenComplete(() {
             container.invalidate(readerItemDetailProvider(itemId));
+            container.invalidate(readerStatsProvider);
+            container.invalidate(readerCenterControllerProvider);
           }),
     );
     if (context.canPop()) {
@@ -338,14 +360,22 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage> {
       );
     }
 
-    return ComicReaderView(
-      key: _readerViewKey,
-      itemId: widget.itemId,
-      manifest: _manifest!,
-      bookTitle: _bookTitle,
-      initialPageIndex: _initialPage,
-      initialIntraPageOffset: _initialIntraPageOffset,
-      onBack: _handleBack,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleBack();
+        }
+      },
+      child: ComicReaderView(
+        key: _readerViewKey,
+        itemId: widget.itemId,
+        manifest: _manifest!,
+        bookTitle: _bookTitle,
+        initialPageIndex: _initialPage,
+        initialIntraPageOffset: _initialIntraPageOffset,
+        onBack: _handleBack,
+      ),
     );
   }
 }

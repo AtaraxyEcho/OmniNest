@@ -125,6 +125,7 @@ class DesktopPage extends StatelessWidget {
 class DesktopSliverPage extends StatefulWidget {
   const DesktopSliverPage({
     this.controller,
+    this.scrollStorageKey,
     this.topPadding = DesktopMetrics.pageTopPadding,
     this.bottomPadding = DesktopMetrics.playerBarClearance,
     required this.slivers,
@@ -132,6 +133,7 @@ class DesktopSliverPage extends StatefulWidget {
   });
 
   final ScrollController? controller;
+  final Key? scrollStorageKey;
   final double topPadding;
   final double bottomPadding;
   final List<Widget> slivers;
@@ -182,6 +184,7 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
         return Scrollbar(
           controller: effectiveController,
           child: CustomScrollView(
+            key: widget.scrollStorageKey,
             controller: effectiveController,
             primary: false,
             slivers: [

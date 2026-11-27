@@ -559,7 +559,10 @@ class _StorageSection extends StatelessWidget {
             Expanded(
               child: _StorageStat(
                 label: l10n.desktopFilesSize,
-                value: formatFileSize(value.quotaBytes),
+                value:
+                    value.isQuotaUnlimited
+                        ? l10n.desktopStorageNoQuota
+                        : formatFileSize(value.quotaBytes),
               ),
             ),
           ],
@@ -567,13 +570,16 @@ class _StorageSection extends StatelessWidget {
         const SizedBox(height: 16),
         DesktopProgress(
           fraction:
-              value.quotaBytes <= 0
+              value.isQuotaUnlimited || value.quotaBytes <= 0
                   ? 0
                   : (value.usedBytes / value.quotaBytes).clamp(0.0, 1.0),
-          label: l10n.desktopFilesStorageUsed(
-            formatFileSize(value.usedBytes),
-            formatFileSize(value.quotaBytes),
-          ),
+          label:
+              value.isQuotaUnlimited
+                  ? '${formatFileSize(value.usedBytes)} · ${l10n.desktopStorageNoQuota}'
+                  : l10n.desktopFilesStorageUsed(
+                    formatFileSize(value.usedBytes),
+                    formatFileSize(value.quotaBytes),
+                  ),
           large: true,
         ),
         if (value.typeDistribution.isNotEmpty) ...[

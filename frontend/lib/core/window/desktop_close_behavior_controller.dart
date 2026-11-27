@@ -12,6 +12,16 @@ class DesktopCloseBehaviorController
     extends AsyncNotifier<DesktopCloseAction?> {
   @override
   Future<DesktopCloseAction?> build() {
+    final changes = DesktopCloseFlow.instance.rememberedChanges;
+    void onRememberedChanged() {
+      if (!ref.mounted) {
+        return;
+      }
+      state = AsyncData(changes.value.action);
+    }
+
+    changes.addListener(onRememberedChanged);
+    ref.onDispose(() => changes.removeListener(onRememberedChanged));
     return DesktopCloseFlow.instance.readRememberedAction();
   }
 
