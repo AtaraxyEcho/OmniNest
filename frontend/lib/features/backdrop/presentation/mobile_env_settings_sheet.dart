@@ -8,6 +8,7 @@ import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_image.dart';
+import 'package:omninest/features/backdrop/presentation/mobile_backdrop_controls.dart';
 import 'package:omninest/features/backdrop/presentation/bundled_wallpaper_poster.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
@@ -222,21 +223,7 @@ class _MobileEnvSettingsSheetState
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _GroupLabel(l10n.envSheetBehavior),
-                  _BehaviorToggleRow(
-                    icon: Icons.image_outlined,
-                    label: l10n.envSheetLive,
-                    subtitle: l10n.envSheetLiveSub,
-                    value: enabled,
-                    onChanged: (value) => controller.setEnabled(value),
-                  ),
-                  _BehaviorToggleRow(
-                    icon: Icons.devices_other_rounded,
-                    label: l10n.envSheetSeparate,
-                    subtitle: l10n.envSheetSeparateSub,
-                    value: state?.settings.separateDeviceBackdrops ?? false,
-                    onChanged: (value) => controller.setDeviceSeparation(value),
-                  ),
+                  const MobileBackdropControls(),
                   if (backdrops.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 14),
@@ -505,69 +492,6 @@ class _UploadTile extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// 行为开关行（样例 notif-toggle-row：图标盒 + 标题/副题 + 酸绿开关）。
-class _BehaviorToggleRow extends StatelessWidget {
-  const _BehaviorToggleRow({
-    required this.icon,
-    required this.label,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final IconData icon;
-  final String label;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: context.env.accentInk.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, size: 18, color: context.env.accentInk),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12, // ignore: font_size_whitelist
-                    fontWeight: FontWeight.w600,
-                    color: context.env.ink,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 9, // ignore: font_size_whitelist
-                    color: context.env.inkMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          MobileEnvSwitch(value: value, onChanged: onChanged),
-        ],
       ),
     );
   }

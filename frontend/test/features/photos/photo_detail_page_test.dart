@@ -407,6 +407,27 @@ void main() {
     expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
   });
 
+  testWidgets('详情刷新失败时保留种子并显示可重试错误条', (tester) async {
+    final photo = _photo('photo-1', 'Bern');
+    final harness = _harness(scope: [photo], centerSeed: [photo]);
+    var calls = 0;
+    when(() => harness.repository.getPhoto('photo-1')).thenAnswer((_) async {
+      if (calls++ == 0) throw StateError('detail failed');
+      return photo;
+    });
+
+    await _pumpDesktop(tester, harness.child);
+
+    expect(find.byType(MaterialBanner), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byType(PhotoDetailPage), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MaterialBanner), findsNothing);
+    expect(calls, 2);
+  });
+
   testWidgets('生产链路：网格打开详情后播放按钮启动沉浸页并自动推进', (tester) async {
     final repository = _MockPhotoRepository();
     when(
@@ -493,8 +514,9 @@ void main() {
             () => _SeededPhotoCenterController(scope),
           ),
         ],
-        child: _asWorkstation(
-          MaterialApp.router(
+        child: MobileShellScope(
+          hosted: true,
+          child: MaterialApp.router(
             routerConfig: router,
             localizationsDelegates: kOmniNestLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
@@ -512,7 +534,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byType(PhotoViewerTopBar),
+        of: find.byType(PhotoViewerHostedHeader),
         matching: find.text('Bern'),
       ),
       findsOneWidget,

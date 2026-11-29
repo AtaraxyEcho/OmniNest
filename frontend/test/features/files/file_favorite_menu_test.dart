@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
-import 'package:omninest/features/files/presentation/widgets/file_grid.dart';
 import 'package:omninest/features/files/presentation/widgets/file_list.dart';
 import 'package:omninest/features/files/presentation/widgets/file_node_actions.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -90,36 +89,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('取消收藏'), findsOneWidget);
     expect(find.text('收藏'), findsNothing);
-  });
-
-  testWidgets('网格卡片菜单提供收藏项并触发回调', (tester) async {
-    FileNode? toggled;
-    await _pump(
-      tester,
-      SizedBox(
-        width: 480,
-        height: 400,
-        child: FileGrid(
-          files: [_file('file-1')],
-          showingRecycleBin: false,
-          enabled: true,
-          actions: FileNodeActionCallbacks(
-            onRename: (_) {},
-            onDelete: (_) {},
-            onPurge: (_) {},
-            onRestore: (_) {},
-            onOpen: (_) {},
-            onToggleFavorite: (file) => toggled = file,
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('收藏'));
-    await tester.pumpAndSettle();
-
-    expect(toggled?.id, 'file-1');
   });
 }

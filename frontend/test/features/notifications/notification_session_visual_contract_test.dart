@@ -10,9 +10,6 @@ import 'package:omninest/core/widgets/workstation_controls.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/notifications/domain/notification_models.dart';
 import 'package:omninest/features/notifications/presentation/pages/notification_page.dart';
-import 'package:omninest/features/profile/application/profile_controller.dart';
-import 'package:omninest/features/profile/domain/user_session.dart';
-import 'package:omninest/features/profile/presentation/widgets/profile_session_management_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
@@ -35,65 +32,6 @@ void main() {
       home: Scaffold(body: child),
     );
   }
-
-  testWidgets('会话表渲染表头/当前徽章/撤销且无 ParentData 断言', (tester) async {
-    // 宽档全列：列式表头 + 平台码徽标 + 独立时间列（无前缀文案）。
-    tester.view.physicalSize = const Size(1400, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final container = ProviderContainer.test(
-      overrides: [
-        userSessionsProvider.overrideWith(
-          (ref) async => const [
-            UserSession(
-              id: 's-1',
-              clientPlatform: 'web',
-              deviceName: 'Windows 11 · Chrome 124',
-              ipAddress: '192.168.1.108',
-              issuedAt: '2026-09-28 09:00:00',
-              expiresAt: '2026-10-28 09:00:00',
-              lastActiveAt: '2026-09-29 17:20:00',
-              createdAt: '2026-09-28 09:00:00',
-              current: true,
-            ),
-            UserSession(
-              id: 's-2',
-              clientPlatform: 'android',
-              deviceName: 'Android 14 · Pixel 8',
-              ipAddress: '192.168.1.142',
-              issuedAt: '2026-09-27 09:00:00',
-              expiresAt: '2026-10-27 09:00:00',
-              lastActiveAt: '2026-09-29 15:02:00',
-              createdAt: '2026-09-27 09:00:00',
-            ),
-          ],
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: host(const ProfileSessionManagementPanel()),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-    expect(find.text('Windows 11 · Chrome 124'), findsOneWidget);
-    expect(find.text('当前会话'), findsOneWidget);
-    expect(find.text('撤销会话'), findsOneWidget);
-    expect(find.byType(WorkstationActionButton), findsOneWidget);
-    // 平台代码徽标与独立时间列：徽标在设备列，有效期列为无前缀紧凑时间。
-    expect(find.text('[WEB]'), findsOneWidget);
-    expect(find.text('[ANDROID]'), findsOneWidget);
-    expect(find.text('登录时间'), findsOneWidget);
-    expect(find.text('有效期'), findsOneWidget);
-    expect(find.text('10-28 09:00'), findsOneWidget);
-    expect(find.text('10-27 09:00'), findsOneWidget);
-  });
 
   testWidgets('筛选为独立按钮：点击未读按钮触发未读筛选', (tester) async {
     final calls = <NotificationFilter>[];

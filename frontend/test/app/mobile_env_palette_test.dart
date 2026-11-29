@@ -4,8 +4,12 @@ import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
+import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 double _channelL(double v) {
   return v <= 0.03928
@@ -324,5 +328,155 @@ void main() {
     );
     // 暗态两者同值，所以这条换用不会动暗基线。
     expect(MobileEnvPalette.dark.accent, MobileEnvPalette.dark.accentInk);
+  });
+
+  test('四档强调色在双极性与摄影档都过 AA 且保持成对对比度', () {
+    expect(
+      MobileEnvPalette.resolveFor(
+        brightness: Brightness.dark,
+        accent: DesktopAccent.sage,
+      ),
+      MobileEnvPalette.dark,
+    );
+    expect(
+      MobileEnvPalette.resolveFor(
+        brightness: Brightness.light,
+        accent: DesktopAccent.sage,
+      ),
+      MobileEnvPalette.light,
+    );
+
+    for (final accent in DesktopAccent.values) {
+      final dark = MobileEnvPalette.resolveFor(
+        brightness: Brightness.dark,
+        accent: accent,
+      );
+      final light = MobileEnvPalette.resolveFor(
+        brightness: Brightness.light,
+        accent: accent,
+      );
+      final lightPhoto = MobileEnvPalette.resolveFor(
+        brightness: Brightness.light,
+        photographic: true,
+        accent: accent,
+      );
+
+      for (final surface in [
+        dark.stage,
+        dark.stageSolid,
+        dark.sheetSolid,
+        dark.metricCell,
+      ]) {
+        expect(
+          _contrast(dark.accentInk, surface),
+          greaterThan(4.5),
+          reason: 'dark $accent accentInk contrast',
+        );
+      }
+      for (final surface in [
+        light.stage,
+        light.stageSolid,
+        light.sheetSolid,
+        light.metricCell,
+        light.navGlass,
+        light.searchOverlayBg,
+      ]) {
+        expect(
+          _contrast(light.accentInk, surface),
+          greaterThan(4.5),
+          reason: 'light $accent accentInk contrast',
+        );
+      }
+
+      for (final p in [dark, light, lightPhoto]) {
+        expect(
+          _contrast(p.onAccent, p.accent),
+          greaterThan(7),
+          reason: '${p.brightness} $accent onAccent',
+        );
+        expect(
+          _contrast(p.actionFillInk, p.actionFill),
+          greaterThan(7),
+          reason: '${p.brightness} $accent actionFillInk',
+        );
+        expect(
+          _contrast(p.onSelectionBar, p.selectionBar),
+          greaterThan(7),
+          reason: '${p.brightness} $accent onSelectionBar',
+        );
+        expect(
+          _contrast(p.onButtonInk, p.buttonInk),
+          greaterThan(7),
+          reason: '${p.brightness} $accent onButtonInk',
+        );
+      }
+
+      // 摄影档保持深玻璃卡上的近白眉标，同时切换动作按钮强调色。
+      expect(
+        lightPhoto.eyebrowInk,
+        MobileEnvPalette.lightPhotographic.eyebrowInk,
+      );
+      if (accent != DesktopAccent.sage) {
+        expect(
+          lightPhoto.actionFill,
+          isNot(MobileEnvPalette.lightPhotographic.actionFill),
+        );
+      }
+    }
+  });
+
+  testWidgets('MobileEnvironmentScope 无 ProviderScope 兜底且有容器时随 accent 联动', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    late MobileEnvPalette standalone;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: MobileEnvironmentScope(
+          child: Builder(
+            builder: (context) {
+              standalone = context.env;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+    expect(standalone, MobileEnvPalette.dark);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    late MobileEnvPalette scoped;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: ThemeData(brightness: Brightness.light),
+          home: MobileEnvironmentScope(
+            child: Builder(
+              builder: (context) {
+                scoped = context.env;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(scoped.accent, MobileEnvPalette.light.accent);
+
+    await container
+        .read(desktopAppearanceProvider.notifier)
+        .setAccent(DesktopAccent.iris);
+    await tester.pumpAndSettle();
+    expect(
+      scoped.accent,
+      MobileEnvPalette.resolveFor(
+        brightness: Brightness.light,
+        accent: DesktopAccent.iris,
+      ).accent,
+    );
   });
 }

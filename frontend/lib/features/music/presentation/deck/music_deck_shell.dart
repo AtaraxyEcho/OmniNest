@@ -44,6 +44,8 @@ import 'package:omninest/features/music/presentation/player/music_playback_setti
 
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 
+part 'music_deck_mobile_chrome.dart';
+
 /// 自适应 Music Deck 主界面。
 class MusicDeckShell extends ConsumerStatefulWidget {
   const MusicDeckShell({super.key});
@@ -373,10 +375,13 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                 }
               },
               actions: [
-                // 样例音乐头只有 返回 + 队列 两枚圆钮，队列即打开完整播放器
-                // （稿子里那颗的 aria-label 就是「Open now playing」）。
-                // 头部的搜索钮按样例撤下：全局搜索覆盖层仍从其它空间与
-                // 影视/相册头部可达，这一档是本模块的刻意偏离。
+                MobileGlassIconButton(
+                  tooltip: l10n.musicSearch,
+                  vector: OmniIcons.search,
+                  onPressed: () => context.push('/search?scope=music'),
+                ),
+                // 队列即打开完整播放器（稿子里那颗的 aria-label 就是
+                // 「Open now playing」）。
                 MobileGlassIconButton(
                   tooltip: l10n.musicDeckNowPlaying,
                   vector: OmniIcons.queue,
@@ -658,121 +663,6 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
   }
 }
 
-/// 来源状态横幅（样例 source-banner）：平台同步异常时提示本地曲库可用
-/// 并给重试；有已连接平台时显示连接徽标；无平台数据时不渲染。
-class _MobileSourceBanner extends ConsumerWidget {
-  const _MobileSourceBanner();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final async = ref.watch(musicPlatformLibraryProvider);
-    if (async.hasError) {
-      return MusicDeckGlass(
-        opacity: 0.14,
-        blur: 12,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.sync_problem_rounded,
-              size: 15,
-              color: MusicChromeColors.goldWarning,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                l10n.musicSourceSyncError,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: AppTypography.labelSmall),
-              ),
-            ),
-            TextButton(
-              onPressed:
-                  () => unawaited(
-                    ref
-                        .read(musicCenterControllerProvider.notifier)
-                        .refreshAfterPlatformChange(),
-                  ),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(l10n.commonRetry),
-            ),
-          ],
-        ),
-      );
-    }
-    final connected =
-        async.asData?.value.connectedStatuses ?? const <MusicPlatformStatus>[];
-    if (connected.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return MusicDeckGlass(
-      opacity: 0.1,
-      blur: 12,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.cloud_done_outlined,
-            size: 14,
-            color: MusicChromeColors.tealSoft,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            l10n.musicDeckConnectedSources,
-            style: TextStyle(
-              fontSize: AppTypography.labelSmall,
-              color: context.musicColors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Wrap(
-              spacing: 6,
-              children: [
-                for (final status in connected)
-                  MusicDeckSourceBadge(
-                    platform: MusicPlatform.fromApiValue(status.platform),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 右下播放设置悬浮钮（样例 music-settings-fab）：打开睡眠定时/倍速/音质。
-class _MobileSettingsFab extends StatelessWidget {
-  const _MobileSettingsFab({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return SizedBox.square(
-      dimension: 48,
-      child: IconButton(
-        onPressed: onPressed,
-        tooltip: l10n.musicPlaybackSettings,
-        icon: const Icon(Icons.equalizer_rounded, size: 20),
-        style: IconButton.styleFrom(
-          backgroundColor: MusicChromeColors.panelBackground,
-          foregroundColor: MusicChromeColors.nearWhite,
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-        ),
-      ),
-    );
-  }
-}
-
 class _SourceFilterButton extends StatelessWidget {
   const _SourceFilterButton({
     required this.sources,
@@ -841,89 +731,6 @@ class _TopAction extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onPressed,
       icon: Icon(icon, color: context.musicColors.onSurface, size: 19),
-    );
-  }
-}
-
-class _WideNowPanel extends ConsumerWidget {
-  const _WideNowPanel({required this.platform});
-
-  final List<MusicPlatformStatus> platform;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.musicColors;
-    final center = ref.watch(musicCenterControllerProvider).asData?.value;
-    final track = center?.activeTrack;
-    final statuses = platform;
-    return MusicDeckGlass(
-      opacity: 0.16,
-      blur: 10,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            AppLocalizations.of(context).musicDeckNowPlaying,
-            style: TextStyle(
-              color: colors.onSurface,
-              fontSize: AppTypography.bodyLarge,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 14),
-          AspectRatio(
-            aspectRatio: 1,
-            child: MusicDeckArtwork(
-              title: track?.title ?? '',
-              imageUrl: track?.coverUrl,
-            ),
-          ),
-          const SizedBox(height: 13),
-          Text(
-            track?.title ?? AppLocalizations.of(context).musicNotPlaying,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: colors.onSurface,
-              fontSize: AppTypography.bodyLarge,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            track?.artistName ??
-                AppLocalizations.of(context).musicDeckSelectTrack,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: colors.onSurfaceVariant,
-              fontSize: AppTypography.labelSmall,
-            ),
-          ),
-          const Spacer(),
-          Text(
-            AppLocalizations.of(context).musicDeckConnectedSources,
-            style: TextStyle(
-              color: colors.onSurfaceVariant,
-              fontSize: AppTypography.labelSmall,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              const MusicDeckSourceBadge(platform: MusicPlatform.local),
-              for (final status in statuses)
-                MusicDeckSourceBadge(
-                  platform: MusicPlatform.fromApiValue(status.platform),
-                ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

@@ -1,16 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
-import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/desktop/pages/desktop_files_page.dart';
 import 'package:omninest/app/realtime_providers.dart';
-import 'package:omninest/app/theme/app_theme.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/top_bar_search_focus.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
-import 'package:omninest/features/files/presentation/pages/file_browser_page.dart';
-import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
+import 'package:omninest/features/files/domain/file_node.dart';
 
-/// 顶栏搜索槽 Ctrl/Cmd+F：支持搜索的分区聚焦，不支持的分区分区级放行。
+import '../../app/desktop/desktop_test_harness.dart';
+
+/// 桌面 Files 搜索槽：支持的分区可聚焦并就地过滤，不支持的分区不渲染搜索槽。
 class _FixedSectionController extends FileBrowserController {
   _FixedSectionController(this.initialState);
 
@@ -35,79 +35,74 @@ Future<void> _pumpFiles(WidgetTester tester, FileManagerSection section) async {
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  final container = ProviderContainer(
+  final container = ProviderScope(
     overrides: [
+      ...desktopSeedOverrides(),
+      realtimeCoordinatorProvider.overrideWith((ref) => null),
       fileBrowserControllerProvider.overrideWith(
         () => _FixedSectionController(
           FileBrowserState(
             section: section,
-            files: const [],
+            files: const [
+              FileNode(
+                id: 'file-1',
+                parentId: null,
+                name: 'notes.txt',
+                isFolder: false,
+                nodeType: 'FILE',
+                normalizedPath: '/notes.txt',
+                sizeBytes: 1024,
+                updatedAt: null,
+              ),
+            ],
             recycleBin: const [],
+            fileTotalElements: 1,
+            fileTotalPages: 1,
           ),
         ),
       ),
-      // 侧栏实时状态点依赖协调器（会拉起 drift/网络），测试态置空。
-      realtimeCoordinatorProvider.overrideWith((ref) => null),
     ],
-  );
-  addTearDown(container.dispose);
-
-  final router = GoRouter(
-    initialLocation: '/files',
-    routes: [
-      GoRoute(
-        path: '/files',
-        builder: (context, state) => FileBrowserPage(initialSection: section),
+    child: wrapDesktop(
+      DesktopShellScope(
+        hosted: false,
+        child: DesktopFilesPage(initialSection: section),
       ),
-      GoRoute(
-        path: '/portal',
-        builder:
-            (context, state) => const SizedBox(key: Key('portal-destination')),
-      ),
-    ],
-  );
-  addTearDown(router.dispose);
-
-  await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
-      child: MaterialApp.router(
-        routerConfig: router,
-        theme: OmniNestTheme.light(),
-        localizationsDelegates: kOmniNestLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-      ),
+      viewport: const Size(1440, 900),
     ),
   );
-  await tester.pump(const Duration(seconds: 1));
-  await tester.pumpAndSettle();
+  await tester.pumpWidget(container);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 320));
+  await tester.pump(const Duration(milliseconds: 320));
 }
 
 void main() {
-  testWidgets('全部文件分区：Ctrl+F 聚焦顶栏搜索槽且键帽不再显示 ⌘K', (tester) async {
+  testWidgets('全部文件分区：搜索槽可聚焦、输入后就地过滤且无旧键帽', (tester) async {
     await _pumpFiles(tester, FileManagerSection.allFiles);
 
-    expect(find.text(topBarSearchKeycapLabel), findsOneWidget);
-    expect(find.text('⌘K'), findsNothing);
-    final field = tester.widget<TextField>(
-      find.ancestor(
-        of: find.text(topBarSearchKeycapLabel),
-        matching: find.byType(TextField),
-      ),
-    );
-
-    expect(TopBarSearchFocusRegistry.instance.focusActiveTarget(), isTrue);
+    final field = find.byKey(const ValueKey<String>('desktop-files-search'));
+    expect(field, findsOneWidget);
+    expect(find.text(topBarSearchKeycapLabel), findsNothing);
+    await tester.tap(field);
     await tester.pump();
-    expect(FocusManager.instance.primaryFocus, same(field.focusNode));
+    final textField = tester.widget<TextField>(field);
+    expect(FocusManager.instance.primaryFocus, same(textField.focusNode));
+
+    await tester.enterText(field, 'missing');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.text('notes.txt'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('上传队列分区：无搜索目标时放行按键', (tester) async {
+  testWidgets('上传队列分区：不渲染文件搜索槽', (tester) async {
     await _pumpFiles(tester, FileManagerSection.uploadQueue);
 
+    expect(
+      find.byKey(const ValueKey<String>('desktop-files-search')),
+      findsNothing,
+    );
     expect(find.text(topBarSearchKeycapLabel), findsNothing);
-    expect(TopBarSearchFocusRegistry.instance.focusActiveTarget(), isFalse);
     expect(tester.takeException(), isNull);
   });
 }

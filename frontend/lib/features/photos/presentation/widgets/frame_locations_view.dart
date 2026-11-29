@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_group.dart';
@@ -35,11 +36,40 @@ class _FrameLocationsViewState extends ConsumerState<FrameLocationsView> {
   static const String _unknownLocationKey = '未知位置';
 
   String? _selectedLocation;
+  final TextEditingController _queryController = TextEditingController();
+  DateTimeRange? _dateRange;
+
+  PhotoLocationDateRange? get _range =>
+      _dateRange == null
+          ? null
+          : (start: _dateRange!.start, end: _dateRange!.end);
+
+  Future<void> _pickDateRange() async {
+    final now = DateTime.now();
+    final selected = await showDateRangePicker(
+      context: context,
+      initialDateRange: _dateRange,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(now.year + 1, 12, 31),
+    );
+    if (!mounted || selected == null) return;
+    setState(() => _dateRange = selected);
+  }
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final groupsAsync = ref.watch(photoLocationGroupsProvider);
+    final range = _range;
+    final groupsAsync = ref.watch(photoLocationGroupsForRangeProvider(range));
+    if (groupsAsync.isLoading && !groupsAsync.hasValue) {
+      return const Center(child: CircularProgressIndicator());
+    }
     final groups = groupsAsync.asData?.value ?? const <PhotoGroup>[];
     final photos =
         ref.watch(photoCenterControllerProvider).asData?.value.visiblePhotos ??
@@ -56,10 +86,13 @@ class _FrameLocationsViewState extends ConsumerState<FrameLocationsView> {
                     ? l10n.photosLocationsUnknown
                     : group.groupKey,
             totalCount: group.photoCount,
-            photos: _resolvePhotos(group, byCity[group.groupKey]),
+            photos: _resolvePhotos(
+              group,
+              range == null ? byCity[group.groupKey] : null,
+            ),
           ),
     ];
-    if (locations.isEmpty) {
+    if (locations.isEmpty && range == null) {
       return FrameEmptyView(
         icon: Icons.place_outlined,
         message: l10n.photosFrameLocationsEmpty,
@@ -70,9 +103,25 @@ class _FrameLocationsViewState extends ConsumerState<FrameLocationsView> {
     final selected = _selectedLocation;
     final entry =
         locations.where((location) => location.name == selected).firstOrNull;
+    final query = _queryController.text.trim().toLowerCase();
+    final filteredLocations =
+        query.isEmpty
+            ? locations
+            : locations
+                .where(
+                  (location) =>
+                      location.name.toLowerCase().contains(query) ||
+                      location.displayName.toLowerCase().contains(query),
+                )
+                .toList(growable: false);
     if (entry == null) {
       return _LocationGrid(
-        locations: locations,
+        locations: filteredLocations,
+        queryController: _queryController,
+        dateRange: _dateRange,
+        onQueryChanged: (_) => setState(() {}),
+        onPickDateRange: _pickDateRange,
+        onClearDateRange: () => setState(() => _dateRange = null),
         onSelected: (name) => setState(() => _selectedLocation = name),
       );
     }
@@ -88,6 +137,7 @@ class _FrameLocationsViewState extends ConsumerState<FrameLocationsView> {
         locationKey: entry.name,
         displayName: entry.displayName,
         initialPhotos: entry.photos,
+        dateRange: _dateRange,
         onBack: () => setState(() => _selectedLocation = null),
         onOpenPhoto: (photo, photos) {
           // 地点视图的浏览/幻灯片范围限定为当前地点的照片，
@@ -146,9 +196,22 @@ class _LocationEntry {
 
 /// 一级页面：地点卡片网格。
 class _LocationGrid extends StatelessWidget {
-  const _LocationGrid({required this.locations, required this.onSelected});
+  const _LocationGrid({
+    required this.locations,
+    required this.queryController,
+    required this.dateRange,
+    required this.onQueryChanged,
+    required this.onPickDateRange,
+    required this.onClearDateRange,
+    required this.onSelected,
+  });
 
   final List<_LocationEntry> locations;
+  final TextEditingController queryController;
+  final DateTimeRange? dateRange;
+  final ValueChanged<String> onQueryChanged;
+  final VoidCallback onPickDateRange;
+  final VoidCallback onClearDateRange;
   final ValueChanged<String> onSelected;
 
   int _columnCountFor(double width) {
@@ -157,32 +220,132 @@ class _LocationGrid extends StatelessWidget {
     return 2;
   }
 
+  String _formatDateRange(BuildContext context, DateTimeRange range) {
+    final localizations = MaterialLocalizations.of(context);
+    final start = localizations.formatShortDate(range.start);
+    final end = localizations.formatShortDate(range.end);
+    return '$start – $end';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = _columnCountFor(constraints.maxWidth);
-        return GridView.builder(
-          padding: const EdgeInsets.all(24),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.4,
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: queryController,
+                      onChanged: onQueryChanged,
+                      textInputAction: TextInputAction.search,
+                      style: TextStyle(
+                        color: context.env.ink,
+                        fontSize: AppTypography.bodyLarge,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: l10n.photosSearchHint,
+                        hintStyle: TextStyle(color: context.env.inkMuted),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: context.env.inkMuted,
+                        ),
+                        suffixIcon:
+                            queryController.text.isEmpty
+                                ? null
+                                : IconButton(
+                                  tooltip: l10n.coreClear,
+                                  onPressed: () {
+                                    queryController.clear();
+                                    onQueryChanged('');
+                                  },
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    color: context.env.inkMuted,
+                                  ),
+                                ),
+                        filled: true,
+                        fillColor: context.env.surfaceTint,
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: context.env.line10),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: context.env.accentInk),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: l10n.desktopDockDateRange,
+                    isSelected: dateRange != null,
+                    onPressed: onPickDateRange,
+                    icon: Icon(
+                      Icons.date_range_rounded,
+                      color:
+                          dateRange == null
+                              ? context.env.inkMuted
+                              : context.env.accentInk,
+                    ),
+                  ),
+                ],
+              ),
+              if (dateRange != null) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: InputChip(
+                    avatar: const Icon(Icons.date_range_rounded, size: 18),
+                    label: Text(_formatDateRange(context, dateRange!)),
+                    onDeleted: onClearDateRange,
+                  ),
+                ),
+              ],
+            ],
           ),
-          itemCount: locations.length,
-          itemBuilder: (context, index) {
-            final entry = locations[index];
-            return _LocationCard(
-              name: entry.displayName,
-              cover: entry.photos.firstOrNull,
-              countLabel: l10n.photosTagsPhotoCount(entry.totalCount),
-              onSelected: () => onSelected(entry.name),
-            );
-          },
-        );
-      },
+        ),
+        Expanded(
+          child:
+              locations.isEmpty
+                  ? FrameEmptyView(
+                    icon: Icons.search_off_rounded,
+                    message: l10n.searchEmptyResult,
+                  )
+                  : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final columns = _columnCountFor(constraints.maxWidth);
+                      return GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 1.4,
+                        ),
+                        itemCount: locations.length,
+                        itemBuilder: (context, index) {
+                          final entry = locations[index];
+                          return _LocationCard(
+                            name: entry.displayName,
+                            cover: entry.photos.firstOrNull,
+                            countLabel: l10n.photosTagsPhotoCount(
+                              entry.totalCount,
+                            ),
+                            onSelected: () => onSelected(entry.name),
+                          );
+                        },
+                      );
+                    },
+                  ),
+        ),
+      ],
     );
   }
 }
@@ -288,6 +451,7 @@ class _LocationDetail extends ConsumerStatefulWidget {
     required this.locationKey,
     required this.displayName,
     required this.initialPhotos,
+    required this.dateRange,
     required this.onBack,
     required this.onOpenPhoto,
     this.onToggleFavorite,
@@ -296,6 +460,7 @@ class _LocationDetail extends ConsumerStatefulWidget {
   final String locationKey;
   final String displayName;
   final List<PhotoItem> initialPhotos;
+  final DateTimeRange? dateRange;
   final VoidCallback onBack;
   final void Function(PhotoItem photo, List<PhotoItem> photos) onOpenPhoto;
   final ValueChanged<PhotoItem>? onToggleFavorite;
@@ -325,7 +490,8 @@ class _LocationDetailState extends ConsumerState<_LocationDetail> {
   @override
   void didUpdateWidget(covariant _LocationDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.locationKey != widget.locationKey) {
+    if (oldWidget.locationKey != widget.locationKey ||
+        oldWidget.dateRange != widget.dateRange) {
       _reset(widget.initialPhotos);
       _loadNextPage();
     }
@@ -359,6 +525,8 @@ class _LocationDetailState extends ConsumerState<_LocationDetail> {
             widget.locationKey,
             page: _nextPage,
             size: _pageSize,
+            startDate: widget.dateRange?.start,
+            endDate: widget.dateRange?.end,
           );
       if (!mounted || generation != _generation) {
         return;

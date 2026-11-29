@@ -12,6 +12,7 @@ import 'package:omninest/features/files/domain/public_share.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/features/files/presentation/pages/file_share_preview_page.dart';
+import 'package:omninest/features/backdrop/presentation/bundled_wallpaper_poster.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 /// 公开分享预览页挂在应用壳层之外：安全区与返回入口必须自带，
@@ -41,6 +42,23 @@ void main() {
       ).coreBackToPortal,
     );
     expect(tester.getSize(find.byWidget(button)), const Size(48, 48));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('窄屏公开分享使用环境玻璃皮肤且保留逃生控件', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_host(PublicShareService(_OkShareRepository())));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BundledWallpaperPoster), findsOneWidget);
+    expect(find.text('report.pdf'), findsOneWidget);
+    expect(
+      find.widgetWithIcon(IconButton, Icons.arrow_back_rounded),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

@@ -165,6 +165,25 @@ void main() {
     expect(state.visibleItems.map((item) => item.id), ['manga-1']);
   });
 
+  test('回到在读总览时一次复位书库检索与分段', () async {
+    final api = _GatedReaderApi();
+    final container = _container(api);
+    await container.read(readerCenterControllerProvider.future);
+    final notifier = container.read(readerCenterControllerProvider.notifier);
+
+    notifier.selectLibrarySegment(ReaderLibrarySegment.comics);
+    notifier.setSearchQuery('三体');
+    await _waitForSearchDebounce();
+    notifier.resetLibraryFilters();
+    await Future<void>.delayed(Duration.zero);
+
+    final state = container.read(readerCenterControllerProvider).value!;
+    expect(state.librarySegment, ReaderLibrarySegment.all);
+    expect(state.searchQuery, isEmpty);
+    expect(api.requests.last.readerType, isNull);
+    expect(api.requests.last.query, isNull);
+  });
+
   test('连续输入只发一次服务端请求', () async {
     final api = _GatedReaderApi();
     final container = _container(api);
@@ -210,7 +229,7 @@ void main() {
 
     await notifier.loadMoreItems();
     expect(api.requests.last.page, 1);
-    expect(api.requests.last.contentKind, 'TEXT');
+    expect(api.requests.last.readerType, 'BOOK');
     expect(api.requests.last.query, '三体');
   });
 
@@ -236,6 +255,6 @@ void main() {
     final state = container.read(readerCenterControllerProvider).value!;
     // 旧分段的第 1 页不能混进漫画窗口，窗口里只有新首页。
     expect(state.items.map((item) => item.id), ['book-0']);
-    expect(api.requests.last.contentKind, 'COMIC');
+    expect(api.requests.last.readerType, 'COMICS');
   });
 }

@@ -27,7 +27,6 @@ part 'photo_slideshow_page_chrome.dart';
 /// 幻灯片页面阶段：首图解码中 / 可播放 / 首图加载失败。
 enum SlideshowPhase { loading, ready, failed }
 
-const _slideshowInterval = Duration(seconds: 6);
 const _transitionDuration = Duration(milliseconds: 900);
 const _idleHideDuration = Duration(seconds: 3);
 const _transitionCurve = Curves.easeInOutCubic;
@@ -79,6 +78,7 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
   late List<PhotoItem> _photos;
   late int _current;
   bool _isPlaying = true;
+  int _intervalSeconds = 5;
   bool _controlsVisible = true;
   bool _thumbnailsVisible = true;
   bool _showInfo = false;
@@ -150,7 +150,7 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
     // 进度条经 ValueListenableBuilder 局部刷新，避免 30ms tick 触发整页重建。
     _progressController = AnimationController(
       vsync: this,
-      duration: _slideshowInterval,
+      duration: Duration(seconds: _intervalSeconds),
     )..addStatusListener(_onProgressStatus);
     // 交叉过渡控制器常驻：动画只更新层属性，层位图引用跨切换稳定；
     // 完成清理由过渡自身的 completed 状态驱动，与动画时序严格同步，不依赖 Timer。

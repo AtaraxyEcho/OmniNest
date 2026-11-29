@@ -10,6 +10,7 @@ import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
 import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_repository.dart';
@@ -51,7 +52,7 @@ void main() {
       ),
     ).thenThrow(const AppException(code: 'UNAUTHORIZED', message: '当前用户不存在'));
 
-    tester.view.physicalSize = const Size(2560, 1600);
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -61,7 +62,9 @@ void main() {
       routes: [
         GoRoute(
           path: '/photos',
-          builder: (context, state) => const PhotosPage(),
+          builder:
+              (context, state) =>
+                  const MobileShellScope(hosted: true, child: PhotosPage()),
         ),
         GoRoute(path: '/portal', builder: (context, state) => const SizedBox()),
       ],

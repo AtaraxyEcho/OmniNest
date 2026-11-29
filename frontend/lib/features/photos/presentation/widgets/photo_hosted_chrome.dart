@@ -286,20 +286,19 @@ class PhotoHostedSquareTile extends StatelessWidget {
   }
 }
 
-/// 样例 `.album-grid` 容器：三列 5px 缝方格，整块 r16 裁切、内衬归零。
-///
-/// 滚动由本 GridView 自身承载（分页通知由调用方在外层监听），格数固定
-/// 三列，不随宽度调整——移动托管形态与样例一致。
+/// 样例 `.album-grid` 方格：封面裁切填满，列数由调用方按密度选择。
 class PhotoHostedPhotoGrid extends StatelessWidget {
   const PhotoHostedPhotoGrid({
     required this.itemCount,
     required this.itemBuilder,
+    this.crossAxisCount = 3,
     this.padding = const EdgeInsets.fromLTRB(20, 0, 20, 24),
     super.key,
   });
 
   final int itemCount;
   final Widget Function(BuildContext context, int index) itemBuilder;
+  final int crossAxisCount;
   final EdgeInsets padding;
 
   @override
@@ -310,8 +309,8 @@ class PhotoHostedPhotoGrid extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: GridView.builder(
           padding: EdgeInsets.zero,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
             mainAxisSpacing: 5,
             crossAxisSpacing: 5,
           ),

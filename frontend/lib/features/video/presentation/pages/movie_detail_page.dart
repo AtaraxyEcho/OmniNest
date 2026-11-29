@@ -1,36 +1,47 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:omninest/platform/file_pick.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
-import 'package:omninest/app/theme/control_tokens.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/status_tint_colors.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
-import 'package:omninest/core/widgets/workstation_dialog.dart';
+import 'package:omninest/core/widgets/mobile_sample_kit.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_detail_action_controller.dart';
-import 'package:omninest/features/video/domain/movie_library_models.dart';
-import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
-import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/features/video/application/movie_detail_backend_actions.dart';
+import 'package:omninest/features/video/application/movie_engagement_actions.dart';
+import 'package:omninest/features/video/application/movie_watchlist_controller.dart';
+import 'package:omninest/features/video/domain/movie_detail_routes.dart';
+import 'package:omninest/features/video/domain/movie_models.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_detail_match_sheet.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_detail_metadata_sheet.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_detail_sheet.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
 import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
-import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/features/video/presentation/widgets/video_subtitle_language_sheet.dart';
+import 'package:omninest/platform/file_pick.dart';
 
 part 'movie_detail_page_sections.dart';
 part 'movie_detail_page_tabs.dart';
+part 'movie_detail_page_files.dart';
 part 'movie_detail_page_subtitles.dart';
 
-/// 影片详情页：暗色金调整页视图（对应 Movies Module Design/components/Detail.tsx）。
+/// 影片/单条视频详情页（Living Glass 全极性适配）。
 ///
-/// 压题图与内容同处一个滚动域（-64px 海报叠压不会被滚动区上边缘裁切），
-/// 结构：压题图（BACK / EDIT / 收藏）→ 海报+元信息 → PLAY →
-/// overview / versions / subtitles 三标签。路由 `/video/:videoId`。
+/// 在桌面端保留 DesktopMovieDetailPage 的工作台布局，在移动端以全出血背景、
+/// 浮动玻璃顶栏、待看/已看开关、文件与转码、字幕上传/删除、8 字段元数据编辑与
+/// TMDB 候选匹配对齐桌面完整功能集；未包裹 MobileHostedRoute 时安全退回暗基准。
 class MovieDetailPage extends ConsumerWidget {
   const MovieDetailPage({required this.videoItemId, super.key});
 
@@ -40,54 +51,15 @@ class MovieDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(movieDetailProvider(videoItemId));
     return detail.when(
-      loading: () => const _DarkScaffold(child: AppLoading()),
+      loading:
+          () =>
+              _DetailSurfaceScaffold(child: const Center(child: AppLoading())),
       error:
-          (error, _) => _DarkScaffold(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Text(
-                      movieErrorMessage(error, AppLocalizations.of(context)),
-                      textAlign: TextAlign.center,
-                      style: MovieDetailTheme.body(
-                        14,
-                        color: MovieDetailTheme.secondaryText,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Material(
-                    color: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: MovieRedesignPalette.borderRadius,
-                      side: const BorderSide(color: MovieDetailTheme.mutedText),
-                    ),
-                    child: InkWell(
-                      onTap:
-                          () =>
-                              ref.invalidate(movieDetailProvider(videoItemId)),
-                      borderRadius: MovieRedesignPalette.borderRadius,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          AppLocalizations.of(context).coreRetry,
-                          style: const TextStyle(
-                            fontFamily: 'JetBrainsMono',
-                            fontSize: AppTypography.bodySmall,
-                            color: MovieDetailTheme.secondaryText,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          (error, _) => _DetailSurfaceScaffold(
+            child: _DetailErrorView(
+              message: movieErrorMessage(error, AppLocalizations.of(context)),
+              onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
+              onRetry: () => ref.invalidate(movieDetailProvider(videoItemId)),
             ),
           ),
       data: (item) => _MovieDetailView(key: ValueKey(item.id), item: item),
@@ -95,24 +67,96 @@ class MovieDetailPage extends ConsumerWidget {
   }
 }
 
-class _DarkScaffold extends StatelessWidget {
-  const _DarkScaffold({required this.child});
+class _DetailSurfaceScaffold extends StatelessWidget {
+  const _DetailSurfaceScaffold({required this.child});
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: MovieDetailTheme.background,
-      child: Scaffold(
-        backgroundColor: MovieDetailTheme.background,
-        body: ColoredBox(color: MovieDetailTheme.background, child: child),
-      ),
+    final hosted = MobileShellScope.isHosted(context);
+    final bg = context.env.stage.withValues(alpha: hosted ? 0.94 : 1.0);
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: ColoredBox(color: bg, child: child),
     );
   }
 }
 
-enum _DetailTab { overview, versions, subtitles }
+class _DetailErrorView extends StatelessWidget {
+  const _DetailErrorView({
+    required this.message,
+    required this.onBack,
+    required this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onBack;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: MobileGlassIconButton(
+                tooltip: l10n.videoDetailBack,
+                vector: OmniIcons.chevronLeft,
+                onPressed: onBack,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: AppTypography.bodyLarge,
+                        color: env.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.tonalIcon(
+                      onPressed: onRetry,
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        size: 18,
+                        color: env.accentInk,
+                      ),
+                      label: Text(
+                        l10n.coreRetry,
+                        style: TextStyle(color: env.ink),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: env.surfaceRaised,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: env.line12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _MovieDetailView extends ConsumerStatefulWidget {
   const _MovieDetailView({required this.item, super.key});
@@ -124,57 +168,283 @@ class _MovieDetailView extends ConsumerStatefulWidget {
 }
 
 class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
-  _DetailTab _tab = _DetailTab.overview;
-  bool _editMode = false;
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _overviewController = TextEditingController();
-  String? _initializedForId;
+  bool _transcoding = false;
+  bool _probing = false;
+  bool _exporting = false;
+  String? _deletingSubtitleId;
 
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _overviewController.dispose();
-    super.dispose();
-  }
-
-  /// 进入编辑态时按当前详情初始化输入框（按条目 id 防重初始化）。
-  void _ensureControllers(MovieVideoItem item) {
-    if (_initializedForId == item.id) {
-      return;
-    }
-    _initializedForId = item.id;
-    _titleController.text = item.title;
-    _overviewController.text = item.overview ?? '';
-  }
-
-  Future<void> _saveEdits(MovieVideoItem item) async {
-    final title = _titleController.text.trim();
-    if (title.isEmpty) {
-      return;
-    }
+  Future<void> _toggleFavorite(bool current) async {
     final actions = ref.read(movieDetailActionProvider.notifier);
     try {
-      await actions.save(
-        () => ref
-            .read(movieCenterControllerProvider.notifier)
-            .updateMetadata(
-              videoItemId: item.id,
-              title: title,
-              originalTitle: item.originalTitle,
-              releaseDate: item.releaseDate,
-              overview: _overviewController.text.trim(),
-              posterFileId: item.posterFileId,
-              backdropFileId: item.backdropFileId,
-              runtimeSeconds: item.runtimeSeconds,
-              metadataStatus: item.metadataStatus,
-            ),
+      await actions.toggleFavorite(
+        itemId: widget.item.id,
+        current: current,
+        apply:
+            (next) => ref
+                .read(movieCenterControllerProvider.notifier)
+                .toggleFavorite(widget.item, favorite: next),
       );
       if (!mounted) {
         return;
       }
+      ref.invalidate(videoFavoriteStatusProvider(widget.item.id));
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showMovieFeedback(
+        context,
+        movieErrorMessage(error, AppLocalizations.of(context)),
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _toggleWatchlist(MovieVideoItem item) async {
+    final l10n = AppLocalizations.of(context);
+    bool? added;
+    try {
+      final completed = await ref
+          .read(movieDetailActionProvider.notifier)
+          .engage(() async {
+            added = await ref
+                .read(movieWatchlistProvider.notifier)
+                .toggle(item);
+          });
+      if (!mounted || !completed || added == null) {
+        return;
+      }
+      showMovieFeedback(
+        context,
+        added!
+            ? l10n.desktopMoviesAddedWatchlist
+            : l10n.desktopMoviesRemovedWatchlist,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleWatched(
+    MovieVideoItem item,
+    MovieWatchHistory? history,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final watched = history?.completed ?? false;
+    final historyDuration = history?.durationSeconds ?? 0;
+    final durationSeconds =
+        historyDuration > 0 ? historyDuration : (item.runtimeSeconds ?? 0);
+    try {
+      final completed = await ref
+          .read(movieDetailActionProvider.notifier)
+          .engage(
+            () => ref
+                .read(movieEngagementActionsProvider)
+                .setWatched(
+                  videoItemId: item.id,
+                  watched: !watched,
+                  durationSeconds: durationSeconds,
+                ),
+          );
+      if (!mounted || !completed) {
+        return;
+      }
+      ref.invalidate(movieItemHistoryProvider(item.id));
+      ref.invalidate(movieDashboardProvider);
+      ref.invalidate(movieCenterControllerProvider);
+      showMovieFeedback(
+        context,
+        watched
+            ? l10n.desktopMoviesMarkedUnwatched(item.title)
+            : l10n.desktopMoviesMarkedWatched(item.title),
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _queueTranscode(MovieVideoItem item) async {
+    if (_transcoding) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    setState(() => _transcoding = true);
+    try {
+      await ref
+          .read(movieSeriesBackendActionsProvider)
+          .createTranscodeTask(item.id);
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(movieItemFilesProvider(item.id));
+      ref.invalidate(activeTaskSummaryProvider);
+      showMovieFeedback(context, l10n.desktopMoviesTranscodeQueued);
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _transcoding = false);
+      }
+    }
+  }
+
+  Future<void> _reprobe(MovieVideoItem item) async {
+    if (_probing) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    setState(() => _probing = true);
+    try {
+      await ref.read(movieDetailBackendActionsProvider).reprobe(item.id);
+      if (!mounted) {
+        return;
+      }
       ref.invalidate(movieDetailProvider(item.id));
-      setState(() => _editMode = false);
-    } on Exception catch (error) {
+      ref.invalidate(movieItemFilesProvider(item.id));
+      showMovieFeedback(context, l10n.desktopMoviesProbeDone);
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _probing = false);
+      }
+    }
+  }
+
+  Future<void> _exportNfo(MovieVideoItem item) async {
+    if (_exporting) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    setState(() => _exporting = true);
+    try {
+      final export = await ref
+          .read(movieDetailBackendActionsProvider)
+          .exportNfo(item.id);
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(movieDetailProvider(item.id));
+      showMovieFeedback(
+        context,
+        export.exportPath.isEmpty
+            ? l10n.desktopMoviesNfoExported
+            : '${l10n.desktopMoviesNfoExported} · ${export.exportPath}',
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _exporting = false);
+      }
+    }
+  }
+
+  Future<void> _pickAndUploadSubtitle() async {
+    try {
+      final picked = await FilePick.pickFiles(
+        allowedExtensions: const ['srt', 'vtt'],
+      );
+      final file = picked.singleOrNull;
+      if (file == null || !mounted) {
+        return;
+      }
+      final length = file.lengthSync();
+      if (length != null && length > maxLocalSubtitleBytes) {
+        showMovieFeedback(
+          context,
+          AppLocalizations.of(context).videoSubtitleFileTooLarge,
+          isError: true,
+        );
+        return;
+      }
+      final bytes = await file.readBytes();
+      if (!mounted) {
+        return;
+      }
+      if (bytes.length > maxLocalSubtitleBytes) {
+        showMovieFeedback(
+          context,
+          AppLocalizations.of(context).videoSubtitleFileTooLarge,
+          isError: true,
+        );
+        return;
+      }
+      final language = await showVideoSubtitleLanguageSheet(
+        context,
+        fileName: file.name,
+      );
+      if (language == null || !mounted) {
+        return;
+      }
+      final ext = file.extension;
+      final mime = switch (ext) {
+        'vtt' => 'text/vtt',
+        'srt' => 'application/x-subrip',
+        _ => 'text/plain',
+      };
+      try {
+        await ref
+            .read(movieDetailActionProvider.notifier)
+            .upload(
+              () => ref
+                  .read(movieCenterControllerProvider.notifier)
+                  .uploadSubtitle(
+                    videoItemId: widget.item.id,
+                    fileName: file.name,
+                    bytes: bytes,
+                    mimeType: mime,
+                    language: language,
+                  ),
+            );
+        if (!mounted) {
+          return;
+        }
+        ref.invalidate(movieSubtitlesProvider(widget.item.id));
+        showMovieFeedback(
+          context,
+          AppLocalizations.of(context).videoSubtitleUploaded,
+        );
+      } on Object catch (error) {
+        if (mounted) {
+          showMovieFeedback(
+            context,
+            movieErrorMessage(error, AppLocalizations.of(context)),
+            isError: true,
+          );
+        }
+      }
+    } on Object catch (error) {
       if (mounted) {
         showMovieFeedback(
           context,
@@ -185,188 +455,224 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
     }
   }
 
-  Future<void> _toggleFavorite(bool current) async {
-    final actions = ref.read(movieDetailActionProvider.notifier);
-    try {
-      await actions.toggleFavorite(
-        current: current,
-        apply:
-            (next) => ref
-                .read(movieCenterControllerProvider.notifier)
-                .toggleFavorite(widget.item, favorite: next),
-      );
-      if (!mounted) {
-        return;
-      }
-      showOmniFeedback(
-        context,
-        current
-            ? AppLocalizations.of(context).favoriteRemoved
-            : AppLocalizations.of(context).favoriteAdded,
-        severity: OmniFeedbackSeverity.success,
-      );
-      ref.invalidate(videoFavoriteStatusProvider(widget.item.id));
-    } on Exception catch (error) {
-      if (!mounted) {
-        return;
-      }
-      showMovieFeedback(
-        context,
-        movieErrorMessage(error, AppLocalizations.of(context)),
-        isError: true,
-      );
+  Future<void> _deleteSubtitle(SubtitleTrack track) async {
+    if (_deletingSubtitleId != null || track.embedded) {
+      return;
     }
-  }
-
-  Future<void> _pickAndUploadSubtitle() async {
     final l10n = AppLocalizations.of(context);
-    final result = await FilePick.pickFiles(
-      allowedExtensions: const ['vtt', 'srt', 'ass', 'ssa', 'ttml', 'sub'],
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.videoDeleteSubtitleTooltip,
+      message: track.label,
+      confirmLabel: l10n.videoDeleteSubtitleTooltip,
+      destructive: true,
     );
-    final file = result.singleOrNull;
-    if (file == null || !mounted) {
+    if (!confirmed || !mounted) {
       return;
     }
-    final length = await file.length();
-    if (!mounted) {
-      return;
-    }
-    if (length != null && length > maxLocalSubtitleBytes) {
-      showMovieFeedback(context, l10n.videoSubtitleFileTooLarge, isError: true);
-      return;
-    }
-    final bytes = await file.readBytes();
-    if (!mounted || bytes.isEmpty) {
-      return;
-    }
-    final language = await showWorkstationDialog<String>(
-      context: context,
-      builder: (dialogContext) => _SubtitleLanguageDialog(fileName: file.name),
-    );
-    if (language == null || language.isEmpty || !mounted) {
-      return;
-    }
-    final actions = ref.read(movieDetailActionProvider.notifier);
+    setState(() => _deletingSubtitleId = track.id);
     try {
-      await actions.upload(
-        () => ref
-            .read(movieCenterControllerProvider.notifier)
-            .uploadSubtitle(
-              videoItemId: widget.item.id,
-              fileName: file.name,
-              bytes: bytes,
-              mimeType: _subtitleMime(file.extension),
-              language: language,
-            ),
-      );
+      await ref
+          .read(movieCenterControllerProvider.notifier)
+          .deleteSubtitle(videoItemId: widget.item.id, subtitleId: track.id);
       if (!mounted) {
         return;
       }
       ref.invalidate(movieSubtitlesProvider(widget.item.id));
-      showMovieFeedback(context, l10n.videoSubtitleUploaded);
-    } on Exception catch (error) {
-      if (!mounted) {
-        return;
+      showMovieFeedback(context, l10n.videoSubtitleDeleted);
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
       }
-      showMovieFeedback(
-        context,
-        movieErrorMessage(error, AppLocalizations.of(context)),
-        isError: true,
-      );
+    } finally {
+      if (mounted) {
+        setState(() => _deletingSubtitleId = null);
+      }
     }
-  }
-
-  String _subtitleMime(String? ext) {
-    return switch (ext?.toLowerCase()) {
-      'vtt' => 'text/vtt',
-      'srt' => 'application/x-subrip',
-      'ttml' => 'application/ttml+xml',
-      _ => 'text/plain',
-    };
   }
 
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    _ensureControllers(item);
-    // 服务端已按“所有者或媒体库管理员”判定可写；members 的 media:write 不代表能改公共库。
+    final l10n = AppLocalizations.of(context);
     final canEdit = item.writable;
+    final capabilities = ref.watch(userCapabilitiesProvider);
+    final canWriteActivity = capabilities.canManageOwnActivity;
     final favoriteAsync = ref.watch(videoFavoriteStatusProvider(item.id));
     final actionState = ref.watch(movieDetailActionProvider);
     final favorited =
-        actionState.favoritedOverride ?? favoriteAsync.asData?.value ?? false;
-    return Scaffold(
-      backgroundColor: MovieDetailTheme.background,
-      // 压题图与内容同处一个滚动域：-64px 海报叠压不会被滚动区上边缘裁切。
-      body: SingleChildScrollView(
+        actionState.favoriteOverrideFor(item.id) ??
+        favoriteAsync.asData?.value ??
+        false;
+    final history = ref.watch(movieItemHistoryProvider(item.id)).asData?.value;
+    final watchlisted = ref
+        .watch(movieWatchlistProvider)
+        .any((candidate) => candidate.id == item.id);
+    final watched = history?.completed ?? false;
+    final scraped =
+        item.metadataStatus.toUpperCase() == 'MATCHED' ||
+        item.metadataStatus.toUpperCase() == 'MANUAL';
+    // 直接复用影视中心控制器已持有的 dashboard 数据，避免与控制器的
+    // dashboard 请求重复发往后端（同时确保剧场收藏刷新计数严格对齐）。
+    final dashboard =
+        ref.watch(movieCenterControllerProvider).asData?.value.dashboard;
+    final seenWorkKeys = <String>{};
+    final related = <MovieVideoItem>[
+      for (final candidate in [
+        ...?dashboard?.recentlyAdded,
+        ...?dashboard?.continueWatching.map(_resumeAsItem),
+      ])
+        if (candidate.id != item.id &&
+            (candidate.seriesId == null ||
+                candidate.seriesId != item.seriesId) &&
+            (candidate.genres.any(item.genres.contains) ||
+                candidate.mediaType == item.mediaType) &&
+            seenWorkKeys.add(
+              candidate.seriesId ?? candidate.movieId ?? candidate.id,
+            ))
+          candidate,
+    ].take(6).toList(growable: false);
+
+    return _DetailSurfaceScaffold(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          bottom: 36 + MediaQuery.paddingOf(context).bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Backdrop(
+            _DetailBackdropHero(
               backdropUrl: item.backdropImageUrl ?? item.posterImageUrl,
               backdropCacheKey: 'movie-backdrop:${item.id}',
               favorited: favorited,
               canEdit: canEdit && !actionState.saving,
-              editMode: _editMode,
-              saving: actionState.saving,
+              canManageActions: canEdit,
+              scraped: scraped,
               onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
-              onToggleEdit: () {
-                if (_editMode) {
-                  unawaited(_saveEdits(item));
-                } else {
-                  setState(() {
-                    _editMode = true;
-                  });
-                }
-              },
+              onEdit: () => unawaited(showMovieMetadataSheet(context, item)),
               onToggleFavorite:
-                  ref.watch(userCapabilitiesProvider).canManageOwnActivity
+                  canWriteActivity
                       ? () => unawaited(_toggleFavorite(favorited))
                       : null,
+              onMore:
+                  canEdit
+                      ? () => unawaited(
+                        showMovieDetailActionsSheet(
+                          context,
+                          item: item,
+                          canEdit: canEdit,
+                          scraped: scraped,
+                          onEdit:
+                              () => unawaited(
+                                showMovieMetadataSheet(context, item),
+                              ),
+                          onMatch:
+                              () => unawaited(
+                                showMovieMatchCandidatesSheet(context, item),
+                              ),
+                          onReprobe: () => unawaited(_reprobe(item)),
+                          onExportNfo: () => unawaited(_exportNfo(item)),
+                        ),
+                      )
+                      : null,
             ),
-            Padding(
-              // 托管移动态收敛左右留白（桌面骨架不动）。
-              padding: EdgeInsets.symmetric(
-                horizontal: MobileShellScope.isHosted(context) ? 14 : 32,
-              ),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1024),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Transform.translate(
-                        offset: const Offset(0, -64),
-                        child: _PosterMetaRow(
-                          item: item,
-                          editMode: _editMode,
-                          titleController: _titleController,
-                        ),
+            MobileConstrainedContent(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: MobileShellScope.isHosted(context) ? 16 : 20,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Transform.translate(
+                      offset: const Offset(0, -48),
+                      child: _PosterIdentityBlock(
+                        item: item,
+                        watched: watched,
+                        scraped: scraped,
                       ),
-                      const SizedBox(height: 32),
-                      _PlayButton(item: item),
-                      const SizedBox(height: 32),
-                      _TabBar(
-                        active: _tab,
-                        onSelect: (tab) => setState(() => _tab = tab),
+                    ),
+                    _PlayAndEngagementStrip(
+                      item: item,
+                      history: history,
+                      watched: watched,
+                      watchlisted: watchlisted,
+                      engaging: actionState.engaging,
+                      onPlay: () => context.push(moviePlayRoute(item.id)),
+                      onFromStart:
+                          () => context.push(
+                            moviePlayRoute(item.id, fromStart: true),
+                          ),
+                      onToggleWatchlist:
+                          canWriteActivity
+                              ? () => unawaited(_toggleWatchlist(item))
+                              : null,
+                      onToggleWatched:
+                          canWriteActivity
+                              ? () => unawaited(_toggleWatched(item, history))
+                              : null,
+                    ),
+                    const SizedBox(height: 18),
+                    _DetailMetricsStrip(item: item),
+                    const SizedBox(height: 20),
+                    _DetailToolsRow(
+                      onFiles:
+                          () => unawaited(
+                            showMovieDetailManagementSheet(
+                              context: context,
+                              title: l10n.videoDetailTabFiles,
+                              child: _FilesAndVersionsTab(
+                                item: item,
+                                transcoding: _transcoding,
+                                onTranscode:
+                                    () => unawaited(_queueTranscode(item)),
+                              ),
+                            ),
+                          ),
+                      onSubtitles:
+                          () => unawaited(
+                            showMovieDetailManagementSheet(
+                              context: context,
+                              title: l10n.desktopSeriesSubtitles,
+                              child: _SubtitlesTab(
+                                item: item,
+                                uploading: actionState.uploading,
+                                deletingTrackId: _deletingSubtitleId,
+                                onUpload: _pickAndUploadSubtitle,
+                                onDelete: _deleteSubtitle,
+                              ),
+                            ),
+                          ),
+                    ),
+                    const SizedBox(height: 18),
+                    _OverviewTab(
+                      item: item,
+                      canEdit: canEdit,
+                      scraped: scraped,
+                      probing: _probing,
+                      exporting: _exporting,
+                      onEdit:
+                          () =>
+                              unawaited(showMovieMetadataSheet(context, item)),
+                      onMatch:
+                          () => unawaited(
+                            showMovieMatchCandidatesSheet(context, item),
+                          ),
+                      onReprobe: () => unawaited(_reprobe(item)),
+                      onExportNfo: () => unawaited(_exportNfo(item)),
+                    ),
+                    if (related.isNotEmpty) ...[
+                      const SizedBox(height: 28),
+                      _RelatedMoviesRail(
+                        title: l10n.desktopMoviesMoreLikeThis,
+                        items: related,
                       ),
-                      const SizedBox(height: 24),
-                      switch (_tab) {
-                        _DetailTab.overview => _OverviewTab(
-                          item: item,
-                          editMode: _editMode,
-                          overviewController: _overviewController,
-                        ),
-                        _DetailTab.versions => _VersionsTab(item: item),
-                        _DetailTab.subtitles => _SubtitlesTab(
-                          item: item,
-                          uploading: actionState.uploading,
-                          onUpload: _pickAndUploadSubtitle,
-                        ),
-                      },
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -376,3 +682,15 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
     );
   }
 }
+
+MovieVideoItem _resumeAsItem(MovieContinueWatching entry) => MovieVideoItem(
+  id: entry.id,
+  fileNodeId: '',
+  mediaType: entry.mediaType ?? '',
+  title: entry.title,
+  metadataStatus: '',
+  nfoStatus: '',
+  updatedAt: null,
+  metadata: const {},
+  posterUrl: entry.posterUrl,
+);

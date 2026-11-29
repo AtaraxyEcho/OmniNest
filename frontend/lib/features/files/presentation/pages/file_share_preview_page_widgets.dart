@@ -1,5 +1,36 @@
 part of 'file_share_preview_page.dart';
 
+class _SharePhotoBackdrop extends StatelessWidget {
+  const _SharePhotoBackdrop({required this.child});
+
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const Positioned.fill(child: BundledWallpaperPoster()),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  env.stage.withValues(alpha: 0.28),
+                  env.stage.withValues(alpha: 0.92),
+                ],
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
 /// 密码输入提示。
 class _PasswordPrompt extends StatefulWidget {
   const _PasswordPrompt({

@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/appearance/domain/appearance_accent.dart';
+import 'package:omninest/app/theme/mobile_env_accent.dart';
 
 /// 移动环境配色的两极性表。
 ///
@@ -749,40 +751,38 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
     heroGlow: Color(0x57050D0A),
   );
 
-  /// 按极性与「是否摄影面」取表。摄影面只在浅态需要偏离，暗态两极同表。
+  /// 按极性、强调色与「是否摄影面」取表。摄影面只在浅态需要偏离，暗态两极同表。
   static MobileEnvPalette resolveFor({
     required Brightness brightness,
     bool photographic = false,
+    DesktopAccent accent = DesktopAccent.sage,
   }) {
-    if (brightness != Brightness.light) {
-      return dark;
-    }
-    return photographic ? lightPhotographic : light;
+    final base =
+        brightness != Brightness.light
+            ? dark
+            : (photographic ? lightPhotographic : light);
+    return applyMobileEnvAccent(base, accent, photographic: photographic);
   }
 
-  static MobileEnvPalette resolve(Brightness brightness) {
-    return brightness == Brightness.light ? light : dark;
-  }
+  static MobileEnvPalette resolve(
+    Brightness brightness, {
+    DesktopAccent accent = DesktopAccent.sage,
+  }) => resolveFor(brightness: brightness, accent: accent);
 
   /// 只认宿主显式注册的实例；未注册一律取暗基准。
   ///
   /// 不按亮度推断：桌面端与媒体托管页在浅色根主题下同样会读到 light，
   /// 而它们的字面量尚未接入极性表，翻转会留下浅底暗字的混合态。
-  static MobileEnvPalette of(BuildContext context) {
-    return Theme.of(context).extension<MobileEnvPalette>() ?? dark;
-  }
+  static MobileEnvPalette of(BuildContext context) =>
+      Theme.of(context).extension<MobileEnvPalette>() ?? dark;
 
   /// 令牌表按整体切换，不做逐色插值：亮度过渡期取任一档都不会出现"深底深字"的中间态。
   @override
   MobileEnvPalette copyWith() => this;
 
   @override
-  MobileEnvPalette lerp(covariant MobileEnvPalette? other, double t) {
-    if (other == null) {
-      return this;
-    }
-    return t < 0.5 ? this : other;
-  }
+  MobileEnvPalette lerp(covariant MobileEnvPalette? other, double t) =>
+      (other == null || t < 0.5) ? this : other;
 }
 
 extension MobileEnvPaletteContext on BuildContext {

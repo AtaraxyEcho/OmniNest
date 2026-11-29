@@ -5,6 +5,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
+import 'package:omninest/features/video/domain/movie_files.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 import 'package:omninest/features/video/presentation/pages/movie_detail_page.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -52,6 +53,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('影片文件与字幕通过详情内 BottomSheet 展开', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          movieDetailProvider('video-1').overrideWith((ref) async => _item),
+          videoFavoriteStatusProvider(
+            'video-1',
+          ).overrideWith((ref) async => false),
+          movieItemFilesProvider('video-1').overrideWith(
+            (ref) async =>
+                const MovieFiles(files: [], transcodingEnabled: false),
+          ),
+          movieVersionsProvider('video-1').overrideWith((ref) async => []),
+          movieSubtitlesProvider('video-1').overrideWith((ref) async => []),
+          authSessionProvider.overrideWith(() => _AdminSessionNotifier()),
+        ],
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const MovieDetailPage(videoItemId: 'video-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('文件'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close_rounded).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('字幕').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 final MovieVideoItem _item = MovieVideoItem(

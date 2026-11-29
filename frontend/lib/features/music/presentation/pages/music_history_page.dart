@@ -49,48 +49,52 @@ class _MusicHistoryPageState extends ConsumerState<MusicHistoryPage> {
     if (MobileShellScope.isHosted(context)) {
       return MobilePageSurface(
         backdropOpacity: 0.92,
-        child: history.when(
-          loading: () => const AppLoading(),
-          error:
-              (error, stackTrace) => _hostedHistoryFailure(
-                context,
-                userFacingErrorText(error, l10n: l10n),
-                l10n,
-              ),
-          data: (state) {
-            if (state.errorMessage != null) {
-              return _hostedHistoryFailure(
-                context,
-                l10n.localizeStoredError(state.errorMessage!),
-                l10n,
+        child: MobileConstrainedContent(
+          child: history.when(
+            loading: () => const AppLoading(),
+            error:
+                (error, stackTrace) => _hostedHistoryFailure(
+                  context,
+                  userFacingErrorText(error, l10n: l10n),
+                  l10n,
+                ),
+            data: (state) {
+              if (state.errorMessage != null) {
+                return _hostedHistoryFailure(
+                  context,
+                  l10n.localizeStoredError(state.errorMessage!),
+                  l10n,
+                );
+              }
+              return Column(
+                children: [
+                  MobileModuleHeader(
+                    title: l10n.musicHistoryTitle,
+                    subtitle: l10n.musicDeckTrackCount(
+                      _historyEntryCount(state),
+                    ),
+                    backTooltip:
+                        MaterialLocalizations.of(context).backButtonTooltip,
+                    onBack: () => Navigator.of(context).maybePop(),
+                  ),
+                  Expanded(
+                    child:
+                        state.groups.isEmpty
+                            ? ListView(
+                              padding: EdgeInsets.zero,
+                              children: [
+                                EnvEmptyState(
+                                  icon: OmniIcons.clock,
+                                  title: l10n.musicHistoryEmpty,
+                                ),
+                              ],
+                            )
+                            : _HistoryList(state: state),
+                  ),
+                ],
               );
-            }
-            return Column(
-              children: [
-                MobileModuleHeader(
-                  title: l10n.musicHistoryTitle,
-                  subtitle: l10n.musicDeckTrackCount(_historyEntryCount(state)),
-                  backTooltip:
-                      MaterialLocalizations.of(context).backButtonTooltip,
-                  onBack: () => Navigator.of(context).maybePop(),
-                ),
-                Expanded(
-                  child:
-                      state.groups.isEmpty
-                          ? ListView(
-                            padding: EdgeInsets.zero,
-                            children: [
-                              EnvEmptyState(
-                                icon: OmniIcons.clock,
-                                title: l10n.musicHistoryEmpty,
-                              ),
-                            ],
-                          )
-                          : _HistoryList(state: state),
-                ),
-              ],
-            );
-          },
+            },
+          ),
         ),
       );
     }

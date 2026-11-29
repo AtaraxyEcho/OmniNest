@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_slideshow_overlays.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
+import 'package:omninest/features/photos/domain/photo.dart';
 
 Future<void> _pumpSegments(
   WidgetTester tester, {
@@ -64,5 +65,65 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(find.byType(GestureDetector), findsNothing);
     expect(find.text('第 3 / 共 1000 张'), findsOneWidget);
+  });
+
+  testWidgets('幻灯片可选择 3、5、8、12 秒间隔', (tester) async {
+    final progress = ValueNotifier<double>(0);
+    addTearDown(progress.dispose);
+    var selected = 5;
+    final photo = PhotoItem(
+      id: 'photo-1',
+      fileNodeId: 'file-1',
+      title: 'Photo 1',
+      format: 'JPEG',
+      fileSize: 1024,
+      metadataStatus: 'READY',
+      favorite: false,
+      createdAt: DateTime(2026, 11, 29),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: Stack(
+            children: [
+              SlideshowBottomArea(
+                photo: photo,
+                visible: true,
+                isPlaying: true,
+                intervalSeconds: selected,
+                onIntervalSelected: (value) => selected = value,
+                thumbnailsVisible: false,
+                onTogglePlay: () {},
+                onToggleThumbnails: () {},
+                segments: SlideshowSegments(
+                  count: 1,
+                  current: 0,
+                  isPlaying: true,
+                  progress: progress,
+                  onTap: (_) {},
+                ),
+                thumbnailStrip: const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.timer_outlined));
+    await tester.pumpAndSettle();
+    for (final seconds in SlideshowBottomArea.intervals) {
+      expect(find.text('$seconds s'), findsOneWidget);
+    }
+    await tester.tap(find.text('12 s'));
+    await tester.pumpAndSettle();
+
+    expect(selected, 12);
+    expect(find.byTooltip('幻灯片: 5 s'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

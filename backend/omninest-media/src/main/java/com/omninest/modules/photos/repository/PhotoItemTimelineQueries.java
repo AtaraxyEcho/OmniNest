@@ -1,5 +1,6 @@
 package com.omninest.modules.photos.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
@@ -134,13 +135,22 @@ public interface PhotoItemTimelineQueries {
      * @param groupLimit 分组数量上限
      * @return 分组预览投影
      */
+    default List<PhotoGroupPreviewProjection> findGroupPreviewPage(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("groupBy") String groupBy,
+            @Param("zoneId") String zoneId,
+            @Param("groupOffset") long groupOffset,
+            @Param("groupLimit") int groupLimit) {
+        return findGroupPreviewPage(ownerUserId, groupBy, zoneId, groupOffset, groupLimit, null, null);
+    }
+
     @Query(value = """
             WITH grouped_photos AS (
                 SELECT CASE
                            WHEN :groupBy = 'DATE'
                                THEN TO_CHAR(COALESCE(p.date_taken, p.created_at) AT TIME ZONE :zoneId, 'YYYY-MM')
                            WHEN :groupBy = 'LOCATION'
-                               THEN COALESCE(NULLIF(p.gps_location ->> 'city', ''), '未知位置')
+                               THEN COALESCE(NULLIF(btrim(p.gps_location ->> 'city'), ''), '未知位置')
                            WHEN :groupBy = 'FORMAT'
                                THEN COALESCE(NULLIF(p.format, ''), '未知')
                            WHEN :groupBy = 'TAG'
@@ -172,6 +182,8 @@ public interface PhotoItemTimelineQueries {
                  WHERE p.owner_user_id = :ownerUserId
                    AND f.is_deleted = false
                    AND p.deleted_at IS NULL
+                   AND (CAST(:fromInclusive AS timestamptz) IS NULL OR COALESCE(p.date_taken, p.created_at) >= CAST(:fromInclusive AS timestamptz))
+                   AND (CAST(:toExclusive AS timestamptz) IS NULL OR COALESCE(p.date_taken, p.created_at) < CAST(:toExclusive AS timestamptz))
                    AND (:groupBy <> 'TAG' OR t.id IS NOT NULL)
             ), group_page AS (
                 SELECT gp.group_key,
@@ -222,7 +234,9 @@ public interface PhotoItemTimelineQueries {
             @Param("groupBy") String groupBy,
             @Param("zoneId") String zoneId,
             @Param("groupOffset") long groupOffset,
-            @Param("groupLimit") int groupLimit);
+            @Param("groupLimit") int groupLimit,
+            @Param("fromInclusive") Instant fromInclusive,
+            @Param("toExclusive") Instant toExclusive);
 
     /**
      * 统计指定维度下的照片分组数量。
@@ -236,12 +250,19 @@ public interface PhotoItemTimelineQueries {
      * @param zoneId 日期分组使用的时区
      * @return 分组总数
      */
+    default long countPhotoGroups(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("groupBy") String groupBy,
+            @Param("zoneId") String zoneId) {
+        return countPhotoGroups(ownerUserId, groupBy, zoneId, null, null);
+    }
+
     @Query(value = """
             SELECT COUNT(DISTINCT CASE
                        WHEN :groupBy = 'DATE'
                            THEN TO_CHAR(COALESCE(p.date_taken, p.created_at) AT TIME ZONE :zoneId, 'YYYY-MM')
                        WHEN :groupBy = 'LOCATION'
-                           THEN COALESCE(NULLIF(p.gps_location ->> 'city', ''), '未知位置')
+                           THEN COALESCE(NULLIF(btrim(p.gps_location ->> 'city'), ''), '未知位置')
                        WHEN :groupBy = 'FORMAT'
                            THEN COALESCE(NULLIF(p.format, ''), '未知')
                        WHEN :groupBy = 'TAG'
@@ -256,12 +277,16 @@ public interface PhotoItemTimelineQueries {
              WHERE p.owner_user_id = :ownerUserId
                AND f.is_deleted = false
                AND p.deleted_at IS NULL
+               AND (CAST(:fromInclusive AS timestamptz) IS NULL OR COALESCE(p.date_taken, p.created_at) >= CAST(:fromInclusive AS timestamptz))
+               AND (CAST(:toExclusive AS timestamptz) IS NULL OR COALESCE(p.date_taken, p.created_at) < CAST(:toExclusive AS timestamptz))
                AND (:groupBy <> 'TAG' OR t.id IS NOT NULL)
             """, nativeQuery = true)
     long countPhotoGroups(
             @Param("ownerUserId") UUID ownerUserId,
             @Param("groupBy") String groupBy,
-            @Param("zoneId") String zoneId);
+            @Param("zoneId") String zoneId,
+            @Param("fromInclusive") Instant fromInclusive,
+            @Param("toExclusive") Instant toExclusive);
 
     /**
      * 按地点分组键分页查询照片 ID。
@@ -275,6 +300,14 @@ public interface PhotoItemTimelineQueries {
      * @param offset 偏移量
      * @return 照片 ID 列表
      */
+    default List<UUID> findIdsByLocation(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("location") String location,
+            @Param("limit") int limit,
+            @Param("offset") long offset) {
+        return findIdsByLocation(ownerUserId, location, limit, offset, null, null);
+    }
+
     @Query(value = """
             SELECT p.id
               FROM omni.photo_items p
@@ -282,7 +315,9 @@ public interface PhotoItemTimelineQueries {
              WHERE p.owner_user_id = :ownerUserId
                AND f.is_deleted = false
                AND p.deleted_at IS NULL
-               AND COALESCE(NULLIF(p.gps_location ->> 'city', ''), '未知位置') = :location
+               AND (CAST(:fromInclusive AS timestamptz) IS NULL OR COALESCE(p.date_taken, p.created_at) >= CAST(:fromInclusive AS timestamptz))
+               AND (CAST(:toExclusive AS timestamptz) IS NULL OR COALESCE(p.date_taken, p.created_at) < CAST(:toExclusive AS timestamptz))
+               AND COALESCE(NULLIF(btrim(p.gps_location ->> 'city'), ''), '未知位置') = :location
              ORDER BY COALESCE(p.date_taken, p.created_at) DESC, p.id ASC
              LIMIT :limit OFFSET :offset
             """, nativeQuery = true)
@@ -290,7 +325,9 @@ public interface PhotoItemTimelineQueries {
             @Param("ownerUserId") UUID ownerUserId,
             @Param("location") String location,
             @Param("limit") int limit,
-            @Param("offset") long offset);
+            @Param("offset") long offset,
+            @Param("fromInclusive") Instant fromInclusive,
+            @Param("toExclusive") Instant toExclusive);
 
     /**
      * 统计指定地点分组键下的照片数量。
@@ -299,6 +336,12 @@ public interface PhotoItemTimelineQueries {
      * @param location 地点分组键
      * @return 照片数量
      */
+    default long countByLocation(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("location") String location) {
+        return countByLocation(ownerUserId, location, null, null);
+    }
+
     @Query(value = """
             SELECT COUNT(*)
               FROM omni.photo_items p
@@ -306,9 +349,13 @@ public interface PhotoItemTimelineQueries {
              WHERE p.owner_user_id = :ownerUserId
                AND f.is_deleted = false
                AND p.deleted_at IS NULL
-               AND COALESCE(NULLIF(p.gps_location ->> 'city', ''), '未知位置') = :location
+               AND (CAST(:fromInclusive AS timestamptz) IS NULL OR COALESCE(p.date_taken, p.created_at) >= CAST(:fromInclusive AS timestamptz))
+               AND (CAST(:toExclusive AS timestamptz) IS NULL OR COALESCE(p.date_taken, p.created_at) < CAST(:toExclusive AS timestamptz))
+               AND COALESCE(NULLIF(btrim(p.gps_location ->> 'city'), ''), '未知位置') = :location
             """, nativeQuery = true)
     long countByLocation(
             @Param("ownerUserId") UUID ownerUserId,
-            @Param("location") String location);
+            @Param("location") String location,
+            @Param("fromInclusive") Instant fromInclusive,
+            @Param("toExclusive") Instant toExclusive);
 }

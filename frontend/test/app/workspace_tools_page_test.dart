@@ -15,10 +15,13 @@ import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/mobile_shell/workspace_tools_page.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+import 'package:omninest/features/tasks/application/task_controller.dart';
+import 'package:omninest/features/tasks/domain/task_record.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 /// 表内全部行，按分组顺序。
-const _rows = <String>['我的分享', '合集', '观看历史', '本地资源', '影片管理', '年·月', '阅读管理'];
+const _rows = <String>['我的分享', '后台任务', '合集', '观看历史', '本地资源', '年·月'];
 
 void main() {
   Future<void> pumpTools(
@@ -41,6 +44,12 @@ void main() {
           builder:
               (context, state) =>
                   const MobileHostedRoute(child: WorkspaceToolsPage()),
+        ),
+        GoRoute(
+          path: '/tasks',
+          builder:
+              (context, state) =>
+                  const Scaffold(body: Center(child: Text('tasks'))),
         ),
         GoRoute(
           path: '/files',
@@ -95,6 +104,10 @@ void main() {
       ProviderScope(
         overrides: [
           mobileShellLocalBackdropActiveProvider.overrideWithValue(false),
+          activeTaskSummaryProvider.overrideWith(
+            (ref) async =>
+                const ActiveTaskSummary(activeCount: 0, failedCount: 0),
+          ),
         ],
         child: MaterialApp.router(
           theme: rootTheme,
@@ -118,7 +131,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('目录只列模块内无处可去的页面，三个分组七行', (tester) async {
+  testWidgets('目录只列模块内无处可去的页面，三个分组六行', (tester) async {
     await pumpTools(tester);
 
     expect(find.text('补充清单'), findsOneWidget);
@@ -156,6 +169,12 @@ void main() {
     expect(find.text('files-section:myShares'), findsOneWidget);
 
     await pumpTools(tester);
+    await reveal(tester, '后台任务');
+    await tester.tap(find.text('后台任务'));
+    await tester.pumpAndSettle();
+    expect(find.text('tasks'), findsOneWidget);
+
+    await pumpTools(tester);
     await reveal(tester, '合集');
     await tester.tap(find.text('合集'));
     await tester.pumpAndSettle();
@@ -174,22 +193,10 @@ void main() {
     expect(find.text('music-scan'), findsOneWidget);
 
     await pumpTools(tester);
-    await reveal(tester, '影片管理');
-    await tester.tap(find.text('影片管理'));
-    await tester.pumpAndSettle();
-    expect(find.text('video-section:management'), findsOneWidget);
-
-    await pumpTools(tester);
     await reveal(tester, '年·月');
     await tester.tap(find.text('年·月'));
     await tester.pumpAndSettle();
     expect(find.text('photo-groups'), findsOneWidget);
-
-    await pumpTools(tester);
-    await reveal(tester, '阅读管理');
-    await tester.tap(find.text('阅读管理'));
-    await tester.pumpAndSettle();
-    expect(find.text('reader-admin'), findsOneWidget);
   });
 
   testWidgets('页面不带 Scaffold，也不得继承兜底正文样式', (tester) async {
@@ -221,8 +228,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('不常用的入口，收在一处。'), findsOneWidget);
-    await reveal(tester, '影片管理');
-    expect(find.text('影片管理'), findsOneWidget);
+    await reveal(tester, '本地资源');
   });
 
   testWidgets('浅色极性下目录文字取浅实例墨色，不残留暗栈白字', (tester) async {
@@ -240,5 +246,18 @@ void main() {
     expect(inkOf('不常用的入口，收在一处。'), MobileEnvPalette.light.ink, reason: '衬线标题');
     expect(inkOf('本地资源'), MobileEnvPalette.light.ink, reason: '行标题');
     expect(inkOf('本地资源'), isNot(MobileEnvPalette.dark.ink));
+  });
+
+  testWidgets('平板宽视口下内容栏按 ResponsiveBreakpoints 限宽居中', (tester) async {
+    await pumpTools(tester);
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+
+    final listWidth = tester.getSize(find.byType(ListView)).width;
+    expect(
+      listWidth,
+      closeTo(ResponsiveBreakpoints.moduleMainWideMaxWidth, 0.5),
+      reason: '宽平板视口不应将单列工具入口拉伸至 1280 全宽',
+    );
   });
 }

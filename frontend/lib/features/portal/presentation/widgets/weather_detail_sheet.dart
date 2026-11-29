@@ -1,11 +1,10 @@
-import 'dart:async';
 import 'dart:math' show max, min;
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -14,6 +13,7 @@ import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
 import 'package:omninest/features/portal/presentation/widgets/weather_degraded_notice.dart';
+import 'package:omninest/features/portal/presentation/widgets/weather_detail_forecast.dart';
 
 /// 样例 `.weather-scene` 的固定带高。
 const double _weatherSceneBandHeight = 250;
@@ -165,14 +165,17 @@ class _WeatherDragDismissSheet extends StatelessWidget {
   }
 }
 
-class _WeatherDetailSheet extends StatelessWidget {
+class _WeatherDetailSheet extends ConsumerWidget {
   const _WeatherDetailSheet({required this.weather});
 
   final WeatherData weather;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final fahrenheit = ref.watch(
+      desktopAppearanceProvider.select((value) => value.weatherFahrenheit),
+    );
     final maxHeight =
         MediaQuery.sizeOf(context).height * _weatherSheetMaxHeightFactor;
     final location =
@@ -269,12 +272,24 @@ class _WeatherDetailSheet extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _WeatherCurrent(weather: weather),
+                        _WeatherCurrent(
+                          weather: weather,
+                          fahrenheit: fahrenheit,
+                        ),
                         if (weather.hourly.isNotEmpty)
-                          _HourlyWeather(weather: weather),
-                        _WeatherMetrics(weather: weather),
+                          _HourlyWeather(
+                            weather: weather,
+                            fahrenheit: fahrenheit,
+                          ),
+                        _WeatherMetrics(
+                          weather: weather,
+                          fahrenheit: fahrenheit,
+                        ),
                         if (weather.daily.isNotEmpty)
-                          _WeatherForecast(weather: weather),
+                          WeatherForecastSection(
+                            weather: weather,
+                            fahrenheit: fahrenheit,
+                          ),
                         const SizedBox(height: 20),
                         Row(
                           children: [
@@ -388,9 +403,10 @@ class _WeatherSceneBackdrop extends ConsumerWidget {
 }
 
 class _WeatherCurrent extends StatelessWidget {
-  const _WeatherCurrent({required this.weather});
+  const _WeatherCurrent({required this.weather, required this.fahrenheit});
 
   final WeatherData weather;
+  final bool fahrenheit;
 
   @override
   Widget build(BuildContext context) {
@@ -410,7 +426,7 @@ class _WeatherCurrent extends StatelessWidget {
               const SizedBox(width: 14),
               // 样例 weather-current strong：固定 74px 衬线，不随宽度缩放。
               Text(
-                '${weather.temp}°',
+                '${formatWeatherTempValue(weather.temp, fahrenheit: fahrenheit)}°',
                 style: TextStyle(
                   color: context.env.ink,
                   fontFamily: 'InstrumentSerif',
@@ -424,7 +440,9 @@ class _WeatherCurrent extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            l10n.weatherSheetFeelsLike(weather.feelsLike),
+            l10n.weatherSheetFeelsLike(
+              formatWeatherTempValue(weather.feelsLike, fahrenheit: fahrenheit),
+            ),
             // ignore: font_size_whitelist
             style: TextStyle(
               color: context.env.ink,
@@ -452,7 +470,9 @@ class _WeatherCurrent extends StatelessWidget {
       return null;
     }
     final hours = weather.hourly.take(5).toList();
-    final temps = hours.map((hour) => hour.temp);
+    final temps = hours.map(
+      (hour) => formatWeatherTempValue(hour.temp, fahrenheit: fahrenheit),
+    );
     return l10n.weatherSheetHourRange(
       hours.length,
       temps.reduce(min),
@@ -462,9 +482,10 @@ class _WeatherCurrent extends StatelessWidget {
 }
 
 class _HourlyWeather extends StatelessWidget {
-  const _HourlyWeather({required this.weather});
+  const _HourlyWeather({required this.weather, required this.fahrenheit});
 
   final WeatherData weather;
+  final bool fahrenheit;
 
   @override
   Widget build(BuildContext context) {
@@ -521,7 +542,7 @@ class _HourlyWeather extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            '${hours[index].temp}°',
+                            '${formatWeatherTempValue(hours[index].temp, fahrenheit: fahrenheit)}°',
                             style: TextStyle(
                               color: context.env.ink,
                               // ignore: font_size_whitelist
@@ -543,9 +564,10 @@ class _HourlyWeather extends StatelessWidget {
 }
 
 class _WeatherMetrics extends StatelessWidget {
-  const _WeatherMetrics({required this.weather});
+  const _WeatherMetrics({required this.weather, required this.fahrenheit});
 
   final WeatherData weather;
+  final bool fahrenheit;
 
   @override
   Widget build(BuildContext context) {
@@ -554,7 +576,12 @@ class _WeatherMetrics extends StatelessWidget {
     // （WeatherService.java:481 那句 `+ " km/h"` / `+ "%"`），这里再拼一次
     // 就成了截图上的 "5 km/h km/h" 与 "81%%"。
     final cells = <(String, String, String, bool)>[
-      (l10n.weatherMetricWind, weather.windSpeed, weather.windDir, false),
+      (
+        l10n.weatherMetricWind,
+        formatWeatherWindDisplay(weather.windSpeed, fahrenheit: fahrenheit),
+        weather.windDir,
+        false,
+      ),
       // 样例湿度格有第三行（"Comfortable"），我们之前留空，格子比别的格空一截。
       (
         l10n.weatherMetricHumidity,
@@ -709,169 +736,4 @@ class _MetricCell extends StatelessWidget {
       ],
     );
   }
-}
-
-class _WeatherForecast extends StatelessWidget {
-  const _WeatherForecast({required this.weather});
-
-  final WeatherData weather;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    // 样例 days 固定 3 条（NEXT THREE DAYS）。
-    final days = weather.daily.take(3).toList();
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 42,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.weatherForecastTitle.toUpperCase(),
-                    // ignore: font_size_whitelist
-                    style: TextStyle(
-                      color: context.env.microLabelInk,
-                      // ignore: font_size_whitelist
-                      fontSize: 8,
-                      letterSpacing: 1.2,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => unawaited(_openEnvironmentSettings(context)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: context.env.microLabelInk,
-                    minimumSize: const Size(48, 40),
-                    padding: EdgeInsets.zero,
-                    // ignore: font_size_whitelist
-                    textStyle: const TextStyle(fontSize: 8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l10n.weatherSettingsAction),
-                      // 样例标签与箭头之间是行内空格。
-                      const SizedBox(width: 2),
-                      OmniIcon(
-                        icon: OmniIcons.chevron,
-                        size: 15,
-                        color: context.env.microLabelInk,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          for (var index = 0; index < days.length; index++)
-            _ForecastRow(day: days[index], index: index),
-        ],
-      ),
-    );
-  }
-}
-
-class _ForecastRow extends StatelessWidget {
-  const _ForecastRow({required this.day, required this.index});
-
-  final WeatherDaily day;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final date = DateTime.tryParse(day.date);
-    final label =
-        index == 0
-            ? l10n.weatherDayTomorrow
-            : date == null
-            ? day.date
-            : // 不传 locale 时 DateFormat 走 Intl.defaultLocale（未设置即 en_US），
-            // 中文界面下就出现「明天 / Saturday / Sunday」混排。
-            DateFormat('EEEE', l10n.localeName).format(date);
-    return Container(
-      constraints: const BoxConstraints(minHeight: 52),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: context.env.line07)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: context.env.ink,
-                // ignore: font_size_whitelist
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 90,
-            child: Row(
-              children: [
-                OmniIcon(
-                  icon: OmniIcons.weatherByCode(day.iconDay),
-                  size: 18,
-                  color: context.env.microLabelInk,
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    day.textDay,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    // ignore: font_size_whitelist
-                    style: TextStyle(
-                      color: context.env.microLabelInk,
-                      // ignore: font_size_whitelist
-                      fontSize: 9,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            width: 30,
-            child: Text(
-              '${day.tempMax}°',
-              style: TextStyle(
-                color: context.env.ink,
-                // ignore: font_size_whitelist
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 25,
-            child: Text(
-              '${day.tempMin}°',
-              style: TextStyle(
-                color: context.env.microLabelInk,
-                // ignore: font_size_whitelist
-                fontSize: 10,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 关闭天气面板后打开视觉环境面板（跨 async gap 用根导航上下文）。
-Future<void> _openEnvironmentSettings(BuildContext sheetContext) async {
-  final rootElement =
-      sheetContext.findRootAncestorStateOfType<NavigatorState>();
-  showAppBackdropSettings(sheetContext);
-  rootElement?.pop();
 }

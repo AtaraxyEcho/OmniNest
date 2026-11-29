@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/auth/auth_session_store_base.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/files/media_import_ui.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo_repository.dart';
-import 'package:omninest/features/photos/presentation/widgets/frame_top_bar.dart';
+import 'package:omninest/features/photos/presentation/pages/photos_page.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_empty_state.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_library_import_action.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -20,67 +24,67 @@ class _StubPhotoRepository implements PhotoRepository {
 class _FakePhotoCenterController extends PhotoCenterController {
   @override
   Future<PhotoCenterState> build() async => PhotoCenterState.empty();
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  Future<void> loadTimeline({bool force = false}) async {}
 }
 
-Widget _photosShell({
-  required bool showImport,
-  required TextEditingController searchController,
-}) {
-  return ProviderScope(
-    overrides: [
-      photoCenterControllerProvider.overrideWith(
-        () => _FakePhotoCenterController(),
+Future<ProviderContainer> _pumpHostedPhotos(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final router = GoRouter(
+    initialLocation: '/photos',
+    routes: [
+      GoRoute(
+        path: '/photos',
+        builder:
+            (context, state) =>
+                const MobileShellScope(hosted: true, child: PhotosPage()),
       ),
-      photoRepositoryProvider.overrideWithValue(_StubPhotoRepository()),
     ],
-    child: MaterialApp(
-      localizationsDelegates: kOmniNestLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('zh'),
-      theme: OmniNestTheme.dark(),
-      home: Scaffold(
-        body: FrameTopBar(
-          view: FrameView.grid,
-          searchController: searchController,
-          onSearchChanged: (_) {},
-          showTitle: false,
-          searchExpanded: true,
-          showImport: showImport,
+  );
+  addTearDown(router.dispose);
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        authSessionStoreProvider.overrideWithValue(MemoryAuthSessionStore()),
+        photoCenterControllerProvider.overrideWith(
+          () => _FakePhotoCenterController(),
         ),
+        photoRepositoryProvider.overrideWithValue(_StubPhotoRepository()),
+      ],
+      child: MaterialApp.router(
+        routerConfig: router,
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        theme: OmniNestTheme.dark(),
       ),
     ),
   );
+  await tester.pumpAndSettle();
+  return ProviderScope.containerOf(tester.element(find.byType(PhotosPage)));
 }
 
 void main() {
-  testWidgets('顶栏在非多选时显示导入入口', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final controller = TextEditingController();
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(
-      _photosShell(showImport: true, searchController: controller),
-    );
-    await tester.pump();
+  testWidgets('托管照片页在普通浏览时显示导入入口', (tester) async {
+    await _pumpHostedPhotos(tester);
 
     expect(find.byType(MediaImportButton), findsOneWidget);
   });
 
-  testWidgets('顶栏在多选时隐藏导入入口', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final controller = TextEditingController();
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(
-      _photosShell(showImport: false, searchController: controller),
-    );
-    await tester.pump();
+  testWidgets('托管照片页在多选时隐藏导入入口', (tester) async {
+    final container = await _pumpHostedPhotos(tester);
+    container
+        .read(photoCenterControllerProvider.notifier)
+        .toggleSelectionMode();
+    await tester.pumpAndSettle();
 
     expect(find.byType(MediaImportButton), findsNothing);
   });

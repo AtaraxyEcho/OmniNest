@@ -2,10 +2,8 @@ import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/session/session_epoch.dart';
-import 'package:omninest/core/search/scoped_search_source.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,6 +22,8 @@ import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.
 import 'package:omninest/features/video/presentation/widgets/redesign/movie_redesign_mobile_chips.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/features/video/application/movie_watchlist_controller.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_collections.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_history.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_management.dart';
@@ -36,6 +36,7 @@ import 'package:omninest/features/video/presentation/widgets/redesign/movie_rede
 import 'package:omninest/features/video/presentation/widgets/redesign/movie_redesign_time.dart';
 part 'movie_center_sample_rails.dart';
 part 'movie_center_hosted_series.dart';
+part 'movie_center_hosted_lists.dart';
 part 'movie_center_sections.dart';
 
 class MovieCenterPage extends ConsumerStatefulWidget {
@@ -55,6 +56,22 @@ class _MovieCenterPageState extends ConsumerState<MovieCenterPage> {
   static int? _lastEntryRefreshEpoch;
   bool _hostedScope = false;
 
+  /// 由托管「片单/记录」入口 push 的二级子区（Favorites/Watchlist/Collections/History）：
+  /// 保持局部覆盖而不改写底层四段主壳的全局 section，返回时无感回到来源 Tab。
+  MovieSection? get _hostedSubSection {
+    final entry = widget.initialSection;
+    if (!_hostedScope || entry == null) {
+      return null;
+    }
+    const hostedMainSections = <MovieSection>{
+      MovieSection.continueWatching,
+      MovieSection.movies,
+      MovieSection.tvShows,
+      MovieSection.anime,
+    };
+    return hostedMainSections.contains(entry) ? null : entry;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -70,10 +87,12 @@ class _MovieCenterPageState extends ConsumerState<MovieCenterPage> {
       }
       final controller = ref.read(movieCenterControllerProvider.notifier);
       // 进入即定位第一栏 For you（托管态），深链带分区时以深链为准：
-      // 先同步切分区再刷新，单一写入顺序——此前一次性切栏与 refresh 并发，
-      // refresh 以旧分区（电影）回写，造成落地电影档/返回观感来回切换。
-      final entrySection = widget.initialSection;
-      if (entrySection != null) {
+      // 先同步切分区再刷新，单一写入顺序；若属于 push 进来的片单/历史子页，
+      // 仅预加载该子区数据，避免破坏底层主页已停驻的 Tab。
+      final subSection = _hostedSubSection;
+      if (subSection != null) {
+        unawaited(controller.ensureSectionLoaded(subSection));
+      } else if (widget.initialSection case final entrySection?) {
         controller.selectSection(entrySection);
       } else if (_hostedScope) {
         controller.selectSection(MovieSection.continueWatching);
@@ -118,57 +137,44 @@ class _MovieCenterPageState extends ConsumerState<MovieCenterPage> {
         // 管理分区不再静默回退到电影：无权限时由内容区显示明确提示，
         // 避免用户点击「媒体库管理」等管理项后被悄悄带回电影页。
         final visibleState = data;
-        return Column(
-          children: [
-            Expanded(
-              child: MovieShell(
-                section: visibleState.section,
-                childOwnsScroll: true,
-                onSectionSelected:
-                    ref
-                        .read(movieCenterControllerProvider.notifier)
-                        .selectSection,
-                counts: {
-                  MovieSection.movies: visibleState.dashboard.stats.movieCount,
-                  // 剧集/动漫徽标读各自分页的服务端总数：列表只加载首屏 50 部，
-                  // 用已加载长度会在超过首屏后永远停在 50。
-                  MovieSection.tvShows: _pagingCount(
-                    visibleState.tvSeriesPaging,
-                    visibleState.tvSeries.length,
-                  ),
-                  MovieSection.anime: _pagingCount(
-                    visibleState.animeSeriesPaging,
-                    visibleState.animeSeries.length,
-                  ),
-                  // 收藏/历史/合集/继续观看读服务端权威统计，
-                  // 分区列表仍懒加载，徽标不受访问与否影响。
-                  MovieSection.collections:
-                      visibleState.dashboard.stats.collectionsCount,
-                  MovieSection.continueWatching:
-                      visibleState.dashboard.stats.continueWatchingCount,
-                  MovieSection.favorites:
-                      visibleState.dashboard.stats.favoritesCount,
-                  MovieSection.history:
-                      visibleState.dashboard.stats.historyCount,
-                },
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: _MovieSearchField(state: visibleState)),
-                  ],
-                ),
-                onRefresh: () async {
-                  await ref
-                      .read(movieCenterControllerProvider.notifier)
-                      .refresh();
-                },
-                childFor:
-                    (section) => _MovieContent(
-                      state: visibleState.copyWith(section: section),
-                    ),
-              ),
+        final activeSection = _hostedSubSection ?? visibleState.section;
+        final hostedSubSection = _hostedSubSection;
+        final scopedState = visibleState.copyWith(
+          section: activeSection,
+          clearSearch: hostedSubSection != null,
+        );
+        return MovieShell(
+          section: activeSection,
+          childOwnsScroll: true,
+          onSectionSelected:
+              ref.read(movieCenterControllerProvider.notifier).selectSection,
+          counts: {
+            MovieSection.movies: visibleState.dashboard.stats.movieCount,
+            // 剧集/动漫徽标读各自分页的服务端总数：列表只加载首屏 50 部，
+            // 用已加载长度会在超过首屏后永远停在 50。
+            MovieSection.tvShows: _pagingCount(
+              visibleState.tvSeriesPaging,
+              visibleState.tvSeries.length,
             ),
-          ],
+            MovieSection.anime: _pagingCount(
+              visibleState.animeSeriesPaging,
+              visibleState.animeSeries.length,
+            ),
+            // 收藏/历史/合集/继续观看读服务端权威统计，
+            // 分区列表仍懒加载，徽标不受访问与否影响。
+            MovieSection.collections:
+                visibleState.dashboard.stats.collectionsCount,
+            MovieSection.continueWatching:
+                visibleState.dashboard.stats.continueWatchingCount,
+            MovieSection.favorites: visibleState.dashboard.stats.favoritesCount,
+            MovieSection.history: visibleState.dashboard.stats.historyCount,
+          },
+          onRefresh: () async {
+            await ref.read(movieCenterControllerProvider.notifier).refresh();
+          },
+          childFor:
+              (section) =>
+                  _MovieContent(state: scopedState.copyWith(section: section)),
         );
       },
       error:
@@ -185,72 +191,6 @@ class _MovieCenterPageState extends ConsumerState<MovieCenterPage> {
           ),
       loading:
           () => Scaffold(backgroundColor: pageBackground, body: AppLoading()),
-    );
-  }
-}
-
-class _MovieSearchField extends ConsumerWidget {
-  const _MovieSearchField({required this.state});
-
-  final MovieCenterState state;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = context.movieRedesign;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 320),
-      child: TextField(
-        onChanged:
-            ref.read(movieCenterControllerProvider.notifier).setSearchQuery,
-        // 服务端影视库关键词有 200 字上限，超长输入会变成一次被拒的请求；
-        // 限在输入侧，框里的文本才等于真正打出去的关键词。
-        inputFormatters: <TextInputFormatter>[
-          LengthLimitingTextInputFormatter(ScopedSearchLimits.maxQueryLength),
-        ],
-        style: TextStyle(
-          fontFamily: 'JetBrainsMono',
-          fontFamilyFallback: const ['NotoSansSC'],
-          color: palette.foreground,
-          fontSize: AppTypography.bodyMedium,
-          height: 18 / 13,
-        ),
-        decoration: InputDecoration(
-          isDense: true,
-          filled: true,
-          fillColor: palette.muted,
-          hintText: AppLocalizations.of(context).videoRedesignSearchHint(
-            state.section.labelOf(AppLocalizations.of(context)),
-          ),
-          hintStyle: TextStyle(
-            fontFamily: 'JetBrainsMono',
-            fontFamilyFallback: const ['NotoSansSC'],
-            color: palette.mutedForeground,
-            fontSize: AppTypography.bodyMedium,
-          ),
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            color: palette.mutedForeground,
-            size: 16,
-          ),
-          prefixIconConstraints: const BoxConstraints(minWidth: 34),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 8,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: MovieRedesignPalette.borderRadius,
-            borderSide: BorderSide(color: palette.border),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: MovieRedesignPalette.borderRadius,
-            borderSide: BorderSide(color: palette.border),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: MovieRedesignPalette.borderRadius,
-            borderSide: BorderSide(color: palette.foreground),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -288,7 +228,47 @@ class _MovieContent extends ConsumerWidget {
             ? (entry) => historyController.deleteHistoryItem(entry)
             : null;
     final VoidCallback? onHistoryClear =
-        canManageActivity ? () => historyController.clearHistory() : null;
+        canManageActivity
+            ? () {
+              final snapshot = List<MovieWatchHistory>.of(state.watchHistory);
+              unawaited(() async {
+                try {
+                  await historyController.clearHistory();
+                  if (!context.mounted) {
+                    return;
+                  }
+                  showMovieFeedback(
+                    context,
+                    l10n.videoClearHistory,
+                    actionLabel: l10n.desktopUndo,
+                    onAction:
+                        snapshot.isEmpty
+                            ? null
+                            : () => unawaited(
+                              historyController.restoreHistory(snapshot).then((
+                                _,
+                              ) {
+                                if (context.mounted) {
+                                  showMovieFeedback(
+                                    context,
+                                    l10n.videoHistoryRestored,
+                                  );
+                                }
+                              }),
+                            ),
+                  );
+                } on Exception catch (error) {
+                  if (context.mounted) {
+                    showMovieFeedback(
+                      context,
+                      movieErrorMessage(error, l10n),
+                      isError: true,
+                    );
+                  }
+                }
+              }());
+            }
+            : null;
     return switch (state.section) {
       MovieSection.movies => _MovieLibrarySection(state: state),
       MovieSection.tvShows => _SeriesGridSection(
@@ -315,13 +295,16 @@ class _MovieContent extends ConsumerWidget {
       MovieSection.recent => _RecentSection(state: state),
       MovieSection.continueWatching => _ContinueSection(state: state),
       MovieSection.favorites => _FavoritesSection(state: state),
+      MovieSection.watchlist => _HostedWatchlistSection(state: state),
       MovieSection.history =>
         MobileShellScope.isHosted(context)
             ? Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               child: HostedHistorySection(
                 items: state.watchHistory,
+                hasMore: state.historyPaging.hasMore,
                 isLoadingMore: state.historyPaging.isLoadingMore,
+                onLoadMore: () => historyController.loadMoreHistory(),
                 onDelete: onHistoryDelete,
                 onClearAll: onHistoryClear,
               ),

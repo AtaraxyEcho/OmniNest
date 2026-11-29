@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
+import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/files_colors.dart';
+import 'package:omninest/app/theme/mobile_app_theme.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_code_l10n.dart';
@@ -18,6 +22,8 @@ import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/files/application/public_share_service.dart';
 import 'package:omninest/features/files/domain/public_share.dart';
@@ -41,6 +47,30 @@ class FileSharePreviewPage extends ConsumerStatefulWidget {
   @override
   ConsumerState<FileSharePreviewPage> createState() =>
       _FileSharePreviewPageState();
+}
+
+class _MobileSharePanel extends StatelessWidget {
+  const _MobileSharePanel({required this.child});
+
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.all(16),
+        constraints: const BoxConstraints(maxWidth: 436),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: env.surfaceRaised,
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: env.line13),
+          boxShadow: [BoxShadow(color: env.cardGlow, blurRadius: 35)],
+        ),
+        child: child,
+      ),
+    );
+  }
 }
 
 class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
@@ -404,29 +434,112 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.filesColors.surface,
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final scaffold = Scaffold(
+      backgroundColor:
+          compact ? Colors.transparent : context.filesColors.surface,
       // 本页挂在应用壳层之外：刘海/横屏会切到卡片，同时路由本身没有
       // 任何返回入口，访客直达链接后会被困在此页。
       body: SafeArea(
         child: Column(
-          children: [_buildTopBar(context), Expanded(child: _buildBody())],
+          children: [
+            _buildTopBar(context),
+            Expanded(child: _buildMobileBody()),
+          ],
         ),
+      ),
+    );
+    if (!compact) {
+      return scaffold;
+    }
+    final baseTheme = Theme.of(context);
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final palette = mobileEnvPaletteFor(baseTheme, accent: accent);
+    final shellTheme = (palette.brightness == Brightness.light
+            ? MobileAppTheme.resolve(baseTheme)
+            : baseTheme)
+        .withEnvPalette(palette);
+    final mobileFiles = FilesColors.of(context).copyWith(
+      surface: palette.stage,
+      surfaceContainerHighest: Colors.transparent,
+      onSurface: palette.ink,
+      onSurfaceVariant: palette.inkMuted,
+      outlineVariant: palette.line07,
+      primary: palette.accentInk,
+      error: palette.statusDanger,
+    );
+    final themed = shellTheme.copyWith(
+      extensions: [
+        for (final extension in shellTheme.extensions.values)
+          if (extension is! FilesColors) extension,
+        mobileFiles,
+      ],
+    );
+    return Theme(
+      data: themed,
+      child: MobileEnvironmentScope(
+        photographic: true,
+        child: _SharePhotoBackdrop(child: scaffold),
       ),
     );
   }
 
+  Widget _buildMobileBody() {
+    final body = _buildBody();
+    final folder = _preview?.resourceType == 'FOLDER';
+    if (MediaQuery.sizeOf(context).width >= 600) {
+      return body;
+    }
+    if (folder) {
+      return MobilePageSurface(exposeBackdrop: false, child: body);
+    }
+    return _MobileSharePanel(child: body);
+  }
+
   /// 顶部逃生控件：48dp 返回键，栈内 pop、直达链接兜底回门户。
   Widget _buildTopBar(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: IconButton(
-          tooltip: AppLocalizations.of(context).coreBackToPortal,
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => exitDetailRoute(context, fallbackRoute: '/portal'),
-        ),
+    final l10n = AppLocalizations.of(context);
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 4, vertical: 2),
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: 48,
+            child: IconButton(
+              tooltip: l10n.coreBackToPortal,
+              icon: const Icon(Icons.arrow_back_rounded),
+              style:
+                  compact
+                      ? IconButton.styleFrom(
+                        backgroundColor: context.env.iconButtonGlass,
+                        foregroundColor: context.env.ink,
+                        side: BorderSide(color: context.env.line10),
+                        minimumSize: const Size.square(48),
+                      )
+                      : null,
+              onPressed:
+                  () => exitDetailRoute(context, fallbackRoute: '/portal'),
+            ),
+          ),
+          if (compact) ...[
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                l10n.filesPreview,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.env.ink,
+                  fontSize: AppTypography.titleMedium,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

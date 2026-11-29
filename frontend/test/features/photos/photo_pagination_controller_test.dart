@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_group.dart';
@@ -48,6 +49,219 @@ void main() {
     expect(state.photoPage, 1);
     expect(state.photoTotalElements, 3);
     expect(state.hasMorePhotos, isFalse);
+  });
+
+  test('首屏重载失败按第 0 页重试，不续到旧页号', () async {
+    final repository = _MockPhotoRepository();
+    _stubCommon(repository);
+    var failReload = false;
+    when(
+      () => repository.listPhotos(
+        query: any(named: 'query'),
+        page: any(named: 'page'),
+        size: any(named: 'size'),
+        sort: any(named: 'sort'),
+      ),
+    ).thenAnswer((invocation) async {
+      if (failReload) throw Exception('reload failed');
+      final page = invocation.namedArguments[#page] as int;
+      return _page(<PhotoItem>[_photo('reloaded')], page: page, total: 1);
+    });
+    final container = ProviderContainer.test(
+      overrides: [photoRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    await container.read(photoCenterControllerProvider.future);
+    final controller = container.read(photoCenterControllerProvider.notifier);
+
+    failReload = true;
+    controller.setSearchQuery('query');
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    expect(
+      container
+          .read(photoCenterControllerProvider)
+          .requireValue
+          .photoPageErrorPage,
+      0,
+    );
+
+    failReload = false;
+    await controller.retryVisiblePage();
+    expect(
+      container
+          .read(photoCenterControllerProvider)
+          .requireValue
+          .photos
+          .single
+          .id,
+      'reloaded',
+    );
+    verify(
+      () => repository.listPhotos(
+        query: 'query',
+        page: 0,
+        size: any(named: 'size'),
+        sort: any(named: 'sort'),
+      ),
+    ).called(2);
+  });
+
+  test('换号后旧账号整页刷新不得写入新会话', () async {
+    final repository = _MockPhotoRepository();
+    _stubCommon(repository);
+    final refreshGate = Completer<void>();
+    var holdRefresh = false;
+    var gated = false;
+    var dashboardCalls = 0;
+    var photoCalls = 0;
+    when(() => repository.dashboard()).thenAnswer((_) async {
+      dashboardCalls++;
+      if (holdRefresh && !gated) {
+        gated = true;
+        await refreshGate.future;
+        return const PhotoDashboard(
+          totalPhotos: 1,
+          totalAlbums: 0,
+          totalFavorites: 0,
+          recentPhotos: <PhotoItem>[],
+          favoritePhotos: <PhotoItem>[],
+        );
+      }
+      return dashboardCalls <= 2
+          ? const PhotoDashboard(
+            totalPhotos: 1,
+            totalAlbums: 0,
+            totalFavorites: 0,
+            recentPhotos: <PhotoItem>[],
+            favoritePhotos: <PhotoItem>[],
+          )
+          : const PhotoDashboard(
+            totalPhotos: 2,
+            totalAlbums: 0,
+            totalFavorites: 0,
+            recentPhotos: <PhotoItem>[],
+            favoritePhotos: <PhotoItem>[],
+          );
+    });
+    when(
+      () => repository.listPhotos(
+        query: any(named: 'query'),
+        page: any(named: 'page'),
+        size: any(named: 'size'),
+        sort: any(named: 'sort'),
+      ),
+    ).thenAnswer((_) async {
+      photoCalls++;
+      return _page(<PhotoItem>[
+        _photo(photoCalls <= 2 ? 'account-a' : 'account-b'),
+      ], total: 1);
+    });
+    final container = ProviderContainer.test(
+      overrides: [photoRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    await container.read(photoCenterControllerProvider.future);
+    final controller = container.read(photoCenterControllerProvider.notifier);
+
+    holdRefresh = true;
+    final pending = controller.refresh();
+    await Future<void>.delayed(Duration.zero);
+    container.read(sessionEpochProvider.notifier).bump();
+    await container.read(photoCenterControllerProvider.future);
+    refreshGate.complete();
+    await pending;
+
+    final state = container.read(photoCenterControllerProvider).requireValue;
+    expect(state.dashboard.totalPhotos, 2);
+    expect(state.photos.single.id, 'account-b');
+  });
+
+  test('换号后旧账号续页回包不得写入新会话', () async {
+    final repository = _MockPhotoRepository();
+    _stubCommon(repository);
+    final latePage = Completer<PhotoPage>();
+    var firstPageCalls = 0;
+    when(
+      () => repository.listPhotos(
+        query: any(named: 'query'),
+        page: any(named: 'page'),
+        size: any(named: 'size'),
+        sort: any(named: 'sort'),
+      ),
+    ).thenAnswer((invocation) async {
+      final page = invocation.namedArguments[#page] as int;
+      if (page == 0) {
+        firstPageCalls++;
+        return firstPageCalls == 1
+            ? _page(<PhotoItem>[_photo('account-a')], total: 2)
+            : _page(<PhotoItem>[_photo('account-b')], total: 1);
+      }
+      return latePage.future;
+    });
+    final container = ProviderContainer.test(
+      overrides: [photoRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    await container.read(photoCenterControllerProvider.future);
+    final controller = container.read(photoCenterControllerProvider.notifier);
+
+    final pending = controller.loadMoreVisiblePhotos();
+    await Future<void>.delayed(Duration.zero);
+    container.read(sessionEpochProvider.notifier).bump();
+    await container.read(photoCenterControllerProvider.future);
+    latePage.complete(
+      _page(<PhotoItem>[_photo('account-a-late')], page: 1, total: 2),
+    );
+    await pending;
+
+    final state = container.read(photoCenterControllerProvider).requireValue;
+    expect(state.photos.map((item) => item.id), ['account-b']);
+  });
+
+  test('换号后旧账号时间线续页不得恢复旧时间线', () async {
+    final repository = _MockPhotoRepository();
+    _stubCommon(repository);
+    when(
+      () => repository.listPhotos(
+        query: any(named: 'query'),
+        page: any(named: 'page'),
+        size: any(named: 'size'),
+        sort: any(named: 'sort'),
+      ),
+    ).thenAnswer((_) async => PhotoPage.empty());
+    final latePage = Completer<PhotoTimelinePage>();
+    when(
+      () => repository.getTimeline(
+        page: any(named: 'page'),
+        size: any(named: 'size'),
+      ),
+    ).thenAnswer((invocation) async {
+      final page = invocation.namedArguments[#page] as int;
+      return page == 0
+          ? _timelinePage([_timelineEntry(2026, 7)], total: 2)
+          : latePage.future;
+    });
+    final container = ProviderContainer.test(
+      overrides: [photoRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    await container.read(photoCenterControllerProvider.future);
+    final controller = container.read(photoCenterControllerProvider.notifier);
+    await controller.loadTimeline();
+
+    final pending = controller.loadMoreTimeline();
+    await Future<void>.delayed(Duration.zero);
+    container.read(sessionEpochProvider.notifier).bump();
+    await container.read(photoCenterControllerProvider.future);
+    latePage.complete(
+      _timelinePage([_timelineEntry(2026, 6)], page: 1, total: 2),
+    );
+    await pending;
+
+    expect(
+      container.read(photoCenterControllerProvider).requireValue.timeline,
+      isNull,
+    );
   });
 
   test('实时刷新只替换首屏并保留已加载窗口长度', () async {

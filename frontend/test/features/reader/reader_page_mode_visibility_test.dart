@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/features/reader/domain/comic_reader_display_settings.dart';
@@ -14,11 +15,13 @@ void main() {
   const comicSettings = ComicReaderDisplaySettings(readingMode: 'scroll');
 
   Widget wrap(Widget child) {
-    return MaterialApp(
-      localizationsDelegates: kOmniNestLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('zh'),
-      home: Scaffold(body: child),
+    return ProviderScope(
+      child: MaterialApp(
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(body: child),
+      ),
     );
   }
 
@@ -63,7 +66,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('翻页模式'), findsNothing);
+    expect(find.text('阅读模式'), findsNothing);
   });
 
   testWidgets('漫画设置在原生显示翻页分段', (tester) async {
@@ -79,6 +82,6 @@ void main() {
         ),
       ),
     );
-    expect(find.text('翻页模式'), findsOneWidget);
+    expect(find.text('阅读模式'), findsOneWidget);
   });
 }

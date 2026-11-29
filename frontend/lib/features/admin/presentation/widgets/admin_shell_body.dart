@@ -10,6 +10,7 @@ class _AdminShellBody extends StatelessWidget {
     required this.isWide,
     required this.isUltraWide,
     this.extraRightPadding = 0,
+    this.bottomClearance = 92,
     required this.child,
   });
 
@@ -17,6 +18,7 @@ class _AdminShellBody extends StatelessWidget {
   final bool isWide;
   final bool isUltraWide;
   final double extraRightPadding;
+  final double bottomClearance;
   final Widget child;
 
   /// 需要填满剩余空间的页面（如带 TabBarView 的日志中心）。
@@ -33,7 +35,7 @@ class _AdminShellBody extends StatelessWidget {
       baseHorizontal,
       32,
       baseHorizontal + extraRightPadding,
-      isWide ? DesktopMetrics.playerBarClearance : 92,
+      isWide ? DesktopMetrics.playerBarClearance : bottomClearance,
     );
     final reduced = MotionToken.prefersReduced(context);
     final sectionKey = ValueKey<AdminSection>(section);

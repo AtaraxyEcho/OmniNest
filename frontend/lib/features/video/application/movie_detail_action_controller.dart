@@ -10,18 +10,24 @@ class MovieDetailActionState {
     this.uploading = false,
     this.engaging = false,
     this.favoritedOverride,
+    this.favoriteItemId,
   });
 
   final bool saving;
   final bool uploading;
   final bool engaging;
   final bool? favoritedOverride;
+  final String? favoriteItemId;
+
+  bool? favoriteOverrideFor(String itemId) =>
+      favoriteItemId == itemId ? favoritedOverride : null;
 
   MovieDetailActionState copyWith({
     bool? saving,
     bool? uploading,
     bool? engaging,
     bool? favoritedOverride,
+    String? favoriteItemId,
     bool clearFavoritedOverride = false,
   }) {
     return MovieDetailActionState(
@@ -32,6 +38,10 @@ class MovieDetailActionState {
           clearFavoritedOverride
               ? null
               : (favoritedOverride ?? this.favoritedOverride),
+      favoriteItemId:
+          clearFavoritedOverride
+              ? null
+              : (favoriteItemId ?? this.favoriteItemId),
     );
   }
 }
@@ -51,6 +61,7 @@ class MovieDetailActionController extends Notifier<MovieDetailActionState> {
   ///
   /// [apply] 执行实际写入；失败时回滚乐观覆盖。
   Future<void> toggleFavorite({
+    required String itemId,
     required bool current,
     required Future<void> Function(bool next) apply,
   }) async {
@@ -59,16 +70,19 @@ class MovieDetailActionController extends Notifier<MovieDetailActionState> {
     }
     _favoriteInFlight = true;
     final next = !current;
-    state = state.copyWith(favoritedOverride: next);
+    state = state.copyWith(favoritedOverride: next, favoriteItemId: itemId);
     try {
       await apply(next);
       if (!ref.mounted) {
         return;
       }
-      state = state.copyWith(favoritedOverride: next);
+      state = state.copyWith(favoritedOverride: next, favoriteItemId: itemId);
     } on Exception {
       if (ref.mounted) {
-        state = state.copyWith(favoritedOverride: current);
+        state = state.copyWith(
+          favoritedOverride: current,
+          favoriteItemId: itemId,
+        );
       }
       rethrow;
     } finally {

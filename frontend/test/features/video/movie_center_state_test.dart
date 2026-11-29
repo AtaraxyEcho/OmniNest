@@ -40,6 +40,20 @@ void main() {
     expect(state.filteredMovies.map((item) => item.id), ['match']);
   });
 
+  test('托管子区清空全局关键词且不改写原状态', () {
+    final state = _state(movies: const []).copyWith(searchQuery: 'global');
+
+    final scoped = state.copyWith(
+      section: MovieSection.history,
+      clearSearch: true,
+    );
+
+    expect(scoped.section, MovieSection.history);
+    expect(scoped.searchQuery, isEmpty);
+    expect(state.section, MovieSection.movies);
+    expect(state.searchQuery, 'global');
+  });
+
   test('copyWith 显式清空可空筛选条件', () {
     final state = _state(
       movies: const [],

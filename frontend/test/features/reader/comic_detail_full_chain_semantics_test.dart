@@ -11,6 +11,7 @@ import 'package:omninest/features/reader/application/reader_comic_service.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_item_detail_page.dart';
+import 'package:omninest/features/reader/presentation/widgets/book_detail_space.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 final _user = UserProfile(
@@ -121,8 +122,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Table of Contents'));
-    await tester.pumpAndSettle();
+    expect(find.byType(BookDetailSpace), findsOneWidget);
+    expect(find.text('book.cbz'), findsOneWidget);
+    expect(find.text('Chapter 299'), findsNothing);
 
     await tester.fling(
       find.byType(CustomScrollView),
@@ -135,16 +137,6 @@ void main() {
       const Offset(0, 600),
       1000,
     );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byIcon(Icons.unfold_less_rounded));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.unfold_more_rounded));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('About'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Table of Contents'));
     await tester.pumpAndSettle();
 
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 150));

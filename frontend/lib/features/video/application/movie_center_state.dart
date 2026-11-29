@@ -25,6 +25,7 @@ enum MovieSection {
   recent,
   continueWatching,
   favorites,
+  watchlist,
   history,
   management,
 }
@@ -283,6 +284,20 @@ class MovieCenterState {
   List<MovieVideoItem> get filteredFavoriteItems =>
       _applyMovieFilters(favoriteItems);
 
+  /// 剧集/动漫分区「收藏」视图：按动漫/非动漫切分后复用同一套筛选与排序规则。
+  List<MovieSeries> filteredFavoriteSeries({required bool anime}) {
+    final scoped =
+        favoriteSeries
+            .where(
+              (series) =>
+                  anime
+                      ? series.seriesType.toUpperCase() == 'ANIME'
+                      : series.seriesType.toUpperCase() != 'ANIME',
+            )
+            .toList();
+    return _filterAndSortSeries(scoped);
+  }
+
   List<MovieVideoItem> _applyMovieFilters(List<MovieVideoItem> source) {
     final query = searchQuery.trim().toLowerCase();
     var filtered = switch (filter) {
@@ -395,6 +410,7 @@ class MovieCenterState {
     bool clearYearFrom = false,
     bool clearYearTo = false,
     bool clearMinRating = false,
+    bool clearSearch = false,
     MovieSortBy? sortBy,
     bool? sortAscending,
     MovieViewMode? viewMode,
@@ -427,7 +443,7 @@ class MovieCenterState {
       collections: collections ?? this.collections,
       tasks: tasks ?? this.tasks,
       section: section ?? this.section,
-      searchQuery: searchQuery ?? this.searchQuery,
+      searchQuery: clearSearch ? '' : (searchQuery ?? this.searchQuery),
       filter: filter ?? this.filter,
       lastTask: lastTask ?? this.lastTask,
       selectedGenres: selectedGenres ?? this.selectedGenres,

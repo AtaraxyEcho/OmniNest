@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_account_sheet.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
@@ -83,7 +84,10 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
     // 极性在这里决定并注册：外观设置就是极性源，壁纸不参与判定。
     // 壳层之下的所有面都已接进极性表，未注册时 MobileEnvPalette.of 仍取暗基准。
     final baseTheme = Theme.of(context);
-    final envPalette = mobileEnvPaletteFor(baseTheme);
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final envPalette = mobileEnvPaletteFor(baseTheme, accent: accent);
     final shellTheme = (envPalette.brightness == Brightness.light
             ? MobileAppTheme.resolve(baseTheme)
             : baseTheme)

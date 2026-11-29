@@ -3,6 +3,7 @@ package com.omninest.modules.file.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.omninest.common.enums.ErrorCode;
@@ -12,9 +13,12 @@ import com.omninest.modules.file.domain.FilePurgeState;
 import com.omninest.modules.file.domain.NodeType;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.FileContentResource;
+import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.repository.FileNodeRepository;
 import com.omninest.modules.file.repository.FileObjectRepository;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -140,6 +144,23 @@ class FileContentAccessServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).errorCode())
                 .isEqualTo(ErrorCode.FILE_LIFECYCLE_CONFLICT);
+    }
+
+    @Test
+    @DisplayName("批量签名为本地文件使用请求者身份创建短期地址")
+    void batchCreatesLocalFileUrlForRequester() {
+        FileNode node = file(SpaceType.SHARED, OWNER_ID);
+        FileDownloadUrlDto expected = new FileDownloadUrlDto(
+                FILE_ID, "movie.mkv", "/api/v1/public/file-content/local-token",
+                Instant.now().plusSeconds(3600));
+        when(provider.supports(node)).thenReturn(true);
+        when(provider.createDownloadUrl(node, MEMBER_ID)).thenReturn(expected);
+
+        Map<UUID, FileDownloadUrlDto> result = service.createDownloadUrls(
+                MEMBER_ID, List.of(node));
+
+        assertThat(result).containsEntry(FILE_ID, expected);
+        verify(provider).createDownloadUrl(node, MEMBER_ID);
     }
 
     private void grant(UUID requesterUserId, SpaceType spaceType) {

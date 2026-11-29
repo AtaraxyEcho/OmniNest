@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/app_min_width_guard.dart';
 import 'package:omninest/app/browser_theme_color_binding.dart';
 import 'package:omninest/app/appearance/application/composed_scaler.dart';
@@ -16,7 +17,8 @@ import 'package:omninest/app/locale/application/locale_controller.dart';
 import 'package:omninest/app/desktop_tray_locale_binding.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
-import 'package:omninest/app/desktop/desktop_shell_state.dart';
+import 'package:omninest/app/desktop/desktop_shell_state.dart'
+    show DesktopPanel, desktopShellProvider;
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/phone_form_factor.dart';
@@ -40,7 +42,6 @@ import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_host.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
-import 'package:omninest/features/search/search_ui.dart';
 import 'package:omninest/features/notifications/presentation/widgets/notification_foreground_toast.dart';
 import 'package:omninest/core/deep_link/deep_link_service.dart';
 import 'package:omninest/core/notifications/notification_tap_binding.dart';
@@ -66,6 +67,13 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
     // 全局搜索的内容档来源在此登记：只有组合根可以同时看到所有业务模块。
     registerScopedSearchSources();
     HardwareKeyboard.instance.addHandler(_handleGlobalKeyEvent);
+    // 移动端不挂载 DesktopShellHost，需在应用启动后触发共享外观偏好加载
+    // （强调色、减弱动效、天气温标）以便未登录与离线首屏同样生效。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(ref.read(desktopAppearanceProvider.notifier).load());
+      }
+    });
   }
 
   @override
@@ -175,9 +183,21 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
       mobilePlatform: isMobilePlatform,
       width: mediaQuery.size.width,
     );
+    final accent =
+        mobileForm
+            ? ref.watch(
+              desktopAppearanceProvider.select((value) => value.accent),
+            )
+            : DesktopAccent.sage;
+    final reduceMotion =
+        mobileForm
+            ? ref.watch(
+              desktopAppearanceProvider.select((value) => value.reduceMotion),
+            )
+            : false;
     // 系统栏样式必须跟随壳层实际极性：壳层在浅色根主题且无壁纸时是纸面基底，
     // 沿用"移动形态一律暗图标"会让浅色图标压在浅底上不可读。
-    final envPalette = mobileEnvPaletteFor(rootTheme);
+    final envPalette = mobileEnvPaletteFor(rootTheme, accent: accent);
     final overlayDark =
         mobileForm
             ? envPalette.brightness == Brightness.dark
@@ -208,8 +228,15 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
       systemScaler,
       fontScalePreset.scale ?? 1,
     );
+    final effectiveDisableAnimations =
+        mobileForm
+            ? (reduceMotion || mediaQuery.disableAnimations)
+            : mediaQuery.disableAnimations;
     content = MediaQuery(
-      data: mediaQuery.copyWith(textScaler: effectiveScaler),
+      data: mediaQuery.copyWith(
+        textScaler: effectiveScaler,
+        disableAnimations: effectiveDisableAnimations,
+      ),
       child: content,
     );
     // 在进入桌面/移动壳层、standaloneRoute 与 authenticated 分支之前用持久
@@ -346,7 +373,7 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
       ref.read(desktopShellProvider.notifier).toggleCommandPalette();
       return true;
     }
-    unawaited(showGlobalSearchDialog(navigatorContext));
+    unawaited(ref.read(appRouterProvider).push('/search'));
     return true;
   }
 

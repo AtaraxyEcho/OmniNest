@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
@@ -11,6 +12,7 @@ import 'package:omninest/core/auth/redirect_target.dart';
 import 'package:omninest/core/auth/login_two_factor_panel.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/widgets/workbench_panel.dart';
+import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 
 /// 登录入参长度上界：与后端建号/注册/改密校验一致（用户名 80、口令
 /// 8-64 个字符）。超界口令永远无法通过认证，在输入源头即截断。
@@ -75,13 +77,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 920;
-        // 原生移动端为样例玻璃卡形态：暗底 + 玻璃卡（Web 登录多为
-        // 同源已配置场景，保持工位面板不变）。
-        final mobileForm = !isWide && isMobilePlatform;
+        // 窄幅统一使用移动玻璃皮肤；宽屏继续保留原桌面双栏与工位面板。
+        final mobileForm = !isWide;
         // 登录页挂在根 Navigator 上，取不到壳层的极性注册：不自己按外观设置
         // 解析一档，浅态下整页会停在暗底，样例的登录卡在浅态是纸面玻璃。
         final rootTheme = Theme.of(context);
-        final palette = mobileEnvPaletteFor(rootTheme);
+        final accent = ref.watch(
+          desktopAppearanceProvider.select((value) => value.accent),
+        );
+        final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
         final shellTheme = (palette.brightness == Brightness.light
                 ? MobileAppTheme.resolve(rootTheme)
                 : rootTheme)
@@ -123,7 +127,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         return Scaffold(
           backgroundColor:
               mobileForm ? palette.stage : rootTheme.scaffoldBackgroundColor,
-          body: mobileForm ? Theme(data: shellTheme, child: content) : content,
+          body:
+              mobileForm
+                  ? _LoginPhotoBackdrop(
+                    child: Theme(data: shellTheme, child: content),
+                  )
+                  : content,
         );
       },
     );
@@ -188,10 +197,10 @@ class _BrandPanel extends StatelessWidget {
         SizedBox(height: compact ? 20 : 32),
         Text(
           'OmniNest',
-          style: Theme.of(context).textTheme.displayLarge?.copyWith(
-            fontSize: compact ? 40 : 56,
-            height: 1,
-          ),
+          style: (compact
+                  ? Theme.of(context).textTheme.headlineLarge
+                  : Theme.of(context).textTheme.displayLarge)
+              ?.copyWith(height: 1),
         ),
         const SizedBox(height: 16),
         ConstrainedBox(
@@ -295,10 +304,9 @@ class _LoginFormCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // 原生移动端（窄幅）换样例玻璃卡：圆角 26 + 环境实底 + 发丝描边；
-    // 桌面与 Web 保持工位面板。
-    final mobileForm =
-        isMobilePlatform && MediaQuery.sizeOf(context).width < 920;
+    // 窄幅换样例玻璃卡：圆角 26 + 环境实底 + 发丝描边；
+    // 宽屏保持原工位面板。
+    final mobileForm = MediaQuery.sizeOf(context).width < 920;
     final usernameField = TextFormField(
       controller: usernameController,
       keyboardType: TextInputType.text,
@@ -354,6 +362,7 @@ class _LoginFormCard extends StatelessWidget {
     );
     final cardChild = Form(
       key: formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -447,9 +456,42 @@ class _LoginFormCard extends StatelessWidget {
           color: context.env.sheetSolid,
           borderRadius: BorderRadius.all(Radius.circular(26)),
           border: Border.fromBorderSide(BorderSide(color: context.env.line13)),
+          boxShadow: [BoxShadow(color: context.env.cardGlow, blurRadius: 35)],
         ),
         child: Padding(padding: const EdgeInsets.all(24), child: cardChild),
       ),
+    );
+  }
+}
+
+class _LoginPhotoBackdrop extends StatelessWidget {
+  const _LoginPhotoBackdrop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const Positioned.fill(child: BundledWallpaperPoster()),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  env.stage.withValues(alpha: 0.28),
+                  env.stage.withValues(alpha: 0.92),
+                ],
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
     );
   }
 }

@@ -17,7 +17,7 @@ const sourceLineCaps = <String, int>{
   'lib/app/desktop/pages/desktop_setup_page.dart': 997,
   'lib/app/desktop/widgets/desktop_places_globe.dart': 990,
   'lib/app/desktop/widgets/desktop_surfaces.dart': 950,
-  'lib/app/router.dart': 944,
+  'lib/app/router.dart': 871,
   'lib/app/theme/mobile_env_palette.dart': 811,
   'lib/core/widgets/mobile_sample_kit.dart': 847,
   'lib/features/admin/presentation/pages/admin_operations_logs_center.dart':
@@ -34,7 +34,6 @@ const sourceLineCaps = <String, int>{
   'lib/features/music/application/music_platform_library_controller.dart': 938,
   'lib/features/music/application/music_playback_session.dart': 851,
   'lib/features/music/data/music_api.dart': 814,
-  'lib/features/music/presentation/deck/music_deck_shell.dart': 929,
   'lib/features/music/presentation/player/music_immersive_controls.dart': 823,
   'lib/features/music/presentation/player/music_immersive_layout_spec.dart':
       950,
@@ -45,17 +44,9 @@ const sourceLineCaps = <String, int>{
       905,
   'lib/features/photos/application/photo_controller_commands.dart': 925,
   'lib/features/photos/data/photo_api.dart': 835,
-  'lib/features/photos/presentation/widgets/photo_slideshow_overlays.dart': 833,
-  'lib/features/portal/presentation/widgets/portal_desktop_quick_actions.dart':
-      851,
-  'lib/features/portal/presentation/widgets/weather_detail_dialog.dart': 937,
-  'lib/features/portal/presentation/widgets/weather_detail_sheet.dart': 877,
   'lib/features/reader/application/reader_book_provider.dart': 911,
   'lib/features/reader/data/epub_parser_service.dart': 833,
-  'lib/features/reader/presentation/pages/comic_detail_page.dart': 831,
-  'lib/features/reader/presentation/pages/reader_metadata_edit_page.dart': 896,
   'lib/features/reader/presentation/pages/reader_view_page.dart': 813,
-  'lib/features/reader/presentation/widgets/book_detail_space.dart': 847,
   'lib/features/reader/presentation/widgets/comic_reader_settings_panel.dart':
       888,
   'lib/features/reader/presentation/widgets/comic_reader_view.dart': 1011,

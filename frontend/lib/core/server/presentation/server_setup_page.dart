@@ -2,9 +2,15 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
+import 'package:omninest/app/theme/control_tokens.dart';
+import 'package:omninest/app/theme/mobile_app_theme.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/server/server_setup_controller.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
+import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 
 /// 首启服务器引导页：输入地址 → 探活 → 应用配置。
 /// 连接成功后由路由门控自动离开本页，页面自身不做导航。
@@ -54,6 +60,20 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
     final state = ref.watch(serverSetupControllerProvider);
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final palette = mobileEnvPaletteFor(Theme.of(context), accent: accent);
+    final shellTheme = (palette.brightness == Brightness.light
+            ? MobileAppTheme.resolve(Theme.of(context))
+            : Theme.of(context))
+        .withEnvPalette(palette);
+    final addressError =
+        state.error == ServerSetupError.invalidAddress ||
+                state.error == ServerSetupError.httpsOnly
+            ? _errorText(l10n, state.error)
+            : null;
 
     // 回车即探测：三个输入框共用主按钮的同一条动作与同一个门禁，
     // 敲完地址不必再把指针移回按钮。
@@ -64,107 +84,126 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
       unawaited(_connect());
     }
 
-    return Scaffold(
+    final scaffold = Scaffold(
+      backgroundColor: compact ? Colors.transparent : scheme.surface,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const BrandLogo(size: 56, radius: 16),
-                const SizedBox(height: 24),
-                Text(
-                  l10n.serverSetupTitle,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.serverSetupSubtitle,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
+            child: _SetupFormSurface(
+              compact: compact,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const BrandLogo(size: 56, radius: 16),
+                  const SizedBox(height: 24),
+                  Text(
+                    l10n.serverSetupTitle,
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                ),
-                const SizedBox(height: 32),
-                TextField(
-                  controller: _addressController,
-                  onChanged: (_) => _onInputChanged(),
-                  onSubmitted: (_) => submit(),
-                  enabled: !state.isProbing,
-                  autocorrect: false,
-                  autofillHints: const [AutofillHints.url],
-                  keyboardType: TextInputType.url,
-                  decoration: InputDecoration(
-                    labelText: l10n.serverSetupAddressLabel,
-                    hintText: l10n.serverSetupAddressHint,
-                  ),
-                ),
-                if (state.preview != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    l10n.serverSetupWillConnect(state.preview!.apiBaseUrl),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    l10n.serverSetupSubtitle,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                ],
-                if (state.showsHttpWarning) ...[
+                  const SizedBox(height: 32),
+                  TextField(
+                    controller: _addressController,
+                    onChanged: (_) => _onInputChanged(),
+                    onSubmitted: (_) => submit(),
+                    enabled: !state.isProbing,
+                    autocorrect: false,
+                    autofillHints: const [AutofillHints.url],
+                    keyboardType: TextInputType.url,
+                    decoration: InputDecoration(
+                      labelText: l10n.serverSetupAddressLabel,
+                      hintText: l10n.serverSetupAddressHint,
+                      errorText: addressError,
+                    ),
+                  ),
+                  if (state.preview != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.serverSetupWillConnect(state.preview!.apiBaseUrl),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (state.showsHttpWarning) ...[
+                    const SizedBox(height: 8),
+                    _SetupNotice(
+                      message: l10n.serverSetupHttpWarning,
+                      warning: true,
+                    ),
+                  ],
                   const SizedBox(height: 8),
-                  Text(
-                    l10n.serverSetupHttpWarning,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: scheme.error),
+                  _AdvancedFields(
+                    wsController: _wsController,
+                    webController: _webController,
+                    enabled: !state.isProbing,
+                    onChanged: _onInputChanged,
+                    onSubmit: submit,
                   ),
-                ],
-                const SizedBox(height: 8),
-                _AdvancedFields(
-                  wsController: _wsController,
-                  webController: _webController,
-                  enabled: !state.isProbing,
-                  onChanged: _onInputChanged,
-                  onSubmit: submit,
-                ),
-                if (state.error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _errorText(l10n, state.error),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: scheme.error),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed:
-                      state.isProbing ? null : () => unawaited(_connect()),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child:
-                        state.isProbing
-                            ? Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Text(l10n.serverSetupConnecting),
-                              ],
+                  if (state.error != null && addressError == null) ...[
+                    const SizedBox(height: 12),
+                    _SetupNotice(message: _errorText(l10n, state.error)),
+                  ],
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed:
+                        state.isProbing ? null : () => unawaited(_connect()),
+                    style:
+                        compact
+                            ? FilledButton.styleFrom(
+                              minimumSize: Size.fromHeight(
+                                AppControlTokens.buttonHeight,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             )
-                            : Text(l10n.serverSetupConnect),
+                            : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child:
+                          state.isProbing
+                              ? Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(l10n.serverSetupConnecting),
+                                ],
+                              )
+                              : Text(l10n.serverSetupConnect),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+    if (!compact) {
+      return scaffold;
+    }
+    return Theme(
+      data: shellTheme,
+      child: MobileEnvironmentScope(
+        photographic: true,
+        child: _SetupPhotoBackdrop(child: scaffold),
       ),
     );
   }
@@ -185,6 +224,107 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
       case null:
         return l10n.serverSetupErrorRejected;
     }
+  }
+}
+
+class _SetupFormSurface extends StatelessWidget {
+  const _SetupFormSurface({required this.compact, required this.child});
+
+  final bool compact;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!compact) {
+      return child;
+    }
+    final env = context.env;
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: env.sheetSolid,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: env.line13),
+        boxShadow: [BoxShadow(color: env.cardGlow, blurRadius: 35)],
+      ),
+      child: Material(type: MaterialType.transparency, child: child),
+    );
+  }
+}
+
+class _SetupPhotoBackdrop extends StatelessWidget {
+  const _SetupPhotoBackdrop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const Positioned.fill(child: BundledWallpaperPoster()),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  env.stage.withValues(alpha: 0.28),
+                  env.stage.withValues(alpha: 0.92),
+                ],
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+class _SetupNotice extends StatelessWidget {
+  const _SetupNotice({required this.message, this.warning = false});
+
+  final String message;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = warning ? scheme.tertiary : scheme.error;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              warning
+                  ? Icons.info_outline_rounded
+                  : Icons.error_outline_rounded,
+              size: 18,
+              color: color,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

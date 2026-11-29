@@ -162,7 +162,7 @@ void main() {
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(FocusManager.instance.primaryFocus, same(field.focusNode));
 
-    await tester.tap(find.text(l10n.coreCancel));
+    await tester.tap(find.byTooltip(l10n.coreClose).last);
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
     expect(TopBarSearchFocusRegistry.instance.focusActiveTarget(), isFalse);

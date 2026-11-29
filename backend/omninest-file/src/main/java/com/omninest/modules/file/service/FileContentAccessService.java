@@ -202,10 +202,12 @@ public class FileContentAccessService {
      * 批量创建下载地址：预先加载对象元数据，避免逐节点回查。
      * 缺失对象、文件夹节点或提供器解析失败的节点会被跳过。
      *
+     * @param requesterUserId 本次下载地址的请求者
      * @param nodes 已完成归属校验的文件节点
      * @return 文件节点 ID 到下载地址的映射
      */
-    public Map<UUID, FileDownloadUrlDto> createDownloadUrls(Collection<FileNode> nodes) {
+    public Map<UUID, FileDownloadUrlDto> createDownloadUrls(
+            UUID requesterUserId, Collection<FileNode> nodes) {
         List<UUID> objectIds = nodes.stream()
                 .map(FileNode::getCurrentObjectId)
                 .filter(Objects::nonNull)
@@ -217,6 +219,11 @@ public class FileContentAccessService {
         Map<UUID, FileDownloadUrlDto> result = new LinkedHashMap<>();
         for (FileNode node : nodes) {
             if (node.getCurrentObjectId() == null) {
+                try {
+                    result.put(node.getId(), requireProvider(node).createDownloadUrl(node, requesterUserId));
+                } catch (RuntimeException ex) {
+                    log.warn("本地文件下载地址解析失败，跳过: fileId={}", node.getId(), ex);
+                }
                 continue;
             }
             FileObject object = objectsById.get(node.getCurrentObjectId());

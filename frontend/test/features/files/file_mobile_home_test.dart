@@ -7,6 +7,7 @@ import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
+import 'package:omninest/features/files/domain/file_repository.dart';
 import 'package:omninest/features/files/presentation/pages/file_browser_page.dart';
 import 'package:omninest/features/files/presentation/widgets/file_env_glyph.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -14,6 +15,7 @@ import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 /// 文件模块移动首页（方案一：位置/分区卡）行为测试。
 void main() {
   late ProviderContainer container;
+  late _SharedSpaceRepository repository;
 
   Widget host() {
     final router = GoRouter(
@@ -56,8 +58,10 @@ void main() {
   }
 
   setUp(() {
+    repository = _SharedSpaceRepository();
     container = ProviderContainer(
       overrides: [
+        fileRepositoryProvider.overrideWithValue(repository),
         fileBrowserControllerProvider.overrideWith(
           () => _FakeFileBrowserController(_stateWithFiles()),
         ),
@@ -85,6 +89,29 @@ void main() {
     await tester.tap(find.byTooltip('更多分区'));
     await tester.pumpAndSettle();
     expect(find.byType(SingleChildScrollView), findsAtLeastNWidgets(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('共享空间显示最近更新与我上传的快捷筛选', (tester) async {
+    await pumpHost(tester);
+    expect(find.text('最近更新'), findsNothing);
+    expect(find.text('我上传的'), findsNothing);
+
+    await tester.tap(find.text('共享空间'));
+    await tester.pumpAndSettle();
+    expect(find.text('最近更新'), findsOneWidget);
+    expect(find.text('我上传的'), findsOneWidget);
+
+    await tester.tap(find.text('最近更新'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我上传的'));
+    await tester.pumpAndSettle();
+
+    final controller =
+        container.read(fileBrowserControllerProvider.notifier)
+            as _FakeFileBrowserController;
+    expect(repository.requests, ['recent', 'uploaded']);
+    expect(controller.currentState?.sharedUploadedByMe, isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -216,13 +243,64 @@ FileBrowserState _stateWithFiles() {
   );
 }
 
+class _SharedSpaceRepository implements FileRepository {
+  final requests = <String>[];
+
+  @override
+  Future<FileNodePage> listSharedSpaceFilesPage({
+    String? parentId,
+    bool onlyFolders = false,
+    bool uploadedByMe = false,
+    String? sort,
+    int page = 0,
+    int size = 10,
+  }) async {
+    requests.add(uploadedByMe ? 'uploaded' : 'recent');
+    return FileNodePage(
+      items: const [],
+      page: page,
+      size: size,
+      totalElements: 0,
+      totalPages: 0,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeFileBrowserController extends FileBrowserController {
   _FakeFileBrowserController(this.initialState);
 
   final FileBrowserState initialState;
+  final sharedActions = <String>[];
+
+  FileBrowserState? get currentState => state.asData?.value;
 
   @override
   Future<FileBrowserState> build() async => initialState;
+
+  @override
+  Future<void> switchSpace(String newSpaceType) async {
+    final current = state.asData?.value ?? initialState;
+    state = AsyncData(current.copyWith(spaceType: newSpaceType));
+  }
+
+  Future<void> showSharedRecent() async {
+    sharedActions.add('recent');
+    final current = state.asData?.value ?? initialState;
+    state = AsyncData(
+      current.copyWith(spaceType: 'SHARED', sharedSort: 'updatedAt,desc'),
+    );
+  }
+
+  Future<void> showSharedUploadedByMe() async {
+    sharedActions.add('uploaded');
+    final current = state.asData?.value ?? initialState;
+    state = AsyncData(
+      current.copyWith(spaceType: 'SHARED', sharedUploadedByMe: true),
+    );
+  }
 
   @override
   Future<void> loadSection(

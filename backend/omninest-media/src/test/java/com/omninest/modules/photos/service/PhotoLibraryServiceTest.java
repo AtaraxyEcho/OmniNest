@@ -37,6 +37,7 @@ import com.omninest.modules.photos.repository.PhotoTagRepository;
 import com.omninest.modules.photos.repository.PhotoTimelinePreviewProjection;
 import com.omninest.modules.user.service.SystemInstanceConfigService;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collection;
 import java.util.HashMap;
@@ -283,6 +284,25 @@ class PhotoLibraryServiceTest {
 
         assertThat(result.coverUrl()).isEqualTo("http://minio/photo1-thumb");
         assertThat(result.sourceUrl()).isEqualTo("http://minio/photo1-source");
+    }
+
+    @Test
+    void photoDetail_propagatesSourceUrlFailure() {
+        PhotoItem photo = photoItem(PHOTO_ID_1, FILE_NODE_ID_1, COVER_FILE_ID_1, "详情照片");
+        when(photoItemRepository.findByOwnerUserIdAndId(OWNER_ID, PHOTO_ID_1))
+                .thenReturn(Optional.of(photo));
+        when(favoriteRepository.existsByOwnerUserIdAndPhotoId(OWNER_ID, PHOTO_ID_1))
+                .thenReturn(false);
+        when(photoTagRepository.findByOwnerUserIdAndPhotoId(OWNER_ID, PHOTO_ID_1))
+                .thenReturn(List.of());
+        when(fileQueryService.createDownloadUrlAs(OWNER_ID, COVER_FILE_ID_1))
+                .thenReturn(downloadUrl(COVER_FILE_ID_1, "photo1-thumb.jpg", "http://minio/photo1-thumb"));
+        when(fileQueryService.createDownloadUrlAs(OWNER_ID, FILE_NODE_ID_1))
+                .thenThrow(new IllegalStateException("signing failed"));
+
+        assertThatThrownBy(() -> service.photo(OWNER_ID, PHOTO_ID_1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("signing failed");
     }
 
     @Test
@@ -564,6 +584,56 @@ class PhotoLibraryServiceTest {
                 eq(100L),
                 eq(100)
         );
+    }
+
+    @Test
+    void groupByPage_appliesInclusiveDateRangeInSystemTimeZone() {
+        when(systemInstanceConfigService.timeZone()).thenReturn(ZoneId.of("Asia/Shanghai"));
+        Instant fromInclusive = Instant.parse("2026-10-31T16:00:00Z");
+        Instant toExclusive = Instant.parse("2026-11-02T16:00:00Z");
+        when(photoItemRepository.findGroupPreviewPage(
+                eq(OWNER_ID), eq("LOCATION"), eq("Asia/Shanghai"), eq(0L), eq(100),
+                eq(fromInclusive), eq(toExclusive)
+        )).thenReturn(List.of());
+        when(photoItemRepository.countPhotoGroups(
+                eq(OWNER_ID), eq("LOCATION"), eq("Asia/Shanghai"),
+                eq(fromInclusive), eq(toExclusive)
+        )).thenReturn(0L);
+
+        Page<PhotoGroupDto> result = service.groupByPage(
+                OWNER_ID, GroupBy.LOCATION, 0, 100,
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2));
+
+        assertThat(result.getContent()).isEmpty();
+        verify(photoItemRepository).findGroupPreviewPage(
+                eq(OWNER_ID), eq("LOCATION"), eq("Asia/Shanghai"), eq(0L), eq(100),
+                eq(fromInclusive), eq(toExclusive));
+    }
+
+    @Test
+    void listLocationPage_appliesDateRangeToCountAndIds() {
+        when(systemInstanceConfigService.timeZone()).thenReturn(ZoneId.of("UTC"));
+        Instant fromInclusive = Instant.parse("2026-11-01T00:00:00Z");
+        Instant toExclusive = Instant.parse("2026-11-03T00:00:00Z");
+        when(photoItemRepository.countByLocation(
+                eq(OWNER_ID), eq("Bern"), eq(fromInclusive), eq(toExclusive)
+        )).thenReturn(0L);
+
+        Page<PhotoItemDto> result = service.listLocationPage(
+                OWNER_ID, "Bern", 0, 50,
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 2));
+
+        assertThat(result.getContent()).isEmpty();
+        verify(photoItemRepository).countByLocation(
+                eq(OWNER_ID), eq("Bern"), eq(fromInclusive), eq(toExclusive));
+    }
+
+    @Test
+    void locationDateRange_rejectsStartAfterEnd() {
+        assertThatThrownBy(() -> service.listLocationPage(
+                OWNER_ID, "Bern", 0, 50,
+                LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 2)))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

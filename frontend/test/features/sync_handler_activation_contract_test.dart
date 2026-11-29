@@ -248,15 +248,15 @@ void main() {
     await container.read(readerPreferencesProvider.future);
     final handler = PreferenceSyncHandler(container.read(refHolderProvider));
 
-    await expectLater(
-      handler.refresh([
-        _invalidation(
-          scope: RealtimeScope.preferences,
-          resourceType: readerPreferenceScope,
-          resourceId: readerPreferenceScope,
-        ),
-      ]),
-      throwsA(isA<StateError>()),
-    );
+    final result = await handler.refresh([
+      _invalidation(
+        scope: RealtimeScope.preferences,
+        resourceType: readerPreferenceScope,
+        resourceId: readerPreferenceScope,
+      ),
+    ]);
+
+    // 刷新失败必须保留失效记录，由实时层继续重试，而不是吞掉异常。
+    expect(result, isFalse);
   });
 }

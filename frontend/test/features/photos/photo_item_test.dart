@@ -33,15 +33,21 @@ void main() {
     expect(signed.sourceUrl, contains('/files/source.jpg'));
     expect(
       signed.sourceCacheKey,
-      'photo-source:photo-source:/files/source.jpg',
+      startsWith('photo-source:photo-source:/files/source.jpg'),
+    );
+    expect(
+      build(
+        'https://example.test/files/source.jpg?signature=temporary',
+      ).sourceCacheKey,
+      signed.sourceCacheKey,
     );
 
-    // 同一文件重新签发预签名地址不得换键，否则详情页每次重下整本原图。
+    // 签名轮换必须换键，否则已失败的 ImageProvider 不会重新加载。
     expect(
       build(
         'https://example.test/files/source.jpg?signature=refreshed',
       ).sourceCacheKey,
-      signed.sourceCacheKey,
+      isNot(signed.sourceCacheKey),
     );
     // 编辑或回滚版本后地址指向另一个文件，键必须随之改变，
     // 否则缓存继续命中未编辑原图，表现为「编辑保存成功但大图没变」。
@@ -201,7 +207,7 @@ void main() {
     expect(displayNameOnly.locationDisplay(preferZh: true), '劳特布龙嫩，瑞士');
   });
 
-  test('缩略图缓存键忽略预签名查询参数', () {
+  test('缩略图缓存键随签名版本变化', () {
     final first = PhotoItem(
       id: 'photo-1',
       fileNodeId: 'file-1',
@@ -225,7 +231,11 @@ void main() {
       coverUrl: 'http://minio.local/photos/thumb.jpg?token=second',
     );
 
-    expect(first.coverCacheKey, renewed.coverCacheKey);
+    expect(
+      first.coverCacheKey,
+      startsWith('photo-cover:photo-1:/photos/thumb.jpg'),
+    );
+    expect(first.coverCacheKey, isNot(renewed.coverCacheKey));
   });
 
   test('下载文件名在标题缺扩展名时按格式补全', () {

@@ -53,16 +53,18 @@ class _PhotoGroupsPageState extends ConsumerState<PhotoGroupsPage> {
 
     return MobilePageSurface(
       backdropOpacity: 0.92,
-      child: Column(
-        children: [
-          MobileModuleHeader(
-            title: l10n.photosGroupsTitle,
-            subtitle: l10n.photosGroupsSubtitle,
-            backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onBack: () => Navigator.of(context).maybePop(),
-          ),
-          Expanded(child: _body(l10n, data: data, timeline: timeline)),
-        ],
+      child: MobileConstrainedContent(
+        child: Column(
+          children: [
+            MobileModuleHeader(
+              title: l10n.photosGroupsTitle,
+              subtitle: l10n.photosGroupsSubtitle,
+              backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+            Expanded(child: _body(l10n, data: data, timeline: timeline)),
+          ],
+        ),
       ),
     );
   }

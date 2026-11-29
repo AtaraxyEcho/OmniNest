@@ -45,6 +45,7 @@ class ReaderBookshelfState {
     bool? hasMore,
     bool? loadingMore,
     String? errorMessage,
+    bool clearErrorMessage = false,
   }) {
     return ReaderBookshelfState(
       items: items ?? this.items,
@@ -52,7 +53,8 @@ class ReaderBookshelfState {
       totalElements: totalElements ?? this.totalElements,
       hasMore: hasMore ?? this.hasMore,
       loadingMore: loadingMore ?? this.loadingMore,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage:
+          clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
@@ -111,7 +113,9 @@ class ReaderBookshelfController extends AsyncNotifier<ReaderBookshelfState> {
       return;
     }
     final generation = _generation;
-    state = AsyncData(current.copyWith(loadingMore: true));
+    state = AsyncData(
+      current.copyWith(loadingMore: true, clearErrorMessage: true),
+    );
     try {
       final next = await _api.itemsPage(
         bookshelfOnly: true,
@@ -134,15 +138,21 @@ class ReaderBookshelfController extends AsyncNotifier<ReaderBookshelfState> {
           totalElements: next.totalElements,
           hasMore: next.hasMore,
           loadingMore: false,
+          clearErrorMessage: true,
         ),
       );
-    } on Exception {
+    } on Exception catch (error) {
       if (!ref.mounted || generation != _generation) {
         return;
       }
       final latest = state.asData?.value;
       if (latest != null) {
-        state = AsyncData(latest.copyWith(loadingMore: false));
+        state = AsyncData(
+          latest.copyWith(
+            loadingMore: false,
+            errorMessage: userFacingErrorText(error),
+          ),
+        );
       }
     }
   }

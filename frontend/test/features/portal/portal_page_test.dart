@@ -5,34 +5,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/environment.dart';
 import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
-import 'package:omninest/features/backdrop/application/app_backdrop_scene_controller.dart';
-import 'package:omninest/features/backdrop/domain/app_backdrop_policy.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
 import 'package:omninest/features/music/application/music_spectrum_frame.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/portal/presentation/pages/portal_page.dart';
+import 'package:omninest/features/portal/presentation/widgets/portal_mobile_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 void main() {
   group('PortalPage', () {
-    testWidgets('renders without crashing', (tester) async {
+    Future<void> pumpHostedPortal(
+      WidgetTester tester, {
+      required Size size,
+    }) async {
       SharedPreferences.setMockInitialValues({});
-      // 设置宽屏尺寸以使用桌面布局
-      tester.view.physicalSize = const Size(2400, 1600);
-      tester.view.devicePixelRatio = 2.0;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            // 覆盖 session 存储以避免 FlutterSecureStorage 插件依赖
             authSessionStoreProvider.overrideWithValue(
               MemoryAuthSessionStore(),
             ),
@@ -51,65 +52,27 @@ void main() {
             supportedLocales: AppLocalizations.supportedLocales,
             locale: const Locale('en'),
             theme: OmniNestTheme.from(AppThemePalette.dark),
-            home: const PortalPage(),
+            home: const MobileShellScope(hosted: true, child: PortalPage()),
           ),
         ),
       );
-
-      // 等待异步 provider 处理
       await tester.pump(const Duration(seconds: 1));
+    }
 
-      // 验证页面已渲染
+    testWidgets('手机托管入口只渲染 canonical Spatial Home', (tester) async {
+      await pumpHostedPortal(tester, size: const Size(390, 844));
+
       expect(find.byType(PortalPage), findsOneWidget);
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(PortalPage)),
-      );
-      final scene = container.read(appBackdropSceneControllerProvider);
-      expect(scene.owner, 'portal');
-      expect(scene.policy.scene, AppBackdropScene.portal);
-      expect(scene.policy.visible, isTrue);
+      expect(find.byType(PortalMobileShell), findsOneWidget);
+      expect(find.byType(RefreshIndicator), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('renders compact desktop height without overflow', (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues({});
-      // 设置宽屏低高度尺寸，覆盖桌面端初始窗口底部栏场景
-      tester.view.physicalSize = const Size(2560, 1180);
-      tester.view.devicePixelRatio = 2.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets('平板托管入口沿用同一 shell 且无溢出', (tester) async {
+      await pumpHostedPortal(tester, size: const Size(1000, 760));
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            // 覆盖 session 存储以避免 FlutterSecureStorage 插件依赖
-            authSessionStoreProvider.overrideWithValue(
-              MemoryAuthSessionStore(),
-            ),
-            presetAppEnvironmentProvider.overrideWithValue(
-              const AppEnvironment(
-                apiBaseUrl: 'http://localhost:8080/api/v1',
-                wsBaseUrl: 'ws://localhost:8080/ws',
-              ),
-            ),
-            musicAudioPlaybackProvider.overrideWith(
-              (ref) => const _FakeMusicAudioPlayback(),
-            ),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: kOmniNestLocalizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('en'),
-            theme: OmniNestTheme.from(AppThemePalette.dark),
-            home: const PortalPage(),
-          ),
-        ),
-      );
-
-      await tester.pump(const Duration(seconds: 1));
-
-      expect(find.byType(PortalPage), findsOneWidget);
+      expect(find.byType(PortalMobileShell), findsOneWidget);
+      expect(find.byType(RefreshIndicator), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -148,6 +111,7 @@ class _FakeMusicAudioPlayback implements MusicAudioPlayback {
 
   @override
   void setVolume(double volume) {}
+
   @override
   void setRelativePlaySpeed(double speed) {}
 

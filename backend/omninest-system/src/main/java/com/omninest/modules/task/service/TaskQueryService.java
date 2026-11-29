@@ -127,14 +127,8 @@ public class TaskQueryService {
      */
     @Transactional(readOnly = true)
     public TaskSummaryDto summaryOwned(UUID ownerUserId) {
-        // 角标口径与桌面样例一致：只算排队中与正在跑的任务。
-        // RETRY_WAIT 是「等下一次重试」的中间态，样例状态机里没有这一档，
-        // 但它是需要人看见的异常信号，仍然留在下面的优先任务候选里。
+        // 排队、运行与等待重试都属于用户可见的未终局任务。
         List<String> activeStatuses = List.of(
-                TaskStatus.QUEUED.getValue(),
-                TaskStatus.RUNNING.getValue()
-        );
-        List<String> priorityStatuses = List.of(
                 TaskStatus.QUEUED.getValue(),
                 TaskStatus.RUNNING.getValue(),
                 TaskStatus.RETRY_WAIT.getValue()
@@ -156,7 +150,7 @@ public class TaskQueryService {
                         .map(TaskDto::from)
                         .orElseGet(() -> taskRecordRepository
                                 .findFirstByOwnerUserIdAndStatusInOrderByCreatedAtDesc(
-                                        ownerUserId, priorityStatuses)
+                                        ownerUserId, activeStatuses)
                                 .map(TaskDto::from)
                                 .orElse(null)));
         return new TaskSummaryDto(active, failed, priority);

@@ -77,14 +77,15 @@ void main() {
     expect(source, contains('inspectorOpen: true'));
   });
 
-  test('导航清理点同步清空检视态（11 处 _clearInspection）', () {
+  test('导航清理点同步清空检视态（14 处 _clearInspection）', () {
     // 导航动作分散在主类与分区动作分片中，契约按整个控制器库计数。
     final source = [
       'lib/features/files/application/file_browser_controller.dart',
       'lib/features/files/application/file_browser_section_actions.dart',
+      'lib/features/files/application/file_browser_selection_actions.dart',
     ].map((path) => File(path).readAsStringSync()).join('\n');
     final count = '_clearInspection();'.allMatches(source).length;
-    expect(count, 11);
+    expect(count, 14);
   });
 
   test('移动端皮肤与贴底批量条（源码接线）', () {
@@ -99,27 +100,24 @@ void main() {
           'lib/features/files/presentation/pages/file_browser_page_mobile_home.dart',
         ).readAsStringSync();
     expect(mobileHome, isNot(contains('BorderRadius.circular(12)')));
-    final fab =
+    final actions =
         File(
           'lib/features/files/presentation/pages/file_browser_page_mobile_actions.dart',
         ).readAsStringSync();
-    expect(fab, contains('borderRadius: BorderRadius.zero'));
-    expect(fab, isNot(contains('mobileColors')));
+    expect(actions, contains('Radius.circular(28)'));
+    expect(actions, isNot(contains('FloatingActionButton')));
+    expect(actions, isNot(contains('mobileColors')));
   });
 
-  test('宽屏 Row 挂 dock、窄屏 listen 弹贴底抽屉（源码接线）', () {
+  test('托管 listen 统一弹贴底抽屉且不再挂旧 dock（源码接线）', () {
     final page =
         File(
           'lib/features/files/presentation/pages/file_browser_page.dart',
         ).readAsStringSync();
-    expect(page, contains('_InspectorDock(state: state)'));
+    expect(page, contains('FileInspectorPanel('));
     expect(page, contains('_showInspectorSheet(controller)'));
-    final inspector =
-        File(
-          'lib/features/files/presentation/pages/file_browser_page_inspector.dart',
-        ).readAsStringSync();
-    expect(inspector, contains('width: state.inspectorOpen ? 320 : 0'));
-    expect(inspector, contains('MotionToken.pageSwitch'));
+    expect(page, isNot(contains('_InspectorDock')));
+    expect(page, contains('MediaQuery.sizeOf(context).height * 0.85'));
   });
 
   // 抽屉收尾回调在页面被弹掉/切空间之后仍会执行：那里既写 State 字段又 ref.read，

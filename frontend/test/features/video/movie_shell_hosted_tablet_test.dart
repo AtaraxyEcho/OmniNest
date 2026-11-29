@@ -6,6 +6,7 @@ import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_shell.dart';
@@ -69,7 +70,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('托管平板宽度使用触屏布局：无桌面顶栏与侧栏', (tester) async {
+  testWidgets('托管平板宽度使用触屏布局与宽屏限宽', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 800);
     addTearDown(tester.view.resetPhysicalSize);
@@ -102,8 +103,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(MovieTopBar), findsNothing, reason: '托管态由壳层顶栏提供标题');
-    expect(find.byType(MovieSidebar), findsNothing, reason: '托管态不复用桌面侧栏');
+    expect(find.byType(MobileModuleHeader), findsOneWidget);
+    expect(
+      find.byType(MobileSegmentedControl<MovieSection>),
+      findsOneWidget,
+      reason: '托管态由页头与四段条承载导航',
+    );
+    final constrained = tester.widget<ConstrainedBox>(
+      find
+          .descendant(
+            of: find.byType(MobileConstrainedContent),
+            matching: find.byType(ConstrainedBox),
+          )
+          .first,
+    );
+    expect(
+      constrained.constraints.maxWidth,
+      ResponsiveBreakpoints.moduleMainWideMaxWidth,
+      reason: '平板继续使用 760dp 居中限宽',
+    );
     expect(find.byKey(const Key('movie-hosted-content')), findsOneWidget);
   });
 
@@ -143,40 +161,5 @@ void main() {
     // 收藏不再占分段位（并入段内 chip）。
     expect(find.text('收藏'), findsNothing);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('非托管桌面宽度仍使用桌面顶栏与侧栏', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1280, 800);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authSessionStoreProvider.overrideWithValue(MemoryAuthSessionStore()),
-        ],
-        child: MaterialApp(
-          localizationsDelegates: kOmniNestLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          theme: OmniNestTheme.dark(),
-          home: MovieShell(
-            section: MovieSection.movies,
-            childFor:
-                (section) => const SizedBox(
-                  key: Key('movie-desktop-content'),
-                  height: 240,
-                ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-    expect(find.byType(MovieTopBar), findsOneWidget);
-    expect(find.byType(MovieSidebar), findsOneWidget);
-    expect(find.byKey(const Key('movie-desktop-content')), findsOneWidget);
   });
 }

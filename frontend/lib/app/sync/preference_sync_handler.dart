@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/appearance/application/font_scale_controller.dart';
 import 'package:omninest/app/desktop/desktop_np_style.dart';
-import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/locale/application/locale_controller.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/realtime/realtime_models.dart';

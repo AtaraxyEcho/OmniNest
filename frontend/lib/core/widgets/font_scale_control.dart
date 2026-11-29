@@ -248,29 +248,32 @@ class _FontScaleSheet extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
-            child: Text(
-              l10n.fontScaleTitle,
-              style: TextStyle(
-                fontSize: AppTypography.titleSmall,
-                fontWeight: FontWeight.w600,
-                color: env.ink,
+      top: false,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+              child: Text(
+                l10n.fontScaleTitle,
+                style: TextStyle(
+                  fontSize: AppTypography.titleSmall,
+                  fontWeight: FontWeight.w600,
+                  color: env.ink,
+                ),
               ),
             ),
-          ),
-          for (final preset in FontScalePreset.values)
-            _FontScaleOptionRow(
-              label: fontScalePresetLabel(l10n, preset),
-              selected: preset == current,
-              onTap: () => Navigator.of(context).pop(preset),
-            ),
-          const SizedBox(height: 8),
-        ],
+            for (final preset in FontScalePreset.values)
+              _FontScaleOptionRow(
+                label: fontScalePresetLabel(l10n, preset),
+                selected: preset == current,
+                onTap: () => Navigator.of(context).pop(preset),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

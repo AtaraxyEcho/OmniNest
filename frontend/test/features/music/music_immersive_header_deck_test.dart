@@ -14,18 +14,10 @@ void main() {
     final musicSource = _readFlat(
       'lib/features/music/presentation/player/music_immersive_overlay.dart',
     );
-    final portalSource = _readFlat(
-      'lib/features/portal/presentation/widgets/portal_desktop_visual_shells.dart',
-    );
 
     expect(musicSource, _flatLacks('AppFullscreenShortcutScope'));
     expect(musicSource, _flatContains('AppFullscreenButton'));
     expect(musicSource, _flatContains('reservedTopInset: safeTop + 58'));
-    // F11 由 app.dart 全局处理器统一分发为无边框全屏；任何页面级 F11 绑定
-    // 都会与全局处理器同一按键双重触发（硬件层与焦点树无条件先后执行）。
-    expect(portalSource, _flatLacks('AppFullscreenShortcutScope'));
-    expect(portalSource, _flatContains('AppFullscreenButton'));
-    expect(portalSource, _flatLacks('_PortalImmersiveButton'));
   });
 
   test('沉浸封面卡片步进经播放模式解析目标，不按展示索引加减', () {

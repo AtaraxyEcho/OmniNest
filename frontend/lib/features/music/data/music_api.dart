@@ -459,8 +459,9 @@ class MusicApi {
   }
 
   /// 获取音频流重定向 URL（302）。
-  String streamUrl(String trackId) =>
-      apiClient.resolveUrl('/api/v1/music/stream/${Uri.encodeComponent(trackId)}');
+  String streamUrl(String trackId) => apiClient.resolveUrl(
+    '/api/v1/music/stream/${Uri.encodeComponent(trackId)}',
+  );
 
   Future<MusicScanJob> createScanJob() async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(

@@ -1,4 +1,6 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 
@@ -14,6 +16,16 @@ UserProfile _user({
     roles: roles,
     permissions: permissions,
   );
+}
+
+class _SessionNotifier extends AuthSessionNotifier {
+  _SessionNotifier(this.permissions);
+
+  final Set<String> permissions;
+
+  @override
+  Future<AuthSessionState> build() async =>
+      AuthSessionState(user: _user(permissions: permissions));
 }
 
 void main() {
@@ -101,6 +113,26 @@ void main() {
     expect(caps.canManageMediaLibrary, isTrue);
     expect(caps.canManageSystemConfig, isFalse);
     expect(caps.canManageOwnActivity, isFalse);
+  });
+
+  test('漫画来源写能力只认 media:write，不借用文件或相册写权限', () async {
+    for (final permission in ['file:write', 'photo:write', 'media:write']) {
+      final container = ProviderContainer(
+        overrides: [
+          authSessionProvider.overrideWith(
+            () => _SessionNotifier({permission}),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(authSessionProvider.future);
+
+      expect(
+        container.read(mediaWriteCapabilityProvider),
+        permission == 'media:write',
+        reason: permission,
+      );
+    }
   });
 
   test('未登录全 false', () {

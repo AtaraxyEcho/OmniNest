@@ -7,14 +7,13 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
-import 'package:omninest/features/files/presentation/widgets/file_grid.dart';
 import 'package:omninest/features/files/presentation/widgets/file_list.dart';
 import 'package:omninest/features/files/presentation/widgets/file_node_actions.dart';
 import 'package:omninest/features/files/presentation/widgets/files_check_mark.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 void main() {
-  test('桌面文件浏览器提供上传入口和文件拖放且不显示队列角标', () {
+  test('托管文件浏览器保留上传、拖放与规范列表入口', () {
     final pageSource = Directory('lib/features/files/presentation/pages')
         .listSync()
         .whereType<File>()
@@ -29,15 +28,16 @@ void main() {
     ].map((path) => File(path).readAsStringSync()).join('\n');
 
     expect(pageSource, contains('Icons.upload_file_rounded'));
-    expect(RegExp('FileDropUploadSurface\\(').allMatches(pageSource).length, 2);
+    expect(RegExp('FileDropUploadSurface\\(').allMatches(pageSource).length, 1);
     // 选择器已收进 FilePick 平台层（内部才调 file_selector 的 openFiles），
     // 页面只认这个入口：绕开它自己拉插件、或入口被删掉，都该让本断言失败。
     expect(pageSource, contains('FilePick.openMultipleFiles()'));
     expect(pageSource, isNot(contains('_FileNavBadge')));
-    expect(pageSource, contains('_BreadcrumbActionStrip('));
+    expect(pageSource, contains('_MobileFolderHeader('));
     expect(pageSource, contains('controller.goToBreadcrumb'));
     expect(pageSource, contains('state.viewMode.name'));
-    expect(pageSource, contains('state.viewMode == FileBrowserViewMode.list'));
+    expect(pageSource, contains('FileTableView('));
+    expect(pageSource, contains('FileList('));
     expect(pageSource, isNot(contains('Widget _buildFileList(')));
     expect(dropSource, contains('expandDroppedItems('));
     expect(dropSource, contains('BrowserFileDropTarget('));
@@ -138,50 +138,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   });
 
-  testWidgets('网格卡片单击检视不误触多选，双击打开', (tester) async {
-    FileNode? opened;
-    String? selectedId;
-    final inspected = <String>[];
-    await tester.pumpWidget(
-      _filesApp(
-        SizedBox(
-          width: 900,
-          height: 500,
-          child: FileGrid(
-            files: _files,
-            showingRecycleBin: false,
-            enabled: true,
-            actions: FileNodeActionCallbacks(
-              onRename: (_) {},
-              onDelete: (_) {},
-              onPurge: (_) {},
-              onRestore: (_) {},
-              onOpen: (file) => opened = file,
-              onPreview: (_) {},
-              onToggleSelection: (id) => selectedId = id,
-              onInspect: inspected.add,
-            ),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('Documents'));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(inspected, ['folder-1']);
-    expect(selectedId, isNull);
-
-    await tester.tap(find.text('Documents'), warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Documents'), warnIfMissed: false);
-    await tester.pumpAndSettle();
-    expect(opened?.id, 'folder-1');
-
-    await tester.longPress(find.text('Documents'));
-    expect(selectedId, 'folder-1');
-  });
-
-  testWidgets('文件列表和网格支持键盘打开文件夹', (tester) async {
+  testWidgets('文件列表支持键盘打开文件夹', (tester) async {
     FileNode? opened;
     await tester.pumpWidget(
       _filesApp(
@@ -202,32 +159,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(opened?.id, 'folder-1');
-
-    opened = null;
-    await tester.pumpWidget(
-      _filesApp(
-        SizedBox(
-          width: 500,
-          height: 300,
-          child: FileGrid(
-            files: [_files.first],
-            showingRecycleBin: false,
-            enabled: true,
-            actions: FileNodeActionCallbacks(
-              onRename: (_) {},
-              onDelete: (_) {},
-              onPurge: (_) {},
-              onRestore: (_) {},
-              onOpen: (file) => opened = file,
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
     expect(opened?.id, 'folder-1');
   });
 }

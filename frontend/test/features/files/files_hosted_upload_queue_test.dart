@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
@@ -15,6 +16,7 @@ import 'package:omninest/core/widgets/workstation_pagination_bar.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
+import 'package:omninest/features/files/domain/file_repository.dart';
 import 'package:omninest/features/files/presentation/pages/file_browser_page.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
@@ -62,6 +64,8 @@ FileUploadQueueItem _item(
   );
 }
 
+class _MockFileRepository extends Mock implements FileRepository {}
+
 class _QueueController extends FileBrowserController {
   _QueueController(this.items);
 
@@ -98,8 +102,9 @@ class _QueueController extends FileBrowserController {
 
 Future<_QueueController> _pumpToQueue(
   WidgetTester tester,
-  List<FileUploadQueueItem> items,
-) async {
+  List<FileUploadQueueItem> items, {
+  FileRepository? repository,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
   addTearDown(tester.view.resetPhysicalSize);
@@ -128,6 +133,8 @@ Future<_QueueController> _pumpToQueue(
         authSessionStoreProvider.overrideWithValue(MemoryAuthSessionStore()),
         userCapabilitiesProvider.overrideWithValue(_caps),
         fileBrowserControllerProvider.overrideWith(() => controller),
+        if (repository != null)
+          fileRepositoryProvider.overrideWithValue(repository),
       ],
       child: MaterialApp.router(
         localizationsDelegates: kOmniNestLocalizationsDelegates,
@@ -200,13 +207,26 @@ void main() {
   });
 
   testWidgets('队列页翻页动作请求下一页', (tester) async {
-    final controller = await _pumpToQueue(tester, [
-      _item('u1', 'spring-raw.mov', 68, 'UPLOADING'),
-    ]);
+    final repository = _MockFileRepository();
+    final first = _item('u1', 'spring-raw.mov', 68, 'UPLOADING');
+    final next = _item('u2', 'golden-hour.zip', 12, 'UPLOADING');
+    when(() => repository.listUploadQueuePage(page: 1, size: 20)).thenAnswer(
+      (_) async => FilesSubPage(
+        items: [first, next],
+        page: 1,
+        size: 20,
+        totalElements: 40,
+        totalPages: 3,
+      ),
+    );
+    await _pumpToQueue(tester, [first], repository: repository);
 
     await tester.tap(find.textContaining('加载更多'));
     await tester.pumpAndSettle(const Duration(milliseconds: 400));
-    expect(controller.requestedPage, 1);
+    verify(() => repository.listUploadQueuePage(page: 1, size: 20)).called(1);
+    expect(find.text('golden-hour.zip'), findsOneWidget);
+    expect(find.text('spring-raw.mov'), findsOneWidget);
+    expect(find.textContaining('加载更多'), findsOneWidget);
   });
 
   testWidgets('队列为空时给出空态而不是空表格', (tester) async {

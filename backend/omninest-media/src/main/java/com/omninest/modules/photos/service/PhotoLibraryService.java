@@ -675,6 +675,60 @@ public class PhotoLibraryService {
         return new PageImpl<>(content, PageRequest.of(safePage, safeSize), total);
     }
 
+    @Transactional(readOnly = true)
+    public Page<PhotoItemDto> listLocationPage(
+            UUID ownerUserId,
+            String location,
+            int page,
+            int size,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
+        if (startDate == null && endDate == null) {
+            return listLocationPage(ownerUserId, location, page, size);
+        }
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "照片开始日期不能晚于结束日期");
+        }
+        String normalizedLocation = location == null || location.isBlank()
+                ? "未知位置"
+                : location.trim();
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 200));
+        ZoneId zoneId = systemInstanceConfigService.timeZone();
+        Instant fromInclusive = startDate == null ? null : startDate.atStartOfDay(zoneId).toInstant();
+        Instant toExclusive = endDate == null ? null : endDate.plusDays(1).atStartOfDay(zoneId).toInstant();
+        long total = photoItemRepository.countByLocation(
+                ownerUserId, normalizedLocation, fromInclusive, toExclusive);
+        if (total == 0) {
+            return new PageImpl<>(List.of(), PageRequest.of(safePage, safeSize), 0);
+        }
+        List<UUID> ids = photoItemRepository.findIdsByLocation(
+                ownerUserId,
+                normalizedLocation,
+                safeSize,
+                (long) safePage * safeSize,
+                fromInclusive,
+                toExclusive
+        );
+        if (ids.isEmpty()) {
+            return new PageImpl<>(List.of(), PageRequest.of(safePage, safeSize), total);
+        }
+        Set<UUID> favoriteIds = Set.copyOf(
+                favoriteRepository.findPhotoIdsByOwnerUserIdAndPhotoIdIn(ownerUserId, ids));
+        Map<UUID, PhotoItem> itemsById = photoItemRepository
+                .findActiveByOwnerUserIdAndIdIn(ownerUserId, ids)
+                .stream()
+                .collect(Collectors.toMap(PhotoItem::getId, item -> item));
+        List<PhotoItem> orderedItems = ids.stream()
+                .map(itemsById::get)
+                .filter(Objects::nonNull)
+                .toList();
+        List<PhotoItemDto> content = photoDtoAssembler.mapPhotoItemDtos(
+                ownerUserId, orderedItems, favoriteIds);
+        return new PageImpl<>(content, PageRequest.of(safePage, safeSize), total);
+    }
+
     /**
      * 分页查询可加入相册的候选照片，排除已在该相册内的照片。
      *
@@ -840,6 +894,42 @@ public class PhotoLibraryService {
                 safeSize
         );
         long totalGroups = photoItemRepository.countPhotoGroups(ownerUserId, groupBy.name(), zoneId);
+        List<PhotoGroupDto> groups = mapPhotoGroups(ownerUserId, rows);
+        return new PageImpl<>(groups, PageRequest.of(safePage, safeSize), totalGroups);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PhotoGroupDto> groupByPage(
+            UUID ownerUserId,
+            GroupBy groupBy,
+            int page,
+            int size,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
+        if (startDate == null && endDate == null) {
+            return groupByPage(ownerUserId, groupBy, page, size);
+        }
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "照片开始日期不能晚于结束日期");
+        }
+        int safePage = Math.max(0, page);
+        int safeSize = boundedPageSize(size);
+        ZoneId zone = systemInstanceConfigService.timeZone();
+        String zoneId = zone.getId();
+        Instant fromInclusive = startDate == null ? null : startDate.atStartOfDay(zone).toInstant();
+        Instant toExclusive = endDate == null ? null : endDate.plusDays(1).atStartOfDay(zone).toInstant();
+        List<PhotoGroupPreviewProjection> rows = photoItemRepository.findGroupPreviewPage(
+                ownerUserId,
+                groupBy.name(),
+                zoneId,
+                Math.multiplyFull(safePage, safeSize),
+                safeSize,
+                fromInclusive,
+                toExclusive
+        );
+        long totalGroups = photoItemRepository.countPhotoGroups(
+                ownerUserId, groupBy.name(), zoneId, fromInclusive, toExclusive);
         List<PhotoGroupDto> groups = mapPhotoGroups(ownerUserId, rows);
         return new PageImpl<>(groups, PageRequest.of(safePage, safeSize), totalGroups);
     }
@@ -1017,12 +1107,7 @@ public class PhotoLibraryService {
     }
 
     private String resolveSourceUrl(UUID ownerUserId, UUID fileNodeId) {
-        try {
-            return fileQueryService.createDownloadUrlAs(ownerUserId, fileNodeId).downloadUrl();
-        } catch (Exception ex) {
-            log.warn("解析照片原图 URL 失败: fileNodeId={}", fileNodeId, ex);
-            return null;
-        }
+        return fileQueryService.createDownloadUrlAs(ownerUserId, fileNodeId).downloadUrl();
     }
 
 

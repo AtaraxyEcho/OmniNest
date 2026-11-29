@@ -92,7 +92,24 @@ class PhotoDetailPage extends ConsumerWidget {
                   : context.photosColors.surface,
           body:
               photo != null
-                  ? _PhotoDetailBody(photo: photo)
+                  ? Column(
+                    children: [
+                      if (photoAsync.hasError)
+                        MaterialBanner(
+                          content: Text(errorReason(photoAsync.error!, l10n)),
+                          actions: [
+                            TextButton(
+                              onPressed:
+                                  () => ref.invalidate(
+                                    photoDetailProvider(photoId),
+                                  ),
+                              child: Text(l10n.coreRetry),
+                            ),
+                          ],
+                        ),
+                      Expanded(child: _PhotoDetailBody(photo: photo)),
+                    ],
+                  )
                   : photoAsync.when(
                     data: (resolved) => _PhotoDetailBody(photo: resolved),
                     error:

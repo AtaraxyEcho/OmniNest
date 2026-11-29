@@ -46,11 +46,14 @@ class PhotoCenterState {
     this.photoRefreshVersion = 0,
     this.favoriteRefreshVersion = 0,
     this.photoPageError,
+    this.photoPageErrorPage,
     this.favoritePageError,
+    this.favoritePageErrorPage,
     this.timelinePage = 0,
     this.timelineTotalElements = 0,
     this.isLoadingMoreTimeline = false,
     this.timelinePageError,
+    this.timelinePageErrorPage,
     this.groupPage = 0,
     this.groupTotalElements = 0,
     this.isLoadingGroups = false,
@@ -103,11 +106,14 @@ class PhotoCenterState {
   final int photoRefreshVersion;
   final int favoriteRefreshVersion;
   final String? photoPageError;
+  final int? photoPageErrorPage;
   final String? favoritePageError;
+  final int? favoritePageErrorPage;
   final int timelinePage;
   final int timelineTotalElements;
   final bool isLoadingMoreTimeline;
   final String? timelinePageError;
+  final int? timelinePageErrorPage;
   final int groupPage;
   final int groupTotalElements;
   final bool isLoadingGroups;
@@ -188,11 +194,14 @@ class PhotoCenterState {
     int? photoRefreshVersion,
     int? favoriteRefreshVersion,
     String? photoPageError,
+    int? photoPageErrorPage,
     String? favoritePageError,
+    int? favoritePageErrorPage,
     int? timelinePage,
     int? timelineTotalElements,
     bool? isLoadingMoreTimeline,
     String? timelinePageError,
+    int? timelinePageErrorPage,
     int? groupPage,
     int? groupTotalElements,
     bool? isLoadingGroups,
@@ -249,10 +258,18 @@ class PhotoCenterState {
           favoriteRefreshVersion ?? this.favoriteRefreshVersion,
       photoPageError:
           clearPhotoPageError ? null : (photoPageError ?? this.photoPageError),
+      photoPageErrorPage:
+          clearPhotoPageError
+              ? null
+              : (photoPageErrorPage ?? this.photoPageErrorPage),
       favoritePageError:
           clearFavoritePageError
               ? null
               : (favoritePageError ?? this.favoritePageError),
+      favoritePageErrorPage:
+          clearFavoritePageError
+              ? null
+              : (favoritePageErrorPage ?? this.favoritePageErrorPage),
       timelinePage: timelinePage ?? this.timelinePage,
       timelineTotalElements:
           timelineTotalElements ?? this.timelineTotalElements,
@@ -262,6 +279,10 @@ class PhotoCenterState {
           clearTimelinePageError
               ? null
               : (timelinePageError ?? this.timelinePageError),
+      timelinePageErrorPage:
+          clearTimelinePageError
+              ? null
+              : (timelinePageErrorPage ?? this.timelinePageErrorPage),
       groupPage: groupPage ?? this.groupPage,
       groupTotalElements: groupTotalElements ?? this.groupTotalElements,
       isLoadingGroups: isLoadingGroups ?? this.isLoadingGroups,

@@ -23,17 +23,8 @@ const _baseline = <String, int>{
   'lib/app/router.dart': 1,
   'lib/features/video/presentation/pages/movie_player_page.dart': 1,
   'lib/features/reader/presentation/pages/comic_reader_page.dart': 1,
-  'lib/features/reader/presentation/pages/reader_metadata_edit_page.dart': 1,
   'lib/features/reader/presentation/widgets/reader_view_page_controls_mixin.dart':
       1,
-  // 桌面门户的视觉外壳：不托管在移动壳层里，退出路径不是系统返回。
-  'lib/features/portal/presentation/widgets/portal_desktop_visual_shells.dart':
-      1,
-  // 以下三个文件当前没有任何 import（存量旧门户卡片与被 mobile_search_page
-  // 取代的结果卡），保留计数只为锁住"别把它们重新接回移动端"。
-  'lib/features/portal/presentation/widgets/continue_watching_widget.dart': 1,
-  'lib/features/portal/presentation/widgets/recent_photos_widget.dart': 1,
-  'lib/features/video/presentation/widgets/movie_continue.dart': 1,
 };
 
 /// canPop 兜底所在文件：go 必须继续待在上一个判断为假的分支里。
@@ -41,7 +32,6 @@ const _guardedFallbacks = <String>[
   'lib/app/router.dart',
   'lib/features/video/presentation/pages/movie_player_page.dart',
   'lib/features/reader/presentation/pages/comic_reader_page.dart',
-  'lib/features/reader/presentation/pages/reader_metadata_edit_page.dart',
   'lib/features/reader/presentation/widgets/reader_view_page_controls_mixin.dart',
 ];
 

@@ -49,7 +49,7 @@ Future<void> _pumpPage(WidgetTester tester, ReaderItemDetail detail) async {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('zh'),
         theme: OmniNestTheme.dark(),
-        home: const ReaderMetadataEditPage(itemId: 'item-1'),
+        home: const Scaffold(body: ReaderMetadataEditPage(itemId: 'item-1')),
       ),
     ),
   );
@@ -89,7 +89,11 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextFormField, '作者'), '');
     // 切换连载状态触发 setState：以前 build 里无条件回填会把旧作者名顶回来。
-    await tester.tap(find.byType(AppDropdown<String>));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is AppDropdown<String> && widget.label == '连载状态',
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('已完结'));
     await tester.pumpAndSettle();

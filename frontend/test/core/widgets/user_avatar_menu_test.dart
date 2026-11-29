@@ -87,7 +87,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final chipInkWell = find.ancestor(
-      of: find.byIcon(Icons.dark_mode_outlined),
+      of: find.text('浅色模式'),
       matching: find.byType(InkWell),
     );
     expect(chipInkWell, findsOneWidget);
@@ -126,7 +126,7 @@ void main() {
   });
 
   testWidgets('头像菜单主题仅在浅色与深色间切换且不回到跟随系统', (tester) async {
-    await tester.pumpWidget(host());
+    await tester.pumpWidget(host(themeMode: ThemeMode.system));
     await tester.pump();
 
     final container = ProviderScope.containerOf(

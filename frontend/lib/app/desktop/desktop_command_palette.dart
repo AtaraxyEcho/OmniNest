@@ -236,7 +236,11 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
               desktopPush(context, DesktopRoutes.filePreview(item.id));
               return;
             }
-            unawaited(ref.read(fileBrowserControllerProvider.notifier).openFolderFromShortcut(item));
+            unawaited(
+              ref
+                  .read(fileBrowserControllerProvider.notifier)
+                  .openFolderFromShortcut(item),
+            );
             desktopGo(context, DesktopRoutes.files);
           },
         ),

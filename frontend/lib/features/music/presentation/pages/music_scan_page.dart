@@ -30,84 +30,89 @@ class MusicScanPage extends ConsumerWidget {
 
     return MobilePageSurface(
       backdropOpacity: 0.92,
-      child: Column(
-        children: [
-          MobileModuleHeader(
-            title: l10n.musicDeckLocalManagement,
-            subtitle: l10n.musicLocalManagementSubtitle,
-            backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onBack: () => Navigator.of(context).maybePop(),
-            actions: [
-              MobileGlassIconButton(
-                tooltip: l10n.musicStartScan,
-                icon: Icons.radar_rounded,
-                // 轮询中重复点由控制器幂等处理，这里不做禁用态：
-                // 壳层玻璃圆钮的 onPressed 非空，禁用要换整套控件。
-                onPressed: () => unawaited(_confirmStartScan(context, ref)),
-              ),
-              MobileGlassIconButton(
-                tooltip: l10n.musicScrapeLibrary,
-                icon: Icons.travel_explore_rounded,
-                onPressed: () => unawaited(_confirmScrapeLibrary(context, ref)),
-              ),
-            ],
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
-              children: [
-                if (activeScan == null)
-                  EnvEmptyState(
-                    icon: OmniIcons.music,
-                    title: l10n.musicScanIdleHint,
-                  )
-                else ...[
-                  MobileTransferRow(
-                    icon: OmniIcons.queue,
-                    title: activeScan.status,
-                    detail: l10n.musicScanScannedFiles(activeScan.scannedFiles),
-                    progress:
-                        activeScan.progress > 0
-                            ? activeScan.progress / 100
-                            : null,
-                    statusLabel: '${activeScan.progress}%',
-                    tone:
-                        scanJob.polling
-                            ? MobileStatusTone.warning
-                            : MobileStatusTone.calm,
-                  ),
-                  if (activeScan.message != null &&
-                      activeScan.message!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        activeScan.message!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 9, // ignore: font_size_whitelist
-                          height: 1.4,
-                          color: context.env.inkMuted,
-                        ),
-                      ),
-                    ),
-                  if (scanJob.timedOut)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        l10n.musicScanPollTimeout,
-                        style: TextStyle(
-                          fontSize: 9, // ignore: font_size_whitelist
-                          height: 1.4,
-                          color: context.env.inkMuted,
-                        ),
-                      ),
-                    ),
-                ],
+      child: MobileConstrainedContent(
+        child: Column(
+          children: [
+            MobileModuleHeader(
+              title: l10n.musicDeckLocalManagement,
+              subtitle: l10n.musicLocalManagementSubtitle,
+              backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onBack: () => Navigator.of(context).maybePop(),
+              actions: [
+                MobileGlassIconButton(
+                  tooltip: l10n.musicStartScan,
+                  icon: Icons.radar_rounded,
+                  // 轮询中重复点由控制器幂等处理，这里不做禁用态：
+                  // 壳层玻璃圆钮的 onPressed 非空，禁用要换整套控件。
+                  onPressed: () => unawaited(_confirmStartScan(context, ref)),
+                ),
+                MobileGlassIconButton(
+                  tooltip: l10n.musicScrapeLibrary,
+                  icon: Icons.travel_explore_rounded,
+                  onPressed:
+                      () => unawaited(_confirmScrapeLibrary(context, ref)),
+                ),
               ],
             ),
-          ),
-        ],
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
+                children: [
+                  if (activeScan == null)
+                    EnvEmptyState(
+                      icon: OmniIcons.music,
+                      title: l10n.musicScanIdleHint,
+                    )
+                  else ...[
+                    MobileTransferRow(
+                      icon: OmniIcons.queue,
+                      title: activeScan.status,
+                      detail: l10n.musicScanScannedFiles(
+                        activeScan.scannedFiles,
+                      ),
+                      progress:
+                          activeScan.progress > 0
+                              ? activeScan.progress / 100
+                              : null,
+                      statusLabel: '${activeScan.progress}%',
+                      tone:
+                          scanJob.polling
+                              ? MobileStatusTone.warning
+                              : MobileStatusTone.calm,
+                    ),
+                    if (activeScan.message != null &&
+                        activeScan.message!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          activeScan.message!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9, // ignore: font_size_whitelist
+                            height: 1.4,
+                            color: context.env.inkMuted,
+                          ),
+                        ),
+                      ),
+                    if (scanJob.timedOut)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          l10n.musicScanPollTimeout,
+                          style: TextStyle(
+                            fontSize: 9, // ignore: font_size_whitelist
+                            height: 1.4,
+                            color: context.env.inkMuted,
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

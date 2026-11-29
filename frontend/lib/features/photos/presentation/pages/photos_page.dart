@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:omninest/app/desktop/widgets/desktop_section_bar.dart';
-import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_view_meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,29 +22,28 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
+import 'package:omninest/features/files/media_import_ui.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_album.dart';
 import 'package:omninest/features/photos/domain/photo_timeline.dart';
 import 'package:omninest/features/photos/presentation/widgets/batch_progress_dialog.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_albums_view.dart';
-import 'package:omninest/features/photos/presentation/widgets/frame_bottom_nav.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_locations_view.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_masonry_grid.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
-import 'package:omninest/features/photos/presentation/widgets/frame_sidebar.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_tags_view.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_dialogs.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_trash_view.dart';
-import 'package:omninest/features/photos/presentation/widgets/frame_top_bar.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_hosted_chrome.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_common_widgets.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_timeline_view.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 
 part 'photos_page_batch_actions.dart';
 part 'photos_page_view_content.dart';
 
-/// 照片中心主页：Frame 风格导航壳（侧栏/顶栏/底部导航）+ 六视图内容。
+/// 照片中心托管主页：移动壳层提供导航，页面只保留模块头、视图页签与内容。
 class PhotosPage extends ConsumerStatefulWidget {
   const PhotosPage({super.key});
 
@@ -88,7 +85,6 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
     _leavePhotos(context);
   }
 
-  final TextEditingController _searchController = TextEditingController();
   bool _hostedViewResetApplied = false;
   VoidCallback? _routeListener;
   GoRouter? _router;
@@ -103,9 +99,6 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
       return;
     }
     _hostedViewResetApplied = true;
-    if (!MobileShellScope.isHosted(context)) {
-      return;
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
@@ -152,174 +145,31 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
     if (_routeListener != null && _router != null) {
       _router!.routeInformationProvider.removeListener(_routeListener!);
     }
-    _searchController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final hosted = MobileShellScope.isHosted(context);
-    final desktopHosted = DesktopShellScope.isHosted(context);
     final stateAsync = ref.watch(photoCenterControllerProvider);
-    // Derive breakpoint booleans from width; the tree only switches form
-    // across breakpoints, while content responds to constraints itself.
-    final width = MediaQuery.sizeOf(context).width;
-    final isWide = !hosted && !ResponsiveBreakpoints.isCompact(width);
-    final sidebarCollapsed = width < 1024;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        final photoState =
-            ref.read(photoCenterControllerProvider).asData?.value;
-        final controller = ref.read(photoCenterControllerProvider.notifier);
-        if (photoState == null) {
-          _leavePhotos(context);
-          return;
-        }
-        // 托管模块页是根级叠加层：系统返回直接 pop 回来源空间。
-        if (MobileShellScope.isHosted(context)) {
+        if (!didPop) {
           _handleHostedBack(context);
-          return;
         }
-        // 返回优先级：退出多选 → 回图库视图 → 清空搜索 → 离开照片模块。
-        if (photoState.isSelectionMode) {
-          controller.toggleSelectionMode();
-          return;
-        }
-        if (photoState.frameView != FrameView.grid) {
-          controller.setFrameView(FrameView.grid);
-          return;
-        }
-        if (photoState.searchQuery.isNotEmpty) {
-          controller.setSearchQuery('');
-          return;
-        }
-        _leavePhotos(context);
       },
       child: Scaffold(
-        backgroundColor:
-            (hosted || desktopHosted)
-                ? Colors.transparent
-                : context.frameColors.bg,
+        backgroundColor: Colors.transparent,
         body: ColoredBox(
-          color:
-              (hosted || desktopHosted)
-                  ? Colors.transparent
-                  : context.frameColors.bg,
-          child:
-              isWide
-                  ? _buildWideLayout(
-                    stateAsync,
-                    sidebarCollapsed: sidebarCollapsed,
-                  )
-                  : _buildNarrowLayout(stateAsync, hosted: hosted),
+          color: Colors.transparent,
+          child: _buildHostedLayout(stateAsync),
         ),
       ),
     );
   }
 
-  /// 桌面宽屏布局：Frame 侧栏 + 顶栏 + 视图内容，宽 1024 以下侧栏折叠。
-  Widget _buildWideLayout(
-    AsyncValue<PhotoCenterState> stateAsync, {
-    required bool sidebarCollapsed,
-  }) {
-    return stateAsync.when(
-      data: (data) {
-        final notifier = ref.read(photoCenterControllerProvider.notifier);
-        return Column(
-          children: [
-            // 顶栏贯穿侧边栏，通知/头像/返回入口与其他模块保持同一位置。
-            FrameTopBar(
-              view: data.frameView,
-              searchController: _searchController,
-              onSearchChanged: notifier.setSearchQuery,
-              showTitle: true,
-              showBack: true,
-            ),
-            Expanded(
-              child: Row(
-                children: [
-                  if (!DesktopShellScope.isHosted(context))
-                    FrameSidebar(
-                      activeView: data.frameView,
-                      onSelectView: notifier.setFrameView,
-                      photoCount: data.visiblePhotoTotalElements,
-                      albumCount: data.dashboard.totalAlbums,
-                      trashCount: data.dashboard.trashCount,
-                      collapsed: sidebarCollapsed,
-                    ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        // 桌面统一壳：视图分区从侧栏收进页内分段条。
-                        if (DesktopShellScope.isHosted(context))
-                          DesktopSectionBar<FrameView>(
-                            options: FrameView.values,
-                            value: data.frameView,
-                            labelOf:
-                                (view) => frameViewLabel(
-                                  AppLocalizations.of(context),
-                                  view,
-                                ),
-                            onChanged: notifier.setFrameView,
-                          ),
-                        Expanded(
-                          child: _FrameViewContent(
-                            state: data,
-                            compact: false,
-                            onOpenPhoto:
-                                (photo) => context.push('/photos/${photo.id}'),
-                            onOpenAlbum:
-                                (album) =>
-                                    context.push('/photos/albums/${album.id}'),
-                            onDeleteAlbum:
-                                (album) => _confirmDeleteAlbum(context, album),
-                            onCreateAlbum:
-                                () => _showCreateAlbumDialog(context),
-                            onToggleFavorite:
-                                ref
-                                        .watch(userCapabilitiesProvider)
-                                        .canManageOwnActivity
-                                    ? (photo) =>
-                                        unawaited(_toggleFavorite(photo))
-                                    : null,
-                            onRestoreFromTrash:
-                                (photo) => unawaited(_restoreFromTrash(photo)),
-                            onDeleteForeverFromTrash:
-                                (photo) => unawaited(_purgeFromTrash(photo)),
-                            onEmptyTrash:
-                                () => unawaited(_purgeTrashWithFeedback()),
-                          ),
-                        ),
-                        if (data.isSelectionMode &&
-                            data.selectedPhotoIds.isNotEmpty)
-                          _buildAnimatedBatchBar(data),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-      error:
-          (error, stackTrace) => AppErrorView(
-            message: AppLocalizations.of(
-              context,
-            ).localizeUserFacing(describeUserFacingError(error)),
-            onRetry: () => ref.invalidate(photoCenterControllerProvider),
-          ),
-      loading: () => const AppLoading(),
-    );
-  }
-
-  /// 紧凑布局：非托管时含 Frame 顶栏，托管时由应用壳提供顶部导航。
-  Widget _buildNarrowLayout(
-    AsyncValue<PhotoCenterState> stateAsync, {
-    required bool hosted,
-  }) {
+  /// 托管布局：模块头、六段页签、可横滑视图内容与批量操作条。
+  Widget _buildHostedLayout(AsyncValue<PhotoCenterState> stateAsync) {
     return stateAsync.when(
       data: (data) {
         final notifier = ref.read(photoCenterControllerProvider.notifier);
@@ -340,90 +190,61 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
               (photo) => unawaited(_purgeFromTrash(photo)),
           onEmptyTrash: () => unawaited(_purgeTrashWithFeedback()),
         );
-        final bottomNav =
-            data.isSelectionMode
-                ? null
-                : FrameBottomNav(
+        return MobilePageSurface(
+          exposeBackdrop: true,
+          backdropOpacity: 0.92,
+          child: Column(
+            children: [
+              MobileModuleHeader(
+                title: l10n.modulePhotosTitle,
+                // 副标题读服务端总数：只列首屏 50 张时用已加载长度计数，
+                // 超过首屏就永远停在 50。
+                subtitle: l10n.photosModuleSubtitle(
+                  data.photoTotalElements,
+                  data.dashboard.totalAlbums,
+                ),
+                // 头部返回钮 = 直接离开模块回媒体库；逐级回退（多选→
+                // 图库→清搜索）只留给系统返回，见 PopScope 分支。
+                onBack: () => _leavePhotos(context),
+                actions: [
+                  if (!data.isSelectionMode) const _PhotosImportAction(),
+                  MobileGlassIconButton(
+                    tooltip: l10n.photosSearchHint,
+                    icon: Icons.search_rounded,
+                    // 搜索统一进全局覆盖层并预选相册档：相册档走服务端
+                    // 关键词，覆盖面比页内条更广。
+                    onPressed:
+                        () => unawaited(context.push('/search?scope=photo')),
+                  ),
+                ],
+              ),
+              if (!data.isSelectionMode)
+                _PhotosViewTabBar(
                   activeView: data.frameView,
                   onSelectView: notifier.setFrameView,
-                  useSafeArea: !hosted,
-                );
-        if (hosted) {
-          // 托管模块页（样例 module-overlay）：深玻璃表面 + 玻璃横幅 +
-          // 页内搜索条（横幅搜索钮展开）+ 视图页签行与内容、批量条。
-          return MobilePageSurface(
-            exposeBackdrop: true,
-            backdropOpacity: 0.92,
-            child: Column(
-              children: [
-                MobileModuleHeader(
-                  title: l10n.modulePhotosTitle,
-                  // 副标题读服务端总数：只列首屏 50 张时用已加载长度计数，
-                  // 超过首屏就永远停在 50。
-                  subtitle: l10n.photosModuleSubtitle(
-                    data.photoTotalElements,
-                    data.dashboard.totalAlbums,
-                  ),
-                  // 头部返回钮 = 直接离开模块回媒体库；逐级回退（多选→
-                  // 图库→清搜索）只留给系统返回，见 PopScope 分支。
-                  onBack: () => _leavePhotos(context),
-                  actions: [
-                    if (!data.isSelectionMode) const FrameImportAction(),
-                    MobileGlassIconButton(
-                      tooltip: l10n.photosSearchHint,
-                      icon: Icons.search_rounded,
-                      // 搜索统一进全局覆盖层并预选相册档：相册档走服务端
-                      // 关键词，覆盖面比页内条更广。
-                      onPressed:
-                          () => unawaited(context.push('/search?scope=photo')),
-                    ),
-                  ],
                 ),
-                if (!data.isSelectionMode)
-                  _PhotosViewTabBar(
-                    activeView: data.frameView,
-                    onSelectView: notifier.setFrameView,
-                  ),
-                Expanded(
-                  // Tags 只保留在桌面/非托管：视图不在托管六段次序里时没有邻位
-                  // 内容可画，分页会把它画成首段，所以这种视图不横滑——与旧检测器
-                  // adjacentSection 返回 null 的口径一致。
-                  child:
-                      _PhotosViewTabBar.hostedViews.contains(data.frameView)
-                          ? MobileSegmentPager<FrameView>(
-                            sections: _PhotosViewTabBar.hostedViews,
-                            current: data.frameView,
-                            // 选择模式下页签行已隐藏，多选进行中一次误划就悄悄换掉
-                            // 视图，用户无从察觉换到了哪。关掉横滑只换分页物理：
-                            // 页内纵向滚动与滚动位置都不受影响，退出后跟手立刻回来。
-                            interactionEnabled: !data.isSelectionMode,
-                            onChanged: notifier.setFrameView,
-                            pageBuilder: (context, view) => contentFor(view),
-                          )
-                          : contentFor(data.frameView),
-                ),
-                if (data.isSelectionMode && data.selectedPhotoIds.isNotEmpty)
-                  _buildAnimatedBatchBar(data),
-              ],
-            ),
-          );
-        }
-        return Column(
-          children: [
-            FrameTopBar(
-              view: data.frameView,
-              searchController: _searchController,
-              onSearchChanged: notifier.setSearchQuery,
-              showTitle: false,
-              searchExpanded: true,
-              showBack: true,
-              showImport: !data.isSelectionMode,
-            ),
-            Expanded(child: contentFor(data.frameView)),
-            if (bottomNav != null) bottomNav,
-            if (data.isSelectionMode && data.selectedPhotoIds.isNotEmpty)
-              _buildAnimatedBatchBar(data),
-          ],
+              Expanded(
+                // Tags 只保留在桌面/非托管：视图不在托管六段次序里时没有邻位
+                // 内容可画，分页会把它画成首段，所以这种视图不横滑——与旧检测器
+                // adjacentSection 返回 null 的口径一致。
+                child:
+                    _PhotosViewTabBar.hostedViews.contains(data.frameView)
+                        ? MobileSegmentPager<FrameView>(
+                          sections: _PhotosViewTabBar.hostedViews,
+                          current: data.frameView,
+                          // 选择模式下页签行已隐藏，多选进行中一次误划就悄悄换掉
+                          // 视图，用户无从察觉换到了哪。关掉横滑只换分页物理：
+                          // 页内纵向滚动与滚动位置都不受影响，退出后跟手立刻回来。
+                          interactionEnabled: !data.isSelectionMode,
+                          onChanged: notifier.setFrameView,
+                          pageBuilder: (context, view) => contentFor(view),
+                        )
+                        : contentFor(data.frameView),
+              ),
+              if (data.isSelectionMode && data.selectedPhotoIds.isNotEmpty)
+                _buildAnimatedBatchBar(data),
+            ],
+          ),
         );
       },
       error:
@@ -433,12 +254,7 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
             ).localizeUserFacing(describeUserFacingError(error)),
             onRetry: () => ref.invalidate(photoCenterControllerProvider),
           ),
-      loading:
-          () =>
-              hosted
-                  // 整页首屏只留一处动画指示：此前是两块占位各塞一个转圈。
-                  ? const AppLoading()
-                  : const AppLoading(),
+      loading: () => const AppLoading(),
     );
   }
 
@@ -628,7 +444,67 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
   }
 }
 
-/// 托管态视图页签行：五个主视图 + 收藏/回收站入口 + 导入。
+/// 托管照片页导入入口：紧凑触控使用 44px 命中区，宽屏保持图标按钮。
+class _PhotosImportAction extends ConsumerWidget {
+  const _PhotosImportAction();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final compact = ResponsiveBreakpoints.isCompact(
+      MediaQuery.sizeOf(context).width,
+    );
+    return SizedBox(
+      width: compact ? 44 : 36,
+      height: compact ? 44 : 36,
+      child: MediaImportButton(
+        subsystemDirectory: 'Photos',
+        enableCamera: true,
+        acceptedExtensions: const <String>[
+          'jpg',
+          'jpeg',
+          'png',
+          'gif',
+          'heic',
+          'heif',
+          'bmp',
+          'tif',
+          'tiff',
+        ],
+        unsupportedExtensions: const <String>[],
+        onImportComplete: () {},
+        onImportCompleteWithResult: (result) async {
+          if (!context.mounted) return null;
+          final controller = ref.read(photoCenterControllerProvider.notifier);
+          final visible = await controller.refreshAfterImport(
+            expectedFileIds: result.imported.map((file) => file.fileNodeId),
+            taskIds:
+                result.imported
+                    .map((file) => file.mediaAutoImportTaskId)
+                    .whereType<String>(),
+          );
+          if (!context.mounted) return null;
+          final failure = controller.lastImportNotice;
+          if (!visible && failure != null) {
+            showOmniFeedback(
+              context,
+              photoImportNoticeText(AppLocalizations.of(context), failure),
+            );
+            return MediaImportCompletionState.failed;
+          }
+          return visible
+              ? MediaImportCompletionState.completed
+              : MediaImportCompletionState.processing;
+        },
+        allowSharedSpace: false,
+        reuseExistingFiles: true,
+        style: ImportButtonStyle.iconButton,
+        color: context.frameColors.muted,
+      ),
+    );
+  }
+}
+
+/// 托管态视图页签行：图库、影集、收藏、时间线、地点与回收站。
 class _PhotosViewTabBar extends StatelessWidget {
   const _PhotosViewTabBar({
     required this.activeView,
@@ -638,18 +514,8 @@ class _PhotosViewTabBar extends StatelessWidget {
   final FrameView activeView;
   final ValueChanged<FrameView> onSelectView;
 
-  static const List<FrameView> _views = [
-    FrameView.grid,
-    FrameView.timeline,
-    FrameView.locations,
-    FrameView.tags,
-    FrameView.albums,
-    FrameView.favorites,
-    FrameView.trash,
-  ];
-
   /// 托管移动页签对齐样例六段（Library/Albums/Favorites/Timeline/Places/
-  /// Trash）；Tags 仅桌面/非托管保留。
+  /// Trash）；Tags 仅桌面保留。
   static const List<FrameView> hostedViews = [
     FrameView.grid,
     FrameView.albums,
@@ -662,68 +528,18 @@ class _PhotosViewTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final hosted = MobileShellScope.isHosted(context);
-    final views = hosted ? hostedViews : _views;
-    // 托管模块页：样例玻璃胶囊分段（无导入钮，与影视/音乐页签行同距）；
-    // 非托管保持 Frame 页签行。
-    if (hosted) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-          child: MobileSegmentedControl<FrameView>(
-            values: views,
-            selected: views.contains(activeView) ? activeView : views.first,
-            labelBuilder: (view) => frameViewLabel(l10n, view),
-            onSelected: onSelectView,
-            // 样例六段在 390 宽放不下（实测 431dp 对 350dp 内容带），
-            // 这里按等分档让六段全部可见，而不是照样例横向滚动。
-            shrinkToFit: true,
-          ),
-        ),
-      );
-    }
-    final colors = context.frameColors;
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.navBg,
-        border: Border(bottom: BorderSide(color: colors.border)),
-      ),
-      child: SizedBox(
-        height: 44,
-        child: Row(
-          children: [
-            Expanded(
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                itemCount: views.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 2),
-                itemBuilder: (context, index) {
-                  final view = views[index];
-                  final selected = view == activeView;
-                  return TextButton(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      minimumSize: const Size(0, 44),
-                    ),
-                    onPressed: () => onSelectView(view),
-                    child: Text(
-                      frameViewLabel(l10n, view),
-                      style: TextStyle(
-                        fontSize: AppTypography.bodyMedium,
-                        color: selected ? colors.accent : colors.muted,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w400,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const FrameImportAction(),
-            const SizedBox(width: 8),
-          ],
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+        child: MobileSegmentedControl<FrameView>(
+          values: hostedViews,
+          selected:
+              hostedViews.contains(activeView) ? activeView : hostedViews.first,
+          labelBuilder: (view) => frameViewLabel(l10n, view),
+          onSelected: onSelectView,
+          // 样例六段在 390 宽放不下，按等分档让全部视图保持可见。
+          shrinkToFit: true,
         ),
       ),
     );

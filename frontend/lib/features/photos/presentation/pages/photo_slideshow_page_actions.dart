@@ -114,6 +114,22 @@ extension _PhotoSlideshowPageActions on _PhotoSlideshowPageState {
     }
   }
 
+  void _selectInterval(int seconds) {
+    if (!SlideshowBottomArea.intervals.contains(seconds) ||
+        seconds == _intervalSeconds) {
+      return;
+    }
+    _updateState(() {
+      _intervalSeconds = seconds;
+      _progressController.duration = Duration(seconds: seconds);
+      if (_isPlaying &&
+          _phase == SlideshowPhase.ready &&
+          _presentationVisible.isCompleted) {
+        _progressController.forward(from: 0);
+      }
+    });
+  }
+
   void _togglePlay() {
     _updateState(() {
       _isPlaying = !_isPlaying;

@@ -33,9 +33,6 @@ void main() {
         '波形点击扩散涟漪，对齐样例 .wave-rip',
     'lib/app/desktop/pages/desktop_now_playing_deck.dart 900':
         '播放头邻域亮度脉动，对齐样例 .wbeat',
-    // 环境光双缓冲交叉淡入（v15）：切侧边栏模块时保持旧帧稳定可见，
-    // 属场景转场而非交互反馈，与幻灯转场同档。
-    'lib/app/desktop/desktop_ambient.dart 720': '环境光场景帧 720ms 交叉淡入',
   };
 
   test('动画时长不得新增硬编码超预算值', () {

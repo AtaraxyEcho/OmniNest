@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+export 'package:omninest/app/appearance/domain/appearance_accent.dart';
+
 /// 桌面/Web 端设计稿色板。
 ///
 /// 逐值对应桌面样例 `src/desktop/desktop.css` 的 `.root[data-theme]` 令牌，
@@ -206,29 +208,5 @@ abstract final class DesktopPalette {
       hash = (hash * 31 + unit) & 0x7FFFFFFF;
     }
     return bookTones[hash % bookTones.length];
-  }
-}
-
-/// 桌面强调色档位。
-enum DesktopAccent {
-  sage('Sage', DesktopPalette.sageDark, DesktopPalette.sageLight),
-  mist('Mist', DesktopPalette.mistDark, DesktopPalette.mistLight),
-  copper('Copper', DesktopPalette.copperDark, DesktopPalette.copperLight),
-  iris('Iris', DesktopPalette.irisDark, DesktopPalette.irisLight);
-
-  const DesktopAccent(this.label, this.dark, this.light);
-
-  /// 档位名，用于设置页色板与持久化键。
-  final String label;
-  final Color dark;
-  final Color light;
-
-  Color resolve({required bool isDark}) => isDark ? dark : light;
-
-  static DesktopAccent fromName(String? name) {
-    return DesktopAccent.values.firstWhere(
-      (accent) => accent.name == name,
-      orElse: () => DesktopAccent.sage,
-    );
   }
 }

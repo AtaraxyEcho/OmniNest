@@ -1,12 +1,49 @@
 part of 'file_browser_page.dart';
 
-/// Inspector 常驻 dock 的自适应阈值：窗口窄于该值时隐藏 dock，
-/// 检视改走贴底抽屉，为表格保留完整宽度。
-abstract final class FilesInspectorAdaptive {
-  static const double dockMinWidth = 1440;
+enum _FileMoreSectionGroup {
+  files,
+  sharing,
+  transfer,
+  storage;
 
+  String labelOf(AppLocalizations l10n) {
+    return switch (this) {
+      _FileMoreSectionGroup.files => l10n.filesGroupFiles,
+      _FileMoreSectionGroup.sharing => l10n.filesGroupSharing,
+      _FileMoreSectionGroup.transfer => l10n.filesGroupTransfer,
+      _FileMoreSectionGroup.storage => l10n.filesGroupStorage,
+    };
+  }
+}
+
+const _fileMoreSectionGroups =
+    <_FileMoreSectionGroup, List<FileManagerSection>>{
+      _FileMoreSectionGroup.files: [
+        FileManagerSection.allFiles,
+        FileManagerSection.recent,
+        FileManagerSection.favorites,
+        FileManagerSection.recycleBin,
+      ],
+      // shareManagement 已并入 myShares（页内“我的/全部”作用域切换）。
+      _FileMoreSectionGroup.sharing: [
+        FileManagerSection.sharedWithMe,
+        FileManagerSection.myShares,
+      ],
+      _FileMoreSectionGroup.transfer: [FileManagerSection.uploadQueue],
+      _FileMoreSectionGroup.storage: [
+        FileManagerSection.externalStorage,
+        FileManagerSection.importTasks,
+      ],
+    };
+
+const _superAdminOnlySections = <FileManagerSection>{
+  FileManagerSection.externalStorage,
+  FileManagerSection.importTasks,
+};
+
+abstract final class FilesInspectorAdaptive {
   /// 仅文件列表分区提供检视：传输/分享/存储等子页没有可检视的
-  /// FileNode，常驻抽屉只会挤占空间。
+  /// FileNode，贴底抽屉只会挤占空间。
   static bool sectionHasFileList(FileManagerSection section) {
     return switch (section) {
       FileManagerSection.allFiles ||
@@ -125,85 +162,4 @@ extension FileBrowserFileCategoryMeta on FileBrowserFileCategory {
       FileBrowserFileCategory.other => Icons.category_outlined,
     };
   }
-}
-
-enum _FileSidebarGroup {
-  files,
-  sharing,
-  transfer,
-  storage;
-
-  String labelOf(AppLocalizations l10n) {
-    return switch (this) {
-      _FileSidebarGroup.files => l10n.filesGroupFiles,
-      _FileSidebarGroup.sharing => l10n.filesGroupSharing,
-      _FileSidebarGroup.transfer => l10n.filesGroupTransfer,
-      _FileSidebarGroup.storage => l10n.filesGroupStorage,
-    };
-  }
-}
-
-const Map<_FileSidebarGroup, List<FileManagerSection>> _fileSidebarGroups = {
-  _FileSidebarGroup.files: [
-    FileManagerSection.allFiles,
-    FileManagerSection.recent,
-    FileManagerSection.favorites,
-    FileManagerSection.recycleBin,
-  ],
-  // shareManagement 已并入 myShares（页内“我的/全部”作用域切换）。
-  _FileSidebarGroup.sharing: [
-    FileManagerSection.sharedWithMe,
-    FileManagerSection.myShares,
-  ],
-  _FileSidebarGroup.transfer: [FileManagerSection.uploadQueue],
-  _FileSidebarGroup.storage: [
-    FileManagerSection.externalStorage,
-    FileManagerSection.importTasks,
-  ],
-};
-
-/// 底部导航栏目标项
-enum _FileNavDestination {
-  files(Icons.folder_outlined, Icons.folder),
-  recent(Icons.history_rounded, Icons.history_rounded),
-  shared(Icons.group_outlined, Icons.group_outlined),
-  recycleBin(Icons.delete_outline_rounded, Icons.delete_outline_rounded);
-
-  const _FileNavDestination(this.icon, this.selectedIcon);
-
-  final IconData icon;
-  final IconData selectedIcon;
-
-  String labelOf(AppLocalizations l10n) {
-    return switch (this) {
-      _FileNavDestination.files => l10n.filesNavFiles,
-      _FileNavDestination.recent => l10n.filesNavRecent,
-      _FileNavDestination.shared => l10n.filesNavShared,
-      _FileNavDestination.recycleBin => l10n.filesNavRecycleBin,
-    };
-  }
-}
-
-/// 底部导航栏目标项对应的默认 section
-FileManagerSection _defaultSectionForDestination(_FileNavDestination dest) {
-  return switch (dest) {
-    _FileNavDestination.files => FileManagerSection.allFiles,
-    _FileNavDestination.recent => FileManagerSection.recent,
-    _FileNavDestination.shared => FileManagerSection.sharedWithMe,
-    _FileNavDestination.recycleBin => FileManagerSection.recycleBin,
-  };
-}
-
-/// 当前 section 对应的底部导航目标项
-_FileNavDestination? _destinationForSection(FileManagerSection section) {
-  return switch (section) {
-    FileManagerSection.allFiles ||
-    FileManagerSection.favorites => _FileNavDestination.files,
-    FileManagerSection.recent => _FileNavDestination.recent,
-    FileManagerSection.sharedWithMe ||
-    FileManagerSection.myShares ||
-    FileManagerSection.shareManagement => _FileNavDestination.shared,
-    FileManagerSection.recycleBin => _FileNavDestination.recycleBin,
-    _ => null,
-  };
 }

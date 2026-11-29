@@ -238,18 +238,16 @@ void main() {
     expect(selected, ['folder-1']);
   });
 
-  test('双视图批量栏源码互斥：网格一体化栏仅在 grid 分支渲染', () {
+  test('托管工作区保留表格与触屏列表，不再接旧网格', () {
     final source =
         File(
           'lib/features/files/presentation/pages/file_browser_page_workspace.dart',
         ).readAsStringSync();
-    expect(source, contains('if (state.viewMode == FileBrowserViewMode.grid)'));
-    expect(source, contains('_GridBatchToolbar(state: state)'));
-    expect(source, contains('_TableBatchBar(state: state)'));
-    final gridIndex = source.indexOf('_GridBatchToolbar(state: state)');
-    final tableIndex = source.indexOf('_TableBatchBar(state: state)');
-    expect(gridIndex, greaterThan(-1));
-    expect(tableIndex, greaterThan(-1));
+    expect(source, contains('FileTableView('));
+    expect(source, contains('FileList('));
+    expect(source, isNot(contains('FileGrid(')));
+    expect(source, isNot(contains('_GridBatchToolbar')));
+    expect(source, isNot(contains('_TableBatchBar')));
   });
 
   test('视图切换为 180ms 淡入微移且起点 0.35 opacity', () {

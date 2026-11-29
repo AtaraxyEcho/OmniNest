@@ -72,13 +72,13 @@ import 'package:omninest/features/reader/presentation/pages/reader_stats_page.da
 import 'package:omninest/features/reader/presentation/pages/reader_admin_page.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_item_detail_page.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_view_page.dart';
-import 'package:omninest/features/reader/presentation/pages/reader_metadata_edit_page.dart';
 import 'package:omninest/features/reader/presentation/pages/comic_reader_page.dart';
 import 'package:omninest/features/reader/presentation/pages/pdf_reader_page.dart';
 import 'package:omninest/features/reader/presentation/pages/comic_import_confirm_page.dart';
 import 'package:omninest/core/search/scoped_search_source.dart';
 import 'package:omninest/features/search/presentation/pages/mobile_search_page.dart';
 import 'package:omninest/features/setup/application/initial_setup_controller.dart';
+import 'package:omninest/features/tasks/presentation/pages/tasks_page.dart';
 import 'package:omninest/features/video/application/movie_center_state.dart';
 import 'package:omninest/features/video/presentation/pages/movie_center_page.dart';
 import 'package:omninest/features/video/presentation/pages/movie_detail_page.dart';
@@ -144,13 +144,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         // ProfileDesktopShell 导航进入原页面，保留桌面可达性。
         redirect: (context, state) => '/profile?section=notifications',
       ),
-      // 任务队列不再是普通用户可见概念（由管理端按归属人查阅处理），
       // 旧入口保留重定向：/notifications-tasks 是合并中心时期、/activity 是改名前。
       GoRoute(
         path: '/notifications-tasks',
         redirect: (context, state) => '/notifications',
       ),
-      GoRoute(path: '/tasks', redirect: (context, state) => '/notifications'),
       GoRoute(
         path: '/activity',
         redirect: (context, state) => '/notifications',
@@ -207,6 +205,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         routes: [
           // 通知中心：移动壳层启用时经 MobileHostedRoute 补挂
           // scope，页面分叉移动形态且页内弹窗走底部面板。极性随外观设置。
+          _animatedRoute(
+            '/tasks',
+            (state) => const MobileHostedRoute(child: MobileTasksPage()),
+          ),
           _animatedRoute(
             '/notifications',
             (state) => const MobileHostedRoute(child: NotificationPage()),
@@ -397,7 +399,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 initialEpisodeId: query['episode'],
               ),
               mobile: MobileHostedRoute(
-                child: SeriesDetailPage(seriesId: seriesId),
+                child: SeriesDetailPage(
+                  seriesId: seriesId,
+                  initialTab: query['tab'],
+                  initialSeasonNumber: int.tryParse(query['season'] ?? ''),
+                  initialEpisodeId: query['episode'],
+                ),
               ),
             );
           }),
@@ -433,11 +440,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           // 书本详情桌面端统一走 `_desktopRoutePage()`，移动端保留既有详情页。
           _desktopDetailRoute('/reader/items/:itemId', buildReaderItemRoute),
-          _desktopDetailRoute(
-            '/reader/items/:itemId/metadata',
-            (state) =>
-                ReaderMetadataEditPage(itemId: state.pathParameters['itemId']!),
-          ),
           _desktopDetailRoute('/reader/items/:itemId/import-status', (state) {
             final args = state.extra as ComicImportConfirmArgs?;
             final itemId = state.pathParameters['itemId']!;

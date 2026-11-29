@@ -14,10 +14,13 @@ import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/realtime_providers.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/admin_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/realtime/realtime_models.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
@@ -42,10 +45,12 @@ import 'package:omninest/features/admin/presentation/widgets/admin_status_dot.da
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
 part 'admin_shell_body.dart';
 part 'admin_shell_desktop.dart';
 part 'admin_shell_navigation.dart';
+part 'admin_shell_tablet.dart';
 
 /// 分区切换的平滑过渡时长；系统要求减少动态效果时由 `MotionToken.reduced` 归零。
 const Duration _sectionFadeDuration = MotionToken.pageSwitch;
@@ -76,6 +81,18 @@ class AdminShell extends ConsumerWidget {
           // 否则同一屏会出现两条顶栏与两条竖轨。
           if (DesktopShellScope.isHosted(context)) {
             return _DesktopAdminShell(
+              section: section,
+              onSectionChanged: onSectionChanged,
+              child: child,
+            );
+          }
+          final isTablet =
+              constraints.maxWidth >= ResponsiveBreakpoints.mobile &&
+              constraints.maxWidth < ResponsiveBreakpoints.workbenchRail;
+          // 根路由没有桌面壳作用域，平板不能直接继承固定轨或六格底栏：
+          // 独立触控轨保留全部分区，同时给内容留出连续工作区。
+          if (isTablet) {
+            return _TabletAdminShell(
               section: section,
               onSectionChanged: onSectionChanged,
               child: child,
@@ -478,7 +495,9 @@ class _AdminTopBar extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       builder:
           (context) => MobileSheetSemantics(
-            child: _MobileAdminSectionSheet(selected: section),
+            child: MobileEnvironmentScope(
+              child: _MobileAdminSectionSheet(selected: section),
+            ),
           ),
     );
   }
@@ -681,14 +700,14 @@ class _MobileAdminSectionSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final env = MobileEnvPalette.of(context);
     final permissions =
         ref.watch(authSessionProvider).value?.user?.permissions ??
         const <String>{};
     return Container(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        border: Border(top: BorderSide(color: scheme.outline)),
+        color: env.sheetSolid,
+        border: Border(top: BorderSide(color: env.line13)),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -708,13 +727,13 @@ class _MobileAdminSectionSheet extends ConsumerWidget {
                       _iconFor(item),
                       color:
                           item.group == selected.group
-                              ? scheme.onSurface
-                              : scheme.onSurfaceVariant,
+                              ? env.accentInk
+                              : env.inkMuted,
                     ),
                     title: Text(
                       _sectionGroupLabel(l10n, item.group),
                       style: TextStyle(
-                        color: scheme.onSurface,
+                        color: env.ink,
                         fontWeight:
                             item.group == selected.group
                                 ? FontWeight.w700
@@ -722,7 +741,7 @@ class _MobileAdminSectionSheet extends ConsumerWidget {
                       ),
                     ),
                     selected: item.group == selected.group,
-                    selectedTileColor: scheme.surfaceContainerHighest,
+                    selectedTileColor: env.surfaceTint,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(
                         AppControlTokens.controlRadius,

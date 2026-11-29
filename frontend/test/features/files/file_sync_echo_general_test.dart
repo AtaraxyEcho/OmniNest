@@ -1,52 +1,24 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/desktop/pages/desktop_files_page.dart';
 import 'package:omninest/app/realtime_providers.dart';
-import 'package:omninest/app/theme/app_theme.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/domain/file_repository.dart';
-import 'package:omninest/features/files/presentation/pages/file_browser_page.dart';
-import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
+
+import '../../app/desktop/desktop_test_harness.dart';
 
 /// 根治回归：自操作（建夹等）登记的回声在窗口内命中抑制；
-/// 他端变更（无本地登记）不命中，仍走全量刷新。
+/// 他端变更（无本地登记）不命中，仍走全量刷新。页面载体使用 DesktopFilesPage。
 class _MockRepo extends Mock implements FileRepository {}
 
 void main() {
   late ProviderContainer container;
   late _MockRepo repository;
-
-  Widget host() {
-    final router = GoRouter(
-      initialLocation: '/files',
-      routes: [
-        GoRoute(
-          path: '/files',
-          builder: (context, state) => const FileBrowserPage(),
-        ),
-        GoRoute(
-          path: '/portal',
-          builder: (context, state) => const SizedBox.shrink(),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    return UncontrolledProviderScope(
-      container: container,
-      child: MaterialApp.router(
-        routerConfig: router,
-        theme: OmniNestTheme.light(),
-        localizationsDelegates: kOmniNestLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-      ),
-    );
-  }
 
   Future<void> pumpDesktop(WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;
@@ -105,14 +77,24 @@ void main() {
     );
     container = ProviderContainer(
       overrides: [
+        ...desktopSeedOverrides(),
         fileRepositoryProvider.overrideWithValue(repository),
         realtimeCoordinatorProvider.overrideWith((ref) => null),
       ],
     );
-    addTearDown(() => container.dispose());
-    await tester.pumpWidget(host());
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: wrapDesktop(
+          const DesktopShellScope(hosted: false, child: DesktopFilesPage()),
+          viewport: const Size(1440, 900),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
     expect(tester.takeException(), isNull);
   }
 
@@ -146,7 +128,6 @@ void main() {
     await pumpDesktop(tester);
     final notifier = container.read(fileBrowserControllerProvider.notifier);
 
-    // 后台模式刷新期间：backgroundRefresh 应为 true（占位符被门控）。
     var observedBackground = false;
     final sub = container.listen(
       fileBrowserControllerProvider.select(

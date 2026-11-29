@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -258,6 +259,25 @@ class TaskQueryServiceTest {
         assertThat(summary.failedCount()).isEqualTo(1);
         assertThat(summary.priorityTask()).isNotNull();
         assertThat(summary.priorityTask().id()).isEqualTo(failedTask.getId());
+    }
+
+    @Test
+    @DisplayName("摘要进行中口径覆盖排队、运行与等待重试")
+    void summaryOwned_activeCountIncludesEveryUnfinishedStatus() {
+        when(taskRecordRepository.countByOwnerUserIdAndStatusIn(eq(OWNER_ID), any()))
+                .thenReturn(3L);
+
+        var summary = taskQueryService.summaryOwned(OWNER_ID);
+
+        ArgumentCaptor<List<String>> statuses = ArgumentCaptor.forClass(List.class);
+        verify(taskRecordRepository, times(2))
+                .countByOwnerUserIdAndStatusIn(eq(OWNER_ID), statuses.capture());
+        assertThat(statuses.getAllValues().getFirst()).containsExactlyInAnyOrder(
+                TaskStatus.QUEUED.getValue(),
+                TaskStatus.RUNNING.getValue(),
+                TaskStatus.RETRY_WAIT.getValue()
+        );
+        assertThat(summary.activeCount()).isEqualTo(3);
     }
 
     @Nested

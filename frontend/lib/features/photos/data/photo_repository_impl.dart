@@ -167,15 +167,34 @@ class PhotoRepositoryImpl implements PhotoRepository {
   Future<PhotoRelationGraph> getRelationGraph() => _api.getRelationGraph();
 
   @override
-  Future<PhotoGroupPage> getGroups(String by, {int page = 0, int size = 50}) =>
-      _api.getGroups(by, page: page, size: size);
+  Future<PhotoGroupPage> getGroups(
+    String by, {
+    int page = 0,
+    int size = 50,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) => _api.getGroups(
+    by,
+    page: page,
+    size: size,
+    startDate: startDate,
+    endDate: endDate,
+  );
 
   @override
   Future<PhotoPage> listByLocationPage(
     String location, {
     int page = 0,
     int size = 50,
-  }) => _api.listByLocationPage(location, page: page, size: size);
+    DateTime? startDate,
+    DateTime? endDate,
+  }) => _api.listByLocationPage(
+    location,
+    page: page,
+    size: size,
+    startDate: startDate,
+    endDate: endDate,
+  );
 
   @override
   Future<void> addTag(String photoId, String tag) => _api.addTag(photoId, tag);

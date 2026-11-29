@@ -125,3 +125,9 @@ final userCapabilitiesProvider = Provider<UserCapabilities>((ref) {
   final session = ref.watch(authSessionProvider).value;
   return UserCapabilities.fromUser(session?.user);
 });
+
+/// 漫画来源重试/删除等服务端写接口要求精确的 media:write 权限。
+final mediaWriteCapabilityProvider = Provider<bool>((ref) {
+  final permissions = ref.watch(authSessionProvider).value?.user?.permissions;
+  return permissions?.contains('media:write') ?? false;
+});

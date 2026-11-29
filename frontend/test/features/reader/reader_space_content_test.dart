@@ -58,6 +58,9 @@ void main() {
           insightMinutes: 144,
           insightBooksFinished: 3,
           insightStreakDays: 4,
+          dailyMinutes: [
+            ReaderDailyMinutes(date: DateTime(2026, 11, 29), minutes: 36),
+          ],
           onResume: (_) => resumed = true,
           onOpenItem: (_) {},
           onOpenBookshelf: () {},
@@ -77,6 +80,10 @@ void main() {
       find.text('3 books finished in total · 4-day streak'),
       findsOneWidget,
     );
+
+    // Activity：概览日分钟直接进入十四日柱图。
+    expect(find.text('READING ACTIVITY'), findsOneWidget);
+    expect(find.text('Last 14 days'), findsOneWidget);
 
     // 书轨：标题（纸封 + 标签行各一处）与作者。
     expect(find.text('Designing for Calm'), findsNWidgets(2));

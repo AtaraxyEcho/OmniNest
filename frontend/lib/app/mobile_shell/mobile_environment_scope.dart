@@ -1,18 +1,23 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 
-/// 环境极性的唯一判定：外观设置（浅色/深色）就是极性源。
+/// 环境极性与强调色的唯一判定：外观设置（浅色/深色 + accent）就是数据源。
 ///
 /// 壁纸不参与判定。设计基准只有一个全局极性开关，壁纸是被极性处理的一方：
 /// 暗态把照片压暗，浅态按档降不透明度并叠一层纸色洗色，两态照片都仍透在画面上。
 /// 让壁纸亮度覆盖这一档的后果是：只要设了壁纸，"浅色"就是空操作。
-MobileEnvPalette mobileEnvPaletteFor(ThemeData theme) {
-  return MobileEnvPalette.resolve(theme.brightness);
+MobileEnvPalette mobileEnvPaletteFor(
+  ThemeData theme, {
+  DesktopAccent accent = DesktopAccent.sage,
+}) {
+  return MobileEnvPalette.resolve(theme.brightness, accent: accent);
 }
 
-/// 给环境面子树注册当前极性对应的配色表。
+/// 给环境面子树注册当前极性与强调色对应的配色表。
 ///
-/// 极性只在这里决定；空间根节点各包一次，避免每面重复 copyWith。
+/// 极性与强调色只在这里决定；空间根节点各包一次，避免每面重复 copyWith。
 /// `ThemeData.copyWith(extensions:)` 是整体替换，因此必须带上既有扩展，
 /// 否则模块调色板会丢。
 ///
@@ -22,6 +27,7 @@ class MobileEnvironmentScope extends StatelessWidget {
   const MobileEnvironmentScope({
     required this.child,
     this.photographic = false,
+    this.accent,
     super.key,
   });
 
@@ -29,15 +35,39 @@ class MobileEnvironmentScope extends StatelessWidget {
   /// 媒体库/阅读/文件都换成纸面画布；暗态两档同表，此参数只在浅态生效。
   final bool photographic;
 
+  /// 可选显式强调色；未指定时自动跟随 [desktopAppearanceProvider]。
+  final DesktopAccent? accent;
+
   final Widget child;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _wrap(BuildContext context, DesktopAccent resolvedAccent) {
     final base = Theme.of(context);
     final palette = MobileEnvPalette.resolveFor(
       brightness: base.brightness,
       photographic: photographic,
+      accent: resolvedAccent,
     );
     return Theme(data: base.withEnvPalette(palette), child: child);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (accent case final DesktopAccent fixedAccent) {
+      return _wrap(context, fixedAccent);
+    }
+    try {
+      // 测试场景可能未包裹 ProviderScope；存在容器时再订阅共享强调色，避免破坏孤立单测。
+      ProviderScope.containerOf(context, listen: false);
+      return Consumer(
+        builder: (context, ref, _) {
+          final activeAccent = ref.watch(
+            desktopAppearanceProvider.select((value) => value.accent),
+          );
+          return _wrap(context, activeAccent);
+        },
+      );
+    } on Object {
+      return _wrap(context, DesktopAccent.sage);
+    }
   }
 }

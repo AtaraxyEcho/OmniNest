@@ -54,6 +54,7 @@ class MobileGlassIconButton extends StatelessWidget {
             foregroundColor: context.env.ink,
             side: BorderSide(color: context.env.line10),
             minimumSize: const Size.square(48),
+            shape: const CircleBorder(),
           ),
         ),
       ),

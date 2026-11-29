@@ -54,3 +54,59 @@ final class ApiMovieDetailBackendActions implements MovieDetailBackendActions {
     );
   }
 }
+
+/// 剧集与转码的后端写操作入口，使表现层不直接依赖 `MovieApi`。
+final movieSeriesBackendActionsProvider = Provider<MovieSeriesBackendActions>((
+  ref,
+) {
+  return ApiMovieSeriesBackendActions(ref.watch(movieApiProvider));
+});
+
+abstract interface class MovieSeriesBackendActions {
+  /// 为指定影片创建转码后台任务。
+  Future<ScrapeTask> createTranscodeTask(String videoItemId);
+
+  /// 触发剧集全部分集的批量媒体探测。
+  Future<void> probeSeries(String seriesId);
+
+  /// 导出剧集 `tvshow.nfo` 派生资产。
+  Future<NfoExport> exportSeriesNfo(String seriesId);
+
+  /// 按选中的剧集刮削候选创建强制刮削任务。
+  Future<ScrapeTask> matchSeriesCandidate({
+    required String seriesId,
+    required String provider,
+    required String externalId,
+  });
+}
+
+final class ApiMovieSeriesBackendActions implements MovieSeriesBackendActions {
+  const ApiMovieSeriesBackendActions(this._api);
+
+  final MovieApi _api;
+
+  @override
+  Future<ScrapeTask> createTranscodeTask(String videoItemId) =>
+      _api.createTranscodeTask(videoItemId);
+
+  @override
+  Future<void> probeSeries(String seriesId) => _api.probeSeries(seriesId);
+
+  @override
+  Future<NfoExport> exportSeriesNfo(String seriesId) =>
+      _api.exportSeriesNfo(seriesId);
+
+  @override
+  Future<ScrapeTask> matchSeriesCandidate({
+    required String seriesId,
+    required String provider,
+    required String externalId,
+  }) {
+    return _api.createSeriesScrapeTask(
+      seriesId: seriesId,
+      force: true,
+      provider: provider,
+      externalId: externalId,
+    );
+  }
+}

@@ -9,6 +9,7 @@ import com.omninest.OmniNestApplication;
 import com.omninest.common.storage.ObjectStorageClient;
 import com.omninest.common.storage.ObjectStorageKey;
 import com.omninest.modules.photos.repository.PhotoItemRepository;
+import com.omninest.modules.photos.repository.PhotoGroupPreviewProjection;
 import com.omninest.modules.photos.repository.PhotoTimelinePreviewProjection;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -143,6 +144,50 @@ class PhotoTimelineMonthConsistencyIT {
             assertThat(row.getMonth()).isEqualTo(4);
             assertThat(row.getPhotoCount()).isEqualTo(1L);
         });
+    }
+
+    @Test
+    @DisplayName("地点分组与明细按同一日期范围过滤，并回退无 EXIF 照片创建时间")
+    void locationDateRangeFiltersGroupsAndDetailsConsistently() {
+        UUID owner = UUID.randomUUID();
+        insertLocationPhoto(owner, "Bern", instant("2026-11-01"), instant("2026-11-01"));
+        insertLocationPhoto(owner, " Bern ", null, instant("2026-11-02"));
+        insertLocationPhoto(owner, "Bern", instant("2026-11-03"), instant("2026-11-03"));
+        insertLocationPhoto(owner, "Shanghai", instant("2026-11-01"), instant("2026-11-01"));
+        Instant fromInclusive = instant("2026-11-01");
+        Instant toExclusive = instant("2026-11-03");
+
+        List<PhotoGroupPreviewProjection> groups = photoItemRepository.findGroupPreviewPage(
+                owner, "LOCATION", ZONE_ID, 0, 50, fromInclusive, toExclusive);
+        Map<String, List<PhotoGroupPreviewProjection>> groupsByKey = groups.stream()
+                .collect(Collectors.groupingBy(PhotoGroupPreviewProjection::getGroupKey));
+        assertThat(groupsByKey.keySet()).containsExactlyInAnyOrder("Bern", "Shanghai");
+        assertThat(groupsByKey.get("Bern")).hasSize(2).allSatisfy(group ->
+                assertThat(group.getPhotoCount()).isEqualTo(2L));
+        assertThat(groupsByKey.get("Shanghai")).singleElement().satisfies(group ->
+                assertThat(group.getPhotoCount()).isEqualTo(1L));
+        assertThat(photoItemRepository.countPhotoGroups(
+                owner, "LOCATION", ZONE_ID, fromInclusive, toExclusive)).isEqualTo(2L);
+        assertThat(photoItemRepository.countByLocation(
+                owner, "Bern", fromInclusive, toExclusive)).isEqualTo(2L);
+        assertThat(photoItemRepository.findIdsByLocation(
+                owner, "Bern", 50, 0, fromInclusive, toExclusive)).hasSize(2);
+        assertThat(photoItemRepository.countByLocation(owner, "Bern")).isEqualTo(3L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'omni' AND indexname = ?",
+                Integer.class,
+                "idx_photo_items_owner_effective_date"
+        )).isEqualTo(1);
+    }
+
+    private UUID insertLocationPhoto(UUID ownerUserId, String city, Instant dateTaken, Instant createdAt) {
+        UUID photoId = insertPhotoWithNode(ownerUserId, UUID.randomUUID(), dateTaken, createdAt);
+        jdbcTemplate.update(
+                "UPDATE omni.photo_items SET gps_location = ?::jsonb WHERE id = ?",
+                "{\"city\":\"" + city + "\"}",
+                photoId
+        );
+        return photoId;
     }
 
     private UUID insertPhoto(UUID ownerUserId, Instant dateTaken, Instant createdAt) {

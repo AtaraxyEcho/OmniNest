@@ -188,6 +188,16 @@ void main() {
         }
       });
     }
+
+    test('dev：MinIO API 独立绑定，默认不暴露数据面端口', () {
+      final compose = _lines('../deploy/dev/docker-compose.yml').join('\n');
+      expect(compose, contains(r'${OMNINEST_MINIO_BIND:-127.0.0.1}:9000:9000'));
+      expect(compose, contains(r'${OMNINEST_DEV_BIND:-127.0.0.1}:9001:9001'));
+      expect(
+        compose,
+        isNot(contains(r'${OMNINEST_DEV_BIND:-127.0.0.1}:9000:9000')),
+      );
+    });
   });
 
   group('子路径部署契约', () {

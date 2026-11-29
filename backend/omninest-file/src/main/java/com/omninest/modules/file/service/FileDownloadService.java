@@ -87,7 +87,7 @@ public class FileDownloadService {
                         || (node.getSpaceType() == SpaceType.SHARED && sharedDownloadAllowed)
                         || recipientAccessible.contains(node.getId()))
                 .toList();
-        return fileContentAccessService.createDownloadUrls(nodes);
+        return fileContentAccessService.createDownloadUrls(userId, nodes);
     }
 
     /**

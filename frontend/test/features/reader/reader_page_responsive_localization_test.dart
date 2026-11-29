@@ -1,11 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/auth/auth_models.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/features/reader/application/reader_comic_service.dart';
+import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
-import 'package:omninest/features/reader/presentation/pages/comic_detail_page.dart';
+import 'package:omninest/features/reader/presentation/pages/reader_item_detail_page.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
+
+final _user = UserProfile(
+  id: 'u1',
+  username: 'tester',
+  role: 'ADMIN',
+  permissions: const {'media:write'},
+);
+
+class _FakeAuthSessionNotifier extends AuthSessionNotifier {
+  @override
+  Future<AuthSessionState> build() async => AuthSessionState(user: _user);
+}
 
 void main() {
   const comic = ReaderItem(
@@ -31,14 +49,36 @@ void main() {
         _TestApp(
           brightness: entry.brightness,
           textScaler: const TextScaler.linear(2),
-          child: const ComicDetailPage(item: comic, canRead: false),
+          overrides: [
+            authSessionProvider.overrideWith(_FakeAuthSessionNotifier.new),
+            readerItemDetailProvider(
+              'comic-1',
+            ).overrideWith((ref) async => ReaderItemDetail(item: comic)),
+            comicManifestMonitorProvider('comic-1').overrideWith(
+              (ref) => Stream.value(
+                ComicManifestMonitorState(
+                  manifest: const ComicManifest(
+                    itemId: 'comic-1',
+                    sources: [],
+                    catalog: [
+                      ComicCatalogNode(
+                        id: 'root',
+                        nodeType: 'ROOT',
+                        title: 'Root',
+                      ),
+                    ],
+                    pages: [],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      // Hero 标题与封面叠字各渲染一次标题。
-      expect(find.text('Sample Comic'), findsNWidgets(2));
-      expect(find.text('Continue Reading'), findsOneWidget);
+      expect(find.text('Sample Comic'), findsWidgets);
+      expect(find.text('Continue reading'), findsOneWidget);
       expect(_visibleText(tester), isNot(matches(RegExp(r'[\u4e00-\u9fff]'))));
       expect(tester.takeException(), isNull);
     });
@@ -65,18 +105,19 @@ String _visibleText(WidgetTester tester) {
 
 class _TestApp extends StatelessWidget {
   const _TestApp({
-    required this.child,
+    required this.overrides,
     this.brightness = Brightness.light,
     this.textScaler = TextScaler.noScaling,
   });
 
-  final Widget child;
+  final List<Override> overrides;
   final Brightness brightness;
   final TextScaler textScaler;
 
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
+      overrides: overrides,
       child: MaterialApp(
         locale: const Locale('en'),
         localizationsDelegates: kOmniNestLocalizationsDelegates,
@@ -91,7 +132,10 @@ class _TestApp extends StatelessWidget {
             child: child!,
           );
         },
-        home: Scaffold(body: child),
+        home: const MobileShellScope(
+          hosted: true,
+          child: ReaderItemDetailPage(itemId: 'comic-1'),
+        ),
       ),
     );
   }

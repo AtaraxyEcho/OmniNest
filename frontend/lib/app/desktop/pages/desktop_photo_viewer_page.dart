@@ -187,8 +187,12 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   }
 
   void _setPointerInsideViewer(bool value) {
-    if (_pointerInsideViewer != value) setState(() => _pointerInsideViewer = value);
-    if (value) _bumpSlideshowIdle();
+    if (_pointerInsideViewer != value) {
+      setState(() => _pointerInsideViewer = value);
+    }
+    if (value) {
+      _bumpSlideshowIdle();
+    }
   }
 
   void _bumpSlideshowIdle() {

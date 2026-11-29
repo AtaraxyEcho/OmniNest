@@ -1,3 +1,5 @@
+export 'package:omninest/features/portal/data/weather_api.dart'
+    show WeatherCitySuggestion;
 export 'package:omninest/features/portal/presentation/widgets/portal_media_thumbnail.dart';
 
 /// Portal 对外暴露的表现层能力门面。

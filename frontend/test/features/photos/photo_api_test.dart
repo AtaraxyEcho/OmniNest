@@ -368,6 +368,37 @@ void main() {
       expect(result.totalElements, 14);
     });
 
+    test('getGroups sends ISO date range filters', () async {
+      final adapter = _CapturingHttpClientAdapter(
+        body: {
+          'code': 200,
+          'message': 'success',
+          'data': {
+            'items': <Map<String, dynamic>>[],
+            'page': 0,
+            'size': 50,
+            'totalElements': 0,
+            'totalPages': 0,
+          },
+        },
+      );
+      final api = PhotoApi(_apiClient(adapter));
+
+      await api.getGroups(
+        'LOCATION',
+        startDate: DateTime(2026, 11, 1),
+        endDate: DateTime(2026, 11, 2),
+      );
+
+      expect(adapter.lastQueryParams, {
+        'by': 'LOCATION',
+        'page': 0,
+        'size': 50,
+        'startDate': '2026-11-01',
+        'endDate': '2026-11-02',
+      });
+    });
+
     test('getBatchDownloadTicket parses resumable archive metadata', () async {
       final adapter = _CapturingHttpClientAdapter(
         body: {

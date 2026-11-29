@@ -12,6 +12,9 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
+import 'package:omninest/features/files/application/file_browser_controller.dart';
+import 'package:omninest/features/files/application/media_import_queue_controller.dart';
+import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/profile/application/profile_controller.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
@@ -363,6 +366,13 @@ class _AccountNavRows extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final unread = ref.watch(unreadCountProvider);
+    final summary = ref.watch(activeTaskSummaryProvider).asData?.value;
+    final imports = ref.watch(mediaImportQueueProvider);
+    final files = ref.watch(fileBrowserControllerProvider).asData?.value;
+    final running =
+        (summary?.activeCount ?? 0) +
+        imports.where((task) => task.isActive).length +
+        (files?.uploadQueueBadgeCount ?? 0);
     final sessions = ref.watch(userSessionsProvider).asData?.value;
     final backdrop = ref.watch(appBackdropControllerProvider).asData?.value;
     final backdropTitle = backdrop?.selectedBackdrop?.title;
@@ -385,6 +395,19 @@ class _AccountNavRows extends ConsumerWidget {
                   context,
                   (router) => router.push('/notifications'),
                 ),
+          ),
+          _AccountSheetRow(
+            icon: OmniIcons.queue,
+            label: l10n.desktopBackgroundTasks,
+            subtitle:
+                running > 0
+                    ? l10n.desktopTasksSummary(
+                      running,
+                      summary?.failedCount ?? 0,
+                    )
+                    : l10n.desktopNothingRunning,
+            badge: running > 0 ? (running > 99 ? '99+' : '$running') : null,
+            onTap: () => _closeAnd(context, (router) => router.push('/tasks')),
           ),
           _AccountSheetRow(
             icon: OmniIcons.device,

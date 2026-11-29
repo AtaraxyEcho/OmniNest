@@ -22,14 +22,23 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
     final centerState = ref.watch(movieCenterControllerProvider).requireValue;
     final controller = ref.read(movieCenterControllerProvider.notifier);
     final effective =
-        _favoritesOnly ? centerState.favoriteSeries : widget.series;
+        _favoritesOnly
+            ? centerState.filteredFavoriteSeries(anime: widget.anime)
+            : widget.series;
     final paging =
         widget.anime
             ? centerState.animeSeriesPaging
             : centerState.tvSeriesPaging;
     return InfiniteScrollTrigger(
-      enabled: !_favoritesOnly && paging.hasMore && !paging.isLoadingMore,
-      onLoadMore: () => controller.loadMoreSeries(anime: widget.anime),
+      enabled:
+          (_favoritesOnly
+              ? (centerState.favoriteSeriesPaging.hasMore &&
+                  !centerState.favoriteSeriesPaging.isLoadingMore)
+              : (paging.hasMore && !paging.isLoadingMore)),
+      onLoadMore:
+          _favoritesOnly
+              ? controller.loadMoreFavoriteSeries
+              : () => controller.loadMoreSeries(anime: widget.anime),
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
@@ -45,8 +54,12 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
                 sortBy: centerState.sortBy,
                 onSortBy: controller.setSort,
                 favoritesOnly: _favoritesOnly,
-                onFavoritesOnly:
-                    (value) => setState(() => _favoritesOnly = value),
+                onFavoritesOnly: (value) {
+                  setState(() => _favoritesOnly = value);
+                  if (value) {
+                    unawaited(controller.ensureFavoritesLoaded());
+                  }
+                },
                 filter: centerState.filter,
                 onFilter: controller.setFilter,
               ),

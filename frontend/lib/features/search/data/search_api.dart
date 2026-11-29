@@ -15,15 +15,15 @@ class SearchApi {
   }) async {
     final response = await _client.dio.get<Map<String, dynamic>>(
       '/search',
-      queryParameters: {'q': query},
+      queryParameters: {'q': query, 'limit': limit},
       cancelToken: cancelToken,
     );
     final data = response.data;
     ensureEnvelopeSuccess(data, fallbackMessage: '搜索失败');
     final items = data!['data'] as List<dynamic>? ?? [];
-    final parsed = items
-        .whereType<Map>()
-        .map((item) => _parse(Map<String, dynamic>.from(item)));
+    final parsed = items.whereType<Map>().map(
+      (item) => _parse(Map<String, dynamic>.from(item)),
+    );
     return limit > 0 ? parsed.take(limit).toList() : parsed.toList();
   }
 

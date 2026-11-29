@@ -3,9 +3,40 @@ part of 'photo_controller.dart';
 /// 照片中心各集合加载统一使用的分页大小。
 const int _photoCenterPageSize = 50;
 
+typedef _PhotoRequestScope = ({int sessionEpoch, int generation});
+
+_PhotoRequestScope _capturePhotoRequestScope(Ref ref, int generation) => (
+  sessionEpoch: ref.read(sessionEpochProvider),
+  generation: generation,
+);
+
+bool _isCurrentPhotoRequest(
+  Ref ref,
+  _PhotoRequestScope scope,
+  int currentGeneration,
+) =>
+    ref.mounted &&
+    scope.sessionEpoch == ref.read(sessionEpochProvider) &&
+    scope.generation == currentGeneration;
+
 /// 照片中心的分页、时间线、分组与关系图谱加载命令。
 mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
   PhotoRepository get _repo;
+  int get requestGeneration;
+
+  /// 按错误来源重试：首屏重载失败回到第 0 页，续页失败才继续追加。
+  Future<void> retryVisiblePage() {
+    final current = state.asData?.value;
+    if (current == null) return Future<void>.value();
+    final errorPage =
+        current.tab == PhotoTab.favorites
+            ? current.favoritePageErrorPage
+            : current.photoPageErrorPage;
+    if (errorPage == 0 || errorPage == null) {
+      return _reloadVisiblePage(current.tab, current.searchQuery);
+    }
+    return loadMoreVisiblePhotos();
+  }
 
   /// 加载当前照片页签的下一页。
   Future<void> loadMoreVisiblePhotos() async {
@@ -31,6 +62,7 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
     final hasMore =
         favorites ? current.hasMoreFavorites : current.hasMorePhotos;
     if (loading || !hasMore) return;
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
     final expectedQuery = current.searchQuery.trim();
     final expectedTab = current.tab;
     final nextPage =
@@ -57,7 +89,8 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
                 size: _photoCenterPageSize,
               );
       final latest = state.asData?.value;
-      if (latest == null ||
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
           latest.tab != expectedTab ||
           latest.searchQuery.trim() != expectedQuery) {
         return;
@@ -79,23 +112,29 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
       );
     } on Exception catch (error) {
       final latest = state.asData?.value;
-      if (latest == null) return;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
       final message = userFacingErrorText(error);
       state = AsyncData(
         favorites
             ? latest.copyWith(
               isLoadingMoreFavorites: false,
               favoritePageError: message,
+              favoritePageErrorPage: nextPage,
             )
             : latest.copyWith(
               isLoadingMorePhotos: false,
               photoPageError: message,
+              photoPageErrorPage: nextPage,
             ),
       );
     }
   }
 
   Future<void> _reloadVisiblePage(PhotoTab tab, String query) async {
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
     try {
       final page =
           tab == PhotoTab.favorites
@@ -108,7 +147,10 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
                 size: _photoCenterPageSize,
               );
       final latest = state.asData?.value;
-      if (latest == null || latest.tab != tab || latest.searchQuery != query) {
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.tab != tab ||
+          latest.searchQuery != query) {
         return;
       }
       state = AsyncData(
@@ -130,14 +172,20 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
       );
     } on Exception catch (error) {
       final latest = state.asData?.value;
-      if (latest == null || latest.tab != tab || latest.searchQuery != query) {
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.tab != tab ||
+          latest.searchQuery != query) {
         return;
       }
       final message = userFacingErrorText(error);
       state = AsyncData(
         tab == PhotoTab.favorites
-            ? latest.copyWith(favoritePageError: message)
-            : latest.copyWith(photoPageError: message),
+            ? latest.copyWith(
+              favoritePageError: message,
+              favoritePageErrorPage: 0,
+            )
+            : latest.copyWith(photoPageError: message, photoPageErrorPage: 0),
       );
     }
   }
@@ -167,15 +215,28 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
     return merged.take(targetLength).toList(growable: false);
   }
 
+  Future<void> retryTimeline() {
+    final current = state.asData?.value;
+    if (current == null) return Future<void>.value();
+    return current.timelinePageErrorPage == 0 ||
+            current.timelinePageErrorPage == null
+        ? loadTimeline(force: true)
+        : loadMoreTimeline();
+  }
+
   /// 加载首个时间线月份页。
   Future<void> loadTimeline({bool force = false}) async {
     final current = state.asData?.value;
     if (current == null) return;
     if (current.timeline != null && !force) return;
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
     try {
       final page = await _repo.getTimeline(size: _photoCenterPageSize);
       final latest = state.asData?.value;
-      if (latest == null) return;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
       final entries =
           force && latest.timeline != null
               ? _mergeRefreshedTimeline(
@@ -194,11 +255,16 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
       );
     } on Exception catch (e) {
       final latest = state.asData?.value;
-      if (latest != null) {
-        state = AsyncData(
-          latest.copyWith(timelinePageError: userFacingErrorText(e)),
-        );
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
       }
+      state = AsyncData(
+        latest.copyWith(
+          timelinePageError: userFacingErrorText(e),
+          timelinePageErrorPage: 0,
+        ),
+      );
     }
   }
 
@@ -211,6 +277,7 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
         !current.hasMoreTimeline) {
       return;
     }
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
     state = AsyncData(
       current.copyWith(
         isLoadingMoreTimeline: true,
@@ -223,7 +290,11 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
         size: _photoCenterPageSize,
       );
       final latest = state.asData?.value;
-      if (latest == null || latest.timeline == null) return;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.timeline == null) {
+        return;
+      }
       final entries = _appendUniqueTimeline(
         latest.timeline!.monthEntries,
         page.items,
@@ -239,14 +310,17 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
       );
     } on Exception catch (e) {
       final latest = state.asData?.value;
-      if (latest != null) {
-        state = AsyncData(
-          latest.copyWith(
-            isLoadingMoreTimeline: false,
-            timelinePageError: userFacingErrorText(e),
-          ),
-        );
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
       }
+      state = AsyncData(
+        latest.copyWith(
+          isLoadingMoreTimeline: false,
+          timelinePageError: userFacingErrorText(e),
+          timelinePageErrorPage: current.timelinePage + 1,
+        ),
+      );
     }
   }
 
@@ -280,6 +354,7 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
     if (current == null) return;
     if (!force && current.relationGraph.nodes.isNotEmpty) return;
     if (current.isLoadingRelationGraph) return;
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
     state = AsyncData(
       current.copyWith(
         isLoadingRelationGraph: true,
@@ -289,7 +364,10 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
     try {
       final graph = await _repo.getRelationGraph();
       final latest = state.asData?.value;
-      if (latest == null) return;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
       state = AsyncData(
         latest.copyWith(
           relationGraph: graph,
@@ -299,14 +377,16 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
       );
     } on Exception catch (e) {
       final latest = state.asData?.value;
-      if (latest != null) {
-        state = AsyncData(
-          latest.copyWith(
-            isLoadingRelationGraph: false,
-            relationGraphError: userFacingErrorText(e),
-          ),
-        );
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
       }
+      state = AsyncData(
+        latest.copyWith(
+          isLoadingRelationGraph: false,
+          relationGraphError: userFacingErrorText(e),
+        ),
+      );
     }
   }
 
@@ -315,6 +395,7 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
     final current = state.asData?.value;
     if (current == null) return;
     if (current.groups != null && current.groupBy == by && !force) return;
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
     state = AsyncData(
       current.copyWith(
         groups: current.groupBy == by ? current.groups : const [],
@@ -327,7 +408,11 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
     try {
       final page = await _repo.getGroups(by.value, size: _photoCenterPageSize);
       final latest = state.asData?.value;
-      if (latest == null || latest.groupBy != by) return;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.groupBy != by) {
+        return;
+      }
       final groups =
           force && latest.groups != null
               ? _mergeRefreshedGroups(
@@ -348,14 +433,17 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
       );
     } on Exception catch (e) {
       final latest = state.asData?.value;
-      if (latest != null && latest.groupBy == by) {
-        state = AsyncData(
-          latest.copyWith(
-            isLoadingGroups: false,
-            groupPageError: userFacingErrorText(e),
-          ),
-        );
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.groupBy != by) {
+        return;
       }
+      state = AsyncData(
+        latest.copyWith(
+          isLoadingGroups: false,
+          groupPageError: userFacingErrorText(e),
+        ),
+      );
     }
   }
 
@@ -369,6 +457,7 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
         !current.hasMoreGroups) {
       return;
     }
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
     state = AsyncData(
       current.copyWith(isLoadingMoreGroups: true, clearGroupPageError: true),
     );
@@ -379,7 +468,11 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
         size: _photoCenterPageSize,
       );
       final latest = state.asData?.value;
-      if (latest == null || latest.groupBy != current.groupBy) return;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.groupBy != current.groupBy) {
+        return;
+      }
       state = AsyncData(
         latest.copyWith(
           groups: _appendUniqueGroups(latest.groups ?? const [], page.items),
@@ -391,14 +484,17 @@ mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
       );
     } on Exception catch (e) {
       final latest = state.asData?.value;
-      if (latest != null && latest.groupBy == current.groupBy) {
-        state = AsyncData(
-          latest.copyWith(
-            isLoadingMoreGroups: false,
-            groupPageError: userFacingErrorText(e),
-          ),
-        );
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.groupBy != current.groupBy) {
+        return;
       }
+      state = AsyncData(
+        latest.copyWith(
+          isLoadingMoreGroups: false,
+          groupPageError: userFacingErrorText(e),
+        ),
+      );
     }
   }
 

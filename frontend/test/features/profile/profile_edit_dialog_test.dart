@@ -2,15 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
-import 'package:omninest/features/profile/presentation/widgets/profile_account_panel.dart';
+import 'package:omninest/features/profile/presentation/widgets/profile_edit_dialog.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
-/// 编辑个人资料窗口契约：
-/// - 由账号卡「编辑资料」入口打开，字段预填当前值；
-/// - 保存携带修改后的昵称/邮箱，成功后关闭；
-/// - 昵称为空时内联报错且不触发保存回调。
+/// 移动资料表单与桌面设置共用编辑窗口：字段预填、规范化保存与内联校验。
 void main() {
-  Future<void> pumpPanel(
+  Future<void> pumpDialog(
     WidgetTester tester, {
     required Future<bool> Function(String, String) onSave,
   }) async {
@@ -21,30 +18,30 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('zh'),
         home: Scaffold(
-          body: Center(
-            child: ProfileAccountPanel(
-              displayName: 'Ataraxy',
-              username: 'admin',
-              email: 'ataraxy@omninest.local',
-              userId: 'u-1',
-              role: 'SUPER_ADMIN',
-              avatarUrl: null,
-              unreadCount: 2,
-              onEditAvatar: () {},
-              canEditProfile: true,
-              onSaveProfile: onSave,
-            ),
+          body: Builder(
+            builder:
+                (context) => TextButton(
+                  onPressed:
+                      () => ProfileEditDialog.show(
+                        context,
+                        initialDisplayName: 'Ataraxy',
+                        initialEmail: 'ataraxy@omninest.local',
+                        onSave: onSave,
+                      ),
+                  child: const Text('打开编辑'),
+                ),
           ),
         ),
       ),
     );
+    await tester.tap(find.text('打开编辑'));
     await tester.pumpAndSettle();
   }
 
   testWidgets('编辑资料入口打开窗口并携带修改值保存', (tester) async {
     String? savedName;
     String? savedEmail;
-    await pumpPanel(
+    await pumpDialog(
       tester,
       onSave: (displayName, email) async {
         savedName = displayName;
@@ -52,9 +49,6 @@ void main() {
         return true;
       },
     );
-
-    await tester.tap(find.text('编辑资料'));
-    await tester.pumpAndSettle();
 
     final fields = find.byType(TextField);
     expect(fields, findsNWidgets(2));
@@ -70,16 +64,13 @@ void main() {
 
   testWidgets('昵称清空时内联报错且不触发保存', (tester) async {
     var saveCalls = 0;
-    await pumpPanel(
+    await pumpDialog(
       tester,
       onSave: (displayName, email) async {
         saveCalls += 1;
         return true;
       },
     );
-
-    await tester.tap(find.text('编辑资料'));
-    await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).at(0), '   ');
     await tester.tap(find.text('保存修改'));

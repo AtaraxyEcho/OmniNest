@@ -11,6 +11,7 @@ import 'package:omninest/core/search/scoped_search_registry.dart';
 import 'package:omninest/core/search/scoped_search_source.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/top_bar_search_focus.dart';
 import 'package:omninest/features/search/application/scoped_search_controller.dart';
@@ -139,29 +140,32 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _SearchHeader(
-              controller: _controller,
-              focusNode: _focusNode,
-              onClose: () => context.pop(),
-              onChanged:
-                  (value) =>
-                      ref.read(searchQueryProvider.notifier).updateQuery(value),
-              onSubmitted: (_) => _commitRecent(_controller.text),
-              onCleared: () {
-                _controller.clear();
-                ref.read(searchQueryProvider.notifier).clear();
-              },
-            ),
-            Expanded(
-              child:
-                  query.trim().isEmpty
-                      ? _buildIdle(l10n)
-                      : _buildResults(l10n, results),
-            ),
-          ],
+        child: MobileConstrainedContent(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SearchHeader(
+                controller: _controller,
+                focusNode: _focusNode,
+                onClose: () => context.pop(),
+                onChanged:
+                    (value) => ref
+                        .read(searchQueryProvider.notifier)
+                        .updateQuery(value),
+                onSubmitted: (_) => _commitRecent(_controller.text),
+                onCleared: () {
+                  _controller.clear();
+                  ref.read(searchQueryProvider.notifier).clear();
+                },
+              ),
+              Expanded(
+                child:
+                    query.trim().isEmpty
+                        ? _buildIdle(l10n)
+                        : _buildResults(l10n, results),
+              ),
+            ],
+          ),
         ),
       ),
     );

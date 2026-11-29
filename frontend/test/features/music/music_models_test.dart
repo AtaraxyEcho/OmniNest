@@ -8,7 +8,7 @@ void main() {
 [00:10.00]First line
 [00:05.50]Intro
 [ar:Unknown Artist]
-[00:10.00][00:20.00]Hook
+[00:11.00][00:21.00]Hook
 ''');
 
     expect(lines, hasLength(4));
@@ -16,9 +16,9 @@ void main() {
     expect(lines[0].text, 'Intro');
     expect(lines[1].position, const Duration(seconds: 10));
     expect(lines[1].text, 'First line');
-    expect(lines[2].position, const Duration(seconds: 10));
+    expect(lines[2].position, const Duration(seconds: 11));
     expect(lines[2].text, 'Hook');
-    expect(lines[3].position, const Duration(seconds: 20));
+    expect(lines[3].position, const Duration(seconds: 21));
     expect(lines[3].text, 'Hook');
   });
 

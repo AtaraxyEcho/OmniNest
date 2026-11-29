@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:omninest/features/photos/domain/photo_album.dart';
 import 'package:omninest/features/photos/domain/photo_content_analysis.dart';
 
@@ -211,7 +214,8 @@ class PhotoItem {
   /// 是否有封面
   bool get hasCover => coverUrl != null && coverUrl!.isNotEmpty;
 
-  /// 缩略图缓存键忽略预签名参数，仅在后端对象路径变化时失效。
+  /// 缩略图缓存键保留对象路径并混入签名版本；签名轮换会触发重载，
+  /// 同一个已签 URL 仍保持稳定，避免每次 rebuild 都重复下载。
   String get coverCacheKey {
     final value = coverUrl;
     if (value == null || value.isEmpty) {
@@ -219,13 +223,11 @@ class PhotoItem {
     }
     final uri = Uri.tryParse(value);
     final objectPath = uri?.path.trim();
-    return 'photo-cover:$id:${objectPath?.isNotEmpty == true ? objectPath : value}';
+    return 'photo-cover:$id:${objectPath?.isNotEmpty == true ? objectPath : value}'
+        '${_signedUrlVersion(uri)}';
   }
 
-  /// 原图缓存键不包含临时签名参数，避免详情页重复下载同一文件。
-  ///
-  /// 必须带上对象路径：照片编辑或回滚版本后后端会换指另一个文件，只按 id 作键会
-  /// 继续命中未编辑原图的缓存，表现为「编辑保存成功但大图没变」。
+  /// 原图缓存键同样随签名版本变化，详情重试才能换掉已失败的流。
   String get sourceCacheKey {
     final value = sourceUrl;
     if (value == null || value.isEmpty) {
@@ -233,7 +235,20 @@ class PhotoItem {
     }
     final uri = Uri.tryParse(value);
     final objectPath = uri?.path.trim();
-    return 'photo-source:$id:${objectPath?.isNotEmpty == true ? objectPath : value}';
+    return 'photo-source:$id:${objectPath?.isNotEmpty == true ? objectPath : value}'
+        '${_signedUrlVersion(uri)}';
+  }
+
+  String _signedUrlVersion(Uri? uri) {
+    if (uri == null || uri.queryParameters.isEmpty) return '';
+    final query =
+        uri.queryParameters.entries.toList()
+          ..sort((a, b) => a.key.compareTo(b.key));
+    final normalized = query
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('&');
+    final digest = sha256.convert(utf8.encode(normalized));
+    return ':signed:${digest.toString().substring(0, 16)}';
   }
 
   /// 下载原片时建议的文件名；标题缺少扩展名时按格式补全。

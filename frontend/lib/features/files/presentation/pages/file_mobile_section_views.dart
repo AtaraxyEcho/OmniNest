@@ -52,7 +52,7 @@ class _HostedSectionMetaRow extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 9, // ignore: font_size_whitelist
+                fontSize: AppTypography.labelNano,
                 color: context.env.inkMuted,
               ),
             ),
@@ -130,7 +130,7 @@ class _HostedInfoRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 9, // ignore: font_size_whitelist
+                          fontSize: AppTypography.labelNano,
                           color: context.env.inkMuted,
                         ),
                       ),
@@ -650,9 +650,107 @@ class _HostedImportTasks extends StatelessWidget {
   }
 }
 
-/// 托 hosted 计数行的动作胶囊（r11 白 6% 底描边）。
-///
-/// 返回上级与关闭浏览属于逃生控件，取下限 48；其余动作沿用样例的 35 档。
+class _HomeToolbarTab extends StatelessWidget {
+  const _HomeToolbarTab(
+    this.label, {
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+      child: SizedBox(
+        height: 48,
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Center(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: active ? context.env.ink : context.env.inkMuted,
+                    fontSize: AppTypography.bodySmall,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            AnimatedContainer(
+              duration: MotionToken.reduced(
+                context,
+                const Duration(milliseconds: 190),
+              ),
+              width: active ? 28 : 0,
+              height: 2,
+              color: active ? context.env.accentInk : Colors.transparent,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolbarIconButton extends StatelessWidget {
+  const _ToolbarIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+    this.active = false,
+  });
+  final String tooltip;
+  final OmniIconsData icon;
+  final VoidCallback onTap;
+  final bool active;
+  @override
+  Widget build(BuildContext context) {
+    final foreground = active ? context.env.accentInk : context.env.inkMuted;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: OmniIcon(icon: icon, size: 19, color: foreground),
+      style: IconButton.styleFrom(
+        foregroundColor: foreground,
+        minimumSize: const Size.square(43),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+  }
+}
+
+class _HomeToolsLabel extends StatelessWidget {
+  const _HomeToolsLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 16, 0, 2),
+      child: Text(
+        label.toUpperCase(),
+        style: TextStyle(
+          fontSize: AppTypography.labelNano,
+          height: 1.45,
+          letterSpacing: 1.5,
+          fontWeight: FontWeight.w700,
+          color: context.env.groupLabelInk,
+        ),
+      ),
+    );
+  }
+}
+
+/// 计数行动作胶囊：逃生控件使用 48dp，其余沿用 35dp 次级触控档。
 class _HostedPillAction extends StatelessWidget {
   const _HostedPillAction({
     required this.icon,
@@ -688,7 +786,7 @@ class _HostedPillAction extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 9, // ignore: font_size_whitelist
+                  fontSize: AppTypography.labelNano,
                   color: context.env.ink,
                 ),
               ),

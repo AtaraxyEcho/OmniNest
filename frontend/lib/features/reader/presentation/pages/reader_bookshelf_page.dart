@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
@@ -8,10 +11,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
     show ImportButtonStyle;
-import 'package:omninest/features/reader/application/reader_bookshelf_controller.dart';
-import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/features/reader/application/reader_bookshelf_controller.dart';
+import 'package:omninest/features/reader/application/reader_bookshelf_view_controller.dart';
+import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_book_cover.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_bookshelf_controls.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_empty_state.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_library_import_action.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
@@ -28,6 +33,35 @@ class ReaderBookshelfPage extends ConsumerWidget {
     final stateAsync = ref.watch(readerBookshelfControllerProvider);
     final shelf = stateAsync.asData?.value;
     final shelved = shelf?.items ?? const <ReaderItem>[];
+    final viewAsync = ref.watch(readerBookshelfViewProvider);
+    final view = viewAsync.asData?.value ?? const ReaderBookshelfViewState();
+    final filtered = filterReaderBookshelf(shelved, view);
+    final layout =
+        view.layout ??
+        (MobileShellScope.isHosted(context) ||
+                MediaQuery.sizeOf(context).width < 600
+            ? ReaderShelfLayout.grid
+            : ReaderShelfLayout.list);
+    final displayView = view.copyWith(layout: layout);
+    final viewController = ref.read(readerBookshelfViewProvider.notifier);
+    final needsFullWindow =
+        view.search.trim().isNotEmpty ||
+        view.status != ReaderShelfStatus.all ||
+        view.type != null ||
+        view.genre != null ||
+        view.sort != ReaderShelfSort.recent;
+    if (needsFullWindow &&
+        (shelf?.hasMore ?? false) &&
+        !(shelf?.loadingMore ?? false) &&
+        shelf?.errorMessage == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        unawaited(
+          ref.read(readerBookshelfControllerProvider.notifier).loadMore(),
+        );
+      });
+    }
+    final contentPadding = ReaderPageScaffold.contentPaddingOf(context);
     return ReaderPageScaffold(
       target: ReaderPageTarget.bookshelf,
       // 书架自带滚动体：外层若是页级 SingleChildScrollView，列表的
@@ -35,41 +69,53 @@ class ReaderBookshelfPage extends ConsumerWidget {
       childOwnScroll: true,
       onRefresh:
           () => ref.read(readerBookshelfControllerProvider.notifier).refresh(),
-      header: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                AppLocalizations.of(context).readerNavBookshelf,
-                style: TextStyle(
-                  color: rc.onSurface,
-                  fontSize: MediaQuery.sizeOf(context).width >= 1024 ? 36 : 30,
-                  height: 1.15,
-                  fontFamily: kReaderSerifFamily,
-                  fontStyle: FontStyle.italic,
-                  letterSpacing: -0.5,
-                ),
+      header:
+          MobileShellScope.isHosted(context)
+              ? const ReaderHostedViewTabs(selected: ReaderHostedView.bookshelf)
+              : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        AppLocalizations.of(context).readerNavBookshelf,
+                        style: TextStyle(
+                          color: rc.onSurface,
+                          fontSize:
+                              MediaQuery.sizeOf(context).width >= 1024
+                                  ? 36
+                                  : 30,
+                          height: 1.15,
+                          fontFamily: kReaderSerifFamily,
+                          fontStyle: FontStyle.italic,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${shelf?.totalElements ?? 0}',
+                        style: TextStyle(
+                          color: rc.onSurfaceVariant,
+                          fontSize: AppTypography.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    height: 1,
+                    color: rc.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                ],
               ),
-              const Spacer(),
-              Text(
-                '${shelf?.totalElements ?? 0}',
-                style: TextStyle(
-                  color: rc.onSurfaceVariant,
-                  fontSize: AppTypography.bodySmall,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(height: 1, color: rc.outlineVariant.withValues(alpha: 0.6)),
-        ],
-      ),
       child: ReaderParseFeedback(
         child: InfiniteScrollTrigger(
-          enabled: (shelf?.hasMore ?? false) && !(shelf?.loadingMore ?? false),
+          enabled:
+              (shelf?.hasMore ?? false) &&
+              !(shelf?.loadingMore ?? false) &&
+              shelf?.errorMessage == null,
           onLoadMore:
               () =>
                   ref
@@ -80,6 +126,25 @@ class ReaderBookshelfPage extends ConsumerWidget {
               parent: BouncingScrollPhysics(),
             ),
             slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: contentPadding.left,
+                    right: contentPadding.right,
+                    bottom: 16,
+                  ),
+                  child: ReaderBookshelfControls(
+                    view: displayView,
+                    items: shelved,
+                    onSearch: viewController.setSearch,
+                    onStatus: viewController.setStatus,
+                    onType: viewController.setType,
+                    onGenre: viewController.setGenre,
+                    onSort: viewController.setSort,
+                    onToggleLayout: () => viewController.toggleLayout(layout),
+                  ),
+                ),
+              ),
               if (shelf?.errorMessage != null)
                 SliverToBoxAdapter(
                   child: MaterialBanner(
@@ -87,19 +152,23 @@ class ReaderBookshelfPage extends ConsumerWidget {
                     actions: [
                       TextButton(
                         onPressed:
-                            () =>
-                                ref
-                                    .read(
-                                      readerBookshelfControllerProvider
-                                          .notifier,
-                                    )
-                                    .clearError(),
-                        child: Text(AppLocalizations.of(context).readerClose),
+                            shelved.isEmpty
+                                ? () => ref.invalidate(
+                                  readerBookshelfControllerProvider,
+                                )
+                                : () =>
+                                    ref
+                                        .read(
+                                          readerBookshelfControllerProvider
+                                              .notifier,
+                                        )
+                                        .loadMore(),
+                        child: Text(AppLocalizations.of(context).readerRetry),
                       ),
                     ],
                   ),
                 ),
-              if (shelved.isEmpty)
+              if (shelved.isEmpty && !(shelf?.hasMore ?? false))
                 SliverFillRemaining(
                   hasScrollBody: false,
                   // 与书库空态一致：贴内容区顶部、水平居中，不在剩余高度里垂直居中。
@@ -139,6 +208,26 @@ class ReaderBookshelfPage extends ConsumerWidget {
                     ),
                   ),
                 )
+              else if (filtered.isEmpty &&
+                  needsFullWindow &&
+                  (shelf?.hasMore ?? false) &&
+                  shelf?.errorMessage == null)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: AppLoading()),
+                )
+              else if (filtered.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 32),
+                    child: ReaderEmptyState(
+                      title: AppLocalizations.of(context).readerNoSearchResults,
+                      subtitle: AppLocalizations.of(context).readerSearchHint,
+                      icon: Icons.search_off_rounded,
+                    ),
+                  ),
+                )
               else
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
@@ -149,8 +238,7 @@ class ReaderBookshelfPage extends ConsumerWidget {
                   ),
                   // 托管/紧凑档为纸封网格（样例两页签书架），桌面宽档保持行式。
                   sliver:
-                      MobileShellScope.isHosted(context) ||
-                              MediaQuery.sizeOf(context).width < 600
+                      layout == ReaderShelfLayout.grid
                           ? SliverGrid(
                             gridDelegate:
                                 SliverGridDelegateWithMaxCrossAxisExtent(
@@ -163,16 +251,16 @@ class ReaderBookshelfPage extends ConsumerWidget {
                               context,
                               index,
                             ) {
-                              final item = shelved[index];
+                              final item = filtered[index];
                               return _BookshelfCoverTile(item: item);
-                            }, childCount: shelved.length),
+                            }, childCount: filtered.length),
                           )
                           : SliverList(
                             delegate: SliverChildBuilderDelegate((
                               context,
                               index,
                             ) {
-                              final item = shelved[index];
+                              final item = filtered[index];
                               return Container(
                                 decoration: BoxDecoration(
                                   border: Border(
@@ -192,8 +280,17 @@ class ReaderBookshelfPage extends ConsumerWidget {
                                       ),
                                 ),
                               );
-                            }, childCount: shelved.length),
+                            }, childCount: filtered.length),
                           ),
+                ),
+              if (needsFullWindow &&
+                  filtered.isNotEmpty &&
+                  (shelf?.loadingMore ?? false))
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 24),
+                    child: Center(child: AppLoading()),
+                  ),
                 ),
             ],
           ),

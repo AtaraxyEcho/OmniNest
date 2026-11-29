@@ -93,18 +93,4 @@ void main() {
     expect(_shellScaffold(tester).backgroundColor, Colors.transparent);
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets('工位态仍自注册 work 压住壁纸', (tester) async {
-    final container = await _pump(
-      tester,
-      hosted: false,
-      size: const Size(1280, 800),
-    );
-
-    final scene = container.read(appBackdropSceneControllerProvider);
-    expect(scene.owner, 'video.movie.shell');
-    expect(scene.policy.visible, isFalse);
-    expect(_shellScaffold(tester).backgroundColor, isNot(Colors.transparent));
-    expect(tester.takeException(), isNull);
-  });
 }

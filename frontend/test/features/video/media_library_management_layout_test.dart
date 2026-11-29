@@ -7,6 +7,10 @@ import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/domain/movie_models.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_management.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_shell.dart';
+import 'package:omninest/core/auth/auth_models.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 void main() {
@@ -66,35 +70,76 @@ void main() {
   testWidgets('management navigation follows media library permission', (
     tester,
   ) async {
-    Future<void> pumpSidebar(bool canManage) {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void> pumpShell(bool canManage) {
       return tester.pumpWidget(
-        MaterialApp(
-          theme: OmniNestTheme.light(),
-          localizationsDelegates: kOmniNestLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Scaffold(
-            body: MovieSidebar(
-              section: MovieSection.movies,
-              canManage: canManage,
-              closeOnSelect: false,
+        ProviderScope(
+          overrides: [
+            userCapabilitiesProvider.overrideWithValue(
+              UserCapabilities.fromUser(
+                UserProfile(
+                  id: 'user-1',
+                  username: 'user',
+                  role: 'USER',
+                  permissions: {if (canManage) 'media:library:manage'},
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: OmniNestTheme.light(),
+            localizationsDelegates: kOmniNestLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: const MobileShellScope(
+              hosted: true,
+              child: Scaffold(
+                body: MovieShell(
+                  section: MovieSection.movies,
+                  childFor: _sectionBody,
+                ),
+              ),
             ),
           ),
         ),
       );
     }
 
-    await pumpSidebar(false);
-    expect(find.text('影片管理'), findsNothing);
-    expect(find.text('管理工具'), findsNothing);
+    void openHub() {
+      final button = tester.widget<MobileGlassIconButton>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is MobileGlassIconButton &&
+              widget.icon == Icons.bookmarks_outlined,
+        ),
+      );
+      button.onPressed();
+    }
 
-    await pumpSidebar(true);
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await pumpShell(false);
+    await tester.pumpAndSettle();
+    openHub();
+    await tester.pumpAndSettle();
+    expect(find.text('影片管理'), findsNothing);
+    Navigator.of(
+      tester.element(find.text('支持用户自定义或自动生成合集，例如电影宇宙、导演作品集和家庭收藏。')),
+    ).pop();
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await pumpShell(true);
+    await tester.pumpAndSettle();
+    openHub();
     await tester.pumpAndSettle();
     expect(find.text('影片管理'), findsOneWidget);
-    expect(find.text('管理工具'), findsOneWidget);
   });
 }
+
+Widget _sectionBody(MovieSection section) => Text('body:${section.name}');
 
 Future<void> _pumpReviewWorkspace(
   WidgetTester tester, {

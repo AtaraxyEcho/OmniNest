@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/files_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -21,8 +22,10 @@ import 'package:omninest/core/utils/download_url_opener.dart';
 import 'package:omninest/core/utils/file_saver.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
+import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/files/application/file_download_url_provider.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
@@ -64,40 +67,167 @@ class _FilePreviewPageState extends ConsumerState<FilePreviewPage> {
       // 嵌入形态：弹窗壳负责标题/操作钮，这里只输出内容底色与本体。
       return ColoredBox(color: context.filesColors.surface, child: preview);
     }
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final compact =
+        MobileShellScope.isHosted(context) ||
+        MediaQuery.sizeOf(context).width < 600;
+    final subtitle = formatFileSize(widget.file.sizeBytes);
+
+    if (compact) {
+      return Scaffold(
+        backgroundColor: context.mobileColors.pageMask,
+        body: MobilePageSurface(
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                MobileModuleHeader(
+                  title: widget.file.name,
+                  subtitle: subtitle,
+                  onBack:
+                      () => exitDetailRoute(context, fallbackRoute: '/files'),
+                  actions: [
+                    _FilePreviewDownloadButton(
+                      file: widget.file,
+                      compact: true,
+                    ),
+                  ],
+                ),
+                Expanded(child: preview),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
-      backgroundColor:
-          compact ? context.mobileColors.pageMask : context.filesColors.surface,
+      backgroundColor: context.filesColors.surface,
       appBar: AppBar(
-        backgroundColor:
-            compact
-                ? context.mobileColors.pageMask.withValues(alpha: 0.98)
-                : null,
-        foregroundColor: compact ? context.mobileColors.textPrimary : null,
         title: Text(
           widget.file.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          if (!compact)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Text(
-                  formatFileSize(widget.file.sizeBytes),
-                  style: TextStyle(
-                    fontSize: AppTypography.bodyMedium,
-                    color: context.filesColors.onSurfaceVariant,
-                  ),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: AppTypography.bodyMedium,
+                  color: context.filesColors.onSurfaceVariant,
                 ),
               ),
             ),
+          ),
+          _FilePreviewDownloadButton(file: widget.file),
         ],
       ),
-      body: compact ? MobilePageSurface(child: preview) : preview,
+      body: preview,
     );
+  }
+}
+
+class _FilePreviewDownloadButton extends ConsumerStatefulWidget {
+  const _FilePreviewDownloadButton({required this.file, this.compact = false});
+
+  final FileNode file;
+  final bool compact;
+
+  @override
+  ConsumerState<_FilePreviewDownloadButton> createState() =>
+      _FilePreviewDownloadButtonState();
+}
+
+class _FilePreviewDownloadButtonState
+    extends ConsumerState<_FilePreviewDownloadButton> {
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return IconButton(
+      tooltip: l10n.filesDownload,
+      onPressed: _saving ? null : _download,
+      style:
+          widget.compact
+              ? IconButton.styleFrom(
+                backgroundColor: context.env.iconButtonGlass,
+                foregroundColor: context.env.ink,
+                side: BorderSide(color: context.env.line10),
+                minimumSize: const Size.square(48),
+              )
+              : null,
+      icon:
+          _saving
+              ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+              : const Icon(Icons.download_rounded),
+    );
+  }
+
+  Future<void> _download() async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _saving = true);
+    try {
+      final url = await ref.read(
+        filePreviewDownloadUrlProvider(widget.file).future,
+      );
+      if (!mounted) return;
+      if (url == null || url.isEmpty) {
+        showOmniFeedback(
+          context,
+          l10n.filesDownloadFailed,
+          severity: OmniFeedbackSeverity.error,
+        );
+        return;
+      }
+      if (kIsWeb) {
+        if (openDownloadUrl(url)) {
+          showOmniFeedback(
+            context,
+            l10n.filesDownloadOpened,
+            severity: OmniFeedbackSeverity.success,
+          );
+          return;
+        }
+        final copied = await copyTextToClipboard(url);
+        if (!mounted) return;
+        showOmniFeedback(
+          context,
+          copied ? l10n.filesDownloadLinkCopied : l10n.clipboardCopyFailed,
+          severity:
+              copied
+                  ? OmniFeedbackSeverity.success
+                  : OmniFeedbackSeverity.error,
+        );
+        return;
+      }
+      final result = await saveDownloadUrlToLocalFile(
+        url: url,
+        fileName: widget.file.name,
+        sizeBytes: widget.file.sizeBytes,
+      );
+      if (!mounted || result is LocalFileSaveCancelled) return;
+      showOmniFeedback(
+        context,
+        l10n.filesDownloadSaved,
+        severity: OmniFeedbackSeverity.success,
+      );
+    } on Exception catch (error) {
+      if (!mounted) return;
+      final detail = describeUserFacingError(error, l10n: l10n).displayMessage;
+      showOmniFeedback(
+        context,
+        '${l10n.filesDownloadFailed}: $detail',
+        severity: OmniFeedbackSeverity.error,
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }
 

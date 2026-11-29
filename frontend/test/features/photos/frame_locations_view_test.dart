@@ -106,6 +106,8 @@ void main() {
         any(),
         page: any(named: 'page'),
         size: any(named: 'size'),
+        startDate: any(named: 'startDate'),
+        endDate: any(named: 'endDate'),
       ),
     ).thenAnswer(
       (invocation) async => PhotoGroupPage(
@@ -121,6 +123,8 @@ void main() {
         any(),
         page: any(named: 'page'),
         size: any(named: 'size'),
+        startDate: any(named: 'startDate'),
+        endDate: any(named: 'endDate'),
       ),
     ).thenAnswer((invocation) async {
       final location = invocation.positionalArguments.first as String;
@@ -187,7 +191,132 @@ void main() {
     // 无 GPS 的照片不再被静默丢弃在外：服务端未给未知位置分组时不显示。
     expect(find.text('Photo photo-5'), findsNothing);
     // 维度必须是 LOCATION：拿错维度等于把日期分组当地点渲染。
-    verify(() => repository.getGroups('LOCATION', size: 200)).called(1);
+    verify(() => repository.getGroups('LOCATION', size: 100)).called(1);
+  });
+
+  testWidgets('地点超过一页时继续取完所有分组', (tester) async {
+    final firstPage = List<PhotoGroup>.generate(
+      100,
+      (index) => _group('Location $index', 1, const []),
+    );
+    final lastPage = [_group('Location 100', 1, const [])];
+    final repository = _MockPhotoRepository();
+    when(
+      () => repository.getGroups(
+        'LOCATION',
+        page: 0,
+        size: 100,
+        startDate: any(named: 'startDate'),
+        endDate: any(named: 'endDate'),
+      ),
+    ).thenAnswer(
+      (_) async => PhotoGroupPage(
+        items: firstPage,
+        page: 0,
+        size: 100,
+        totalElements: 101,
+        totalPages: 2,
+      ),
+    );
+    when(
+      () => repository.getGroups(
+        'LOCATION',
+        page: 1,
+        size: 100,
+        startDate: any(named: 'startDate'),
+        endDate: any(named: 'endDate'),
+      ),
+    ).thenAnswer(
+      (_) async => PhotoGroupPage(
+        items: lastPage,
+        page: 1,
+        size: 100,
+        totalElements: 101,
+        totalPages: 2,
+      ),
+    );
+
+    await _pumpView(tester, harness(groups: firstPage, repository: repository));
+
+    await tester.dragUntilVisible(
+      find.text('Location 100'),
+      find.byType(GridView),
+      const Offset(0, -600),
+    );
+    expect(find.text('Location 100'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('地点搜索按名称过滤并支持清空', (tester) async {
+    await _pumpView(tester, harness(groups: serverGroups()));
+
+    await tester.enterText(find.byType(TextField), 'bern');
+    await tester.pumpAndSettle();
+    expect(find.text('Bern'), findsOneWidget);
+    expect(find.text('上海市'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(find.text('Bern'), findsOneWidget);
+    expect(find.text('上海市'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('地点日期范围选择写入服务端分组查询', (tester) async {
+    final repository = repositoryWith(serverGroups());
+    await _pumpView(
+      tester,
+      harness(groups: serverGroups(), repository: repository),
+    );
+
+    await tester.tap(find.byIcon(Icons.date_range_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(DateRangePickerDialog), findsOneWidget);
+
+    final dialog = find.byType(DateRangePickerDialog);
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('1')).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('2')).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.byType(TextButton)).last,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InputChip), findsOneWidget);
+    final captured =
+        verify(
+          () => repository.getGroups(
+            'LOCATION',
+            page: 0,
+            size: 100,
+            startDate: captureAny(named: 'startDate'),
+            endDate: captureAny(named: 'endDate'),
+          ),
+        ).captured;
+    final now = DateTime.now();
+    expect(captured[captured.length - 2], DateTime(now.year, now.month, 1));
+    expect(captured.last, DateTime(now.year, now.month, 2));
+
+    await tester.tap(find.text('Bern'));
+    await tester.pumpAndSettle();
+    final detailDates =
+        verify(
+          () => repository.listByLocationPage(
+            'Bern',
+            page: 0,
+            size: 60,
+            startDate: captureAny(named: 'startDate'),
+            endDate: captureAny(named: 'endDate'),
+          ),
+        ).captured;
+    expect(detailDates[0], captured[captured.length - 2]);
+    expect(detailDates[1], captured.last);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('点击地点卡片进入单地点瀑布流并写入浏览范围', (tester) async {

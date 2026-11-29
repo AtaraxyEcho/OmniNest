@@ -2,52 +2,48 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/app_theme.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/features/profile/application/profile_controller.dart';
 import 'package:omninest/features/profile/domain/user_session.dart';
-import 'package:omninest/features/profile/presentation/widgets/profile_session_management_panel.dart';
+import 'package:omninest/features/profile/presentation/pages/profile_page.dart';
+import 'package:omninest/features/profile/presentation/widgets/profile_two_factor_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
+class _AuthedSession extends AuthSessionNotifier {
+  @override
+  Future<AuthSessionState> build() async => AuthSessionState(
+    user: UserProfile(
+      id: 'u1',
+      username: 'alex',
+      displayName: 'Alex',
+      email: 'alex@example.test',
+      role: 'MEMBER',
+    ),
+    expiresAt: DateTime.now().add(const Duration(hours: 1)),
+  );
+}
+
+class _RecordingProfileCommands implements ProfileCommandService {
+  final revokedIds = <String>[];
+
+  @override
+  Future<void> revokeSession(String sessionId) async {
+    revokedIds.add(sessionId);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
-  testWidgets('重进会话管理面板时刷新会话列表', (tester) async {
-    var builds = 0;
-    final container = ProviderContainer.test(
-      overrides: [
-        userSessionsProvider.overrideWith((ref) async {
-          builds += 1;
-          return const [];
-        }),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    Widget host() => UncontrolledProviderScope(
-      container: container,
-      child: MaterialApp(
-        theme: OmniNestTheme.light(),
-        localizationsDelegates: kOmniNestLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-        home: const Scaffold(
-          body: ProfileSessionManagementPanel(framed: false),
-        ),
-      ),
-    );
-
-    await tester.pumpWidget(host());
-    await tester.pumpAndSettle();
-    expect(builds, 1);
-
-    await tester.pumpWidget(
-      KeyedSubtree(key: const ValueKey('revisit'), child: host()),
-    );
-    await tester.pumpAndSettle();
-
-    expect(builds, 2);
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  // 两行种子：当前会话（徽章）与非当前会话（占位），时间取当前时刻
-  // 保证同年紧凑格式稳定。
   List<UserSession> seedSessions() {
     final now = DateTime.now();
     String iso(DateTime time) => time.toIso8601String();
@@ -72,85 +68,78 @@ void main() {
         lastActiveAt: iso(now.subtract(const Duration(hours: 8))),
         createdAt: iso(now.subtract(const Duration(days: 5))),
         deviceName: 'Pixel 8',
-        current: false,
       ),
     ];
   }
 
-  Widget sessionHost() {
-    return ProviderScope(
+  Future<ProviderContainer> pumpSecurity(
+    WidgetTester tester, {
+    required Size surface,
+    _RecordingProfileCommands? commands,
+  }) async {
+    tester.view.physicalSize = surface;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final container = ProviderContainer.test(
       overrides: [
+        authSessionProvider.overrideWith(_AuthedSession.new),
         userSessionsProvider.overrideWith((ref) async => seedSessions()),
+        profileTwoFactorStatusProvider.overrideWith(
+          (ref) async =>
+              const TwoFactorStatusData(enabled: false, required: false),
+        ),
+        if (commands != null)
+          profileCommandServiceProvider.overrideWithValue(commands),
       ],
-      child: MaterialApp(
-        theme: OmniNestTheme.light(),
-        localizationsDelegates: kOmniNestLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-        home: const Scaffold(
-          body: ProfileSessionManagementPanel(framed: false),
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: OmniNestTheme.light(),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const MobileHostedRoute(
+            child: Scaffold(
+              body: ProfileMobileView(initialSection: 'security'),
+            ),
+          ),
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    return container;
   }
 
-  testWidgets('宽视口全列铺开：IP 独立成列且状态徽章不铺满列宽', (tester) async {
-    tester.view.physicalSize = const Size(1400, 500);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('移动会话列表保留当前设备标识且仅其他设备可下线', (tester) async {
+    await pumpSecurity(tester, surface: const Size(390, 844));
 
-    await tester.pumpWidget(sessionHost());
-    await tester.pumpAndSettle();
-
-    // 七列表头齐备。
-    expect(find.text('设备 / 浏览器'), findsOneWidget);
-    expect(find.text('IP 地址'), findsOneWidget);
-    expect(find.text('登录时间'), findsOneWidget);
-    expect(find.text('有效期'), findsOneWidget);
-    expect(find.text('最后活跃'), findsOneWidget);
-    expect(find.text('状态'), findsOneWidget);
-    // IP 独立 cell 展示，不再与登录时间拼接在同一文本。
-    expect(find.text('192.168.1.50'), findsOneWidget);
-    expect(find.textContaining('192.168.1.50 ·'), findsNothing);
-    expect(find.text('10.0.0.8'), findsOneWidget);
-    // 当前会话徽章按内容收缩：宽度必须小于状态列 100px。
-    final badge = tester.renderObject<RenderBox>(find.text('当前会话'));
-    expect(badge.size.width, lessThan(100), reason: '徽章不得铺满状态列');
-    // 非当前会话状态列占位。
-    expect(find.text('—'), findsOneWidget);
+    expect(find.text('Chrome · Windows'), findsOneWidget);
+    expect(find.text('Pixel 8'), findsOneWidget);
+    expect(find.text('当前设备'), findsOneWidget);
+    expect(find.text('下线'), findsOneWidget);
+    expect(find.text('设备 / 浏览器'), findsNothing, reason: '移动端不再渲染桌面表头');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('中档视口隐藏有效期与最后活跃明细列', (tester) async {
-    tester.view.physicalSize = const Size(900, 500);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('平板宽度下列卡流仍可撤销指定会话', (tester) async {
+    final commands = _RecordingProfileCommands();
+    await pumpSecurity(
+      tester,
+      surface: const Size(700, 900),
+      commands: commands,
+    );
 
-    await tester.pumpWidget(sessionHost());
+    await tester.ensureVisible(find.text('下线'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下线'));
     await tester.pumpAndSettle();
 
-    expect(find.text('登录时间'), findsOneWidget);
-    expect(find.text('有效期'), findsNothing);
-    expect(find.text('最后活跃'), findsNothing);
-    expect(find.text('192.168.1.50'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('窄视口降级卡片流合并 IP 与登录时间', (tester) async {
-    tester.view.physicalSize = const Size(600, 500);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(sessionHost());
-    await tester.pumpAndSettle();
-
-    // 无表头；卡片内 IP 与登录时间合并为一行，有效期另起一行。
-    expect(find.text('IP 地址'), findsNothing);
-    expect(find.textContaining('192.168.1.50 ·'), findsOneWidget);
-    expect(find.textContaining('有效期至'), findsNWidgets(2));
+    expect(commands.revokedIds, ['session-other']);
+    await tester.pump(const Duration(seconds: 3));
     expect(tester.takeException(), isNull);
   });
 }

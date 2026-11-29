@@ -411,6 +411,18 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     );
   }
 
+  /// 从书库检索/分段回到在读总览时，一次复位条件并重取完整首屏。
+  void resetLibraryFilters() {
+    final current = state.asData?.value;
+    if (current == null) return;
+    _applyItemFilters(
+      current.copyWith(
+        searchQuery: '',
+        librarySegment: ReaderLibrarySegment.all,
+      ),
+    );
+  }
+
   /// 切换书库分段（全部/图书/漫画）：按新条件重取服务端第一页。
   void selectLibrarySegment(ReaderLibrarySegment segment) {
     final current = state.asData?.value;

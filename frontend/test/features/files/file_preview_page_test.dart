@@ -11,6 +11,8 @@ import 'package:omninest/features/files/application/file_download_url_provider.d
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/presentation/pages/file_preview_page.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
+import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 
 void main() {
   const file = FileNode(
@@ -39,6 +41,34 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('bounded preview'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('窄屏文本预览使用移动模块头与下载控件', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          filePreviewTextProvider(
+            file,
+          ).overrideWith((ref) async => 'mobile preview'),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          theme: OmniNestTheme.from(AppThemePalette.dark),
+          home: const MobileHostedRoute(child: FilePreviewPage(file: file)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MobileModuleHeader), findsOneWidget);
+    expect(find.byIcon(Icons.download_rounded), findsOneWidget);
+    expect(find.text('mobile preview'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

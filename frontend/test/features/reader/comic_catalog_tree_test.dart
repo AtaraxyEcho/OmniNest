@@ -3,8 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
+import 'package:omninest/features/reader/domain/comic_models.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
-import 'package:omninest/features/reader/presentation/pages/comic_detail_page.dart';
+import 'package:omninest/features/reader/presentation/widgets/book_detail_comic_section.dart';
 import 'package:omninest/features/reader/presentation/widgets/comic_catalog_tree.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
@@ -61,6 +62,38 @@ List<ComicCatalogNode> _thousandChapterFixture() => [
       sortOrder: i,
     ),
 ];
+
+Future<void> _pumpCatalog(
+  WidgetTester tester,
+  List<ComicCatalogNode> catalog,
+) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: OmniNestTheme.light(),
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              BookDetailComicCatalog(
+                manifest: ComicManifest(
+                  itemId: 'comic-1',
+                  sources: const [],
+                  catalog: catalog,
+                  pages: const [],
+                ),
+                currentPageId: null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+}
 
 void main() {
   group('ComicCatalogController', () {
@@ -123,7 +156,6 @@ void main() {
         currentPageId: 'p1',
       );
       expect(controller.resolvedCurrentNodeId, 'c2');
-      // 仅展开当前节点的祖先链，兄弟卷保持折叠。
       expect(controller.flatRows.map((r) => r.node.id).toList(), [
         's1',
         'c1',
@@ -146,36 +178,8 @@ void main() {
   });
 
   testWidgets('千章目录由 SliverList 按需构建', (tester) async {
-    const comic = ReaderItem(
-      id: 'comic-1',
-      title: 'Sample Comic',
-      itemType: 'CBZ',
-      contentKind: 'COMIC',
-      updatedAt: null,
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: kOmniNestLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: OmniNestTheme.light(),
-          home: Scaffold(
-            body: ComicDetailPage(
-              item: comic,
-              chapters: _thousandChapterFixture(),
-              canRead: true,
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
+    await _pumpCatalog(tester, _thousandChapterFixture());
 
-    await tester.tap(find.text('Table of Contents'));
-    await tester.pumpAndSettle();
-
-    // 仅可见区域与 cacheExtent 范围内行被构建，而非全量 1000 行。
     final builtRows =
         tester
             .widgetList<Text>(
@@ -189,7 +193,6 @@ void main() {
     expect(builtRows, lessThan(200));
     expect(find.text('Chapter 999'), findsNothing);
 
-    // 深偏移直接跳转：验证末章在滚动到位后才按需构建，无布局异常。
     final position =
         tester.state<ScrollableState>(find.byType(Scrollable).first).position;
     position.jumpTo(position.maxScrollExtent);
@@ -198,35 +201,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('目录页签支持展开/收起全部', (tester) async {
-    const comic = ReaderItem(
-      id: 'comic-1',
-      title: 'Sample Comic',
-      itemType: 'CBZ',
-      contentKind: 'COMIC',
-      updatedAt: null,
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: kOmniNestLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: OmniNestTheme.light(),
-          home: Scaffold(
-            body: ComicDetailPage(
-              item: comic,
-              chapters: _thousandChapterFixture(),
-              canRead: true,
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    await tester.tap(find.text('Table of Contents'));
-    await tester.pumpAndSettle();
+  testWidgets('目录支持展开与收起全部', (tester) async {
+    await _pumpCatalog(tester, _thousandChapterFixture());
     expect(find.text('Chapter 0'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.unfold_less_rounded));

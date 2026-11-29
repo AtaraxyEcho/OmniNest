@@ -547,37 +547,6 @@ Future<void> _confirmAndChangeServer(
   context.go('/server-setup?switch=1');
 }
 
-/// 关于：版本信息。
-class _PmAboutSection extends StatelessWidget {
-  const _PmAboutSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      children: [
-        _PmGroupLabel(l10n.profileGroupAbout),
-        _PmRow(
-          icon: Icons.auto_awesome_rounded,
-          label: 'OmniNest',
-          subtitle: 'v0.1.0 · self-hosted',
-        ),
-        const SizedBox(height: 18),
-        Center(
-          child: Text(
-            l10n.profileFooterTag,
-            style: TextStyle(
-              fontSize: 9, // ignore: font_size_whitelist
-              color: context.env.inkFaint,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 /// 头像圆片（有图用图，无图取首字母）。
 ///
 /// [onTap] 非空时该圆片即为按钮，读屏必须能播报动作含义，故同时要求

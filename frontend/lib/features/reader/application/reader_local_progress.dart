@@ -38,6 +38,8 @@ class ReaderLocalProgress {
     _store = store;
   }
 
+  static bool get isInitialized => _store != null;
+
   static ReaderLocalProgressStore get _requiredStore {
     final store = _store;
     if (store != null) {

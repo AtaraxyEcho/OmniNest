@@ -28,6 +28,8 @@ final portalAdminSummaryProvider = adminConsoleSummaryProvider;
 
 final portalReaderDashboardProvider = readerDashboardProvider;
 
+final portalReaderStatsProvider = readerStatsProvider;
+
 /// 全局搜索等场景的文件预设：经文件模块门面读取最近文件（回退根目录），
 /// Portal 侧不触碰 files 模块内部 provider 与领域类型。
 final portalRecentFilesProvider = fileRecentEntriesProvider;
@@ -192,7 +194,11 @@ final portalDashboardActionsProvider = Provider<PortalDashboardActions>((ref) {
       },
       PortalDashboardSection.reader: () async {
         ref.invalidate(portalReaderDashboardProvider);
-        await ref.read(portalReaderDashboardProvider.future);
+        ref.invalidate(portalReaderStatsProvider);
+        await Future.wait([
+          ref.read(portalReaderDashboardProvider.future),
+          ref.read(portalReaderStatsProvider.future),
+        ]);
       },
       PortalDashboardSection.admin: () async {
         ref.invalidate(portalAdminSummaryProvider);

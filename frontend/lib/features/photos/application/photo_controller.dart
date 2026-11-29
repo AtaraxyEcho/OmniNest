@@ -49,12 +49,54 @@ final photoAlbumsProvider = FutureProvider<List<PhotoAlbum>>((ref) {
 ///
 /// 不能由已加载照片在前端分组：窗口之外的地点根本不出现，张数也只反映已加载部分。
 final photoLocationGroupsProvider = FutureProvider<List<PhotoGroup>>((ref) {
-  ref.watch(sessionEpochProvider);
-  return ref
-      .watch(photoRepositoryProvider)
-      .getGroups(GroupBy.location.value, size: 200)
-      .then((page) => page.items);
+  return _loadPhotoLocationGroups(ref);
 });
+
+typedef PhotoLocationDateRange = ({DateTime start, DateTime end});
+
+Future<List<PhotoGroup>> _loadPhotoLocationGroups(
+  Ref ref, {
+  DateTime? startDate,
+  DateTime? endDate,
+}) async {
+  ref.watch(sessionEpochProvider);
+  final repository = ref.watch(photoRepositoryProvider);
+  final first = await repository.getGroups(
+    GroupBy.location.value,
+    size: 100,
+    startDate: startDate,
+    endDate: endDate,
+  );
+  final groups = <PhotoGroup>[...first.items];
+  var page = first.page;
+  var totalPages = first.totalPages;
+  while (page + 1 < totalPages) {
+    final next = await repository.getGroups(
+      GroupBy.location.value,
+      page: page + 1,
+      size: 100,
+      startDate: startDate,
+      endDate: endDate,
+    );
+    groups.addAll(next.items);
+    page = next.page;
+    totalPages = next.totalPages;
+    if (next.items.isEmpty) break;
+  }
+  return groups;
+}
+
+final photoLocationGroupsForRangeProvider = FutureProvider.autoDispose
+    .family<List<PhotoGroup>, PhotoLocationDateRange?>((ref, range) {
+      if (range == null) {
+        return ref.watch(photoLocationGroupsProvider.future);
+      }
+      return _loadPhotoLocationGroups(
+        ref,
+        startDate: range.start,
+        endDate: range.end,
+      );
+    });
 
 final photoDetailProvider = FutureProvider.autoDispose
     .family<PhotoItem, String>((ref, photoId) async {
@@ -75,6 +117,9 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
     with PhotoCenterControllerCommands, PhotoCenterCollectionLoaders {
   @override
   PhotoRepository get _repo => ref.read(photoRepositoryProvider);
+
+  @override
+  int get requestGeneration => _refreshGeneration;
   Timer? _searchDebounce;
   Future<void>? _realtimeRefreshInFlight;
 
@@ -82,6 +127,9 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
   Future<PhotoCenterState> build() async {
     // 换号时以依赖变化语义重建，避免渲染上一账号的旧值。
     ref.watch(sessionEpochProvider);
+    // 依赖重建不一定触发 onDispose；显式推进世代，作废上一会话的在途刷新。
+    _importRefreshEpoch++;
+    _refreshGeneration++;
     ref.onDispose(() {
       _searchDebounce?.cancel();
       _importRefreshEpoch++;
@@ -397,6 +445,7 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
     if (view == FrameView.locations) {
       // 每次进入地点视图重取服务端分组：删除或移动照片后卡片计数不能停在旧快照。
       ref.invalidate(photoLocationGroupsProvider);
+      ref.invalidate(photoLocationGroupsForRangeProvider);
     }
     _maybeReissueSupersededRefresh();
   }

@@ -145,14 +145,18 @@ class HostedHistorySection extends StatelessWidget {
     required this.items,
     this.onDelete,
     this.onClearAll,
+    this.hasMore = false,
     this.isLoadingMore = false,
+    this.onLoadMore,
     super.key,
   });
 
   final List<MovieWatchHistory> items;
   final ValueChanged<MovieWatchHistory>? onDelete;
   final VoidCallback? onClearAll;
+  final bool hasMore;
   final bool isLoadingMore;
+  final VoidCallback? onLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -192,6 +196,10 @@ class HostedHistorySection extends StatelessWidget {
                         movieDetailRouteFromIds(
                           videoItemId: item.videoItemId,
                           seriesId: item.seriesId,
+                          seasonNumber: item.seasonNumber,
+                          focusEpisode:
+                              item.seriesId != null &&
+                              item.seriesId!.isNotEmpty,
                         ),
                       ),
               trailing:
@@ -203,6 +211,16 @@ class HostedHistorySection extends StatelessWidget {
                         onTap: () => onDelete!(item),
                       ),
             ),
+        if (hasMore && !isLoadingMore && onLoadMore != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Center(
+              child: TextButton(
+                onPressed: onLoadMore,
+                child: Text(l10n.videoSeriesLoadMore),
+              ),
+            ),
+          ),
         if (isLoadingMore)
           Padding(
             padding: EdgeInsets.symmetric(vertical: 16),

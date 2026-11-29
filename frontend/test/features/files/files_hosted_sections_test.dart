@@ -634,6 +634,8 @@ void main() {
 
     expect(find.text('外部存储授权完成。'), findsOneWidget);
     expect(find.byType(FileBrowserPage), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('外部存储 OAuth 失败回跳：提示失败文案', (tester) async {
@@ -649,6 +651,8 @@ void main() {
     );
 
     expect(find.text('外部存储授权失败，请重试。'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 }
 

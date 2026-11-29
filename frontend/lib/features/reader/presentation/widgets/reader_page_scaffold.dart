@@ -15,10 +15,12 @@ import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/widgets/font_scale_control.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/user_avatar_menu.dart';
 import 'package:omninest/core/widgets/workbench_top_bar.dart';
 import 'package:omninest/core/widgets/workstation_portal_link.dart';
 import 'package:omninest/features/notifications/notification_ui.dart';
+import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_empty_state.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_library_import_action.dart';
 
@@ -54,6 +56,50 @@ extension ReaderPageTargetX on ReaderPageTarget {
     ReaderPageTarget.stats => Icons.bar_chart_rounded,
     ReaderPageTarget.admin => Icons.admin_panel_settings_rounded,
   };
+}
+
+enum ReaderHostedView { reading, library, bookshelf }
+
+/// 托管阅读分支的一级视图切换；与四空间壳层同级路由使用 go，保留单一分支栈。
+class ReaderHostedViewTabs extends ConsumerWidget {
+  const ReaderHostedViewTabs({required this.selected, super.key});
+
+  final ReaderHostedView selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: MobileSegmentedControl<ReaderHostedView>(
+          values: ReaderHostedView.values,
+          selected: selected,
+          shrinkToFit: true,
+          labelBuilder:
+              (view) => switch (view) {
+                ReaderHostedView.reading => l10n.desktopFilterInProgress,
+                ReaderHostedView.library => l10n.readerNavLibrary,
+                ReaderHostedView.bookshelf => l10n.readerNavBookshelf,
+              },
+          onSelected: (view) {
+            switch (view) {
+              case ReaderHostedView.reading:
+                ref
+                    .read(readerCenterControllerProvider.notifier)
+                    .resetLibraryFilters();
+                context.go('/reader');
+              case ReaderHostedView.library:
+                context.go('/reader?view=library');
+              case ReaderHostedView.bookshelf:
+                context.go('/reader/bookshelf');
+            }
+          },
+        ),
+      ),
+    );
+  }
 }
 
 /// 阅读模块页面骨架，1:1 参照样例 App.tsx：

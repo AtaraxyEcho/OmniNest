@@ -140,13 +140,21 @@ abstract interface class PhotoRepository {
   Future<PhotoTimelinePage> getTimeline({int page = 0, int size = 50});
 
   /// 按维度分页查询照片分组。
-  Future<PhotoGroupPage> getGroups(String by, {int page = 0, int size = 50});
+  Future<PhotoGroupPage> getGroups(
+    String by, {
+    int page = 0,
+    int size = 50,
+    DateTime? startDate,
+    DateTime? endDate,
+  });
 
   /// 按地点分组键分页查询照片。
   Future<PhotoPage> listByLocationPage(
     String location, {
     int page = 0,
     int size = 50,
+    DateTime? startDate,
+    DateTime? endDate,
   });
 
   /// 添加标签

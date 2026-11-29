@@ -50,6 +50,10 @@ class _HostedPortalContent extends ConsumerWidget {
               _SpatialRecentStrip(tier: tier),
               const SizedBox(height: 12),
               _SpatialQuickLine(tier: tier),
+              const SizedBox(height: 20),
+              const _SpatialModuleStats(),
+              const SizedBox(height: 20),
+              const _SpatialUtilityCards(),
             ];
 
             final scroll = CustomScrollView(
@@ -183,6 +187,9 @@ class _SpatialEnvironmentHeaderState
   @override
   Widget build(BuildContext context) {
     final weather = ref.watch(realtimeWeatherProvider);
+    final fahrenheit = ref.watch(
+      desktopAppearanceProvider.select((value) => value.weatherFahrenheit),
+    );
     final localizations = MaterialLocalizations.of(context);
     // 原型眉标为「星期 · 短日期」，拉丁文案统一大写。
     // DateFormat 不传 locale 会走 Intl.defaultLocale（未设置即 en_US），
@@ -285,7 +292,7 @@ class _SpatialEnvironmentHeaderState
                         ),
                         const SizedBox(width: 7),
                         Text(
-                          '${value.temp}°',
+                          '${formatWeatherTempValue(value.temp, fahrenheit: fahrenheit)}°${fahrenheit ? 'F' : ''}',
                           style: TextStyle(
                             color: context.env.white78,
                             fontSize: AppTypography.bodyMedium,

@@ -85,6 +85,66 @@ void main() {
     }
   });
 
+  testWidgets('托管音乐顶栏搜索进入带 music scope 的全局搜索', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final center = MusicCenterState(
+      dashboard: MusicDashboard.empty(),
+      tracks: const [],
+      albums: const [],
+      artists: const [],
+      playlists: const [],
+    );
+    final router = GoRouter(
+      initialLocation: '/music',
+      routes: [
+        GoRoute(
+          path: '/music',
+          builder:
+              (context, state) =>
+                  const MobileHostedRoute(child: MusicDeckShell()),
+        ),
+        GoRoute(
+          path: '/search',
+          builder:
+              (context, state) => Scaffold(
+                body: Text('search:${state.uri.queryParameters['scope']}'),
+              ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          musicCenterControllerProvider.overrideWith(
+            () => _FakeMusicCenterController(center),
+          ),
+          musicPlatformLibraryProvider.overrideWith(
+            _FakeMusicPlatformLibraryController.new,
+          ),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          locale: const Locale('en'),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: OmniNestTheme.from(AppThemePalette.dark),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('search:music'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('桌面壳层语义不因禁用态播放按钮整页合并失效', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;

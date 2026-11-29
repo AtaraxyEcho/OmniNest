@@ -69,21 +69,6 @@ void main() {
     expect(mobileSource, contains('MusicVisualEditorSection.mobileLyrics'));
   });
 
-  test('Portal 沉浸模式为顶部栏预留视觉编辑空间', () {
-    final portalSource =
-        File(
-          'lib/features/portal/presentation/widgets/portal_desktop_visual_shells.dart',
-        ).readAsStringSync();
-    final stageSource =
-        File(
-          'lib/features/music/presentation/player/music_immersive_player_stage.dart',
-        ).readAsStringSync();
-
-    expect(portalSource, contains('reservedTopInset:'));
-    expect(portalSource, contains('MediaQuery.paddingOf(context).top + 58'));
-    expect(stageSource, contains('widget.reservedTopInset + 12 * scale'));
-  });
-
   test('视觉编辑器切换选项时保留滚动位置', () {
     final editorSource =
         File(

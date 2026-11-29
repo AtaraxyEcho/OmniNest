@@ -6,26 +6,44 @@ import 'package:flutter/services.dart'
         FilteringTextInputFormatter,
         LengthLimitingTextInputFormatter,
         TextInputFormatter;
-import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/widgets/app_dropdown.dart';
-import 'package:omninest/app/theme/feature/reader_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/platform/file_pick.dart';
-import 'package:go_router/go_router.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/config/file_size_thresholds.dart';
-import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_image_provider.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
+import 'package:omninest/features/reader/presentation/pages/reader_cover_file_picker_dialog.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_cover_image.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
+
+part 'reader_metadata_edit_cover.dart';
+
+/// 阅读详情内部的元数据编辑面板。
+Future<void> showReaderMetadataSheet(BuildContext context, String itemId) {
+  final ambience = MobileSheetAmbience.capture(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: context.env.modalScrim,
+    builder:
+        (sheetContext) => MobileSheetSemantics(
+          child: ambience.wrap(ReaderMetadataEditPage(itemId: itemId)),
+        ),
+  );
+}
 
 class ReaderMetadataEditPage extends ConsumerStatefulWidget {
   const ReaderMetadataEditPage({required this.itemId, super.key});
@@ -61,14 +79,6 @@ class _ReaderMetadataEditPageState
 
   static const _serialStatuses = ['UNKNOWN', 'ONGOING', 'COMPLETED'];
   static const _readerTypes = ['BOOK', 'COMIC', 'MANGA'];
-
-  void _handleBack() {
-    if (context.canPop()) {
-      context.pop();
-      return;
-    }
-    context.go('/reader/items/${widget.itemId}');
-  }
 
   @override
   void initState() {
@@ -284,58 +294,54 @@ class _ReaderMetadataEditPageState
   @override
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(readerItemDetailProvider(widget.itemId));
-    return Scaffold(
-      backgroundColor: context.readerColors.surface,
-      appBar: AppBar(
-        flexibleSpace: const DesktopWindowDragRegion(child: SizedBox.expand()),
-        backgroundColor: context.readerColors.surfaceContainer,
-        leading: IconButton(
-          tooltip: AppLocalizations.of(context).coreBack,
-          icon: Icon(Icons.arrow_back_rounded),
-          onPressed: _handleBack,
-        ),
-        title: Text(
-          AppLocalizations.of(context).readerEditMetadata,
-          style: TextStyle(
-            color: context.readerColors.onSurface,
-            fontWeight: FontWeight.w800,
+    final body = detailAsync.when(
+      data: _buildForm,
+      error:
+          (e, _) => AppErrorView(
+            message:
+                describeUserFacingError(
+                  e,
+                  l10n: AppLocalizations.of(context),
+                ).displayMessage,
           ),
-        ),
-        actions: [
-          Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
+      loading: () => const AppLoading(),
+    );
+    return Container(
+      color: context.env.sheetSolid,
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.88,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      AppLocalizations.of(context).readerEditMetadata,
+                      style: TextStyle(
+                        color: context.env.ink,
+                        fontSize: AppTypography.titleMedium,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: AppLocalizations.of(context).coreClose,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                  FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child: Text(AppLocalizations.of(context).readerSave),
+                  ),
+                ],
               ),
-              child:
-                  _saving
-                      ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Theme.of(context).colorScheme.onPrimary,
-                        ),
-                      )
-                      : Text(AppLocalizations.of(context).readerSave),
             ),
-          ),
-        ],
-      ),
-      body: detailAsync.when(
-        data: _buildForm,
-        error:
-            (e, _) => AppErrorView(
-              message:
-                  describeUserFacingError(
-                    e,
-                    l10n: AppLocalizations.of(context),
-                  ).displayMessage,
-            ),
-        loading: () => const AppLoading(),
+            Divider(height: 1, color: context.env.line07),
+            Expanded(child: body),
+          ],
+        ),
       ),
     );
   }
@@ -443,7 +449,7 @@ class _ReaderMetadataEditPageState
                   child: Text(
                     l10n.readerLabelCoverUrlHint,
                     style: TextStyle(
-                      color: context.readerColors.onSurfaceVariant,
+                      color: context.env.inkMuted,
                       fontSize: AppTypography.bodySmall,
                     ),
                   ),
@@ -452,83 +458,6 @@ class _ReaderMetadataEditPageState
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildCoverSection(ReaderItem item) {
-    final l10n = AppLocalizations.of(context);
-    return Center(
-      child: Column(
-        children: [
-          Container(
-            width: 160,
-            height: 224,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              color: context.readerColors.surfaceContainerHighest,
-              border: Border.all(
-                color: context.readerColors.outlineVariant.withValues(
-                  alpha: 0.3,
-                ),
-              ),
-            ),
-            child:
-                item.hasCover
-                    ? AuthCoverImage(
-                      itemId: item.id,
-                      coverUrl: item.coverUrl,
-                      fit: BoxFit.cover,
-                      fallback: _coverPlaceholder(),
-                    )
-                    : _coverPlaceholder(),
-          ),
-          SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _pickFromFiles(),
-                icon: Icon(Icons.folder_open_rounded, size: 18),
-                label: Text(l10n.readerSelectFromFile),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: context.readerColors.onSurface,
-                  side: BorderSide(
-                    color: context.readerColors.outlineVariant.withValues(
-                      alpha: 0.4,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: () => _pickAndUpload(),
-                icon: Icon(Icons.upload_rounded, size: 18),
-                label: Text(l10n.readerUploadCover),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: context.readerColors.onSurface,
-                  side: BorderSide(
-                    color: context.readerColors.outlineVariant.withValues(
-                      alpha: 0.4,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _coverPlaceholder() {
-    return Center(
-      child: Icon(
-        Icons.image_outlined,
-        size: 48,
-        color: context.readerColors.onSurfaceVariant.withValues(alpha: 0.4),
       ),
     );
   }
@@ -601,29 +530,27 @@ class _ReaderMetadataEditPageState
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
       style: TextStyle(
-        color: context.readerColors.onSurface,
+        color: context.env.ink,
         fontSize: AppTypography.bodyLarge,
       ),
       decoration: InputDecoration(
         labelText: label,
         labelStyle: TextStyle(
-          color: context.readerColors.onSurfaceVariant.withValues(alpha: 0.8),
+          color: context.env.inkMuted.withValues(alpha: 0.8),
           fontSize: AppTypography.bodyMedium,
         ),
         filled: true,
-        fillColor: context.readerColors.surfaceContainerHigh.withValues(
-          alpha: 0.5,
-        ),
+        fillColor: context.env.surfaceTint.withValues(alpha: 0.5),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(
-            color: context.readerColors.outlineVariant.withValues(alpha: 0.3),
+            color: context.env.line10.withValues(alpha: 0.3),
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(
-            color: context.readerColors.outlineVariant.withValues(alpha: 0.3),
+            color: context.env.line10.withValues(alpha: 0.3),
           ),
         ),
         focusedBorder: OutlineInputBorder(
@@ -731,12 +658,21 @@ class _ReaderMetadataEditPageState
         showReaderSnackBar(context, l10n.readerNoImageFiles);
         return;
       }
-      final selected = await showWorkstationDialog<ReaderCoverCandidate>(
+      final ambience = MobileSheetAmbience.capture(context);
+      final selected = await showModalBottomSheet<ReaderCoverCandidate>(
         context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: context.env.modalScrim,
         builder:
-            (ctx) => _FilePickerDialog(
-              files: candidates,
-              title: AppLocalizations.of(context).readerSelectCoverImage,
+            (sheetContext) => MobileSheetSemantics(
+              child: ambience.wrap(
+                ReaderCoverFilePickerDialog(
+                  files: candidates,
+                  title: AppLocalizations.of(context).readerSelectCoverImage,
+                ),
+              ),
             ),
       );
       if (selected == null || !mounted) return;
@@ -819,78 +755,5 @@ class _ReaderMetadataEditPageState
         );
       }
     }
-  }
-}
-
-class _FilePickerDialog extends StatelessWidget {
-  const _FilePickerDialog({required this.files, required this.title});
-
-  final List<ReaderCoverCandidate> files;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: context.readerColors.surfaceContainer,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: 480, maxHeight: 520),
-        child: Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, 18, 12, 0),
-              child: Row(
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: context.readerColors.onSurface,
-                      fontSize: AppTypography.titleMedium,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: AppLocalizations.of(context).coreClose,
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1),
-            Expanded(
-              child: ListView.builder(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                itemCount: files.length,
-                itemBuilder: (ctx, index) {
-                  final file = files[index];
-                  final name =
-                      file.fileName.isEmpty
-                          ? AppLocalizations.of(context).readerUnknownFile
-                          : file.fileName;
-                  return ListTile(
-                    leading: Icon(
-                      Icons.image_outlined,
-                      color: context.readerColors.onSurfaceVariant,
-                    ),
-                    title: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.readerColors.onSurface,
-                        fontSize: AppTypography.bodyLarge,
-                      ),
-                    ),
-                    onTap: () => Navigator.pop(context, file),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

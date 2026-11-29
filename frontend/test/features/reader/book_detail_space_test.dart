@@ -11,6 +11,7 @@ import 'package:omninest/features/reader/application/reader_book_provider.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_space.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
@@ -150,6 +151,9 @@ void main() {
     WidgetTester tester, {
     required ReaderItemDetail Function() detail,
     required Future<ParsedBook> Function() manifest,
+    VoidCallback? onReadOverride,
+    bool? hasProgressOverride,
+    ComicManifest? comicManifest,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -170,6 +174,9 @@ void main() {
                   bookshelfBusy: false,
                   bookshelfAdded: false,
                   onToggleBookshelf: () async {},
+                  onReadOverride: onReadOverride,
+                  hasProgressOverride: hasProgressOverride,
+                  comicManifest: comicManifest,
                   onReadChapter:
                       (chapterId, {required resume, int? charOffset}) =>
                           opened.add(chapterId),
@@ -200,6 +207,52 @@ void main() {
     await tester.pumpAndSettle();
     return opened;
   }
+
+  testWidgets('千章目录按可见区域懒构建', (tester) async {
+    await pumpSpace(
+      tester,
+      detail: () => _detailWithoutChapters(progressPercent: 0),
+      manifest:
+          () async => ParsedBook(
+            title: 'Large book',
+            chapters: [
+              for (var index = 0; index < 1000; index++)
+                ParsedChapter(
+                  number: index + 1,
+                  title: 'Chapter $index',
+                  xhtmlContent: '<p>body $index</p>',
+                  charCount: 10,
+                  sourceStartOffset: index * 10,
+                  sourceEndOffset: (index + 1) * 10,
+                ),
+            ],
+          ),
+    );
+
+    final builtRows =
+        tester
+            .widgetList<Text>(find.byType(Text))
+            .where((text) => text.data?.startsWith('Chapter ') ?? false)
+            .length;
+    expect(builtRows, lessThan(200));
+    expect(find.text('Chapter 999'), findsNothing);
+
+    final position =
+        tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(CustomScrollView),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 999'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('渲染身份/动作/进度/关于/章节并回调打开章节', (tester) async {
     final opened = await pumpSpace(
@@ -298,6 +351,90 @@ void main() {
 
   /// 离线读完一章后 item 上的百分比还是旧的：进度必须取本地与服务端里较新一份，
   /// 否则进度块整段消失，主按钮退回"开始阅读"。
+  testWidgets('PDF 详情复用书籍空间并进入 PDF 阅读回调', (tester) async {
+    var reads = 0;
+    await pumpSpace(
+      tester,
+      detail:
+          () => _detailWithoutChapters(itemType: 'PDF', progressPercent: 0.3),
+      manifest: () async => _manifestBook(),
+      onReadOverride: () => reads++,
+      hasProgressOverride: true,
+    );
+    await tester.tap(find.text('继续阅读'));
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('元数据动作在详情内部打开语义化 BottomSheet', (tester) async {
+    await pumpSpace(
+      tester,
+      detail: () => _detailWithoutChapters(),
+      manifest: () async => _manifestBook(),
+    );
+    await tester.tap(find.byTooltip('编辑元数据'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byType(MobileSheetSemantics), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '作者'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('漫画目录在书籍空间内虚拟化并保留来源', (tester) async {
+    final manifest = ComicManifest(
+      itemId: 'book-1',
+      sources: const [
+        ComicSource(id: 's1', fileFormat: 'CBZ', sourceName: 'comic.cbz'),
+      ],
+      catalog: [
+        const ComicCatalogNode(id: 'root', nodeType: 'ROOT', title: 'Root'),
+        const ComicCatalogNode(
+          id: 'season',
+          nodeType: 'SEASON',
+          title: 'Season',
+          parentId: 'root',
+        ),
+        for (var index = 0; index < 300; index++)
+          ComicCatalogNode(
+            id: 'c$index',
+            nodeType: 'CHAPTER',
+            title: 'Chapter $index',
+            parentId: 'season',
+          ),
+      ],
+      pages: const [
+        ComicPage(id: 'p1', sourceId: 's1', pageIndex: 0, sourcePath: 'p1'),
+      ],
+    );
+    await pumpSpace(
+      tester,
+      detail:
+          () => ReaderItemDetail(
+            item: ReaderItem(
+              id: 'book-1',
+              title: 'Comic',
+              itemType: 'CBZ',
+              contentKind: 'COMIC',
+              updatedAt: DateTime(2026, 11, 29),
+            ),
+          ),
+      manifest: () async => _manifestBook(),
+      comicManifest: manifest,
+      onReadOverride: () {},
+    );
+    expect(find.text('comic.cbz'), findsOneWidget);
+    expect(find.text('Chapter 299'), findsNothing);
+    await tester.dragUntilVisible(
+      find.text('Chapter 299'),
+      find.byType(CustomScrollView),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 299'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('本地进度比条目上的旧百分比新时按本地显示进度', (tester) async {
     ReaderLocalProgress.init(
       _FakeReaderLocalProgressStore(

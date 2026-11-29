@@ -72,6 +72,8 @@ void main() {
       expect(find.text('Auto'), findsNothing);
       expect(find.text('XL'), findsNothing);
 
+      await tester.ensureVisible(find.text('大'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('大'));
       await tester.pumpAndSettle();
 

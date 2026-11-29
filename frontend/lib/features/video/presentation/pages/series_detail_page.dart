@@ -1,130 +1,262 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/status_tint_colors.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/mobile_sample_kit.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_detail_action_controller.dart';
-import 'package:omninest/features/video/domain/movie_library_models.dart';
+import 'package:omninest/features/video/application/movie_detail_backend_actions.dart';
+import 'package:omninest/features/video/domain/movie_detail_routes.dart';
+import 'package:omninest/features/video/domain/movie_models.dart';
 import 'package:omninest/features/video/domain/series_play_target.dart';
-import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
-import 'package:omninest/features/video/presentation/widgets/series_season_label.dart';
-import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_detail_sheet.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart';
-import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
+import 'package:omninest/features/video/presentation/widgets/series_detail_metadata_sheet.dart';
+import 'package:omninest/features/video/presentation/widgets/series_season_label.dart';
+import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
+import 'package:omninest/features/video/presentation/widgets/video_subtitle_language_sheet.dart';
+import 'package:omninest/platform/file_pick.dart';
 
 part 'series_detail_header_widgets.dart';
 part 'series_detail_overview_cast.dart';
 part 'series_detail_episodes.dart';
+part 'series_detail_files_subtitles.dart';
 
-/// 剧集/动漫详情页：暗色金调整页视图（对应 Movies Module Design 的
-/// Detail.tsx 剧集形态：压题图 + 海报/元信息 + PLAY + 简介/CAST/季集折叠）。
-/// 路由 `/video/series/:seriesId`。
+/// 剧集/动漫详情页（Living Glass 全极性适配）。
+///
+/// 路由 `/video/series/:seriesId`，支持 `tab` / `season` / `episode` 深链参数，
+/// 提供分季跳转、续播/从头播放、季与单集进度条、自动滚动聚焦、文件与单集探测/NFO、
+/// 分集字幕管理、8 字段详情编辑与 TMDB 系列匹配；顶部保留快速编辑契约。
 class SeriesDetailPage extends ConsumerWidget {
-  const SeriesDetailPage({required this.seriesId, super.key});
+  const SeriesDetailPage({
+    required this.seriesId,
+    this.initialTab,
+    this.initialSeasonNumber,
+    this.initialEpisodeId,
+    super.key,
+  });
 
   final String seriesId;
+  final String? initialTab;
+  final int? initialSeasonNumber;
+  final String? initialEpisodeId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(movieSeriesDetailProvider(seriesId));
     return detailAsync.when(
-      loading: () => const _DarkScaffold(child: AppLoading()),
+      loading:
+          () =>
+              _SeriesSurfaceScaffold(child: const Center(child: AppLoading())),
       error:
-          (error, _) => _DarkScaffold(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Text(
-                      movieErrorMessage(error, AppLocalizations.of(context)),
-                      textAlign: TextAlign.center,
-                      style: MovieDetailTheme.body(
-                        14,
-                        color: MovieDetailTheme.secondaryText,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Material(
-                    color: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: MovieRedesignPalette.borderRadius,
-                      side: const BorderSide(color: MovieDetailTheme.mutedText),
-                    ),
-                    child: InkWell(
-                      onTap:
-                          () => ref.invalidate(
-                            movieSeriesDetailProvider(seriesId),
-                          ),
-                      borderRadius: MovieRedesignPalette.borderRadius,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          AppLocalizations.of(context).coreRetry,
-                          style: const TextStyle(
-                            fontFamily: 'JetBrainsMono',
-                            fontSize: AppTypography.bodySmall,
-                            color: MovieDetailTheme.secondaryText,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          (error, _) => _SeriesSurfaceScaffold(
+            child: _SeriesErrorView(
+              message: movieErrorMessage(error, AppLocalizations.of(context)),
+              onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
+              onRetry:
+                  () => ref.invalidate(movieSeriesDetailProvider(seriesId)),
             ),
           ),
       data:
           (detail) => _SeriesDetailView(
             key: ValueKey(detail.series.id),
             detail: detail,
+            initialTab: initialTab,
+            initialSeasonNumber: initialSeasonNumber,
+            initialEpisodeId: initialEpisodeId,
           ),
     );
   }
 }
 
-class _DarkScaffold extends StatelessWidget {
-  const _DarkScaffold({required this.child});
+enum _SeriesTab { overview, episodes }
+
+_SeriesTab _parseSeriesTab(String? rawTab) {
+  return rawTab?.trim().toLowerCase() == 'episodes'
+      ? _SeriesTab.episodes
+      : _SeriesTab.overview;
+}
+
+bool _isSeriesManagementTab(String? rawTab) {
+  final value = rawTab?.trim().toLowerCase();
+  return value == 'files' || value == 'subtitles';
+}
+
+class _SeriesSurfaceScaffold extends StatelessWidget {
+  const _SeriesSurfaceScaffold({required this.child});
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(backgroundColor: MovieDetailTheme.background, body: child);
+    final hosted = MobileShellScope.isHosted(context);
+    final bg = context.env.stage.withValues(alpha: hosted ? 0.94 : 1.0);
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: ColoredBox(color: bg, child: child),
+    );
+  }
+}
+
+class _SeriesErrorView extends StatelessWidget {
+  const _SeriesErrorView({
+    required this.message,
+    required this.onBack,
+    required this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onBack;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: MobileGlassIconButton(
+                tooltip: l10n.videoDetailBack,
+                vector: OmniIcons.chevronLeft,
+                onPressed: onBack,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: AppTypography.bodyLarge,
+                        color: env.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.tonalIcon(
+                      onPressed: onRetry,
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        size: 18,
+                        color: env.accentInk,
+                      ),
+                      label: Text(
+                        l10n.coreRetry,
+                        style: TextStyle(color: env.ink),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: env.surfaceRaised,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: env.line12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
 class _SeriesDetailView extends ConsumerStatefulWidget {
-  const _SeriesDetailView({required this.detail, super.key});
+  const _SeriesDetailView({
+    required this.detail,
+    this.initialTab,
+    this.initialSeasonNumber,
+    this.initialEpisodeId,
+    super.key,
+  });
 
   final MovieSeriesDetail detail;
+  final String? initialTab;
+  final int? initialSeasonNumber;
+  final String? initialEpisodeId;
 
   @override
   ConsumerState<_SeriesDetailView> createState() => _SeriesDetailViewState();
 }
 
 class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
-  String? _openSeasonId;
+  late _SeriesTab _tab = _parseSeriesTab(widget.initialTab);
+  late int? _selectedSeasonNumber = widget.initialSeasonNumber;
+  late String? _focusEpisodeId = widget.initialEpisodeId;
+
   bool _resolvingPlay = false;
   bool _editMode = false;
+  bool _probingSeries = false;
+  bool _exportingSeriesNfo = false;
   String? _initializedForId;
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _overviewController = TextEditingController();
 
   MovieSeries get series => widget.detail.series;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isSeriesManagementTab(widget.initialTab)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_showManagementSheet(widget.initialTab!));
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SeriesDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab &&
+        widget.initialTab != null) {
+      if (_isSeriesManagementTab(widget.initialTab)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            unawaited(_showManagementSheet(widget.initialTab!));
+          }
+        });
+      } else {
+        _tab = _parseSeriesTab(widget.initialTab);
+      }
+    }
+    if (oldWidget.initialSeasonNumber != widget.initialSeasonNumber &&
+        widget.initialSeasonNumber != null) {
+      _selectedSeasonNumber = widget.initialSeasonNumber;
+    }
+    if (oldWidget.initialEpisodeId != widget.initialEpisodeId) {
+      _focusEpisodeId = widget.initialEpisodeId;
+    }
+  }
 
   @override
   void dispose() {
@@ -133,17 +265,43 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
     super.dispose();
   }
 
-  /// 进入编辑态时按当前系列初始化输入框（按系列 id 防重初始化）。
-  void _ensureControllers(MovieSeries series) {
-    if (_initializedForId == series.id) {
+  void _ensureControllers(MovieSeries value) {
+    if (_initializedForId == value.id) {
       return;
     }
-    _initializedForId = series.id;
-    _titleController.text = series.title;
-    _overviewController.text = series.overview ?? '';
+    _initializedForId = value.id;
+    _titleController.text = value.title;
+    _overviewController.text = value.overview ?? '';
   }
 
-  Future<void> _saveEdits(MovieSeries series) async {
+  void _openEpisodes({int? seasonNumber, String? episodeId}) {
+    setState(() {
+      _tab = _SeriesTab.episodes;
+      if (seasonNumber != null) {
+        _selectedSeasonNumber = seasonNumber;
+      }
+      if (episodeId != null) {
+        _focusEpisodeId = episodeId;
+      }
+    });
+  }
+
+  Future<void> _showManagementSheet(String tab) async {
+    final l10n = AppLocalizations.of(context);
+    final isFiles = tab.toLowerCase() == 'files';
+    await showMovieDetailManagementSheet(
+      context: context,
+      title: isFiles ? l10n.desktopSeriesFiles : l10n.desktopSeriesSubtitles,
+      child:
+          isFiles
+              ? _SeriesFilesTab(seriesId: series.id, canEdit: _canEdit)
+              : _SeriesSubtitlesTab(seriesId: series.id, canEdit: _canEdit),
+    );
+  }
+
+  bool get _canEdit => widget.detail.writable;
+
+  Future<void> _saveQuickEdits(MovieSeries current) async {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       return;
@@ -154,7 +312,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
         await ref
             .read(movieCenterControllerProvider.notifier)
             .updateSeriesMetadata(
-              seriesId: series.id,
+              seriesId: current.id,
               title: title,
               overview: _overviewController.text.trim(),
             );
@@ -162,9 +320,9 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
       if (!saved || !mounted) {
         return;
       }
-      ref.invalidate(movieSeriesDetailProvider(series.id));
+      ref.invalidate(movieSeriesDetailProvider(current.id));
       setState(() => _editMode = false);
-    } on Exception catch (error) {
+    } on Object catch (error) {
       if (mounted) {
         showMovieFeedback(
           context,
@@ -179,6 +337,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
     final actions = ref.read(movieDetailActionProvider.notifier);
     try {
       await actions.toggleFavorite(
+        itemId: series.id,
         current: current,
         apply: (_) async {
           await ref
@@ -197,7 +356,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
         severity: OmniFeedbackSeverity.success,
       );
       ref.invalidate(seriesFavoriteProvider(series.id));
-    } on Exception catch (error) {
+    } on Object catch (error) {
       if (!mounted) {
         return;
       }
@@ -209,7 +368,71 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
     }
   }
 
-  /// PLAY：按续播 / 下一集 / 首集规则解析目标分集后进入播放器。
+  Future<void> _probeSeries() async {
+    if (_probingSeries) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    setState(() => _probingSeries = true);
+    try {
+      await ref.read(movieSeriesBackendActionsProvider).probeSeries(series.id);
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(movieSeriesDetailProvider(series.id));
+      ref.invalidate(movieSeriesEpisodesProvider(series.id));
+      showMovieFeedback(context, l10n.desktopMoviesProbeDone);
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _probingSeries = false);
+      }
+    }
+  }
+
+  Future<void> _exportSeriesNfo() async {
+    if (_exportingSeriesNfo) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    setState(() => _exportingSeriesNfo = true);
+    try {
+      final export = await ref
+          .read(movieSeriesBackendActionsProvider)
+          .exportSeriesNfo(series.id);
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(movieSeriesDetailProvider(series.id));
+      showMovieFeedback(
+        context,
+        export.exportPath.isEmpty
+            ? l10n.desktopMoviesNfoExported
+            : '${l10n.desktopMoviesNfoExported} · ${export.exportPath}',
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _exportingSeriesNfo = false);
+      }
+    }
+  }
+
+  /// 按续播 / 下一集 / 首集意图解析目标分集并跳转播放。
   Future<void> _playSeries() async {
     if (_resolvingPlay) {
       return;
@@ -228,6 +451,9 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
         final episodes = sortEpisodesForPlay(
           await ref.read(movieSeriesEpisodesProvider(series.id).future),
         );
+        if (!mounted) {
+          return;
+        }
         targetId = pickSeriesPlayEpisodeId(
           orderedEpisodes: episodes,
           afterVideoItemId:
@@ -247,8 +473,8 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
         );
         return;
       }
-      context.push('/video/$targetId/play');
-    } on Exception catch (error) {
+      context.push(moviePlayRoute(targetId));
+    } on Object catch (error) {
       if (mounted) {
         showMovieFeedback(
           context,
@@ -266,21 +492,59 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
   @override
   Widget build(BuildContext context) {
     _ensureControllers(series);
-    // 服务端已按“所有者或媒体库管理员”判定可写。
+    final l10n = AppLocalizations.of(context);
     final canEdit = widget.detail.writable;
+    final canWriteActivity =
+        ref.watch(userCapabilitiesProvider).canManageOwnActivity;
     final actionState = ref.watch(movieDetailActionProvider);
     final favoriteAsync = ref.watch(seriesFavoriteProvider(series.id));
     final favorited =
-        actionState.favoritedOverride ?? favoriteAsync.asData?.value ?? false;
+        actionState.favoriteOverrideFor(series.id) ??
+        favoriteAsync.asData?.value ??
+        series.isFavorite;
     final saving = actionState.saving;
-    return Scaffold(
-      backgroundColor: MovieDetailTheme.background,
-      // 压题图与内容同处一个滚动域：-64px 海报叠压不会被滚动区上边缘裁切。
-      body: SingleChildScrollView(
+    final scraped =
+        series.metadataStatus.toUpperCase() == 'MATCHED' ||
+        series.metadataStatus.toUpperCase() == 'MANUAL';
+
+    final center = ref.watch(movieCenterControllerProvider).asData?.value;
+    final dashboard = center?.dashboard;
+    final playIntent =
+        ref.watch(seriesPlayIntentProvider(series.id)).asData?.value;
+    MovieContinueWatching? activeResume;
+    if (playIntent?.kind == SeriesPlayIntentKind.resume &&
+        playIntent?.videoItemId != null) {
+      for (final entry
+          in dashboard?.continueWatching ?? const <MovieContinueWatching>[]) {
+        if (entry.id == playIntent!.videoItemId) {
+          activeResume = entry;
+          break;
+        }
+      }
+    }
+
+    final seenSeriesIds = <String>{series.id};
+    final related = <MovieSeries>[
+      for (final candidate in [
+        ...?center?.tvSeries,
+        ...?center?.animeSeries,
+        ...?dashboard?.series,
+      ])
+        if (seenSeriesIds.add(candidate.id) &&
+            (candidate.genres.any(series.genres.contains) ||
+                candidate.seriesType == series.seriesType))
+          candidate,
+    ].take(6).toList(growable: false);
+
+    return _SeriesSurfaceScaffold(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          bottom: 36 + MediaQuery.paddingOf(context).bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Backdrop(
+            _SeriesBackdropHero(
               backdropUrl: series.backdropImageUrl ?? series.posterImageUrl,
               backdropCacheKey: 'movie-series-backdrop:${series.id}',
               favorited: favorited,
@@ -290,75 +554,138 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
               onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
               onToggleEdit: () {
                 if (_editMode) {
-                  unawaited(_saveEdits(series));
+                  unawaited(_saveQuickEdits(series));
                 } else {
                   setState(() {
+                    _tab = _SeriesTab.overview;
                     _editMode = true;
                   });
                 }
               },
               onToggleFavorite:
-                  ref.watch(userCapabilitiesProvider).canManageOwnActivity
+                  canWriteActivity
                       ? () => unawaited(_toggleFavorite(favorited))
                       : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1024),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Transform.translate(
-                        offset: const Offset(0, -64),
-                        child: _SeriesPosterMetaRow(
-                          series: series,
-                          seasonCount: widget.detail.seasons.length,
-                          editMode: _editMode,
-                          titleController: _titleController,
+              onMore:
+                  canEdit
+                      ? () => unawaited(
+                        showSeriesDetailActionsSheet(
+                          context,
+                          scraped: scraped,
+                          onEditDetails:
+                              () => unawaited(
+                                showSeriesMetadataSheet(
+                                  context,
+                                  series: series,
+                                  cast: widget.detail.cast,
+                                ),
+                              ),
+                          onMatch:
+                              () => unawaited(
+                                showSeriesMatchCandidatesSheet(context, series),
+                              ),
+                          onReprobe: () => unawaited(_probeSeries()),
+                          onExportNfo: () => unawaited(_exportSeriesNfo()),
                         ),
-                      ),
-                      const SizedBox(height: 32),
-                      _SeriesPlayButton(
-                        onTap: _playSeries,
-                        busy: _resolvingPlay,
-                        intent:
-                            ref
-                                .watch(seriesPlayIntentProvider(series.id))
-                                .asData
-                                ?.value,
-                      ),
-                      const SizedBox(height: 32),
-                      _SeriesOverviewText(
-                        overview: series.overview ?? '',
+                      )
+                      : null,
+            ),
+            MobileConstrainedContent(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: MobileShellScope.isHosted(context) ? 16 : 20,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Transform.translate(
+                      offset: const Offset(0, -48),
+                      child: _SeriesPosterIdentityBlock(
+                        series: series,
+                        seasonCount: widget.detail.seasons.length,
                         editMode: _editMode,
+                        scraped: scraped,
+                        titleController: _titleController,
+                      ),
+                    ),
+                    _SeriesPlayAndMetricsStrip(
+                      series: series,
+                      seasonCount: widget.detail.seasons.length,
+                      intent: playIntent,
+                      activeResume: activeResume,
+                      busyPlay: _resolvingPlay,
+                      onPlay: () => unawaited(_playSeries()),
+                      onFromStart:
+                          activeResume == null
+                              ? null
+                              : () => context.push(
+                                moviePlayRoute(
+                                  activeResume!.id,
+                                  fromStart: true,
+                                ),
+                              ),
+                      onOpenEpisodes:
+                          widget.detail.seasons.isNotEmpty
+                              ? () => _openEpisodes()
+                              : null,
+                    ),
+                    const SizedBox(height: 18),
+                    _SeriesTabBar(
+                      active: _tab,
+                      onSelect: (tab) => setState(() => _tab = tab),
+                    ),
+                    const SizedBox(height: 12),
+                    _SeriesToolsRow(
+                      onFiles: () => unawaited(_showManagementSheet('files')),
+                      onSubtitles:
+                          () => unawaited(_showManagementSheet('subtitles')),
+                    ),
+                    const SizedBox(height: 18),
+                    switch (_tab) {
+                      _SeriesTab.overview => _SeriesOverviewTab(
+                        detail: widget.detail,
+                        editMode: _editMode,
+                        scraped: scraped,
                         overviewController: _overviewController,
+                        probing: _probingSeries,
+                        exporting: _exportingSeriesNfo,
+                        onSelectSeason:
+                            (seasonNumber) =>
+                                _openEpisodes(seasonNumber: seasonNumber),
+                        onEditDetails:
+                            () => unawaited(
+                              showSeriesMetadataSheet(
+                                context,
+                                series: series,
+                                cast: widget.detail.cast,
+                              ),
+                            ),
+                        onMatch:
+                            () => unawaited(
+                              showSeriesMatchCandidatesSheet(context, series),
+                            ),
+                        onReprobe: () => unawaited(_probeSeries()),
+                        onExportNfo: () => unawaited(_exportSeriesNfo()),
                       ),
-                      if (widget.detail.cast.isNotEmpty) ...[
-                        const SizedBox(height: 32),
-                        const _SeriesCastHeader(),
-                        const SizedBox(height: 16),
-                        _SeriesCastGrid(cast: widget.detail.cast),
-                      ],
-                      const SizedBox(height: 32),
-                      const _SeriesEpisodesHeader(),
-                      const SizedBox(height: 16),
-                      _SeasonAccordion(
-                        seriesId: series.id,
-                        seasons: widget.detail.seasons,
-                        openSeasonId: _openSeasonId,
-                        onToggle: (seasonId) {
-                          setState(() {
-                            _openSeasonId =
-                                _openSeasonId == seasonId ? null : seasonId;
-                          });
-                        },
+                      _SeriesTab.episodes => _SeriesEpisodesTab(
+                        detail: widget.detail,
+                        selectedSeasonNumber: _selectedSeasonNumber,
+                        focusEpisodeId: _focusEpisodeId,
+                        onSelectSeason:
+                            (seasonNumber) => setState(() {
+                              _selectedSeasonNumber = seasonNumber;
+                              _focusEpisodeId = null;
+                            }),
                       ),
-                      const SizedBox(height: 48),
+                    },
+                    if (related.isNotEmpty) ...[
+                      const SizedBox(height: 28),
+                      _RelatedSeriesRail(
+                        title: l10n.desktopMoviesMoreLikeThis,
+                        items: related,
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),

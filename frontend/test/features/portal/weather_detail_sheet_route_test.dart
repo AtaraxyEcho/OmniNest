@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -369,4 +370,59 @@ void main() {
       );
     }
   });
+
+  testWidgets('开启华氏温标时同步换算当前温度、逐时/三日与风速单位', (tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final weather = _sampleWeather(hourlyCount: 5, dailyCount: 2);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          desktopAppearanceProvider.overrideWith(
+            () => _FahrenheitAppearanceController(),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => Center(
+                    child: TextButton(
+                      onPressed:
+                          () =>
+                              showWeatherDetailSheet(context, weather: weather),
+                      child: const Text('open'),
+                    ),
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('64°'), findsWidgets);
+    expect(find.text('Feels like 63°'), findsOneWidget);
+    expect(
+      find.text('Between 50° and 64° over the next 5 hours.'),
+      findsOneWidget,
+    );
+    expect(find.text('5 mph'), findsOneWidget);
+    expect(find.text('75°'), findsOneWidget);
+    expect(find.text('57°'), findsWidgets);
+  });
+}
+
+class _FahrenheitAppearanceController extends DesktopAppearanceController {
+  @override
+  DesktopAppearance build() => const DesktopAppearance(weatherFahrenheit: true);
 }

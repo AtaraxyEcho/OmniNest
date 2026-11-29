@@ -130,43 +130,38 @@ void main() {
       expect(opened, isTrue);
     });
 
-    test('Inspector dock 源码接线：320px 常驻/220ms 动画/Esc 清空', () {
+    test('Inspector 托管贴底抽屉源码接线：85% 视口与关闭清理', () {
       final source =
           File(
-            'lib/features/files/presentation/pages/file_browser_page_inspector.dart',
+            'lib/features/files/presentation/pages/file_browser_page.dart',
           ).readAsStringSync();
-      expect(source, contains('width: state.inspectorOpen ? 320 : 0'));
-      expect(source, contains('MotionToken.pageSwitch'));
-      expect(source, contains('LogicalKeyboardKey.escape'));
+      expect(source, contains('FileInspectorPanel('));
+      expect(source, contains('MediaQuery.sizeOf(context).height * 0.85'));
+      expect(source, contains('clearInspection()'));
     });
   });
 
   group('P0: 批量操作栏（零覆盖修复）', () {
-    test('三处批量栏源码接线互斥', () {
+    test('托管批量栏保留贴底操作与键入短语粉碎', () {
       final batch =
           File(
             'lib/features/files/presentation/pages/file_browser_page_batch.dart',
           ).readAsStringSync();
-      expect(batch, contains('_TableBatchBar'));
-      expect(batch, contains('_GridBatchToolbar'));
       expect(batch, contains('_MobileStickyBatchBar'));
-      expect(batch, contains('_BatchActionButton'));
+      expect(batch, isNot(contains('_GridBatchToolbar')));
+      expect(batch, isNot(contains('_TableBatchBar')));
       expect(batch, contains('filesBatchPurge'), reason: '批量粉碎须走键入短语确认');
     });
 
-    test('工作区分支互斥：grid 模式走一体化栏，list 模式走表格栏', () {
+    test('托管工作区按宽度选择表格或触屏列表', () {
       final ws =
           File(
             'lib/features/files/presentation/pages/file_browser_page_workspace.dart',
           ).readAsStringSync();
-      expect(
-        ws,
-        contains('state.viewMode == FileBrowserViewMode.grid'),
-        reason: 'grid 分支判断',
-      );
-      expect(ws, contains('_GridBatchToolbar(state: state)'));
-      expect(ws, contains('_TableBatchBar(state: state)'));
+      expect(ws, contains('FileTableView('));
+      expect(ws, contains('FileList('));
       expect(ws, contains('_MobileStickyBatchBar(state: state)'));
+      expect(ws, isNot(contains('FileGrid(')));
     });
   });
 
@@ -185,16 +180,9 @@ void main() {
 
   group('P0: 破坏性确认调用链（零覆盖修复）', () {
     test('粉碎流程走 _confirmTypedAndRun 而非 _confirmAndRun', () {
-      // 预览弹窗已拆到同库 part 文件，源码接线检查需覆盖两处。
       final ws =
           File(
             'lib/features/files/presentation/pages/file_browser_page_workspace.dart',
-          ).readAsStringSync() +
-          File(
-            'lib/features/files/presentation/pages/file_browser_page_workspace_preview.dart',
-          ).readAsStringSync() +
-          File(
-            'lib/features/files/presentation/pages/file_browser_page_workspace_rows.dart',
           ).readAsStringSync();
       final batch =
           File(

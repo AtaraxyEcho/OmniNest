@@ -189,6 +189,18 @@ void main() {
     );
   });
 
+  testWidgets('平板 800 宽度使用触控分组轨且概览内容无溢出', (tester) async {
+    await _pumpShell(tester, size: const Size(800, 900));
+
+    expect(
+      find.byKey(const ValueKey<String>('admin-tablet-navigation')),
+      findsOneWidget,
+    );
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byKey(const ValueKey(AdminSection.overview)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in [360.0, 390.0]) {
     testWidgets('窄屏 $width 顶栏保留通知与账号入口', (tester) async {
       await _pumpShell(tester, size: Size(width, 844));

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
@@ -80,7 +81,10 @@ class MobileHostedRoute extends ConsumerWidget {
       return child;
     }
     final baseTheme = Theme.of(context);
-    final envPalette = mobileEnvPaletteFor(baseTheme);
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final envPalette = mobileEnvPaletteFor(baseTheme, accent: accent);
     final shellTheme = (envPalette.brightness == Brightness.light
             ? MobileAppTheme.resolve(baseTheme)
             : baseTheme)

@@ -46,22 +46,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
   }
 
-  testWidgets('未托管：影视模块保留自己的分区侧栏', (tester) async {
-    await pumpShell(tester, hosted: false);
-
-    expect(find.byType(MovieSidebar), findsOneWidget);
-    expect(find.text('body:movies'), findsOneWidget);
-  });
-
-  testWidgets('桌面壳托管：侧栏让位，分区改走页内分段条，内容不变', (tester) async {
+  testWidgets('影视模块统一使用页内分段条，不再保留独立侧栏', (tester) async {
     await pumpShell(tester, hosted: true);
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(MovieSidebar), findsNothing);
     expect(find.text('body:movies'), findsOneWidget);
     // 分区仍然可达，只是换了承载形式。
-    expect(find.text('TV Shows'), findsOneWidget);
+    expect(find.text('Series'), findsOneWidget);
     expect(find.text('Anime'), findsOneWidget);
-    expect(find.text('Favorites'), findsOneWidget);
   });
 }

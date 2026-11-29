@@ -7,52 +7,116 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
     final l10n = AppLocalizations.of(context);
     final album = widget.album;
     final photos = _photos;
-    return MobilePageSurface(
-      backdropOpacity: 0.92,
-      child: Column(
-        children: [
-          MobileModuleHeader(
-            title: album.name,
-            subtitle: l10n.photosAlbumPhotoCountLabel(album.photoCount),
-            backTooltip: l10n.photosBack,
-            onBack: () => context.popOrGo('/photos'),
-            actions: [
-              MobileGlassIconButton(
-                tooltip: l10n.photosAddPhotos,
-                icon: Icons.add_rounded,
-                onPressed: () => unawaited(_openAlbumPhotoPicker()),
+    final selectionMode = _selectionMode;
+    final allSelected =
+        photos.isNotEmpty && _selectedPhotoIds.length == photos.length;
+    void closeSelection() {
+      if (selectionMode) {
+        _clearSelection();
+      } else {
+        context.popOrGo('/photos');
+      }
+    }
+
+    return PopScope(
+      canPop: !selectionMode,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && selectionMode) {
+          _clearSelection();
+        }
+      },
+      child: MobilePageSurface(
+        backdropOpacity: 0.92,
+        child: Column(
+          children: [
+            MobileModuleHeader(
+              title: album.name,
+              subtitle:
+                  selectionMode
+                      ? l10n.photosSelectedCount(_selectedPhotoIds.length)
+                      : l10n.photosAlbumPhotoCountLabel(album.photoCount),
+              backTooltip: l10n.photosBack,
+              onBack: closeSelection,
+              actions:
+                  selectionMode
+                      ? [
+                        MobileGlassIconButton(
+                          tooltip:
+                              allSelected
+                                  ? l10n.photosDeselectAll
+                                  : l10n.photosSelectAll,
+                          icon:
+                              allSelected
+                                  ? Icons.deselect_rounded
+                                  : Icons.select_all_rounded,
+                          onPressed: _toggleSelectAll,
+                        ),
+                        MobileGlassIconButton(
+                          tooltip: l10n.photosRemoveFromAlbum,
+                          icon:
+                              _removingFromAlbum
+                                  ? Icons.hourglass_top_rounded
+                                  : Icons.delete_outline_rounded,
+                          onPressed:
+                              _removingFromAlbum
+                                  ? () {}
+                                  : () => unawaited(_removeSelectedFromAlbum()),
+                        ),
+                      ]
+                      : [
+                        MobileGlassIconButton(
+                          tooltip: l10n.photosAddPhotos,
+                          icon: Icons.add_rounded,
+                          onPressed: () => unawaited(_openAlbumPhotoPicker()),
+                        ),
+                        MobileGlassIconButton(
+                          tooltip: l10n.desktopCompactDensity,
+                          icon:
+                              _compactDensity
+                                  ? Icons.grid_view_rounded
+                                  : Icons.crop_square_rounded,
+                          onPressed: _toggleDensity,
+                        ),
+                        if (photos.isNotEmpty)
+                          MobileGlassIconButton(
+                            tooltip: l10n.photosSelectPhotos,
+                            icon: Icons.checklist_rounded,
+                            onPressed: () => _startPhotoSelection(photos.first),
+                          ),
+                      ],
+            ),
+            if (!selectionMode)
+              PhotoHostedToolbarRow(
+                label: _hostedMetaText(context, l10n),
+                actions: [
+                  if (photos.isNotEmpty)
+                    PhotoHostedPillButton(
+                      icon: Icons.slideshow_outlined,
+                      label: l10n.photosSlideshow,
+                      onTap: _startSlideshow,
+                    ),
+                  PhotoHostedPillButton(
+                    icon: Icons.share_outlined,
+                    label: l10n.photosShareAlbum,
+                    onTap:
+                        () =>
+                            unawaited(_showShareDialog(context, ref, album.id)),
+                  ),
+                  PhotoHostedPillButton(
+                    icon: Icons.delete_outline_rounded,
+                    label: l10n.photosDelete,
+                    onTap: () => unawaited(_confirmDelete(context, ref)),
+                  ),
+                ],
               ),
-            ],
-          ),
-          PhotoHostedToolbarRow(
-            label: _hostedMetaText(context, l10n),
-            actions: [
-              if (photos.isNotEmpty)
-                PhotoHostedPillButton(
-                  icon: Icons.slideshow_outlined,
-                  label: l10n.photosSlideshow,
-                  onTap: _startSlideshow,
-                ),
-              PhotoHostedPillButton(
-                icon: Icons.share_outlined,
-                label: l10n.photosShareAlbum,
-                onTap:
-                    () => unawaited(_showShareDialog(context, ref, album.id)),
-              ),
-              PhotoHostedPillButton(
-                icon: Icons.delete_outline_rounded,
-                label: l10n.photosDelete,
-                onTap: () => unawaited(_confirmDelete(context, ref)),
-              ),
-            ],
-          ),
-          Expanded(
-            child:
-                photos.isEmpty
-                    ? _hostedEmptyState(context, l10n)
-                    : _hostedPhotoGrid(context, l10n),
-          ),
-        ],
+            Expanded(
+              child:
+                  photos.isEmpty
+                      ? _hostedEmptyState(context, l10n)
+                      : _hostedPhotoGrid(context, l10n),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -93,26 +157,37 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
   Widget _hostedPhotoGrid(BuildContext context, AppLocalizations l10n) {
     final photos = _photos;
     final hasFooter = _isLoadingMore || _loadMoreError != null;
+    final leadingCount = _selectionMode ? 0 : 1;
     return NotificationListener<ScrollNotification>(
       onNotification: _handleGridScrollNotification,
       child: PhotoHostedPhotoGrid(
-        itemCount: photos.length + 1 + (hasFooter ? 1 : 0),
+        crossAxisCount: _compactDensity ? 4 : 3,
+        itemCount: photos.length + leadingCount + (hasFooter ? 1 : 0),
         itemBuilder: (context, index) {
-          if (index == 0) {
+          if (leadingCount == 1 && index == 0) {
             return PhotoHostedAddTile(
               label: l10n.photosAddPhotos,
               onTap: () => unawaited(_openAlbumPhotoPicker()),
             );
           }
-          if (index > photos.length) {
+          if (index >= photos.length + leadingCount) {
             return _hostedGridFooter(context, l10n);
           }
-          final photo = photos[index - 1];
+          final photo = photos[index - leadingCount];
+          final selected = _selectedPhotoIds.contains(photo.id);
           return PhotoHostedSquareTile(
             key: ValueKey(photo.id),
             photo: photo,
-            onTap: () => _openPhotoViewer(photo),
-            onLongPress: () => _confirmRemoveFromAlbum(context, ref, photo),
+            pickMode: _selectionMode,
+            picked: selected,
+            onTap: () {
+              if (_selectionMode) {
+                _togglePhotoSelection(photo);
+              } else {
+                _openPhotoViewer(photo);
+              }
+            },
+            onLongPress: () => _togglePhotoSelection(photo),
           );
         },
       ),

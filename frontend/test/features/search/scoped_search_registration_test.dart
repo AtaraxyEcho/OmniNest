@@ -75,7 +75,7 @@ void main() {
     );
   });
 
-  test('文件档走 /search 并回到文件浏览器', () async {
+  test('文件档走 /search 并直达节点预览', () async {
     final adapter = _FileHitsAdapter();
     final container = ProviderContainer.test(
       overrides: [
@@ -107,7 +107,7 @@ void main() {
     expect(results, hasLength(1));
     expect(results.single.title, '维修手册.pdf');
     expect(results.single.subtitle, '正文命中：液压');
-    expect(results.single.detailRoute, '/files');
+    expect(results.single.detailRoute, '/files/preview/file-1');
     expect(results.single.scope, ScopedSearchId.file);
   });
 

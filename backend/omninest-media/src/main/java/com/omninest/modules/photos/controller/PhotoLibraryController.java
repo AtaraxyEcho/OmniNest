@@ -56,6 +56,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.LocalDate;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -69,6 +70,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -688,10 +690,12 @@ public class PhotoLibraryController {
     ApiResponse<PageResponse<PhotoGroupDto>> groupsPage(
             @RequestParam GroupBy by,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate
     ) {
         UUID userId = currentUserContext.requireCurrentUserId();
-        Page<PhotoGroupDto> result = libraryService.groupByPage(userId, by, page, size);
+        Page<PhotoGroupDto> result = libraryService.groupByPage(userId, by, page, size, startDate, endDate);
         return ApiResponse.success(PageResponse.of(
                 result.getContent(),
                 result.getNumber(),
@@ -706,10 +710,13 @@ public class PhotoLibraryController {
     ApiResponse<PageResponse<PhotoItemDto>> locationPhotos(
             @RequestParam String location,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate
     ) {
         UUID userId = currentUserContext.requireCurrentUserId();
-        Page<PhotoItemDto> result = libraryService.listLocationPage(userId, location, page, size);
+        Page<PhotoItemDto> result = libraryService.listLocationPage(
+                userId, location, page, size, startDate, endDate);
         return ApiResponse.success(PageResponse.of(
                 result.getContent(),
                 result.getNumber(),

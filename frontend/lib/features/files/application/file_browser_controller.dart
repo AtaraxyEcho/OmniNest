@@ -30,6 +30,7 @@ part 'file_browser_folder_actions.dart';
 part 'file_browser_upload_actions.dart';
 part 'file_browser_upload_disposal.dart';
 part 'file_browser_upload_runtime.dart';
+part 'file_browser_upload_queue_paging.dart';
 part 'file_browser_upload_state.dart';
 part 'file_browser_integration_actions.dart';
 part 'file_browser_page_mappers.dart';
@@ -50,7 +51,8 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
   Future<FileBrowserState> _awaitReady() => future;
 
   /// 文件仓储（展示层版本历史对话框直接读取）。
-  FileBrowserState? get _currentState => ref.mounted ? state.asData?.value : null;
+  FileBrowserState? get _currentState =>
+      ref.mounted ? state.asData?.value : null;
 
   void _emitState(FileBrowserState nextState) {
     if (!ref.mounted) return;

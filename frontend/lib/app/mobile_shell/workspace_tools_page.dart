@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -16,13 +18,14 @@ import 'package:omninest/core/widgets/omni_icons.dart';
 ///
 /// 行内默认 push：go 会换掉整条栈，从工具页进目标后系统返回直接退出应用。
 /// 壳层分支路由（`/files`）是例外，见该行的注释。
-class WorkspaceToolsPage extends StatelessWidget {
+class WorkspaceToolsPage extends ConsumerWidget {
   const WorkspaceToolsPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
+    final taskSummary = ref.watch(activeTaskSummaryProvider).asData?.value;
     final groups = <_WorkspaceToolGroup>[
       _WorkspaceToolGroup(
         label: l10n.toolsGroupFiles,
@@ -61,10 +64,13 @@ class WorkspaceToolsPage extends StatelessWidget {
             onTap: () => context.push('/music/scan'),
           ),
           _WorkspaceToolRow(
-            icon: OmniIcons.sparkle,
-            title: l10n.videoSectionMovieAdmin,
-            detail: l10n.toolsScraperDetail,
-            onTap: () => context.push('/video?section=management'),
+            icon: OmniIcons.queue,
+            title: l10n.desktopBackgroundTasks,
+            detail: l10n.desktopTasksSummary(
+              taskSummary?.activeCount ?? 0,
+              taskSummary?.failedCount ?? 0,
+            ),
+            onTap: () => context.push('/tasks'),
           ),
         ],
       ),
@@ -77,51 +83,47 @@ class WorkspaceToolsPage extends StatelessWidget {
             detail: l10n.photosGroupsSubtitle,
             onTap: () => context.push('/photos/groups'),
           ),
-          _WorkspaceToolRow(
-            icon: OmniIcons.book,
-            title: l10n.readerAdminModuleTitle,
-            detail: l10n.toolsReaderAdminDetail,
-            onTap: () => context.push('/reader/admin'),
-          ),
         ],
       ),
     ];
 
     return MobilePageSurface(
       backdropOpacity: 0.92,
-      child: Column(
-        children: [
-          MobileModuleHeader(
-            title: l10n.toolsTitle,
-            subtitle: l10n.toolsSubtitle,
-            backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onBack: () => Navigator.of(context).maybePop(),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-              children: [
-                const _WorkspaceToolsIntro(),
-                for (final group in groups) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 14, 0, 2),
-                    child: Text(
-                      group.label.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: AppTypography.labelMicro,
-                        height: 1.45,
-                        letterSpacing: 1.5,
-                        fontWeight: FontWeight.w700,
-                        color: env.groupLabelInk,
+      child: MobileConstrainedContent(
+        child: Column(
+          children: [
+            MobileModuleHeader(
+              title: l10n.toolsTitle,
+              subtitle: l10n.toolsSubtitle,
+              backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+                children: [
+                  const _WorkspaceToolsIntro(),
+                  for (final group in groups) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 14, 0, 2),
+                      child: Text(
+                        group.label.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: AppTypography.labelMicro,
+                          height: 1.45,
+                          letterSpacing: 1.5,
+                          fontWeight: FontWeight.w700,
+                          color: env.groupLabelInk,
+                        ),
                       ),
                     ),
-                  ),
-                  for (final row in group.rows) _ToolGridRow(row: row),
+                    for (final row in group.rows) _ToolGridRow(row: row),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

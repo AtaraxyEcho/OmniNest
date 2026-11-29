@@ -59,6 +59,8 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
           photo: photo,
           visible: showControls,
           isPlaying: _isPlaying,
+          intervalSeconds: _intervalSeconds,
+          onIntervalSelected: _selectInterval,
           thumbnailsVisible: _thumbnailsVisible,
           onTogglePlay: _togglePlay,
           onToggleThumbnails:

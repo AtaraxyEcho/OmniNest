@@ -24,6 +24,8 @@ export 'package:omninest/features/music/application/music_immersive_controller.d
 // 而不是让 app 层直接 import 模块 application 内部文件。
 export 'package:omninest/features/music/application/music_playback_session.dart'
     show musicAudioPlaybackProvider;
+export 'package:omninest/features/music/presentation/widgets/music_platform_login.dart'
+    show PlatformLoginSheet;
 export 'package:omninest/features/music/domain/music_models.dart'
     show MusicAlbum, MusicPlaylist, MusicTrack;
 export 'package:omninest/features/music/domain/music_playable_item.dart'

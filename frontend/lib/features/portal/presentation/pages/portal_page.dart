@@ -3,12 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:omninest/core/widgets/mobile_shell_scope.dart';
-import 'package:omninest/core/widgets/responsive_breakpoints.dart';
-import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/portal/application/portal_dashboard_providers.dart';
 import 'package:omninest/features/portal/application/portal_paged_cards.dart';
-import 'package:omninest/features/portal/presentation/widgets/portal_desktop_visual_shells.dart';
 import 'package:omninest/features/portal/presentation/widgets/portal_mobile_shell.dart';
 
 class PortalPage extends ConsumerStatefulWidget {
@@ -108,31 +104,10 @@ class _PortalPageState extends ConsumerState<PortalPage>
   Widget build(BuildContext context) {
     // 挂载期间订阅实时脏范围；autoDispose 保证离开页面即取消。
     ref.watch(portalDashboardRealtimeBinderProvider);
-    final isCompact = ResponsiveBreakpoints.isCompact(
-      MediaQuery.sizeOf(context).width,
-    );
-    final policy =
-        isCompact ? AppBackdropPolicy.portalMobile : AppBackdropPolicy.portal;
-    final content = Scaffold(
+    // 宽屏由路由选择 DesktopHomePage；窄窗与平板统一走移动托管壳层。
+    return const Scaffold(
       backgroundColor: Colors.transparent,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = !ResponsiveBreakpoints.isCompact(constraints.maxWidth);
-          if (!isWide) {
-            return const PortalMobileShell();
-          }
-          return const PortalDesktopVisualHost();
-        },
-      ),
-    );
-    if (MobileShellScope.isHosted(context)) {
-      return content;
-    }
-    return AppBackdropSceneScope(
-      owner: 'portal',
-      policy: policy,
-      pathPrefix: '/portal',
-      child: content,
+      body: PortalMobileShell(),
     );
   }
 }

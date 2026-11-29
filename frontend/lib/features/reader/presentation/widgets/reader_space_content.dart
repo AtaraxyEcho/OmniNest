@@ -6,6 +6,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_activity_chart.dart';
 import 'package:omninest/features/reader/presentation/theme/reader_space_colors.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_cover_image.dart';
 
@@ -23,6 +24,7 @@ class ReaderSpaceContent extends StatelessWidget {
     required this.insightMinutes,
     required this.insightBooksFinished,
     this.insightStreakDays,
+    this.dailyMinutes = const <ReaderDailyMinutes>[],
     required this.onResume,
     required this.onOpenItem,
     required this.onOpenBookshelf,
@@ -51,6 +53,9 @@ class ReaderSpaceContent extends StatelessWidget {
   /// 连续阅读天数；null/0 不展示。
   final int? insightStreakDays;
 
+  /// 阅读活动数据，由概览接口直接提供。
+  final List<ReaderDailyMinutes> dailyMinutes;
+
   /// 特写续读动作（直接进入阅读器）。
   final ValueChanged<ReaderItem> onResume;
 
@@ -76,6 +81,7 @@ class ReaderSpaceContent extends StatelessWidget {
           streakDays: insightStreakDays,
           onOpenStats: onOpenStats,
         ),
+        ReaderActivityChart(dailyMinutes: dailyMinutes),
         // 书架入口常驻：样例的 Bookshelf 挂在 YOUR SHELVES 小节的动作位上，
         // 而那一节恒在。此前整节被 railItems.isNotEmpty 包住，书库有内容
         // 却没有「继续阅读」推荐时，移动侧唯一的书架入口会跟着一起消失。

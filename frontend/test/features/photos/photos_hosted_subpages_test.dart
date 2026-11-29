@@ -202,6 +202,64 @@ void main() {
     expect(find.byType(PhotoViewerTopBar), findsNothing);
   });
 
+  testWidgets('相册详情支持密度切换、多选与批量移出', (tester) async {
+    final repository = _MockPhotoRepository();
+    final photos = [_photo('p-1'), _photo('p-2'), _photo('p-3')];
+    _stubRepository(repository, photos);
+    when(
+      () => repository.removePhotoFromAlbum(
+        albumId: any(named: 'albumId'),
+        photoId: any(named: 'photoId'),
+      ),
+    ).thenAnswer((_) async {});
+
+    await _pumpHostedPhone(
+      tester,
+      initialLocation: '/photos/albums/album-1',
+      repository: repository,
+    );
+
+    expect(
+      tester
+          .widget<PhotoHostedPhotoGrid>(find.byType(PhotoHostedPhotoGrid))
+          .crossAxisCount,
+      3,
+    );
+    await tester.tap(find.byTooltip('Compact density'));
+    await _settleTap(tester);
+    expect(
+      tester
+          .widget<PhotoHostedPhotoGrid>(find.byType(PhotoHostedPhotoGrid))
+          .crossAxisCount,
+      4,
+    );
+
+    await tester.longPress(find.byType(PhotoHostedSquareTile).first);
+    await _settleTap(tester);
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.byType(PhotoHostedAddTile), findsNothing);
+
+    await tester.tap(find.byTooltip('Select all'));
+    await _settleTap(tester);
+    expect(find.text('3 selected'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remove from Album'));
+    await _settleTap(tester);
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    for (final photo in photos) {
+      verify(
+        () => repository.removePhotoFromAlbum(
+          albumId: 'album-1',
+          photoId: photo.id,
+        ),
+      ).called(1);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   // 首屏取数未完成时，托管相册详情只允许一处动画指示：此前是两块占位
   // 各塞一个转圈（同屏两个加载动画）。
   testWidgets('相册详情首屏加载：一屏只有一处动画指示', (tester) async {

@@ -8,10 +8,13 @@ import 'package:file_selector/file_selector.dart';
 Future<String> computeUploadPartMd5(XFile file, int start, int end) async {
   final filePath = file.path;
   if (filePath.isNotEmpty) {
-    return Isolate.run(() async {
-      final digest = await md5.bind(File(filePath).openRead(start, end)).first;
-      return digest.toString().toLowerCase();
-    });
+    final source = File(filePath);
+    if (await source.exists()) {
+      return Isolate.run(() async {
+        final digest = await md5.bind(source.openRead(start, end)).first;
+        return digest.toString().toLowerCase();
+      });
+    }
   }
   final digest = await md5.bind(file.openRead(start, end)).first;
   return digest.toString().toLowerCase();

@@ -165,6 +165,11 @@ void main() {
       const Offset(0, -40),
     );
     await tester.pumpAndSettle();
+    await tester.dragUntilVisible(
+      find.text('退出登录'),
+      find.byType(ListView),
+      const Offset(0, -60),
+    );
     expect(find.text('退出登录'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -173,8 +178,26 @@ void main() {
     await pumpProfile(tester);
     expect(find.byType(MobileModuleHeader), findsOneWidget);
     expect(find.text('Alex Morgan'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.text('退出登录'),
+      find.byType(ListView),
+      const Offset(0, -60),
+    );
     expect(find.text('退出登录'), findsOneWidget);
     expect(find.text('个人信息'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Phase 3 设置入口均可在移动分组中到达', (tester) async {
+    await pumpProfile(tester);
+    for (final label in const ['背景库', '天气', '存储', '连接服务']) {
+      await tester.dragUntilVisible(
+        find.text(label),
+        find.byType(ListView),
+        const Offset(0, -60),
+      );
+      expect(find.text(label), findsOneWidget, reason: '$label 入口缺失');
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -192,6 +215,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
     }
     expect(find.text('设备与会话'), findsNothing);
+    await tester.dragUntilVisible(
+      find.text('退出登录'),
+      find.byType(ListView),
+      const Offset(0, -60),
+    );
     expect(find.text('退出登录'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -270,6 +298,11 @@ void main() {
     }
 
     expect(find.text('设备与会话'), findsNothing, reason: '第一次返回只关子视图');
+    await tester.dragUntilVisible(
+      find.text('退出登录'),
+      find.byType(ListView),
+      const Offset(0, -60),
+    );
     expect(find.text('退出登录'), findsOneWidget, reason: '仍停在账户页');
     expect(tester.takeException(), isNull);
   });

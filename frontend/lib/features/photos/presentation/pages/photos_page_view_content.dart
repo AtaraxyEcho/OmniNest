@@ -32,7 +32,7 @@ class _FrameViewContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return AnimatedSwitcher(
+    final content = AnimatedSwitcher(
       duration:
           MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
@@ -129,6 +129,49 @@ class _FrameViewContent extends ConsumerWidget {
                       .loadMoreTrash(),
         ),
       },
+    );
+    final pageError = switch (state.frameView) {
+      FrameView.grid =>
+        state.tab == PhotoTab.favorites
+            ? state.favoritePageError
+            : state.photoPageError,
+      FrameView.favorites => state.favoritePageError,
+      FrameView.timeline => state.timelinePageError,
+      _ => null,
+    };
+    if (pageError == null) return content;
+    final l10n = AppLocalizations.of(context);
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        content,
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: MaterialBanner(
+            content: Text(pageError),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  final notifier = ref.read(
+                    photoCenterControllerProvider.notifier,
+                  );
+                  switch (state.frameView) {
+                    case FrameView.grid || FrameView.favorites:
+                      unawaited(notifier.retryVisiblePage());
+                    case FrameView.timeline:
+                      unawaited(notifier.retryTimeline());
+                    default:
+                      break;
+                  }
+                },
+                child: Text(l10n.coreRetry),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

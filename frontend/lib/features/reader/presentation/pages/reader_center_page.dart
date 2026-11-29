@@ -27,6 +27,7 @@ import 'package:omninest/features/reader/presentation/widgets/reader_library_car
 import 'package:omninest/features/reader/presentation/widgets/reader_library_import_action.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_fill.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_search_field.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_space_content.dart';
 
 import 'package:omninest/features/reader/presentation/widgets/reader_parse_feedback.dart';
@@ -42,9 +43,13 @@ class ReaderCenterPage extends ConsumerStatefulWidget {
 
 class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
   final TextEditingController _searchController = TextEditingController();
+  late bool _showLibrary;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _showLibrary =
+        GoRouterState.of(context).uri.queryParameters['view'] == 'library';
     // 搜索词由 controller 持有，跨页签切换保留
     final query =
         ref.read(readerCenterControllerProvider).asData?.value.searchQuery ??
@@ -88,11 +93,36 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
         // 书库网格自带滚动体：续页只追加、不裁剪，必须交给视口惰性构建，
         // 否则滚到第 6 页时同屏挂着 300 张卡片与 300 个封面请求。
         childOwnScroll: true,
-        // 托管态空间内不再渲染书库页头（搜索/分段页签）：全量书库经
-        // 「书架」动作进入；桌面端维持完整页头。
+        // 托管态通过页内分段进入全量书库；桌面端维持完整页头。
         header:
-            MobileShellScope.isHosted(context) ||
-                    stateAsync.asData?.value == null
+            MobileShellScope.isHosted(context)
+                ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ReaderHostedViewTabs(
+                      selected:
+                          _showLibrary
+                              ? ReaderHostedView.library
+                              : ReaderHostedView.reading,
+                    ),
+                    if (_showLibrary && state != null)
+                      _LibraryHeader(
+                        itemCount: state.visibleItems.length,
+                        searchController: _searchController,
+                        segment: state.librarySegment,
+                        onSearchChanged: (value) {
+                          ref
+                              .read(readerCenterControllerProvider.notifier)
+                              .setSearchQuery(value);
+                        },
+                        onSegmentChanged:
+                            (segment) => ref
+                                .read(readerCenterControllerProvider.notifier)
+                                .selectLibrarySegment(segment),
+                      ),
+                  ],
+                )
+                : stateAsync.asData?.value == null
                 ? null
                 : _LibraryHeader(
                   itemCount: stateAsync.asData!.value.visibleItems.length,
@@ -209,31 +239,10 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
         ),
     ];
 
-    if (hosted) {
-      if (!browseAll) {
-        // 检索/分段态：书库网格保留为结果视图。
-        slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 28)));
-        slivers.add(
-          visibleItems.isEmpty
-              ? SliverToBoxAdapter(
-                child: EnvEmptyState(
-                  icon: OmniIcons.book,
-                  title: l10n.libraryEmptyBooksTitle,
-                  message: l10n.libraryEmptyBooksMessage,
-                ),
-              )
-              : _LibraryGridSliver(
-                items: visibleItems,
-                onOpenItem: _onOpenItem,
-                onToggleBookshelf: _onToggleBookshelf,
-                onDeleteItem: _onDeleteItem,
-              ),
-        );
-      } else {
-        slivers.add(
-          SliverToBoxAdapter(child: _buildHostedSpace(data, visibleItems)),
-        );
-      }
+    if (hosted && browseAll && !_showLibrary) {
+      slivers.add(
+        SliverToBoxAdapter(child: _buildHostedSpace(data, visibleItems)),
+      );
       return _buildScrollHost(slivers);
     }
 
@@ -353,6 +362,7 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
           insightMinutes: weekMinutes,
           insightBooksFinished: overview?.completedCount ?? 0,
           insightStreakDays: streak,
+          dailyMinutes: overview?.dailyMinutes ?? const [],
           onResume: _openContinueReading,
           onOpenItem: _onOpenItem,
           onOpenBookshelf: () => context.push('/reader/bookshelf'),
@@ -567,7 +577,6 @@ class _SearchAndFilterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rc = context.readerColors;
-    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -577,47 +586,10 @@ class _SearchAndFilterRow extends StatelessWidget {
           runSpacing: 10,
           children: [
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 224, minWidth: 160),
-              child: TextField(
+              constraints: const BoxConstraints(maxWidth: 280, minWidth: 160),
+              child: ReaderSearchField(
                 controller: searchController,
                 onChanged: onSearchChanged,
-                style: TextStyle(
-                  color: rc.onSurface,
-                  fontSize: AppTypography.bodyMedium,
-                  height: 1.2,
-                ),
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  fillColor: rc.surfaceContainerHigh,
-                  hintText: l10n.readerSearchBooksHint,
-                  hintStyle: TextStyle(
-                    color: rc.onSurfaceVariant,
-                    fontSize: AppTypography.bodyMedium,
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    size: 18,
-                    color: rc.onSurfaceVariant,
-                  ),
-                  prefixIconConstraints: const BoxConstraints(minWidth: 36),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 9,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(2),
-                    borderSide: BorderSide(color: rc.outlineVariant),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(2),
-                    borderSide: BorderSide(color: rc.outlineVariant),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(2),
-                    borderSide: BorderSide(color: rc.onSurface),
-                  ),
-                ),
               ),
             ),
             _FilterTabs(segment: segment, onChanged: onSegmentChanged),
@@ -765,6 +737,7 @@ class _LibraryGridSliver extends StatelessWidget {
               onDelete: onDeleteItem == null ? null : () => onDeleteItem!(item),
               // 只有主网格参与转场：上方「继续阅读」横滑轨同屏出现同一条目。
               enableHero: true,
+              showBookshelfAction: MobileShellScope.isHosted(context),
             );
           }, childCount: items.length),
         );

@@ -376,6 +376,68 @@ extension FileBrowserSectionActions on FileBrowserController {
     });
   }
 
+  Future<void> loadMoreMyShares() =>
+      _loadMoreSharePage(operation: FileOperation.loadMyShares, all: false);
+
+  Future<void> loadMoreShareLinks() =>
+      _loadMoreSharePage(operation: FileOperation.loadShareLinks, all: true);
+
+  Future<void> _loadMoreSharePage({
+    required FileOperation operation,
+    required bool all,
+  }) async {
+    final current = _currentState;
+    final meta = current?.sharesMeta;
+    if (current == null ||
+        meta == null ||
+        current.isBusy ||
+        current.section != FileManagerSection.myShares ||
+        current.shareScopeAll != all ||
+        (all ? current.shareLinks : current.myShares).length >=
+            meta.totalElements ||
+        meta.page + 1 >= meta.totalPages) {
+      return;
+    }
+    await _runAction(operation, () async {
+      final result = await _repository.listMySharesPage(
+        page: meta.page + 1,
+        size: meta.size,
+      );
+      final latest = _currentState;
+      if (latest == null ||
+          latest.section != FileManagerSection.myShares ||
+          latest.shareScopeAll != all ||
+          latest.sharesMeta.page != meta.page) {
+        return;
+      }
+      final loaded = all ? latest.shareLinks : latest.myShares;
+      final seen = loaded.map((share) => share.id).toSet();
+      final merged = <FileShareLink>[
+        ...loaded,
+        ...result.items.where((share) => seen.add(share.id)),
+      ];
+      final effectiveMeta =
+          result.items.isEmpty
+              ? FilesSubPageMeta(
+                page: result.page,
+                size: result.size,
+                totalElements: merged.length,
+                totalPages: result.page + 1,
+              )
+              : FilesSubPageMeta(
+                page: result.page,
+                size: result.size,
+                totalElements: result.totalElements,
+                totalPages: result.totalPages,
+              );
+      _emitState(
+        all
+            ? latest.copyWith(shareLinks: merged, sharesMeta: effectiveMeta)
+            : latest.copyWith(myShares: merged, sharesMeta: effectiveMeta),
+      );
+    });
+  }
+
   Future<void> showStorageStats() async {
     _applySectionOptimistically(FileManagerSection.storageStats);
     await _runAction(FileOperation.loadStorageStats, () async {

@@ -40,13 +40,12 @@ class FileScopedSearchSource extends ScopedSearchSource {
     return <ScopedSearchResult>[for (final item in results) _toScoped(item)];
   }
 
-  /// 详情直达仍受后端契约限制：结果只带 fileId，没有可直达的节点路由，
-  /// 因此沿用回到文件浏览器的行为（后端补 `entityId/scope` 后升级）。
+  /// 文件命中携带节点 ID，直接进入预览路由回源节点，保留搜索页返回栈。
   ScopedSearchResult _toScoped(SearchResult item) {
     return ScopedSearchResult(
       title: item.title,
       subtitle: item.subtitle.isEmpty ? null : item.subtitle,
-      detailRoute: '/files',
+      detailRoute: '/files/preview/${item.id}',
       scope: ScopedSearchId.file,
     );
   }

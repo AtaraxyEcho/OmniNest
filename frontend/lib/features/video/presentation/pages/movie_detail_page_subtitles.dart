@@ -1,122 +1,180 @@
 part of 'movie_detail_page.dart';
 
-/// 影片详情页字幕页签、字幕语言对话框与演员头像。
+/// 影片详情页字幕管理页签：轨道列表、上传 `.srt`/`.vtt` 语言选择器、外挂字幕删除与演员头像。
 class _SubtitlesTab extends ConsumerWidget {
   const _SubtitlesTab({
     required this.item,
     required this.uploading,
+    required this.deletingTrackId,
     required this.onUpload,
+    required this.onDelete,
   });
 
   final MovieVideoItem item;
   final bool uploading;
+  final String? deletingTrackId;
   final VoidCallback onUpload;
+  final Future<void> Function(SubtitleTrack track) onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final env = context.env;
     final l10n = AppLocalizations.of(context);
-    final canManage = ref.watch(userCapabilitiesProvider).canManageMediaLibrary;
+    final canManage =
+        ref.watch(userCapabilitiesProvider).canManageMediaLibrary ||
+        item.writable;
     final tracksAsync = ref.watch(movieSubtitlesProvider(item.id));
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (canManage)
+        if (canManage) ...[
           Align(
             alignment: Alignment.centerRight,
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: uploading ? null : onUpload,
-                borderRadius: MovieRedesignPalette.borderRadius,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: MovieRedesignPalette.borderRadius,
-                    border: Border.all(color: MovieDetailTheme.border),
-                  ),
-                  child: Text(
-                    l10n.videoDetailUploadSubtitle,
-                    style: MovieDetailTheme.mono(
-                      12,
-                      color:
-                          uploading
-                              ? MovieDetailTheme.mutedText
-                              : MovieDetailTheme.secondaryText,
-                    ),
-                  ),
-                ),
-              ),
+            child: _ActionChipButton(
+              icon: Icons.subtitles_outlined,
+              label: l10n.videoDetailUploadSubtitle,
+              busy: uploading,
+              onTap: uploading ? null : onUpload,
             ),
           ),
-        if (canManage) const SizedBox(height: 12),
+          const SizedBox(height: 12),
+        ],
         tracksAsync.when(
-          loading:
-              () => const Center(
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+          loading: () => const Center(child: AppLoading()),
           error:
               (error, _) => Text(
-                movieErrorMessage(error, AppLocalizations.of(context)),
-                style: MovieDetailTheme.mono(AppTypography.bodySmall),
+                movieErrorMessage(error, l10n),
+                style: TextStyle(
+                  fontSize: AppTypography.bodyMedium,
+                  color: env.statusDanger,
+                ),
               ),
           data: (tracks) {
             if (tracks.isEmpty) {
-              return Text(
-                l10n.videoRedesignNoSubtitles,
-                style: MovieDetailTheme.mono(AppTypography.bodySmall),
+              return Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: env.surfaceGlass,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: env.line10),
+                ),
+                child: Text(
+                  l10n.videoRedesignNoSubtitles,
+                  style: TextStyle(
+                    fontSize: AppTypography.bodyMedium,
+                    color: env.inkMuted,
+                  ),
+                ),
               );
             }
-            return Column(
-              children: [
-                for (final track in tracks)
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 1),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: env.surfaceGlass,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: env.line10),
+              ),
+              child: Column(
+                children: [
+                  for (var i = 0; i < tracks.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: env.line07),
+                    _SubtitleTrackRow(
+                      track: tracks[i],
+                      canDelete: canManage && !tracks[i].embedded,
+                      deleting: deletingTrackId == tracks[i].id,
+                      onDelete: () => unawaited(onDelete(tracks[i])),
                     ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: MovieDetailTheme.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            track.label,
-                            style: MovieDetailTheme.body(
-                              14,
-                              color: MovieDetailTheme.foreground,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Text(
-                          _formatOf(track.url) ?? '',
-                          style: MovieDetailTheme.mono(AppTypography.bodySmall),
-                        ),
-                        const SizedBox(width: 16),
-                        Text(
-                          track.embedded
-                              ? l10n.videoRedesignSubtitleEmbedded
-                              : l10n.videoRedesignSubtitleExternal,
-                          style: MovieDetailTheme.mono(AppTypography.bodySmall),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+                  ],
+                ],
+              ),
             );
           },
         ),
       ],
     );
   }
+}
 
-  String? _formatOf(String? url) {
+class _SubtitleTrackRow extends StatelessWidget {
+  const _SubtitleTrackRow({
+    required this.track,
+    required this.canDelete,
+    required this.deleting,
+    required this.onDelete,
+  });
+
+  final SubtitleTrack track;
+  final bool canDelete;
+  final bool deleting;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    final format = _formatOf(track.url) ?? track.kind.toUpperCase();
+    final meta = [
+      if (format.isNotEmpty) format,
+      track.embedded
+          ? l10n.videoRedesignSubtitleEmbedded
+          : l10n.videoRedesignSubtitleExternal,
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  track.label,
+                  style: TextStyle(
+                    fontSize: AppTypography.bodyLarge,
+                    fontWeight: FontWeight.w600,
+                    color: env.ink,
+                  ),
+                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    meta,
+                    style: TextStyle(
+                      fontFamily: AppTypography.monoFamily,
+                      fontFamilyFallback: AppTypography.monoFamilyFallback,
+                      fontSize: AppTypography.bodySmall,
+                      color: env.inkMuted,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (canDelete) ...[
+            const SizedBox(width: 8),
+            deleting
+                ? Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Icon(
+                    Icons.hourglass_top_rounded,
+                    size: 18,
+                    color: env.inkMuted,
+                  ),
+                )
+                : MobileEnvInlineIconButton(
+                  tooltip: l10n.videoDeleteSubtitleTooltip,
+                  icon: Icons.delete_outline_rounded,
+                  onTap: onDelete,
+                ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String? _formatOf(String? url) {
     if (url == null) {
       return null;
     }
@@ -126,138 +184,6 @@ class _SubtitlesTab extends ConsumerWidget {
   }
 }
 
-class _SubtitleLanguageDialog extends StatefulWidget {
-  const _SubtitleLanguageDialog({required this.fileName});
-
-  final String fileName;
-
-  @override
-  State<_SubtitleLanguageDialog> createState() =>
-      _SubtitleLanguageDialogState();
-}
-
-class _SubtitleLanguageDialogState extends State<_SubtitleLanguageDialog> {
-  String _language = 'zh';
-
-  static const _languageCodes = ['zh', 'en', 'ja', 'ko', 'und'];
-
-  String _languageLabel(AppLocalizations l10n, String code) {
-    return switch (code) {
-      'zh' => l10n.videoSubtitleLangZh,
-      'en' => l10n.videoSubtitleLangEn,
-      'ja' => l10n.videoSubtitleLangJa,
-      'ko' => l10n.videoSubtitleLangKo,
-      _ => l10n.videoSubtitleLangUnd,
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.movieDetailPalette;
-    final l10n = AppLocalizations.of(context);
-    return Dialog(
-      backgroundColor: palette.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: MovieRedesignPalette.borderRadius,
-        side: BorderSide(color: palette.border),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 384),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.fileName,
-                style: MovieDetailTheme.mono(
-                  AppTypography.bodySmall,
-                  color: palette.foreground,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                l10n.videoRedesignLanguage,
-                // ignore: font_size_whitelist
-                style: MovieDetailTheme.mono(10),
-              ),
-              const SizedBox(height: 4),
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: MovieRedesignPalette.borderRadius,
-                  border: Border.all(color: palette.border),
-                  color: palette.muted,
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                // 闭合态与全仓输入框/下拉同高（36/44），避免原生
-                // DropdownButton 默认 ~48px 的点击填充撑出独立度量。
-                constraints: BoxConstraints(
-                  minHeight: AppControlTokens.fieldHeight,
-                  maxHeight: AppControlTokens.fieldHeight,
-                ),
-                alignment: Alignment.centerLeft,
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: _language,
-                    isExpanded: true,
-                    isDense: true,
-                    borderRadius: MovieRedesignPalette.borderRadius,
-                    dropdownColor: palette.card,
-                    items: [
-                      for (final code in _languageCodes)
-                        DropdownMenuItem(
-                          value: code,
-                          child: Text(
-                            _languageLabel(l10n, code),
-                            style: MovieDetailTheme.mono(
-                              AppTypography.bodySmall,
-                            ),
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) {
-                        return;
-                      }
-                      setState(() => _language = value);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: Material(
-                  color: palette.primary,
-                  borderRadius: MovieRedesignPalette.borderRadius,
-                  child: InkWell(
-                    onTap: () => Navigator.of(context).pop(_language),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Center(
-                        child: Text(
-                          l10n.videoRedesignConfirmUpload,
-                          style: MovieDetailTheme.body(
-                            14,
-                            weight: FontWeight.w500,
-                            color: palette.onPrimary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// CAST 头像：48px 圆形，刮削图缺失时回退姓名首字母。
 class _CastAvatar extends StatelessWidget {
   const _CastAvatar({required this.name, this.profileUrl});
 
@@ -266,23 +192,24 @@ class _CastAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
     final url = profileUrl;
     return Container(
-      width: 48,
-      height: 48,
+      width: 40,
+      height: 40,
       clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: MovieDetailTheme.surface,
+        color: env.surfaceRaised,
+        border: Border.all(color: env.line10),
       ),
       child:
           url != null && url.isNotEmpty
-              ? CachedNetworkImage(
+              ? MoviePosterImage(
                 imageUrl: url,
-                fit: BoxFit.cover,
-                memCacheWidth: 96,
-                errorWidget:
-                    (context, error, stackTrace) => _CastInitials(name: name),
+                cacheKey: 'cast-$name',
+                cacheWidth: 96,
+                fallback: _CastInitials(name: name),
               )
               : _CastInitials(name: name),
     );
@@ -296,13 +223,17 @@ class _CastInitials extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
     final initial = name.isNotEmpty ? name.characters.first.toUpperCase() : '?';
     return Center(
       child: Text(
         initial,
-        style: MovieDetailTheme.mono(
-          AppTypography.titleMedium,
-          color: MovieDetailTheme.accent,
+        style: TextStyle(
+          fontFamily: AppTypography.monoFamily,
+          fontFamilyFallback: AppTypography.monoFamilyFallback,
+          fontSize: AppTypography.bodyLarge,
+          fontWeight: FontWeight.w600,
+          color: env.accentInk,
         ),
       ),
     );

@@ -26,6 +26,7 @@ export 'package:omninest/features/video/application/movie_providers.dart'
         movieSeriesDetailProvider,
         movieSeriesEpisodesProvider,
         movieSeriesHistoryProvider,
+        movieVersionsProvider,
         seriesScrapeCandidatesProvider,
         movieSubtitlesProvider,
         seriesFavoriteProvider,

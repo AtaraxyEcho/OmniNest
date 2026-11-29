@@ -36,6 +36,28 @@ IconData weatherIconFromCode(String icon) {
   return Icons.wb_cloudy_outlined;
 }
 
+/// 按温标偏好换算温度数值（`fahrenheit == true` 时将摄氏度四舍五入为华氏整数）。
+int formatWeatherTempValue(int celsius, {required bool fahrenheit}) =>
+    fahrenheit ? (celsius * 9 / 5 + 32).round() : celsius;
+
+/// 按温标偏好格式化风速展示文案，兼容「仅数值」和已带 `km/h` 后缀的后端原始串。
+String formatWeatherWindDisplay(String raw, {required bool fahrenheit}) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed == '--') {
+    return trimmed;
+  }
+  if (!fahrenheit) {
+    return trimmed.toLowerCase().contains('km/h') ? trimmed : '$trimmed km/h';
+  }
+  final numeric =
+      trimmed.replaceAll(RegExp(r'\s*km/h$', caseSensitive: false), '').trim();
+  final parsed = double.tryParse(numeric);
+  if (parsed == null) {
+    return trimmed;
+  }
+  return '${(parsed * 0.621371).round()} mph';
+}
+
 /// 逐小时预报条目。
 class WeatherHourly {
   const WeatherHourly({

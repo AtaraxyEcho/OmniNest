@@ -37,6 +37,28 @@ SharedFileItem _shared(String id) => SharedFileItem(
   sharedAt: DateTime.utc(2026, 10, 1),
 );
 
+FileUploadQueueItem _upload(String id) => FileUploadQueueItem(
+  id: id,
+  uploadId: id,
+  fileName: '$id.bin',
+  sizeBytes: 6,
+  partSizeBytes: 3,
+  totalParts: 2,
+  uploadedParts: 1,
+  status: 'UPLOADING',
+);
+
+FileShareLink _share(String id) => FileShareLink(
+  id: id,
+  resourceType: 'FILE',
+  resourceId: 'file-$id',
+  resourceName: '$id.txt',
+  shareCode: 'code-$id',
+  status: 'ACTIVE',
+  accessCount: 0,
+  createdAt: DateTime.utc(2026, 10, 1),
+);
+
 const _metaPage0Of2 = FilesSubPageMeta(
   page: 0,
   size: 2,
@@ -61,6 +83,134 @@ FileBrowserState _recentState() => FileBrowserState(
 );
 
 void main() {
+  test('服务端上传会话续载按 uploadId 去重追加', () async {
+    final repository = _FakeFileRepository();
+    when(() => repository.listUploadQueuePage(page: 1, size: 2)).thenAnswer(
+      (_) async => FilesSubPage<FileUploadQueueItem>(
+        items: <FileUploadQueueItem>[_upload('b'), _upload('c')],
+        page: 1,
+        size: 2,
+        totalElements: 3,
+        totalPages: 2,
+      ),
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        fileRepositoryProvider.overrideWithValue(repository),
+        fileBrowserControllerProvider.overrideWith(
+          () => _AppendController(
+            FileBrowserState(
+              files: const <FileNode>[],
+              recycleBin: const <FileNode>[],
+              section: FileManagerSection.uploadQueue,
+              uploadQueue: <FileUploadQueueItem>[_upload('a'), _upload('b')],
+              uploadQueueMeta: _metaPage0Of2,
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(fileBrowserControllerProvider.notifier);
+    await container.read(fileBrowserControllerProvider.future);
+
+    await notifier.loadMoreUploadQueue();
+
+    final state = container.read(fileBrowserControllerProvider).value!;
+    expect(state.uploadQueue.map((item) => item.uploadId).toList(), <String>[
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(state.uploadQueueMeta.page, 1);
+  });
+
+  test('我的分享续载按分享 id 去重追加', () async {
+    final repository = _FakeFileRepository();
+    when(() => repository.listMySharesPage(page: 1, size: 2)).thenAnswer(
+      (_) async => FilesSubPage<FileShareLink>(
+        items: <FileShareLink>[_share('b'), _share('c')],
+        page: 1,
+        size: 2,
+        totalElements: 3,
+        totalPages: 2,
+      ),
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        fileRepositoryProvider.overrideWithValue(repository),
+        fileBrowserControllerProvider.overrideWith(
+          () => _AppendController(
+            FileBrowserState(
+              files: const <FileNode>[],
+              recycleBin: const <FileNode>[],
+              section: FileManagerSection.myShares,
+              myShares: <FileShareLink>[_share('a'), _share('b')],
+              sharesMeta: _metaPage0Of2,
+              shareScopeAll: false,
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(fileBrowserControllerProvider.notifier);
+    await container.read(fileBrowserControllerProvider.future);
+
+    await notifier.loadMoreMyShares();
+
+    final state = container.read(fileBrowserControllerProvider).value!;
+    expect(state.myShares.map((share) => share.id).toList(), <String>[
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(state.sharesMeta.page, 1);
+  });
+
+  test('全部链接续载按分享 id 去重追加', () async {
+    final repository = _FakeFileRepository();
+    when(() => repository.listMySharesPage(page: 1, size: 2)).thenAnswer(
+      (_) async => FilesSubPage<FileShareLink>(
+        items: <FileShareLink>[_share('b'), _share('c')],
+        page: 1,
+        size: 2,
+        totalElements: 3,
+        totalPages: 2,
+      ),
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        fileRepositoryProvider.overrideWithValue(repository),
+        fileBrowserControllerProvider.overrideWith(
+          () => _AppendController(
+            FileBrowserState(
+              files: const <FileNode>[],
+              recycleBin: const <FileNode>[],
+              section: FileManagerSection.myShares,
+              shareLinks: <FileShareLink>[_share('a'), _share('b')],
+              sharesMeta: _metaPage0Of2,
+              shareScopeAll: true,
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(fileBrowserControllerProvider.notifier);
+    await container.read(fileBrowserControllerProvider.future);
+
+    await notifier.loadMoreShareLinks();
+
+    final state = container.read(fileBrowserControllerProvider).value!;
+    expect(state.shareLinks.map((share) => share.id).toList(), <String>[
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(state.sharesMeta.page, 1);
+  });
+
   test('与我共享续载把下一页并入已列条目并推进 meta.page', () async {
     final repository = _FakeFileRepository();
     when(() => repository.listSharedWithMePage(page: 1, size: 2)).thenAnswer(

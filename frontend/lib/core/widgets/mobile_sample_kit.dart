@@ -86,48 +86,43 @@ class SamplePosterCard extends StatelessWidget {
           children: [
             SizedBox(
               height: 187,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(17),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (imageUrl != null && imageUrl!.isNotEmpty)
-                          _SampleNetworkImage(url: imageUrl!)
-                        else
-                          const ColoredBox(color: _mediaPlaceholder),
-                        // 样例 :after 渐变（40% 起黑 40%）。
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, _mediaFadeEnd],
-                              stops: [0.4, 1],
-                            ),
-                          ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(17),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (imageUrl != null && imageUrl!.isNotEmpty)
+                      _SampleNetworkImage(url: imageUrl!)
+                    else
+                      const ColoredBox(color: _mediaPlaceholder),
+                    // 样例 :after 渐变（40% 起黑 40%）。
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, _mediaFadeEnd],
+                          stops: [0.4, 1],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                  if (badge != null)
-                    Positioned(left: 10, top: 10, child: badge!),
-                  if (onPlay != null)
-                    Positioned(
-                      left: 10,
-                      bottom: 10,
-                      child: _SamplePlayCircle(onTap: onPlay!),
-                    ),
-                  if (progress != null)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: _SampleProgress(value: progress!),
-                    ),
-                ],
+                    if (badge != null)
+                      Positioned(left: 10, top: 10, child: badge!),
+                    if (onPlay != null)
+                      Positioned(
+                        left: 10,
+                        bottom: 10,
+                        child: _SamplePlayCircle(onTap: onPlay!),
+                      ),
+                    if (progress != null)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: _SampleProgress(value: progress!),
+                      ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 9),

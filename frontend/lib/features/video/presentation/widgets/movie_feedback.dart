@@ -21,12 +21,16 @@ void showMovieFeedback(
   BuildContext context,
   String message, {
   bool isError = false,
+  String? actionLabel,
+  VoidCallback? onAction,
 }) {
   showOmniFeedback(
     context,
     message,
     severity:
         isError ? OmniFeedbackSeverity.error : OmniFeedbackSeverity.success,
+    actionLabel: actionLabel,
+    onAction: onAction,
   );
 }
 

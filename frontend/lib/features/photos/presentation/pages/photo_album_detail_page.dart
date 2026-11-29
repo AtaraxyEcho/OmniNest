@@ -114,6 +114,11 @@ class _AlbumDetailBodyState extends ConsumerState<_AlbumDetailBody> {
   /// 服务端已无更多数据：photoCount 是统计值，去重或口径差异都可能让
   /// 「列表长度 < 统计值」恒成立，只靠它判断会触底死循环请求。
   bool _reachedEnd = false;
+  final Set<String> _selectedPhotoIds = <String>{};
+  bool _compactDensity = false;
+  bool _removingFromAlbum = false;
+
+  bool get _selectionMode => _selectedPhotoIds.isNotEmpty;
 
   @override
   void initState() {
@@ -130,6 +135,8 @@ class _AlbumDetailBodyState extends ConsumerState<_AlbumDetailBody> {
       _loadGeneration++;
       _reachedEnd = false;
       _photos = List<PhotoItem>.of(widget.photos);
+      final visibleIds = _photos.map((photo) => photo.id).toSet();
+      _selectedPhotoIds.removeWhere((id) => !visibleIds.contains(id));
       _page = 0;
       _isLoadingMore = false;
       _loadMoreError = null;
@@ -168,7 +175,7 @@ class _AlbumDetailBodyState extends ConsumerState<_AlbumDetailBody> {
         _isLoadingMore = false;
       });
     } on Exception catch (error) {
-      if (!mounted) {
+      if (!mounted || generation != _loadGeneration) {
         return;
       }
       setState(() {
@@ -185,6 +192,96 @@ class _AlbumDetailBodyState extends ConsumerState<_AlbumDetailBody> {
       return;
     }
     ref.invalidate(photoAlbumDetailProvider(widget.albumId));
+  }
+
+  void _togglePhotoSelection(PhotoItem photo) {
+    setState(() {
+      if (!_selectedPhotoIds.remove(photo.id)) {
+        _selectedPhotoIds.add(photo.id);
+      }
+    });
+  }
+
+  void _toggleSelectAll() {
+    setState(() {
+      if (_selectedPhotoIds.length == _photos.length) {
+        _selectedPhotoIds.clear();
+      } else {
+        _selectedPhotoIds
+          ..clear()
+          ..addAll(_photos.map((photo) => photo.id));
+      }
+    });
+  }
+
+  void _clearSelection() {
+    if (_selectedPhotoIds.isNotEmpty) {
+      setState(_selectedPhotoIds.clear);
+    }
+  }
+
+  void _toggleDensity() {
+    setState(() => _compactDensity = !_compactDensity);
+  }
+
+  void _startPhotoSelection(PhotoItem photo) {
+    setState(() => _selectedPhotoIds.add(photo.id));
+  }
+
+  Future<void> _removeSelectedFromAlbum() async {
+    if (_removingFromAlbum) return;
+    final l10n = AppLocalizations.of(context);
+    final selected = _photos
+        .where((photo) => _selectedPhotoIds.contains(photo.id))
+        .toList(growable: false);
+    if (selected.isEmpty) return;
+    final albumId = widget.albumId;
+    final controller = ref.read(photoCenterControllerProvider.notifier);
+    setState(() => _removingFromAlbum = true);
+    try {
+      final confirmed = await _confirmAlbumAction(
+        context,
+        title: l10n.photosRemoveFromAlbum,
+        body: l10n.photosRemoveFromAlbumConfirm(
+          l10n.photosSelectedCount(selected.length),
+        ),
+        confirmLabel: l10n.photosRemove,
+      );
+      if (!confirmed || !mounted) return;
+      var failed = 0;
+      for (final photo in selected) {
+        if (!mounted) return;
+        try {
+          await controller.removePhotoFromAlbum(
+            albumId: albumId,
+            photoId: photo.id,
+          );
+        } on Exception {
+          failed += 1;
+        }
+      }
+      if (!mounted) return;
+      ref.invalidate(photoAlbumDetailProvider(albumId));
+      setState(_selectedPhotoIds.clear);
+      final message =
+          failed == 0
+              ? l10n.photosRemovedFromAlbum(
+                l10n.photosSelectedCount(selected.length),
+              )
+              : l10n.photosOperationFailed;
+      showOmniFeedback(
+        context,
+        message,
+        severity:
+            failed == 0
+                ? OmniFeedbackSeverity.success
+                : OmniFeedbackSeverity.error,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _removingFromAlbum = false);
+      }
+    }
   }
 
   /// 打开查看器：浏览范围 = 当前已加载的相册照片序列。

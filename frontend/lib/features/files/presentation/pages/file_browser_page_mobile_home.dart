@@ -112,7 +112,7 @@ class _FileMobileHome extends ConsumerWidget {
             ).slivers(context),
             if (!inFolder) ...[
               SliverToBoxAdapter(
-                child: _HomeToolsLabel(label: l10n.filesHomeWorkspaceTools),
+                child: _HomeToolsLabel(l10n.filesHomeWorkspaceTools),
               ),
               SliverToBoxAdapter(
                 child: _HomeToolShortcuts(
@@ -161,44 +161,52 @@ class _HomeToolbar extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: context.env.line07)),
       ),
-      child: SizedBox(
-        height: 48,
-        child: Row(
-          children: [
-            _HomeToolbarTab(
-              label: l10n.filesHomeTabMyFiles,
-              active: !shared,
-              onTap: () => _switchSpace(context, 'PERSONAL'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                _HomeToolbarTab(
+                  l10n.filesHomeTabMyFiles,
+                  active: !shared,
+                  onTap: () => _switchSpace(context, 'PERSONAL'),
+                ),
+                _HomeToolbarTab(
+                  l10n.filesSharedSpace,
+                  active: shared,
+                  onTap: () => _switchSpace(context, 'SHARED'),
+                ),
+                const Spacer(),
+                _ToolbarIconButton(
+                  tooltip: l10n.filesViewList,
+                  icon: OmniIcons.list,
+                  active: state.viewMode == FileBrowserViewMode.list,
+                  onTap: () => controller.setViewMode(FileBrowserViewMode.list),
+                ),
+                _ToolbarIconButton(
+                  tooltip: l10n.filesViewGrid,
+                  icon: OmniIcons.grid,
+                  active: state.viewMode == FileBrowserViewMode.grid,
+                  onTap: () => controller.setViewMode(FileBrowserViewMode.grid),
+                ),
+                _ToolbarIconButton(
+                  tooltip: l10n.portalQuickUpload,
+                  icon: OmniIcons.plus,
+                  onTap:
+                      () => _showFileCreateActions(context, state, controller),
+                ),
+                _ToolbarMoreButton(
+                  onOpenSection: onOpenSection,
+                  onEnterWorkspace: onEnterWorkspace,
+                ),
+              ],
             ),
-            _HomeToolbarTab(
-              label: l10n.filesSharedSpace,
-              active: shared,
-              onTap: () => _switchSpace(context, 'SHARED'),
-            ),
-            const Spacer(),
-            _ToolbarIconButton(
-              tooltip: l10n.filesViewList,
-              icon: OmniIcons.list,
-              active: state.viewMode == FileBrowserViewMode.list,
-              onTap: () => controller.setViewMode(FileBrowserViewMode.list),
-            ),
-            _ToolbarIconButton(
-              tooltip: l10n.filesViewGrid,
-              icon: OmniIcons.grid,
-              active: state.viewMode == FileBrowserViewMode.grid,
-              onTap: () => controller.setViewMode(FileBrowserViewMode.grid),
-            ),
-            _ToolbarIconButton(
-              tooltip: l10n.portalQuickUpload,
-              icon: OmniIcons.plus,
-              onTap: () => _showFileCreateActions(context, state, controller),
-            ),
-            _ToolbarMoreButton(
-              onOpenSection: onOpenSection,
-              onEnterWorkspace: onEnterWorkspace,
-            ),
-          ],
-        ),
+          ),
+          if (shared)
+            _HomeSharedShortcuts(state: state, controller: controller),
+        ],
       ),
     );
   }
@@ -212,85 +220,107 @@ class _HomeToolbar extends StatelessWidget {
   }
 }
 
-/// 空间页签：激活态墨色 + 2px 强调色下划线。
-class _HomeToolbarTab extends StatelessWidget {
-  const _HomeToolbarTab({
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
+/// 共享空间快捷筛选：直接复用应用层既有查询动作，不复制请求参数。
+class _HomeSharedShortcuts extends StatelessWidget {
+  const _HomeSharedShortcuts({required this.state, required this.controller});
 
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
+  final FileBrowserState state;
+  final FileBrowserController controller;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Center(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: active ? context.env.ink : context.env.inkMuted,
-                    fontSize: AppTypography.bodySmall,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+    final l10n = AppLocalizations.of(context);
+    final recentSelected =
+        state.sharedSort == 'updatedAt,desc' && !state.sharedUploadedByMe;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: _SharedShortcutPill(
+              icon: Icons.history_rounded,
+              label: l10n.desktopFilesRecentlyUpdated,
+              selected: recentSelected,
+              onTap:
+                  () => unawaited(
+                    _runFileAction(context, controller.showSharedRecent),
                   ),
-                ),
-              ),
             ),
-            AnimatedContainer(
-              duration: MotionToken.reduced(
-                context,
-                const Duration(milliseconds: 190),
-              ),
-              width: active ? 28 : 0,
-              height: 2,
-              color: active ? context.env.accentInk : Colors.transparent,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _SharedShortcutPill(
+              icon: Icons.person_outline_rounded,
+              label: l10n.desktopFilesUploadedByMe,
+              selected: state.sharedUploadedByMe,
+              onTap:
+                  () => unawaited(
+                    _runFileAction(context, controller.showSharedUploadedByMe),
+                  ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// 工具栏图标钮：激活态强调色前景。
-class _ToolbarIconButton extends StatelessWidget {
-  const _ToolbarIconButton({
-    required this.tooltip,
+class _SharedShortcutPill extends StatelessWidget {
+  const _SharedShortcutPill({
     required this.icon,
+    required this.label,
+    required this.selected,
     required this.onTap,
-    this.active = false,
   });
 
-  final String tooltip;
-  final OmniIconsData icon;
+  final IconData icon;
+  final String label;
+  final bool selected;
   final VoidCallback onTap;
-  final bool active;
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      icon: OmniIcon(
-        icon: icon,
-        size: 19,
-        color: active ? context.env.accentInk : context.env.inkMuted,
-      ),
-      style: IconButton.styleFrom(
-        foregroundColor: active ? context.env.accentInk : context.env.inkMuted,
-        minimumSize: const Size.square(43),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    final foreground = selected ? context.env.accentInk : context.env.inkMuted;
+    final glyph = Icon(icon, size: 16, color: foreground);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: MobilePressable(
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color:
+                selected
+                    ? context.env.accentInk.withValues(alpha: 0.10)
+                    : context.env.surfaceTint,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: selected ? context.env.accentInk : context.env.line07,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              glyph,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -619,8 +649,6 @@ class _HomeSectionCard extends StatelessWidget {
 }
 
 /// 其余分区（共享/传输/存储）底部面板；超管分区按权限过滤。
-///
-/// 原属 [_FileMobileSectionBar]，分区条移除后供首页「更多」卡复用。
 void showFileMoreSectionsSheet(
   BuildContext context,
   WidgetRef ref,
@@ -637,8 +665,8 @@ void showFileMoreSectionsSheet(
     FileManagerSection.sharedWithMe,
     FileManagerSection.recycleBin,
   ];
-  final groups = <_FileSidebarGroup, List<FileManagerSection>>{
-    for (final entry in _fileSidebarGroups.entries)
+  final groups = <_FileMoreSectionGroup, List<FileManagerSection>>{
+    for (final entry in _fileMoreSectionGroups.entries)
       entry.key: [
         for (final item in entry.value)
           if (!primarySections.contains(item) &&
@@ -658,8 +686,7 @@ void showFileMoreSectionsSheet(
       maxHeight: MediaQuery.sizeOf(context).height * 0.85,
     ),
     // 托管态环境重绑后 filesColors 是玻璃半透明：贴底面板须实底。
-    backgroundColor:
-        MobileShellScope.isHosted(context) ? context.env.sheetSolid : null,
+    backgroundColor: context.env.sheetSolid,
     builder:
         (sheetContext) => MobileSheetSemantics(
           child: SafeArea(
@@ -756,30 +783,6 @@ class _MoreSheetRow extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 原型 `.notif-group` 分组眉标（9px 字距 1.5 弱化大写）。
-class _HomeToolsLabel extends StatelessWidget {
-  const _HomeToolsLabel({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 16, 0, 2),
-      child: Text(
-        label.toUpperCase(),
-        style: TextStyle(
-          fontSize: 9, // ignore: font_size_whitelist
-          height: 1.45,
-          letterSpacing: 1.5,
-          fontWeight: FontWeight.w700,
-          color: context.env.groupLabelInk,
         ),
       ),
     );

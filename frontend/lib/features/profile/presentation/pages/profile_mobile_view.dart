@@ -3,6 +3,32 @@ part of 'profile_page.dart';
 /// 个人中心托管移动形态（样例 ProfilePage）：模块横幅 + 分组行；
 /// 全部二级视图均为环境皮肤原生移动形态（个人信息/外观/安全/会话/
 /// 通知偏好/服务器/关于），不再复用桌面工位面板。
+enum _MobileProfileSection {
+  account,
+  appearance,
+  security,
+  notifications,
+  server,
+  storage,
+  services,
+  weather,
+  backdrop,
+  about;
+
+  static _MobileProfileSection parse(String? value) => switch (value) {
+    'storage' => _MobileProfileSection.storage,
+    'services' => _MobileProfileSection.services,
+    'weather' => _MobileProfileSection.weather,
+    'backdrop' => _MobileProfileSection.backdrop,
+    'appearance' => _MobileProfileSection.appearance,
+    'security' => _MobileProfileSection.security,
+    'notifications' => _MobileProfileSection.notifications,
+    'server' => _MobileProfileSection.server,
+    'about' => _MobileProfileSection.about,
+    _ => _MobileProfileSection.account,
+  };
+}
+
 class ProfileMobileView extends ConsumerStatefulWidget {
   const ProfileMobileView({super.key, this.initialSection});
 
@@ -13,18 +39,31 @@ class ProfileMobileView extends ConsumerStatefulWidget {
 }
 
 class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
-  ProfileSection? _section;
+  _MobileProfileSection? _section;
 
   @override
   void initState() {
     super.initState();
     final initial = widget.initialSection;
     if (initial != null && initial.isNotEmpty) {
-      _section = ProfileSection.parse(initial);
+      _section = _MobileProfileSection.parse(initial);
     }
   }
 
-  void _openSection(ProfileSection section) {
+  @override
+  void didUpdateWidget(ProfileMobileView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSection != widget.initialSection) {
+      setState(() {
+        _section =
+            widget.initialSection?.isNotEmpty == true
+                ? _MobileProfileSection.parse(widget.initialSection)
+                : null;
+      });
+    }
+  }
+
+  void _openSection(_MobileProfileSection section) {
     setState(() => _section = section);
   }
 
@@ -90,7 +129,8 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
                           avatarUrl: avatarUrl,
                           name: displayName,
                           semanticLabel: l10n.profileRowAccountInfo,
-                          onTap: () => _openSection(ProfileSection.account),
+                          onTap:
+                              () => _openSection(_MobileProfileSection.account),
                         ),
                         const SizedBox(width: 8),
                       ],
@@ -160,40 +200,64 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
           icon: Icons.palette_outlined,
           label: l10n.profileRowTheme,
           subtitle: l10n.profileSectionAppearanceSubtitle,
-          onTap: () => _openSection(ProfileSection.appearance),
+          onTap: () => _openSection(_MobileProfileSection.appearance),
+        ),
+        _PmRow(
+          icon: Icons.wallpaper_rounded,
+          label: l10n.desktopBackdropLibrary,
+          subtitle: l10n.desktopBackdropPresentation,
+          onTap: () => _openSection(_MobileProfileSection.backdrop),
+        ),
+        _PmRow(
+          icon: Icons.cloud_outlined,
+          label: l10n.weatherSettingsTitle,
+          subtitle: l10n.weatherSettingsSubtitle,
+          onTap: () => _openSection(_MobileProfileSection.weather),
         ),
         _PmGroupLabel(l10n.profileGroupSecurity),
         _PmRow(
           icon: Icons.person_outline_rounded,
           label: l10n.profileRowAccountInfo,
           subtitle: l10n.profileAccountSubtitle,
-          onTap: () => _openSection(ProfileSection.account),
+          onTap: () => _openSection(_MobileProfileSection.account),
         ),
         _PmRow(
           icon: Icons.shield_outlined,
           label: l10n.profileRowSecurity,
           subtitle: l10n.profileSectionSecuritySubtitle,
-          onTap: () => _openSection(ProfileSection.security),
+          onTap: () => _openSection(_MobileProfileSection.security),
         ),
         _PmRow(
           icon: Icons.notifications_outlined,
           label: l10n.profileRowNotifications,
           subtitle: l10n.profileSectionNotificationsSubtitle,
-          onTap: () => _openSection(ProfileSection.notifications),
+          onTap: () => _openSection(_MobileProfileSection.notifications),
         ),
         _PmGroupLabel(l10n.profileGroupServer),
         _PmRow(
           icon: Icons.dns_outlined,
           label: l10n.profileRowServer,
           subtitle: l10n.profileSectionServerSubtitle,
-          onTap: () => _openSection(ProfileSection.server),
+          onTap: () => _openSection(_MobileProfileSection.server),
+        ),
+        _PmRow(
+          icon: Icons.storage_rounded,
+          label: l10n.desktopStorage,
+          subtitle: l10n.desktopStorageCloudTitle,
+          onTap: () => _openSection(_MobileProfileSection.storage),
+        ),
+        _PmRow(
+          icon: Icons.link_rounded,
+          label: l10n.desktopConnectedServices,
+          subtitle: l10n.musicPlatformLoginTitle,
+          onTap: () => _openSection(_MobileProfileSection.services),
         ),
         _PmGroupLabel(l10n.profileGroupAbout),
         _PmRow(
           icon: Icons.info_outline_rounded,
           label: l10n.profileRowAbout,
           subtitle: l10n.profileSectionAboutSubtitle,
-          onTap: () => _openSection(ProfileSection.about),
+          onTap: () => _openSection(_MobileProfileSection.about),
         ),
         const SizedBox(height: 28),
         _PmSignOutButton(
@@ -204,7 +268,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
           child: Text(
             l10n.profileFooterTag,
             style: TextStyle(
-              fontSize: 9, // ignore: font_size_whitelist
+              fontSize: AppTypography.labelNano,
               color: context.env.inkFaint,
             ),
           ),
@@ -235,15 +299,19 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
   Widget _buildSectionBody(
     BuildContext context,
     AppLocalizations l10n,
-    ProfileSection section,
+    _MobileProfileSection section,
   ) {
     return switch (section) {
-      ProfileSection.account => const _PmAccountSection(),
-      ProfileSection.appearance => const _PmAppearanceSection(),
-      ProfileSection.security => const _PmSecuritySection(),
-      ProfileSection.notifications => const _PmNotificationsSection(),
-      ProfileSection.server => const _PmServerSection(),
-      ProfileSection.about => const _PmAboutSection(),
+      _MobileProfileSection.account => const _PmAccountSection(),
+      _MobileProfileSection.appearance => const _PmAppearanceSection(),
+      _MobileProfileSection.security => const _PmSecuritySection(),
+      _MobileProfileSection.notifications => const _PmNotificationsSection(),
+      _MobileProfileSection.server => const _PmServerSection(),
+      _MobileProfileSection.storage => const _PmStorageSection(),
+      _MobileProfileSection.services => const _PmServicesSection(),
+      _MobileProfileSection.weather => const _PmWeatherSection(),
+      _MobileProfileSection.backdrop => const _PmBackdropSection(),
+      _MobileProfileSection.about => const _PmAboutSection(),
     };
   }
 }
@@ -263,7 +331,7 @@ class _PmGroupLabel extends StatelessWidget {
       child: Text(
         text.toUpperCase(),
         style: TextStyle(
-          fontSize: 9, // ignore: font_size_whitelist
+          fontSize: AppTypography.labelNano,
           // 样例浅态第 5 层给 `.notif-group` 的 line-height: 1.45 在两极性都成立
           // （暗态没有任何规则声明行高），字号则两态都是 9px。
           height: 1.45,
@@ -327,7 +395,7 @@ class _PmRow extends StatelessWidget {
                     Text(
                       label,
                       style: TextStyle(
-                        fontSize: 11, // ignore: font_size_whitelist
+                        fontSize: AppTypography.labelSmall,
                         fontWeight: FontWeight.w600,
                         color: context.env.ink,
                       ),
@@ -338,7 +406,7 @@ class _PmRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 9, // ignore: font_size_whitelist
+                        fontSize: AppTypography.labelNano,
                         color: context.env.inkMuted,
                       ),
                     ),
@@ -398,7 +466,7 @@ class _PmSignOutButton extends StatelessWidget {
       child: Text(
         AppLocalizations.of(context).coreSignOut,
         style: const TextStyle(
-          fontSize: 12, // ignore: font_size_whitelist
+          fontSize: AppTypography.labelMedium,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -406,79 +474,30 @@ class _PmSignOutButton extends StatelessWidget {
   }
 }
 
-/// 环境输入框（玻璃底 r12 + 酸绿聚焦描边）。
-///
-/// 以 `TextFormField` 呈现：校验依赖外层 [Form]，非法输入在框下内联
-/// 提示；`maxLength` 自带计数文案已关闭，只保留环境字段的单行高度。
-class _PmTextField extends StatelessWidget {
-  const _PmTextField({
-    required this.label,
-    required this.controller,
-    this.keyboardType,
-    this.textInputAction,
-    this.autofocus = false,
-    this.maxLength,
-    this.validator,
-  });
+/// 环境描边次按钮，用于不改变主任务层级的设置动作。
+class _PmSecondaryButton extends StatelessWidget {
+  const _PmSecondaryButton({required this.label, required this.onPressed});
 
   final String label;
-  final TextEditingController controller;
-  final TextInputType? keyboardType;
-  final TextInputAction? textInputAction;
-  final bool autofocus;
-  final int? maxLength;
-  final String? Function(String?)? validator;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 9, // ignore: font_size_whitelist
-            letterSpacing: 1.2,
-            fontWeight: FontWeight.w700,
-            color: context.env.inkFaint,
-          ),
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: context.env.ink,
+        minimumSize: const Size.fromHeight(44),
+        side: BorderSide(color: context.env.line12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: AppTypography.labelSmall,
+          fontWeight: FontWeight.w600,
         ),
-        const SizedBox(height: 6),
-        TextFormField(
-          controller: controller,
-          keyboardType: keyboardType,
-          textInputAction: textInputAction,
-          autofocus: autofocus,
-          maxLength: maxLength,
-          validator: validator,
-          style: TextStyle(
-            fontSize: 13, // ignore: font_size_whitelist
-            color: context.env.ink,
-          ),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            counterText: '',
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 13,
-              vertical: 12,
-            ),
-            filled: true,
-            fillColor: context.env.line07,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: context.env.line09),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: context.env.line09),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: context.env.accentInk, width: 1.5),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -503,7 +522,7 @@ class _PmPrimaryButton extends StatelessWidget {
       child: Text(
         label,
         style: const TextStyle(
-          fontSize: 12, // ignore: font_size_whitelist
+          fontSize: AppTypography.labelMedium,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -666,7 +685,7 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
                 Text(
                   l10n.profileChangeAvatar,
                   style: TextStyle(
-                    fontSize: 10, // ignore: font_size_whitelist
+                    fontSize: AppTypography.labelMicro,
                     fontWeight: FontWeight.w600,
                     color: context.env.accentInk,
                   ),
@@ -704,65 +723,6 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// 主题与外观：主题模式 + 语言 + 字号（等分三列的选项组）。
-class _PmAppearanceSection extends ConsumerWidget {
-  const _PmAppearanceSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final themeMode = ref.watch(appearanceControllerProvider);
-    final languageCode = ref.watch(localeControllerProvider);
-    final fontScalePreset = ref.watch(fontScaleControllerProvider);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      children: [
-        _PmGroupLabel(l10n.profileThemeLabel),
-        MobileAppearanceOptions<ThemeMode>(
-          values: ThemeMode.values,
-          selected: themeMode,
-          semanticLabel: l10n.profileThemeLabel,
-          labelBuilder:
-              (mode) => switch (mode) {
-                ThemeMode.system => l10n.settingsThemeSystem,
-                ThemeMode.light => l10n.settingsThemeLight,
-                ThemeMode.dark => l10n.settingsThemeDark,
-              },
-          onSelected:
-              (mode) => ref
-                  .read(appearanceControllerProvider.notifier)
-                  .setThemeMode(mode),
-        ),
-        const SizedBox(height: 20),
-        _PmGroupLabel(l10n.profileLanguageLabel),
-        MobileAppearanceOptions<String>(
-          values: const ['zh', 'en'],
-          selected: languageCode,
-          semanticLabel: l10n.profileLanguageLabel,
-          labelBuilder: (code) => code == 'zh' ? '中文' : 'English',
-          onSelected:
-              (code) =>
-                  ref.read(localeControllerProvider.notifier).setLanguage(code),
-        ),
-        const SizedBox(height: 20),
-        _PmGroupLabel(l10n.profileFontScaleLabel),
-        MobileAppearanceOptions<FontScalePreset>(
-          values: FontScalePreset.values,
-          selected: fontScalePreset,
-          semanticLabel: l10n.profileFontScaleLabel,
-          labelBuilder: (preset) => fontScalePresetLabel(l10n, preset),
-          onSelected:
-              (preset) => unawaited(
-                ref
-                    .read(fontScaleControllerProvider.notifier)
-                    .setPreset(preset),
-              ),
-        ),
-      ],
     );
   }
 }

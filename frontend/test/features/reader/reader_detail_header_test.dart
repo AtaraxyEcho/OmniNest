@@ -23,6 +23,7 @@ import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_item_detail_page.dart';
+import 'package:omninest/features/reader/presentation/pages/reader_metadata_edit_page.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_action_sheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -215,7 +216,7 @@ void main() {
     expect(find.byTooltip('更多操作'), findsOneWidget);
   });
 
-  testWidgets('更多面板收纳三个动作，编辑元数据进编辑页', (tester) async {
+  testWidgets('更多面板收纳三个动作，编辑元数据在详情内打开面板', (tester) async {
     await _pumpHostedDetail(tester);
 
     await tester.tap(find.byTooltip('更多操作'));
@@ -229,8 +230,18 @@ void main() {
     await tester.tap(find.text('编辑元数据'));
     await tester.pumpAndSettle();
 
-    expect(find.text('元数据编辑页桩'), findsOneWidget);
+    final metadata = tester.widget<ReaderMetadataEditPage>(
+      find.byType(ReaderMetadataEditPage),
+    );
+    expect(metadata.itemId, 'book-1');
+    expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.byType(ReaderDetailActionSheet), findsNothing);
+    expect(
+      GoRouter.of(
+        tester.element(find.byType(ReaderMetadataEditPage)),
+      ).state.uri.path,
+      '/reader/items/book-1',
+    );
     expect(tester.takeException(), isNull);
   });
 

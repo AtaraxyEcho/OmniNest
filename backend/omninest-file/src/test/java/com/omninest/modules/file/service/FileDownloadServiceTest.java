@@ -107,7 +107,7 @@ class FileDownloadServiceTest {
         when(sharedSpaceService.canDownload(USER_ID)).thenReturn(true);
         when(shareRecipientAccessService.filterRecipientAccessible(USER_ID, List.of(owned, shared, privateOther)))
                 .thenReturn(Set.of());
-        when(fileContentAccessService.createDownloadUrls(List.of(owned, shared)))
+        when(fileContentAccessService.createDownloadUrls(USER_ID, List.of(owned, shared)))
                 .thenReturn(Map.of(ownedId, URL, sharedId, URL));
 
         Map<UUID, FileDownloadUrlDto> result = service.createDownloadUrls(
@@ -128,7 +128,7 @@ class FileDownloadServiceTest {
         when(fileNodeRepository.findAllById(any())).thenReturn(candidates);
         when(shareRecipientAccessService.filterRecipientAccessible(USER_ID, candidates))
                 .thenReturn(Set.of(recipientFileId));
-        when(fileContentAccessService.createDownloadUrls(candidates))
+        when(fileContentAccessService.createDownloadUrls(USER_ID, candidates))
                 .thenReturn(Map.of(ownedId, URL, recipientFileId, URL));
 
         Map<UUID, FileDownloadUrlDto> result = service.createDownloadUrls(

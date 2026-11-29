@@ -98,7 +98,7 @@ Future<GoRouter> _pumpSearch(
   );
   // 从壳层入口进入覆盖层（push 保留返回栈）。
   router.push('/search');
-  await tester.pump();
+  await tester.pumpAndSettle();
   return router;
 }
 

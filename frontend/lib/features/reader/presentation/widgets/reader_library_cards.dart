@@ -137,6 +137,7 @@ class ReaderLibraryGridCard extends ConsumerWidget {
     this.onDelete,
     this.onToggleBookshelf,
     this.enableHero = false,
+    this.showBookshelfAction = false,
     super.key,
   });
 
@@ -150,12 +151,14 @@ class ReaderLibraryGridCard extends ConsumerWidget {
   /// 只允许主网格开启：「继续阅读」横滑轨与本网格常同屏出现同一条目，
   /// 两处都用同一个 tag 会直接崩在 Multiple heroes 断言上。
   final bool enableHero;
+  final bool showBookshelfAction;
 
   bool get _hasActions => onDelete != null || onToggleBookshelf != null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rc = context.readerColors;
+    final l10n = AppLocalizations.of(context);
     final progress = item.progressPercent;
     return Semantics(
       label: item.title,
@@ -235,27 +238,60 @@ class ReaderLibraryGridCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  item.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: rc.onSurface,
-                    fontSize: AppTypography.bodyMedium,
-                    height: 1.3,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.authorName?.isNotEmpty == true ? item.authorName! : '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: rc.onSurfaceVariant,
-                    fontSize: AppTypography.labelSmall,
-                    height: 1.2,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: rc.onSurface,
+                              fontSize: AppTypography.bodyMedium,
+                              height: 1.3,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.authorName?.isNotEmpty == true
+                                ? item.authorName!
+                                : '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: rc.onSurfaceVariant,
+                              fontSize: AppTypography.labelSmall,
+                              height: 1.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (showBookshelfAction && onToggleBookshelf != null)
+                      IconButton(
+                        tooltip:
+                            item.addedToBookshelf
+                                ? l10n.readerRemoveFromBookshelf
+                                : l10n.readerAddToBookshelf,
+                        onPressed: () => onToggleBookshelf!(item),
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          item.addedToBookshelf
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_add_outlined,
+                          size: 18,
+                          color:
+                              item.addedToBookshelf
+                                  ? rc.reading
+                                  : rc.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),

@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/status_tint_colors.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 part 'mobile_env_widgets.dart';
 
 /// 移动端页面的半透明内容表面。
@@ -57,6 +58,35 @@ class MobilePageSurface extends StatelessWidget {
               )
               : context.mobileColors.pageMask,
       child: child,
+    );
+  }
+}
+
+/// 移动端单栏内容在平板宽度上的居中限宽容器（650 / 760 两档）。
+class MobileConstrainedContent extends StatelessWidget {
+  const MobileConstrainedContent({
+    required this.child,
+    this.maxWidth,
+    super.key,
+  });
+
+  final Widget child;
+  final double? maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final cap =
+        maxWidth ??
+        (width >= ResponsiveBreakpoints.tabletRail
+            ? ResponsiveBreakpoints.moduleMainWideMaxWidth
+            : ResponsiveBreakpoints.moduleMainMaxWidth);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: cap),
+        child: child,
+      ),
     );
   }
 }

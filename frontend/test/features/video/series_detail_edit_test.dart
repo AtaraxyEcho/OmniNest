@@ -75,6 +75,109 @@ void main() {
     // 初始 build 一次 + updateSeriesMetadata 内 refresh 一次。
     expect(adapter.dashboardRequests, 2);
   });
+
+  testWidgets('剧集文件与字幕通过详情内 BottomSheet 展开', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final adapter = _SeriesApiAdapter();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          movieApiProvider.overrideWithValue(
+            MovieApi(
+              ApiClient(
+                const AppEnvironment(
+                  apiBaseUrl: 'http://localhost:8080/api/v1',
+                  wsBaseUrl: 'ws://localhost:8080/ws',
+                ),
+                httpClientAdapter: adapter,
+              ),
+            ),
+          ),
+          movieSeriesDetailProvider(
+            'series-1',
+          ).overrideWith((ref) async => _detail),
+          seriesFavoriteProvider('series-1').overrideWith((ref) async => false),
+          seriesPlayIntentProvider('series-1').overrideWith(
+            (ref) async =>
+                const SeriesPlayIntent(kind: SeriesPlayIntentKind.first),
+          ),
+          authSessionProvider.overrideWith(() => _AdminSessionNotifier()),
+        ],
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const SeriesDetailPage(seriesId: 'series-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('文件'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close_rounded).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('字幕').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('剧集文件字幕深链仍自动打开对应 BottomSheet', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final adapter = _SeriesApiAdapter();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          movieApiProvider.overrideWithValue(
+            MovieApi(
+              ApiClient(
+                const AppEnvironment(
+                  apiBaseUrl: 'http://localhost:8080/api/v1',
+                  wsBaseUrl: 'ws://localhost:8080/ws',
+                ),
+                httpClientAdapter: adapter,
+              ),
+            ),
+          ),
+          movieSeriesDetailProvider(
+            'series-1',
+          ).overrideWith((ref) async => _detail),
+          seriesFavoriteProvider('series-1').overrideWith((ref) async => false),
+          seriesPlayIntentProvider('series-1').overrideWith(
+            (ref) async =>
+                const SeriesPlayIntent(kind: SeriesPlayIntentKind.first),
+          ),
+          authSessionProvider.overrideWith(() => _AdminSessionNotifier()),
+        ],
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const SeriesDetailPage(
+            seriesId: 'series-1',
+            initialTab: 'subtitles',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 final MovieSeries _series = MovieSeries(
@@ -128,6 +231,7 @@ class _SeriesApiAdapter implements HttpClientAdapter {
     final data = switch (options.path) {
       '/video/dashboard' => _dashboard(),
       '/video/library/page' => _libraryPage(),
+      '/video/series/series-1/episodes' => <Object>[],
       '/video/series/by-type/page' => {
         'items': <Object>[],
         'page': 0,

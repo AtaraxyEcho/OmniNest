@@ -5,10 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/locale/application/locale_controller.dart';
+import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
+import 'package:omninest/app/theme/mobile_app_theme.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/widgets/app_dropdown.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
@@ -17,6 +21,7 @@ import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/widgets/workbench_panel.dart';
+import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 import 'package:omninest/features/setup/application/initial_setup_controller.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -228,7 +233,17 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
   @override
   Widget build(BuildContext context) {
     final setup = ref.watch(initialSetupProvider);
-    return Scaffold(
+    final compact = MediaQuery.sizeOf(context).width < 920;
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final palette = mobileEnvPaletteFor(Theme.of(context), accent: accent);
+    final shellTheme = (palette.brightness == Brightness.light
+            ? MobileAppTheme.resolve(Theme.of(context))
+            : Theme.of(context))
+        .withEnvPalette(palette);
+    final scaffold = Scaffold(
+      backgroundColor: compact ? Colors.transparent : null,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,6 +276,16 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
         ),
       ),
     );
+    if (!compact) {
+      return scaffold;
+    }
+    return Theme(
+      data: shellTheme,
+      child: MobileEnvironmentScope(
+        photographic: true,
+        child: _SetupPhotoBackdrop(child: scaffold),
+      ),
+    );
   }
 
   Widget _buildForm(BuildContext context) {
@@ -283,10 +308,13 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                         children: [
                           const Expanded(child: _SetupSummary()),
                           const SizedBox(width: 48),
-                          SizedBox(width: 480, child: _formPanel(l10n)),
+                          SizedBox(
+                            width: 480,
+                            child: _formPanel(l10n, compact: false),
+                          ),
                         ],
                       )
-                      : _formPanel(l10n),
+                      : _formPanel(l10n, compact: true),
             ),
           ),
         );
@@ -328,12 +356,13 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
   }
 
   /// 安装向导两步验证分区：生成秘钥（QR/手输）+ 确认码输入。
-  Widget _formPanel(AppLocalizations l10n) {
-    return WorkbenchPanel(
-      padding: const EdgeInsets.all(24),
+  Widget _formPanel(AppLocalizations l10n, {required bool compact}) {
+    return _SetupFormSurface(
+      compact: compact,
       child: AutofillGroup(
         child: Form(
           key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -368,13 +397,14 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                 ),
                 validator:
                     (value) =>
-                        value == null || value.isEmpty
-                            ? l10n.setupTokenHint
+                        value == null || value.trim().isEmpty
+                            ? l10n.setupTokenRequired
                             : null,
               ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _instanceNameController,
+                maxLength: 48,
                 decoration: InputDecoration(
                   labelText: l10n.setupInstanceName,
                   prefixIcon: const Icon(Icons.apartment_rounded),
@@ -437,23 +467,36 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                 controller: _usernameController,
                 onChanged: (_) => _invalidateTotpSetup(),
                 autofillHints: const [AutofillHints.newUsername],
+                maxLength: 32,
+                textCapitalization: TextCapitalization.none,
+                autocorrect: false,
+                enableSuggestions: false,
                 decoration: InputDecoration(
                   labelText: l10n.loginUsername,
                   prefixIcon: const Icon(Icons.person_outline_rounded),
                 ),
                 validator:
                     (value) =>
-                        value == null || value.trim().isEmpty
-                            ? l10n.loginUsernameHint
+                        value == null ||
+                                !RegExp(
+                                  r'^[a-z][a-z0-9_.-]{2,31}$',
+                                ).hasMatch(value.trim())
+                            ? l10n.setupUsernameInvalid
                             : null,
               ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _displayNameController,
+                maxLength: 48,
                 decoration: InputDecoration(
                   labelText: l10n.setupDisplayName,
                   prefixIcon: const Icon(Icons.badge_outlined),
                 ),
+                validator:
+                    (value) =>
+                        value == null || value.trim().isEmpty
+                            ? l10n.setupDisplayNameRequired
+                            : null,
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -464,10 +507,18 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                   labelText: l10n.setupEmail,
                   prefixIcon: const Icon(Icons.mail_outline_rounded),
                 ),
+                validator: (value) {
+                  final email = value?.trim() ?? '';
+                  return email.isNotEmpty &&
+                          !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
+                      ? l10n.setupEmailInvalid
+                      : null;
+                },
               ),
               const SizedBox(height: 14),
               TextFormField(
                 controller: _passwordController,
+                maxLength: 64,
                 obscureText: _obscurePassword,
                 autofillHints: const [AutofillHints.newPassword],
                 decoration: InputDecoration(
@@ -521,10 +572,7 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
               if (_twoFactorRequired) ..._twoFactorSection(l10n),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 14),
-                Text(
-                  _errorMessage!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                _SetupFormError(message: _errorMessage!),
               ],
               const SizedBox(height: 20),
               FilledButton.icon(
@@ -549,6 +597,99 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SetupFormSurface extends StatelessWidget {
+  const _SetupFormSurface({required this.compact, required this.child});
+
+  final bool compact;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!compact) {
+      return WorkbenchPanel(padding: const EdgeInsets.all(24), child: child);
+    }
+    final env = context.env;
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: env.sheetSolid,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: env.line13),
+        boxShadow: [BoxShadow(color: env.cardGlow, blurRadius: 35)],
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SetupPhotoBackdrop extends StatelessWidget {
+  const _SetupPhotoBackdrop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const Positioned.fill(child: BundledWallpaperPoster()),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  env.stage.withValues(alpha: 0.28),
+                  env.stage.withValues(alpha: 0.92),
+                ],
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+class _SetupFormError extends StatelessWidget {
+  const _SetupFormError({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.error;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 18, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: color),
+              ),
+            ),
+          ],
         ),
       ),
     );

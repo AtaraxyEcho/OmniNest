@@ -379,6 +379,9 @@ class _FavoritesSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (MobileShellScope.isHosted(context)) {
+      return _HostedFavoritesSection(state: state);
+    }
     final l10n = AppLocalizations.of(context);
     // 影片收藏与系列（剧集/动漫）收藏合并展示；系列卡点击进系列详情。
     final totalCount = state.favoriteItems.length + state.favoriteSeries.length;

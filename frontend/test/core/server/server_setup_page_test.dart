@@ -11,6 +11,7 @@ import 'package:omninest/core/server/server_config_store_base.dart';
 import 'package:omninest/core/server/server_probe_client.dart';
 import 'package:omninest/core/server/server_setup_controller.dart';
 import 'package:omninest/core/server/presentation/server_setup_page.dart';
+import 'package:omninest/features/backdrop/presentation/bundled_wallpaper_poster.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 class _FakeProbeClient extends ServerProbeClient {
@@ -72,6 +73,22 @@ void main() {
     expect(find.text('连接你的 OmniNest'), findsOneWidget);
     expect(find.text('服务器地址'), findsOneWidget);
     expect(find.text('连接'), findsOneWidget);
+  });
+
+  testWidgets('窄屏服务器引导使用环境玻璃卡并内联地址错误', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpPage(tester, store: store);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BundledWallpaperPoster), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, '服务器地址'), '###');
+    await tester.tap(find.text('连接'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('地址无法解析，请检查后重试'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('非法地址点击连接显示解析错误', (tester) async {

@@ -74,7 +74,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
       TZ: Asia/Shanghai
     ports:
-      - "${OMNINEST_DEV_BIND:-127.0.0.1}:9000:9000"
+      - "${OMNINEST_MINIO_BIND:-127.0.0.1}:9000:9000"
       - "${OMNINEST_DEV_BIND:-127.0.0.1}:9001:9001"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/minio/health/live"]

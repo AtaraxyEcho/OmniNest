@@ -25,6 +25,7 @@ import 'package:omninest/features/portal/application/portal_dashboard_providers.
 import 'package:omninest/features/portal/application/weather_provider.dart';
 import 'package:omninest/features/portal/presentation/pages/portal_page.dart';
 import 'package:omninest/features/reader/domain/reader_dashboard.dart';
+import 'package:omninest/features/reader/domain/reader_stats.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -55,6 +56,9 @@ Future<void> _pumpPendingHome(WidgetTester tester) async {
         ),
         portalReaderDashboardProvider.overrideWith(
           (ref) => _pending<ReaderDashboard>(),
+        ),
+        portalReaderStatsProvider.overrideWith(
+          (ref) => _pending<ReaderReadingStats>(),
         ),
         portalMovieDashboardProvider.overrideWith(
           (ref) => _pending<MovieDashboard>(),

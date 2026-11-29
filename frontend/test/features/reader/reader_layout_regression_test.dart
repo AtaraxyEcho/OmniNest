@@ -3,7 +3,6 @@ import 'package:omninest/features/reader/domain/reader_chapter_hierarchy.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_loader.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_html_parser.dart';
-import 'package:omninest/features/reader/presentation/widgets/reader_item_detail_widgets.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_pagination_engine.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
@@ -144,21 +143,5 @@ void main() {
         isFalse,
       );
     });
-  });
-
-  test('detail layout uses bounded desktop content and directory height', () {
-    final mobile = ReaderDetailLayout.resolve(420);
-    final desktop = ReaderDetailLayout.resolve(1440);
-
-    expect(mobile.isDesktop, isFalse);
-    expect(mobile.previewChapterCount, 6);
-    expect(desktop.isDesktop, isTrue);
-    expect(desktop.maxContentWidth, 1080);
-    expect(desktop.directoryMaxHeight, 560);
-    expect(desktop.previewChapterCount, 10);
-    expect(desktop.coverWidth, 216);
-    expect(desktop.coverHeight, 307);
-    expect(mobile.coverWidth, 164);
-    expect(mobile.coverHeight, 233);
   });
 }

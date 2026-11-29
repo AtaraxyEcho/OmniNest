@@ -34,9 +34,6 @@ void main() {
             ),
           ),
           movieDetailProvider('video-1').overrideWith((ref) async => _item),
-          videoFavoriteStatusProvider(
-            'video-1',
-          ).overrideWith((ref) async => false),
           authSessionProvider.overrideWith(() => _AdminSessionNotifier()),
         ],
         child: MaterialApp(
