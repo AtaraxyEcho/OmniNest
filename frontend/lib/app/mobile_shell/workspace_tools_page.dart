@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/features/profile/application/profile_controller.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -21,11 +25,18 @@ import 'package:omninest/core/widgets/omni_icons.dart';
 class WorkspaceToolsPage extends ConsumerWidget {
   const WorkspaceToolsPage({super.key});
 
+  void _pushSecondary(BuildContext context, String location) {
+    unawaited(context.push(location));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
     final taskSummary = ref.watch(activeTaskSummaryProvider).asData?.value;
+    final capabilities = ref.watch(userCapabilitiesProvider);
+    final canManageMusicScan =
+        capabilities.canManageMediaLibrary || ref.watch(isAdminProvider);
     final groups = <_WorkspaceToolGroup>[
       _WorkspaceToolGroup(
         label: l10n.toolsGroupFiles,
@@ -49,20 +60,21 @@ class WorkspaceToolsPage extends ConsumerWidget {
             icon: OmniIcons.film,
             title: l10n.videoSectionCollections,
             detail: l10n.toolsVideoCollectionsDetail,
-            onTap: () => context.push('/video?section=collections'),
+            onTap: () => _pushSecondary(context, '/video?section=collections'),
           ),
           _WorkspaceToolRow(
             icon: OmniIcons.list,
             title: l10n.videoSectionHistory,
             detail: l10n.videoHistorySubtitle,
-            onTap: () => context.push('/video?section=history'),
+            onTap: () => _pushSecondary(context, '/video?section=history'),
           ),
-          _WorkspaceToolRow(
-            icon: OmniIcons.queue,
-            title: l10n.musicDeckLocalManagement,
-            detail: l10n.toolsMusicScanDetail,
-            onTap: () => context.push('/music/scan'),
-          ),
+          if (canManageMusicScan)
+            _WorkspaceToolRow(
+              icon: OmniIcons.queue,
+              title: l10n.musicDeckLocalManagement,
+              detail: l10n.toolsMusicScanDetail,
+              onTap: () => _pushSecondary(context, '/music/scan'),
+            ),
           _WorkspaceToolRow(
             icon: OmniIcons.queue,
             title: l10n.desktopBackgroundTasks,
@@ -70,7 +82,7 @@ class WorkspaceToolsPage extends ConsumerWidget {
               taskSummary?.activeCount ?? 0,
               taskSummary?.failedCount ?? 0,
             ),
-            onTap: () => context.push('/tasks'),
+            onTap: () => _pushSecondary(context, '/tasks'),
           ),
         ],
       ),
@@ -81,7 +93,7 @@ class WorkspaceToolsPage extends ConsumerWidget {
             icon: OmniIcons.image,
             title: l10n.photosGroupsTitle,
             detail: l10n.photosGroupsSubtitle,
-            onTap: () => context.push('/photos/groups'),
+            onTap: () => _pushSecondary(context, '/photos/groups'),
           ),
         ],
       ),
@@ -100,7 +112,12 @@ class WorkspaceToolsPage extends ConsumerWidget {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  0,
+                  20,
+                  MediaQuery.paddingOf(context).bottom + 24,
+                ),
                 children: [
                   const _WorkspaceToolsIntro(),
                   for (final group in groups) ...[

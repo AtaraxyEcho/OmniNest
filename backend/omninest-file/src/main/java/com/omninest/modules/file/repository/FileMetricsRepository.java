@@ -64,6 +64,172 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
     );
 
     /**
+     * 统计当前用户个人空间的重复文件分组总数（与 {@link #summarizePersonalDuplicates} 同口径）。
+     *
+     * @param ownerUserId 当前用户 ID
+     * @return 重复文件分组总数
+     */
+    @Query(value = """
+            select count(*)
+            from (
+                select f.sha256
+                from omni.file_nodes n
+                join omni.file_objects f on f.id = n.current_object_id
+                where n.owner_user_id = :ownerUserId
+                  and n.space_type = 'PERSONAL'
+                  and n.is_deleted = false
+                  and n.node_type = 'FILE'
+                  and n.current_object_id is not null
+                  and (n.source_type is null
+                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+                  and f.sha256 is not null
+                  and trim(f.sha256) <> ''
+                group by f.sha256
+                having count(*) > 1
+            ) duplicate_groups
+            """, nativeQuery = true)
+    long countPersonalDuplicateGroups(@Param("ownerUserId") UUID ownerUserId);
+
+    /**
+     * 按可释放字节降序、SHA-256 升序分页查询当前用户个人空间的重复文件分组。
+     *
+     * @param ownerUserId 当前用户 ID
+     * @param limit 每页数量
+     * @param offset 偏移量
+     * @return 重复文件分组列表
+     */
+    @Query(value = """
+            select f.sha256 as "sha256",
+                   count(*) as "fileCount",
+                   max(n.size_bytes) as "singleFileBytes",
+                   sum(n.size_bytes) - max(n.size_bytes) as "reclaimableBytes"
+            from omni.file_nodes n
+            join omni.file_objects f on f.id = n.current_object_id
+            where n.owner_user_id = :ownerUserId
+              and n.space_type = 'PERSONAL'
+              and n.is_deleted = false
+              and n.node_type = 'FILE'
+              and n.current_object_id is not null
+              and (n.source_type is null
+                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+              and f.sha256 is not null
+              and trim(f.sha256) <> ''
+            group by f.sha256
+            having count(*) > 1
+            order by sum(n.size_bytes) - max(n.size_bytes) desc, f.sha256 asc
+            limit :limit offset :offset
+            """, nativeQuery = true)
+    List<DuplicateGroupProjection> findPersonalDuplicateGroups(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("limit") int limit,
+            @Param("offset") long offset
+    );
+
+    /**
+     * 按 SHA-256 集合查询当前用户个人空间的活跃重复文件明细（按创建时间升序、节点 ID 升序）。
+     *
+     * @param ownerUserId 当前用户 ID
+     * @param sha256List SHA-256 摘要集合
+     * @return 组内文件节点投影列表
+     */
+    @Query(value = """
+            select n.id as "id",
+                   n.parent_id as "parentId",
+                   n.name as "name",
+                   n.normalized_path as "normalizedPath",
+                   n.mime_type as "mimeType",
+                   n.size_bytes as "sizeBytes",
+                   n.created_at as "createdAt",
+                   n.updated_at as "updatedAt",
+                   f.sha256 as "sha256"
+            from omni.file_nodes n
+            join omni.file_objects f on f.id = n.current_object_id
+            where n.owner_user_id = :ownerUserId
+              and n.space_type = 'PERSONAL'
+              and n.is_deleted = false
+              and n.node_type = 'FILE'
+              and n.current_object_id is not null
+              and (n.source_type is null
+                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+              and f.sha256 in (:sha256List)
+            order by n.created_at asc, n.id asc
+            """, nativeQuery = true)
+    List<DuplicateFileNodeProjection> findPersonalDuplicateFilesBySha256In(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("sha256List") Collection<String> sha256List
+    );
+
+    /**
+     * 按节点 ID 集合查询当前用户个人空间中具服务端 SHA-256 的活跃非派生文件，用于安全清理校验。
+     *
+     * @param ownerUserId 当前用户 ID
+     * @param fileIds 文件节点 ID 集合
+     * @return 符合重复清理口径的文件节点列表
+     */
+    @Query(value = """
+            select n.id as "id",
+                   n.parent_id as "parentId",
+                   n.name as "name",
+                   n.normalized_path as "normalizedPath",
+                   n.mime_type as "mimeType",
+                   n.size_bytes as "sizeBytes",
+                   n.created_at as "createdAt",
+                   n.updated_at as "updatedAt",
+                   f.sha256 as "sha256"
+            from omni.file_nodes n
+            join omni.file_objects f on f.id = n.current_object_id
+            where n.owner_user_id = :ownerUserId
+              and n.space_type = 'PERSONAL'
+              and n.is_deleted = false
+              and n.node_type = 'FILE'
+              and n.current_object_id is not null
+              and (n.source_type is null
+                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+              and f.sha256 is not null
+              and trim(f.sha256) <> ''
+              and n.id in (:fileIds)
+            """, nativeQuery = true)
+    List<DuplicateFileNodeProjection> findActivePersonalHashedFilesByIds(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("fileIds") Collection<UUID> fileIds
+    );
+
+    /**
+     * 统计指定 SHA-256 集合在当前用户个人空间中的活跃非派生文件总数。
+     *
+     * @param ownerUserId 当前用户 ID
+     * @param sha256List SHA-256 摘要集合
+     * @return 各 SHA-256 的活跃文件数
+     */
+    @Query(value = """
+            select f.sha256 as "sha256",
+                   count(*) as "totalCount"
+            from omni.file_nodes n
+            join omni.file_objects f on f.id = n.current_object_id
+            where n.owner_user_id = :ownerUserId
+              and n.space_type = 'PERSONAL'
+              and n.is_deleted = false
+              and n.node_type = 'FILE'
+              and n.current_object_id is not null
+              and (n.source_type is null
+                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+              and f.sha256 in (:sha256List)
+            group by f.sha256
+            """, nativeQuery = true)
+    List<DuplicateShaCountProjection> countActivePersonalFilesBySha256In(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("sha256List") Collection<String> sha256List
+    );
+
+    /**
+     * 对重复文件分组加 PostgreSQL 事务级咨询锁，串行化同一用户同一内容摘要的并发清理请求。
+     *
+     * @param lockKey 锁键（格式为 {@code ownerUserId + ":" + sha256}）
+     */
+    @Query(value = "SELECT pg_advisory_xact_lock(hashtextextended(CAST(:lockKey AS text), 0))", nativeQuery = true)
+    void lockDuplicateGroup(@Param("lockKey") String lockKey);
+
+    /**
      * 按节点类型统计未删除节点数。
      *
      * @param nodeType 节点类型

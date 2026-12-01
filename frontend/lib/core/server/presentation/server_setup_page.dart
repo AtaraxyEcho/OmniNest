@@ -9,6 +9,7 @@ import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/server/server_setup_controller.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 
@@ -59,16 +60,9 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(serverSetupControllerProvider);
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final compact = MediaQuery.sizeOf(context).width < 600;
-    final accent = ref.watch(
-      desktopAppearanceProvider.select((value) => value.accent),
-    );
-    final palette = mobileEnvPaletteFor(Theme.of(context), accent: accent);
-    final shellTheme = (palette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(Theme.of(context))
-            : Theme.of(context))
-        .withEnvPalette(palette);
+    final rootTheme = Theme.of(context);
+    final useMobileCard =
+        MediaQuery.sizeOf(context).width < 920 || isMobilePlatform;
     final addressError =
         state.error == ServerSetupError.invalidAddress ||
                 state.error == ServerSetupError.httpsOnly
@@ -84,127 +78,168 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
       unawaited(_connect());
     }
 
-    final scaffold = Scaffold(
-      backgroundColor: compact ? Colors.transparent : scheme.surface,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: _SetupFormSurface(
-              compact: compact,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const BrandLogo(size: 56, radius: 16),
-                  const SizedBox(height: 24),
-                  Text(
-                    l10n.serverSetupTitle,
-                    style: Theme.of(context).textTheme.headlineMedium,
+    if (!useMobileCard) {
+      return _buildScaffold(
+        context,
+        state: state,
+        l10n: l10n,
+        addressError: addressError,
+        useMobileCard: false,
+        onSubmit: submit,
+      );
+    }
+
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
+    final shellTheme = (palette.brightness == Brightness.light
+            ? MobileAppTheme.resolve(rootTheme, envPalette: palette)
+            : rootTheme)
+        .withEnvPalette(palette);
+
+    return Theme(
+      data: shellTheme,
+      child: MobileEnvironmentScope(
+        child: _SetupPhotoBackdrop(
+          child: Builder(
+            builder:
+                (themedContext) => _buildScaffold(
+                  themedContext,
+                  state: state,
+                  l10n: l10n,
+                  addressError: addressError,
+                  useMobileCard: true,
+                  onSubmit: submit,
+                ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScaffold(
+    BuildContext context, {
+    required ServerSetupState state,
+    required AppLocalizations l10n,
+    required String? addressError,
+    required bool useMobileCard,
+    required VoidCallback onSubmit,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final bodyContent = Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: _SetupFormSurface(
+            useMobileCard: useMobileCard,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const BrandLogo(size: 56, radius: 16),
+                const SizedBox(height: 24),
+                Text(
+                  l10n.serverSetupTitle,
+                  style: theme.textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.serverSetupSubtitle,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
+                ),
+                const SizedBox(height: 32),
+                TextField(
+                  controller: _addressController,
+                  onChanged: (_) => _onInputChanged(),
+                  onSubmitted: (_) => onSubmit(),
+                  enabled: !state.isProbing,
+                  autocorrect: false,
+                  autofillHints: const [AutofillHints.url],
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: l10n.serverSetupAddressLabel,
+                    hintText: l10n.serverSetupAddressHint,
+                    errorText: addressError,
+                  ),
+                ),
+                if (state.preview != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    l10n.serverSetupSubtitle,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    l10n.serverSetupWillConnect(state.preview!.apiBaseUrl),
+                    style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 32),
-                  TextField(
-                    controller: _addressController,
-                    onChanged: (_) => _onInputChanged(),
-                    onSubmitted: (_) => submit(),
-                    enabled: !state.isProbing,
-                    autocorrect: false,
-                    autofillHints: const [AutofillHints.url],
-                    keyboardType: TextInputType.url,
-                    decoration: InputDecoration(
-                      labelText: l10n.serverSetupAddressLabel,
-                      hintText: l10n.serverSetupAddressHint,
-                      errorText: addressError,
-                    ),
-                  ),
-                  if (state.preview != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.serverSetupWillConnect(state.preview!.apiBaseUrl),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  if (state.showsHttpWarning) ...[
-                    const SizedBox(height: 8),
-                    _SetupNotice(
-                      message: l10n.serverSetupHttpWarning,
-                      warning: true,
-                    ),
-                  ],
+                ],
+                if (state.showsHttpWarning) ...[
                   const SizedBox(height: 8),
-                  _AdvancedFields(
-                    wsController: _wsController,
-                    webController: _webController,
-                    enabled: !state.isProbing,
-                    onChanged: _onInputChanged,
-                    onSubmit: submit,
-                  ),
-                  if (state.error != null && addressError == null) ...[
-                    const SizedBox(height: 12),
-                    _SetupNotice(message: _errorText(l10n, state.error)),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed:
-                        state.isProbing ? null : () => unawaited(_connect()),
-                    style:
-                        compact
-                            ? FilledButton.styleFrom(
-                              minimumSize: Size.fromHeight(
-                                AppControlTokens.buttonHeight,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            )
-                            : null,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child:
-                          state.isProbing
-                              ? Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Text(l10n.serverSetupConnecting),
-                                ],
-                              )
-                              : Text(l10n.serverSetupConnect),
-                    ),
+                  _SetupNotice(
+                    message: l10n.serverSetupHttpWarning,
+                    warning: true,
                   ),
                 ],
-              ),
+                const SizedBox(height: 8),
+                _AdvancedFields(
+                  wsController: _wsController,
+                  webController: _webController,
+                  enabled: !state.isProbing,
+                  onChanged: _onInputChanged,
+                  onSubmit: onSubmit,
+                ),
+                if (state.error != null && addressError == null) ...[
+                  const SizedBox(height: 12),
+                  _SetupNotice(message: _errorText(l10n, state.error)),
+                ],
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed:
+                      state.isProbing ? null : () => unawaited(_connect()),
+                  style:
+                      useMobileCard
+                          ? FilledButton.styleFrom(
+                            minimumSize: Size.fromHeight(
+                              AppControlTokens.buttonHeight,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          )
+                          : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child:
+                        state.isProbing
+                            ? Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(l10n.serverSetupConnecting),
+                              ],
+                            )
+                            : Text(l10n.serverSetupConnect),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
-    if (!compact) {
-      return scaffold;
-    }
-    return Theme(
-      data: shellTheme,
-      child: MobileEnvironmentScope(
-        photographic: true,
-        child: _SetupPhotoBackdrop(child: scaffold),
-      ),
+    return Scaffold(
+      backgroundColor: useMobileCard ? Colors.transparent : scheme.surface,
+      body: useMobileCard ? SafeArea(child: bodyContent) : bodyContent,
     );
   }
 
@@ -228,14 +263,14 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
 }
 
 class _SetupFormSurface extends StatelessWidget {
-  const _SetupFormSurface({required this.compact, required this.child});
+  const _SetupFormSurface({required this.useMobileCard, required this.child});
 
-  final bool compact;
+  final bool useMobileCard;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (!compact) {
+    if (!useMobileCard) {
       return child;
     }
     final env = context.env;

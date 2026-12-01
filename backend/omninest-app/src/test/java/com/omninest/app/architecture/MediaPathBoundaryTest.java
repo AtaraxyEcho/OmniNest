@@ -52,6 +52,7 @@ class MediaPathBoundaryTest {
             "omninest-media/src/main/java/com/omninest/modules/photos/service/GeonamesImportService.java",
             "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderImportService.java",
             "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderItemService.java",
+            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderCoverThumbnailService.java",
             "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderEpubArchiveStager.java",
             "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderComicArchiveCache.java",
             "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderTxtChapterTextService.java",

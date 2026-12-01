@@ -1,9 +1,11 @@
 import 'dart:typed_data';
-import 'package:omninest/app/session/session_epoch.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/providers.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 import 'package:omninest/features/profile/data/profile_repository_impl.dart';
 import 'package:omninest/features/profile/domain/profile_repository.dart';
 import 'package:omninest/features/profile/domain/user_profile.dart';
@@ -50,11 +52,27 @@ class ProfileCommandService {
   }
 }
 
-/// 当前用户资料 Provider（从 auth session 中提取）
+String? _resolveAvatarUrl(Ref ref, String? rawUrl) {
+  if (rawUrl == null || rawUrl.isEmpty) {
+    return rawUrl;
+  }
+  final apiBaseUrl = ref.watch(appEnvironmentProvider)?.apiBaseUrl;
+  if (apiBaseUrl == null || apiBaseUrl.isEmpty) {
+    return rawUrl;
+  }
+  return resolveServerApiUrl(apiBaseUrl, rawUrl);
+}
+
+/// 当前用户资料 Provider（从 auth session 中提取，并统一解析相对头像地址）。
 final userProfileProvider = Provider<UserProfile?>((ref) {
   final session = ref.watch(authSessionProvider).value;
   if (session?.user == null) return null;
-  return UserProfile.fromJson(session!.user!.toJson());
+  final profile = UserProfile.fromJson(session!.user!.toJson());
+  final resolvedAvatar = _resolveAvatarUrl(ref, profile.avatarUrl);
+  if (resolvedAvatar == profile.avatarUrl) {
+    return profile;
+  }
+  return profile.copyWith(avatarUrl: resolvedAvatar);
 });
 
 /// 用户显示名称 Provider
@@ -63,9 +81,9 @@ final userDisplayNameProvider = Provider<String>((ref) {
   return profile?.effectiveName ?? '';
 });
 
-/// 用户头像 URL Provider
+/// 用户头像 URL Provider（二次兜底解析，兼容测试直接覆盖 userProfileProvider）。
 final userAvatarUrlProvider = Provider<String?>((ref) {
-  return ref.watch(userProfileProvider)?.avatarUrl;
+  return _resolveAvatarUrl(ref, ref.watch(userProfileProvider)?.avatarUrl);
 });
 
 /// 用户角色 Provider

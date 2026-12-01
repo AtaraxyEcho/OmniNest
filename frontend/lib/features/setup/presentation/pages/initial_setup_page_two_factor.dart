@@ -101,15 +101,19 @@ extension _InitialSetupPageTwoFactor on _InitialSetupPageState {
   }
 
   /// 备份码确认面板：安装启用两步验证后的一次性备份码展示与保存确认。
-  Widget _backupCodesPanel(BuildContext context, List<String> codes) {
+  Widget _backupCodesPanel(
+    BuildContext context,
+    List<String> codes, {
+    required bool compact,
+  }) {
     final l10n = AppLocalizations.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: WorkbenchPanel(
-            padding: const EdgeInsets.all(28),
+          child: _SetupFormSurface(
+            compact: compact,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,

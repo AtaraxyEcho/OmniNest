@@ -16212,4 +16212,74 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopGlobeZoomIn => '放大';
+
+  @override
+  String get tasksCancelledToast => '任务已取消';
+
+  @override
+  String get tasksCancelFailed => '取消任务失败';
+
+  @override
+  String get readerPdfOutline => '目录';
+
+  @override
+  String get readerPdfJumpToPage => '跳转页码';
+
+  @override
+  String get readerPdfFitWidth => '适应宽度';
+
+  @override
+  String get readerPdfFitPage => '适应整页';
+
+  @override
+  String get readerPdfResetZoom => '重置缩放';
+
+  @override
+  String get filesDuplicateGroupsTitle => '重复文件清理';
+
+  @override
+  String get filesDuplicateKeepOriginal => '保留原件';
+
+  @override
+  String filesDuplicateGroupSummary(int count, String size) {
+    return '$count 份 · 可释放 $size';
+  }
+
+  @override
+  String get filesDuplicateMoveToTrash => '移入回收站';
+
+  @override
+  String filesDuplicateTrashConfirmMessage(int count) {
+    return '将选中的 $count 个重复副本移入回收站？每组原件将被保留。';
+  }
+
+  @override
+  String get filesDuplicateMustKeepOne => '每组重复文件至少需保留 1 份';
+
+  @override
+  String get photosBatchFavorite => '批量收藏';
+
+  @override
+  String get photosBatchUnfavorite => '取消收藏';
+
+  @override
+  String photosBatchUnfavorited(int count) {
+    return '已取消收藏 $count 张照片';
+  }
+
+  @override
+  String videoBrightnessValue(int percent) {
+    return '亮度 $percent%';
+  }
+
+  @override
+  String videoGestureLongPressSpeed(String speed) {
+    return '$speed× 倍速播放中';
+  }
+
+  @override
+  String get videoScreenLocked => '屏幕已锁定';
+
+  @override
+  String get videoScreenUnlocked => '已解锁屏幕';
 }

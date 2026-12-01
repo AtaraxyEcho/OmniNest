@@ -124,4 +124,18 @@ public class TaskController {
         taskQueryService.retryOwned(ownerUserId, taskId);
         return ApiResponse.success();
     }
+
+    /**
+     * 取消当前用户拥有的待执行任务。
+     *
+     * @param taskId 任务 ID
+     * @return 取消后的任务信息
+     */
+    @Operation(summary = "取消本人任务", description = "取消当前用户拥有的 QUEUED 或 RETRY_WAIT 状态任务；运行中与终态任务不可取消")
+    @PostMapping("/api/v1/tasks/{taskId}/cancel")
+    @PreAuthorize("hasAuthority('" + Permissions.TASK_READ + "')")
+    ApiResponse<TaskDto> cancelOwned(@PathVariable UUID taskId) {
+        UUID ownerUserId = currentUserContext.requireCurrentUserId();
+        return ApiResponse.success(taskQueryService.cancelOwned(ownerUserId, taskId));
+    }
 }

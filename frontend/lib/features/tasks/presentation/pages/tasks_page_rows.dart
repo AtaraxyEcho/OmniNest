@@ -108,10 +108,16 @@ class _TaskDetailField extends StatelessWidget {
 }
 
 class MobileTaskRow extends StatelessWidget {
-  const MobileTaskRow({required this.task, required this.onRetry, super.key});
+  const MobileTaskRow({
+    required this.task,
+    required this.onRetry,
+    this.onCancel,
+    super.key,
+  });
 
   final TaskRecord task;
   final VoidCallback onRetry;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -215,18 +221,40 @@ class MobileTaskRow extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (task.canRetry) ...[
+                  if (task.canRetry ||
+                      (task.canCancel && onCancel != null)) ...[
                     const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: onRetry,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: env.ink,
-                        side: BorderSide(color: env.line13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(l10n.desktopRetry),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        if (task.canRetry)
+                          OutlinedButton(
+                            onPressed: onRetry,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: env.ink,
+                              side: BorderSide(color: env.line13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(l10n.desktopRetry),
+                          ),
+                        if (task.canCancel && onCancel != null)
+                          OutlinedButton(
+                            onPressed: onCancel,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: env.statusDanger,
+                              side: BorderSide(
+                                color: env.statusDanger.withValues(alpha: 0.42),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(l10n.adminTaskCancel),
+                          ),
+                      ],
                     ),
                   ],
                 ],

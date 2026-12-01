@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/feature/admin_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/workstation_skin.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
 /// Admin 模块“建筑极简主义工位”皮肤。
 ///
@@ -112,6 +116,120 @@ class AdminWorkstationScope extends StatelessWidget {
           extensions: extensions,
         ),
         child: child,
+      );
+    }
+    final width = MediaQuery.maybeSizeOf(context)?.width;
+    final isMobileOrTablet =
+        isMobilePlatform ||
+        (width != null && width < ResponsiveBreakpoints.workbenchRail) ||
+        base.extension<MobileEnvPalette>() != null;
+    if (isMobileOrTablet) {
+      return MobileEnvironmentScope(
+        child: Builder(
+          builder: (envContext) {
+            final envBase = Theme.of(envContext);
+            final env = envContext.env;
+            final admin = AdminColors(
+              surface: env.stageSolid,
+              surfaceContainerLowest: env.stageSolid,
+              surfaceContainerLow: env.sheetSolid,
+              surfaceContainer: env.surfaceTint,
+              surfaceContainerHigh: env.line09,
+              surfaceContainerHighest: env.line13,
+              onSurface: env.ink,
+              onSurfaceVariant: env.inkMuted,
+              primary: env.accentInk,
+              primaryContainer: env.surfaceTint,
+              secondary: env.inkMuted,
+              tertiary: env.accentInk,
+              error: env.statusDanger,
+              outlineVariant: env.line13,
+              success: env.accentInk,
+              warning: env.statusWarning,
+              info: env.accentInk,
+            );
+            final scheme = envBase.colorScheme.copyWith(
+              brightness: env.brightness,
+              surface: env.stageSolid,
+              surfaceContainerLowest: env.stageSolid,
+              surfaceContainerLow: env.sheetSolid,
+              surfaceContainer: env.surfaceTint,
+              surfaceContainerHigh: env.line09,
+              surfaceContainerHighest: env.line13,
+              onSurface: env.ink,
+              onSurfaceVariant: env.inkMuted,
+              primary: env.actionFill,
+              onPrimary: env.actionFillInk,
+              primaryContainer: env.surfaceTint,
+              onPrimaryContainer: env.ink,
+              secondary: env.inkMuted,
+              outline: env.line25,
+              outlineVariant: env.line13,
+              error: env.statusDanger,
+            );
+            final extensions = envBase.extensions.values
+              .where((ext) => ext is! AdminColors)
+              .toList(growable: true)..add(admin);
+            final cardShape = RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: env.line13),
+            );
+            final controlShape = RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            );
+            final data = envBase.copyWith(
+              colorScheme: scheme,
+              scaffoldBackgroundColor: env.stageSolid,
+              canvasColor: env.stageSolid,
+              cardColor: env.sheetSolid,
+              dividerColor: env.line13,
+              textTheme: envBase.textTheme.apply(
+                bodyColor: env.ink,
+                displayColor: env.ink,
+              ),
+              iconTheme: envBase.iconTheme.copyWith(color: env.inkMuted),
+              cardTheme: envBase.cardTheme.copyWith(
+                color: env.sheetSolid,
+                elevation: 0,
+                surfaceTintColor: Colors.transparent,
+                shape: cardShape,
+              ),
+              dialogTheme: envBase.dialogTheme.copyWith(
+                backgroundColor: env.sheetSolid,
+                surfaceTintColor: Colors.transparent,
+                shape: cardShape,
+              ),
+              filledButtonTheme: FilledButtonThemeData(
+                style: FilledButton.styleFrom(shape: controlShape),
+              ),
+              outlinedButtonTheme: OutlinedButtonThemeData(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: env.ink,
+                  side: BorderSide(color: env.line13),
+                  shape: controlShape,
+                ),
+              ),
+              inputDecorationTheme: envBase.inputDecorationTheme.copyWith(
+                filled: true,
+                fillColor: env.surfaceTint,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: env.line13),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: env.line13),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: env.accentInk),
+                ),
+              ),
+              extensions: extensions,
+            );
+            return Theme(data: data, child: child);
+          },
+        ),
       );
     }
     final brightness = base.brightness;

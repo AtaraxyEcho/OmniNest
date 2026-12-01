@@ -8,6 +8,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -114,6 +115,21 @@ class _AdminGroupPageState extends State<AdminGroupPage> {
     List<AdminSection> tabs,
     AdminSection active,
   ) {
+    if (!DesktopShellScope.isHosted(context)) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: MobileSegmentedControl<AdminSection>(
+          values: tabs,
+          selected: active,
+          labelBuilder: (section) => _tabLabel(l10n, section),
+          onSelected: (section) {
+            if (section == active) return;
+            setState(() => _tab = section);
+            widget.onTabChanged(section);
+          },
+        ),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     return Align(
       alignment: Alignment.centerLeft,

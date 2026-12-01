@@ -914,6 +914,9 @@ public class ReaderItemService {
     ) {
         // 原始封面仍走鉴权封面端点；用户覆盖 URL 作为元数据随条目同步给各客户端。
         String coverUrl = ReaderMetadataService.visibleCoverUrl(item);
+        if (coverUrl != null && coverUrl.startsWith("/api/v1/reader/items/") && item.getCoverFileId() != null) {
+            coverUrl = coverUrl + (coverUrl.contains("?") ? "&v=" : "?v=") + item.getCoverFileId();
+        }
 
         // 从预加载映射获取空间类型，默认 PERSONAL
         String spaceType = "PERSONAL";

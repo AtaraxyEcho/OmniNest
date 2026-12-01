@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/providers.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
@@ -18,10 +19,35 @@ import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/profile/application/profile_controller.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
-/// 在线状态点的描边：与账户胶囊的深底同族，保证小圆点在头像边缘可辨。
-const Color _onlineDotBorder = Color(0xFF25302D);
+/// 汇总当前未读通知数与运行中后台任务数，供顶栏头像角标与账户面板行共享。
+///
+/// [includeLocalQueues] 为 false 时（顶栏头像）仅监听通知与后端任务摘要，
+/// 避免首页冷启动触发文件列表拉取或污染仅桩住通知/任务的测试；
+/// 账户面板展开后再按需纳入本地导入与上传队列。
+({int unread, int running, int failed}) _watchShellActivityCounts(
+  WidgetRef ref, {
+  bool includeLocalQueues = false,
+}) {
+  final unread = ref.watch(unreadCountProvider);
+  final summary = ref.watch(activeTaskSummaryProvider).asData?.value;
+  final localRunning =
+      includeLocalQueues
+          ? ref
+                  .watch(mediaImportQueueProvider)
+                  .where((task) => task.isActive)
+                  .length +
+              (ref
+                      .watch(fileBrowserControllerProvider)
+                      .asData
+                      ?.value
+                      .uploadQueueBadgeCount ??
+                  0)
+          : 0;
+  final running = (summary?.activeCount ?? 0) + localRunning;
+  return (unread: unread, running: running, failed: summary?.failedCount ?? 0);
+}
 
-/// 顶栏账户头像：点击打开承载低频系统能力的账户面板。
+/// 顶栏账户头像：点击打开承载低频系统能力的账户面板，右上角汇总展示未读通知 + 运行中任务角标。
 class MobileAccountAvatar extends ConsumerWidget {
   const MobileAccountAvatar({super.key});
 
@@ -30,6 +56,10 @@ class MobileAccountAvatar extends ConsumerWidget {
     final name = ref.watch(userDisplayNameProvider);
     final avatarUrl = ref.watch(userAvatarUrlProvider);
     final online = ref.watch(appOnlineStatusProvider).asData?.value != false;
+    final counts = _watchShellActivityCounts(ref);
+    final totalBadge = counts.unread + counts.running;
+    final badgeLabel =
+        totalBadge > 0 ? (totalBadge > 99 ? '99+' : '$totalBadge') : null;
     final initials =
         name.isNotEmpty ? name.characters.first.toUpperCase() : '?';
     return Tooltip(
@@ -78,6 +108,39 @@ class MobileAccountAvatar extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (badgeLabel != null)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 19,
+                      minHeight: 19,
+                    ),
+                    child: Container(
+                      key: const ValueKey('omninest.mobile.avatar-badge'),
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: context.env.accent,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: context.env.surfaceRaised,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Text(
+                        badgeLabel,
+                        style: TextStyle(
+                          color: context.env.onAccent,
+                          fontSize: AppTypography.labelSmall,
+                          fontWeight: FontWeight.w700,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
                 right: 2,
                 bottom: 2,
@@ -87,7 +150,10 @@ class MobileAccountAvatar extends ConsumerWidget {
                   decoration: BoxDecoration(
                     color: online ? context.env.accent : context.env.white46,
                     shape: BoxShape.circle,
-                    border: Border.all(color: _onlineDotBorder, width: 2),
+                    border: Border.all(
+                      color: context.env.surfaceRaised,
+                      width: 2,
+                    ),
                   ),
                 ),
               ),
@@ -127,12 +193,16 @@ Future<void> showOmniAccountSheet(BuildContext ownerContext) {
             ? AnimationStyle.noAnimation
             : null,
     builder:
-        (context) => MobileSheetSemantics(child: const _OmniAccountSheet()),
+        (context) => MobileSheetSemantics(
+          child: _OmniAccountSheet(ownerContext: ownerContext),
+        ),
   );
 }
 
 class _OmniAccountSheet extends ConsumerWidget {
-  const _OmniAccountSheet();
+  const _OmniAccountSheet({required this.ownerContext});
+
+  final BuildContext ownerContext;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -161,12 +231,12 @@ class _OmniAccountSheet extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: const [
-                  _SheetHandle(),
-                  _AccountProfileRow(),
-                  _AccountStatusRow(),
-                  _AccountNavRows(),
-                  _ManageAccountButton(),
+                children: [
+                  const _SheetHandle(),
+                  const _AccountProfileRow(),
+                  const _AccountStatusRow(),
+                  _AccountNavRows(ownerContext: ownerContext),
+                  const _ManageAccountButton(),
                 ],
               ),
             ),
@@ -272,7 +342,7 @@ class _AccountProfileRow extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: context.env.inkMuted,
-                        fontSize: 10,
+                        fontSize: 11,
                         height: 1.4,
                       ),
                     ),
@@ -341,7 +411,7 @@ class _AccountStatusRow extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: context.env.ink,
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -351,7 +421,7 @@ class _AccountStatusRow extends ConsumerWidget {
           const SizedBox(height: 3),
           Text(
             online ? l10n.accountStatusSyncNote : l10n.accountStatusOfflineNote,
-            style: TextStyle(color: context.env.inkMuted, fontSize: 8),
+            style: TextStyle(color: context.env.inkMuted, fontSize: 11),
           ),
         ],
       ),
@@ -360,19 +430,16 @@ class _AccountStatusRow extends ConsumerWidget {
 }
 
 class _AccountNavRows extends ConsumerWidget {
-  const _AccountNavRows();
+  const _AccountNavRows({required this.ownerContext});
+
+  final BuildContext ownerContext;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final unread = ref.watch(unreadCountProvider);
-    final summary = ref.watch(activeTaskSummaryProvider).asData?.value;
-    final imports = ref.watch(mediaImportQueueProvider);
-    final files = ref.watch(fileBrowserControllerProvider).asData?.value;
-    final running =
-        (summary?.activeCount ?? 0) +
-        imports.where((task) => task.isActive).length +
-        (files?.uploadQueueBadgeCount ?? 0);
+    final counts = _watchShellActivityCounts(ref, includeLocalQueues: true);
+    final unread = counts.unread;
+    final running = counts.running;
     final sessions = ref.watch(userSessionsProvider).asData?.value;
     final backdrop = ref.watch(appBackdropControllerProvider).asData?.value;
     final backdropTitle = backdrop?.selectedBackdrop?.title;
@@ -401,10 +468,7 @@ class _AccountNavRows extends ConsumerWidget {
             label: l10n.desktopBackgroundTasks,
             subtitle:
                 running > 0
-                    ? l10n.desktopTasksSummary(
-                      running,
-                      summary?.failedCount ?? 0,
-                    )
+                    ? l10n.desktopTasksSummary(running, counts.failed)
                     : l10n.desktopNothingRunning,
             badge: running > 0 ? (running > 99 ? '99+' : '$running') : null,
             onTap: () => _closeAnd(context, (router) => router.push('/tasks')),
@@ -429,7 +493,7 @@ class _AccountNavRows extends ConsumerWidget {
                 backdropTitle?.isNotEmpty == true
                     ? backdropTitle
                     : l10n.accountEntryEnvironmentDefault,
-            // 移动端改用样例 EnvSettings 全覆盖抽屉（视觉环境专页）。
+            // 移动端改用样例 EnvSettings 全覆盖抽屉（视觉环境专页），经 _closeAnd 串行退场。
             onTap: () => _openBackdrop(context),
           ),
           _AccountSheetRow(
@@ -454,10 +518,11 @@ class _AccountNavRows extends ConsumerWidget {
   }
 
   void _openBackdrop(BuildContext sheetContext) {
-    // 先捕获属主 context 再弹面板（面板自身 pop 后其 context 失活）。
-    final ownerContext = sheetContext;
-    Navigator.of(sheetContext).pop();
-    showMobileEnvSettingsSheet(ownerContext);
+    _closeAnd(sheetContext, (_) {
+      if (ownerContext.mounted) {
+        unawaited(showMobileEnvSettingsSheet(ownerContext));
+      }
+    });
   }
 }
 
@@ -583,7 +648,7 @@ class _AccountSheetRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: context.env.inkMuted,
-                          fontSize: 9,
+                          fontSize: 11,
                         ),
                       ),
                     ),
@@ -591,20 +656,23 @@ class _AccountSheetRow extends StatelessWidget {
               ),
             ),
             if (badge != null) ...[
-              Container(
-                width: 19,
-                height: 19,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: context.env.accent,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  badge!,
-                  style: TextStyle(
-                    color: context.env.onAccent,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: context.env.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badge!,
+                    style: TextStyle(
+                      color: context.env.onAccent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      height: 1.0,
+                    ),
                   ),
                 ),
               ),

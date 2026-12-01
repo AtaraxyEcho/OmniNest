@@ -27,6 +27,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 part 'initial_setup_page_widgets.dart';
 part 'initial_setup_page_two_factor.dart';
 
@@ -233,57 +234,66 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
   @override
   Widget build(BuildContext context) {
     final setup = ref.watch(initialSetupProvider);
-    final compact = MediaQuery.sizeOf(context).width < 920;
+    final compact = MediaQuery.sizeOf(context).width < 920 || isMobilePlatform;
+    final rootTheme = Theme.of(context);
     final accent = ref.watch(
       desktopAppearanceProvider.select((value) => value.accent),
     );
-    final palette = mobileEnvPaletteFor(Theme.of(context), accent: accent);
+    final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
     final shellTheme = (palette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(Theme.of(context))
-            : Theme.of(context))
+            ? MobileAppTheme.resolve(rootTheme, envPalette: palette)
+            : rootTheme)
         .withEnvPalette(palette);
-    final scaffold = Scaffold(
-      backgroundColor: compact ? Colors.transparent : null,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _SetupTopBar(),
-            Expanded(
-              child: setup.when(
-                loading: () => const AppLoading(),
-                error:
-                    (_, _) => _SetupStatusError(
-                      onRetry: ref.read(initialSetupProvider.notifier).refresh,
-                    ),
-                data: (status) {
-                  // 一次性备份码必须先于「安装不可用」判断：创建管理员后服务端会把
-                  // setupAvailable 置为 false，状态重算不能把备份码面板顶掉。
-                  final pendingCodes = _pendingBackupCodes;
-                  if (pendingCodes != null) {
-                    return _backupCodesPanel(context, pendingCodes);
-                  }
-                  if (!status.setupAvailable) {
-                    return _SetupUnavailable(
-                      onRetry: ref.read(initialSetupProvider.notifier).refresh,
-                    );
-                  }
-                  return _buildForm(context);
-                },
+    Widget buildScaffold(BuildContext scaffoldContext) {
+      return Scaffold(
+        backgroundColor: compact ? Colors.transparent : null,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _SetupTopBar(),
+              Expanded(
+                child: setup.when(
+                  loading: () => const AppLoading(),
+                  error:
+                      (_, _) => _SetupStatusError(
+                        onRetry:
+                            ref.read(initialSetupProvider.notifier).refresh,
+                      ),
+                  data: (status) {
+                    // 一次性备份码必须先于「安装不可用」判断：创建管理员后服务端会把
+                    // setupAvailable 置为 false，状态重算不能把备份码面板顶掉。
+                    final pendingCodes = _pendingBackupCodes;
+                    if (pendingCodes != null) {
+                      return _backupCodesPanel(
+                        scaffoldContext,
+                        pendingCodes,
+                        compact: compact,
+                      );
+                    }
+                    if (!status.setupAvailable) {
+                      return _SetupUnavailable(
+                        onRetry:
+                            ref.read(initialSetupProvider.notifier).refresh,
+                      );
+                    }
+                    return _buildForm(scaffoldContext);
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    }
+
     if (!compact) {
-      return scaffold;
+      return buildScaffold(context);
     }
     return Theme(
       data: shellTheme,
       child: MobileEnvironmentScope(
-        photographic: true,
-        child: _SetupPhotoBackdrop(child: scaffold),
+        child: _SetupPhotoBackdrop(child: Builder(builder: buildScaffold)),
       ),
     );
   }
@@ -310,7 +320,7 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                           const SizedBox(width: 48),
                           SizedBox(
                             width: 480,
-                            child: _formPanel(l10n, compact: false),
+                            child: _formPanel(l10n, compact: isMobilePlatform),
                           ),
                         ],
                       )

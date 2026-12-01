@@ -9,6 +9,7 @@ import com.omninest.common.security.ClientIpResolver;
 import com.omninest.common.security.CurrentUserContext;
 import com.omninest.common.security.Permissions;
 import com.omninest.modules.weather.dto.UserLocationDto;
+import com.omninest.modules.weather.dto.WeatherCityDto;
 import com.omninest.modules.weather.dto.WeatherDto;
 import com.omninest.modules.weather.service.UserLocationService;
 import com.omninest.modules.weather.service.WeatherService;
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -175,5 +177,34 @@ public class WeatherController {
         }
         userLocationService.saveLocation(userId, dto.latitude(), dto.longitude(), dto.source());
         return ApiResponse.success(null);
+    }
+
+    /**
+     * 搜索天气城市候选列表（后端代理和风天气 GeoAPI）。
+     *
+     * @param query 城市名称或拼音关键词，空白时直接返回空列表
+     * @param limit 最大返回条数（1..20，默认 10）
+     * @param httpRequest HTTP 请求对象
+     * @return 匹配的城市候选列表
+     */
+    @Operation(summary = "搜索天气城市", description = "代理和风天气 GeoAPI 按关键字搜索城市候选列表，支持按用户语言返回并带缓存与双桶限流")
+    @GetMapping("/cities")
+    @PreAuthorize("hasAnyAuthority('" + Permissions.ACTIVITY_READ + "', '" + Permissions.PREFERENCE_READ + "')")
+    public ApiResponse<List<WeatherCityDto>> searchCities(
+            @RequestParam(value = "q", required = false) String query,
+            @RequestParam(defaultValue = "10") int limit,
+            HttpServletRequest httpRequest
+    ) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        if (!rateLimitService.tryAcquire("weather:cities:user:" + userId, 30, Duration.ofMinutes(1))
+                || !rateLimitService.tryAcquire(
+                        "weather:cities:" + resolveClientIp(httpRequest), 120, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "城市搜索过于频繁，请稍后再试");
+        }
+        if (query == null || query.isBlank()) {
+            return ApiResponse.success(List.of());
+        }
+        String lang = getPreferenceLanguage(userId);
+        return ApiResponse.success(weatherService.searchCities(query, lang, limit));
     }
 }

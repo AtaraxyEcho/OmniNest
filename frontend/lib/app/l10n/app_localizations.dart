@@ -30359,6 +30359,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Zoom in'**
   String get desktopGlobeZoomIn;
+
+  /// No description provided for @tasksCancelledToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Task cancelled'**
+  String get tasksCancelledToast;
+
+  /// No description provided for @tasksCancelFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to cancel task'**
+  String get tasksCancelFailed;
+
+  /// No description provided for @readerPdfOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'Outline'**
+  String get readerPdfOutline;
+
+  /// No description provided for @readerPdfJumpToPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to page'**
+  String get readerPdfJumpToPage;
+
+  /// No description provided for @readerPdfFitWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit width'**
+  String get readerPdfFitWidth;
+
+  /// No description provided for @readerPdfFitPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit page'**
+  String get readerPdfFitPage;
+
+  /// No description provided for @readerPdfResetZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset zoom'**
+  String get readerPdfResetZoom;
+
+  /// No description provided for @filesDuplicateGroupsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate cleanup'**
+  String get filesDuplicateGroupsTitle;
+
+  /// No description provided for @filesDuplicateKeepOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep original'**
+  String get filesDuplicateKeepOriginal;
+
+  /// No description provided for @filesDuplicateGroupSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} copies · {size} reclaimable'**
+  String filesDuplicateGroupSummary(int count, String size);
+
+  /// No description provided for @filesDuplicateMoveToTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to trash'**
+  String get filesDuplicateMoveToTrash;
+
+  /// No description provided for @filesDuplicateTrashConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Move {count} selected duplicate copies to trash? One original copy per group will be kept.'**
+  String filesDuplicateTrashConfirmMessage(int count);
+
+  /// No description provided for @filesDuplicateMustKeepOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one copy in each duplicate group'**
+  String get filesDuplicateMustKeepOne;
+
+  /// No description provided for @photosBatchFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite'**
+  String get photosBatchFavorite;
+
+  /// No description provided for @photosBatchUnfavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfavorite'**
+  String get photosBatchUnfavorite;
+
+  /// No description provided for @photosBatchUnfavorited.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {count} photos from favorites'**
+  String photosBatchUnfavorited(int count);
+
+  /// No description provided for @videoBrightnessValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness {percent}%'**
+  String videoBrightnessValue(int percent);
+
+  /// No description provided for @videoGestureLongPressSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing at {speed}×'**
+  String videoGestureLongPressSpeed(String speed);
+
+  /// No description provided for @videoScreenLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen locked'**
+  String get videoScreenLocked;
+
+  /// No description provided for @videoScreenUnlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen unlocked'**
+  String get videoScreenUnlocked;
 }
 
 class _AppLocalizationsDelegate

@@ -7424,5 +7424,63 @@
   "desktopGlobeStop": "停止",
   "desktopGlobeZoomOut": "缩小",
   "desktopGlobeResetZoom": "重置为 1.0× 并居中",
-  "desktopGlobeZoomIn": "放大"
+  "desktopGlobeZoomIn": "放大",
+  "tasksCancelledToast": "任务已取消",
+  "tasksCancelFailed": "取消任务失败",
+  "readerPdfOutline": "目录",
+  "readerPdfJumpToPage": "跳转页码",
+  "readerPdfFitWidth": "适应宽度",
+  "readerPdfFitPage": "适应整页",
+  "readerPdfResetZoom": "重置缩放",
+  "filesDuplicateGroupsTitle": "重复文件清理",
+  "filesDuplicateKeepOriginal": "保留原件",
+  "filesDuplicateGroupSummary": "{count} 份 · 可释放 {size}",
+  "@filesDuplicateGroupSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "filesDuplicateMoveToTrash": "移入回收站",
+  "filesDuplicateTrashConfirmMessage": "将选中的 {count} 个重复副本移入回收站？每组原件将被保留。",
+  "@filesDuplicateTrashConfirmMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesDuplicateMustKeepOne": "每组重复文件至少需保留 1 份",
+  "photosBatchFavorite": "批量收藏",
+  "photosBatchUnfavorite": "取消收藏",
+  "photosBatchUnfavorited": "已取消收藏 {count} 张照片",
+  "@photosBatchUnfavorited": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoBrightnessValue": "亮度 {percent}%",
+  "@videoBrightnessValue": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "videoGestureLongPressSpeed": "{speed}× 倍速播放中",
+  "@videoGestureLongPressSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "videoScreenLocked": "屏幕已锁定",
+  "videoScreenUnlocked": "已解锁屏幕"
 }

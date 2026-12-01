@@ -16816,4 +16816,75 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopGlobeZoomIn => 'Zoom in';
+
+  @override
+  String get tasksCancelledToast => 'Task cancelled';
+
+  @override
+  String get tasksCancelFailed => 'Failed to cancel task';
+
+  @override
+  String get readerPdfOutline => 'Outline';
+
+  @override
+  String get readerPdfJumpToPage => 'Jump to page';
+
+  @override
+  String get readerPdfFitWidth => 'Fit width';
+
+  @override
+  String get readerPdfFitPage => 'Fit page';
+
+  @override
+  String get readerPdfResetZoom => 'Reset zoom';
+
+  @override
+  String get filesDuplicateGroupsTitle => 'Duplicate cleanup';
+
+  @override
+  String get filesDuplicateKeepOriginal => 'Keep original';
+
+  @override
+  String filesDuplicateGroupSummary(int count, String size) {
+    return '$count copies · $size reclaimable';
+  }
+
+  @override
+  String get filesDuplicateMoveToTrash => 'Move to trash';
+
+  @override
+  String filesDuplicateTrashConfirmMessage(int count) {
+    return 'Move $count selected duplicate copies to trash? One original copy per group will be kept.';
+  }
+
+  @override
+  String get filesDuplicateMustKeepOne =>
+      'Keep at least one copy in each duplicate group';
+
+  @override
+  String get photosBatchFavorite => 'Favorite';
+
+  @override
+  String get photosBatchUnfavorite => 'Unfavorite';
+
+  @override
+  String photosBatchUnfavorited(int count) {
+    return 'Removed $count photos from favorites';
+  }
+
+  @override
+  String videoBrightnessValue(int percent) {
+    return 'Brightness $percent%';
+  }
+
+  @override
+  String videoGestureLongPressSpeed(String speed) {
+    return 'Playing at $speed×';
+  }
+
+  @override
+  String get videoScreenLocked => 'Screen locked';
+
+  @override
+  String get videoScreenUnlocked => 'Screen unlocked';
 }

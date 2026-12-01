@@ -13,7 +13,7 @@ GoRoute _desktopNowPlayingRoute(
     pageBuilder: (context, state) {
       final child = routeSurface(path, builder(state));
       if (!_isDesktopRouteContext(context)) {
-        return NoTransitionPage<void>(key: state.pageKey, child: child);
+        return _MobileNowPlayingPage(key: state.pageKey, child: child);
       }
       final hasArtSource = DesktopNowPlayingArtTransition.sourceRect != null;
       return CustomTransitionPage<void>(
@@ -361,4 +361,55 @@ class _DesktopBranchSlot extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 桌面端二级详情页与管理后台页面构造。
+///
+/// 工作区（`DesktopShellMode.chrome`）内的常规与二级路由统一交由外层单一
+/// `_RouteEnter` 承载 GPU 合成层过渡，此处直接返回 `NoTransitionPage` 消除
+/// 双重入场动画打架；移动端保持平台默认 `MaterialPage`。
+Page<void> _desktopRoutePage(
+  BuildContext context,
+  GoRouterState state,
+  Widget child, {
+  LocalKey? pageKey,
+}) {
+  final key = pageKey ?? state.pageKey;
+  if (!_isDesktopRouteContext(context)) {
+    return _mobileSecondaryTransitionPage(context, key, child);
+  }
+  if (desktopShellModeForPath(state.uri.path) == DesktopShellMode.chrome) {
+    return _desktopWorkspaceTransitionPage(context, key, child);
+  }
+  return CustomTransitionPage<void>(
+    key: key,
+    transitionDuration: const Duration(milliseconds: 300),
+    reverseTransitionDuration: DesktopMotion.routeExit,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        return child;
+      }
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: DesktopMotion.ease,
+        reverseCurve: DesktopMotion.exitCurve,
+      );
+      return FadeTransition(
+        opacity: curved,
+        alwaysIncludeSemantics: true,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.015),
+            end: Offset.zero,
+          ).animate(curved),
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.992, end: 1.0).animate(curved),
+            alignment: Alignment.topCenter,
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
 }

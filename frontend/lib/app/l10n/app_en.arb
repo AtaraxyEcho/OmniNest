@@ -8113,5 +8113,63 @@
   "desktopGlobeStop": "Stop",
   "desktopGlobeZoomOut": "Zoom out",
   "desktopGlobeResetZoom": "Reset to 1.0× and center",
-  "desktopGlobeZoomIn": "Zoom in"
+  "desktopGlobeZoomIn": "Zoom in",
+  "tasksCancelledToast": "Task cancelled",
+  "tasksCancelFailed": "Failed to cancel task",
+  "readerPdfOutline": "Outline",
+  "readerPdfJumpToPage": "Jump to page",
+  "readerPdfFitWidth": "Fit width",
+  "readerPdfFitPage": "Fit page",
+  "readerPdfResetZoom": "Reset zoom",
+  "filesDuplicateGroupsTitle": "Duplicate cleanup",
+  "filesDuplicateKeepOriginal": "Keep original",
+  "filesDuplicateGroupSummary": "{count} copies · {size} reclaimable",
+  "@filesDuplicateGroupSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "filesDuplicateMoveToTrash": "Move to trash",
+  "filesDuplicateTrashConfirmMessage": "Move {count} selected duplicate copies to trash? One original copy per group will be kept.",
+  "@filesDuplicateTrashConfirmMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filesDuplicateMustKeepOne": "Keep at least one copy in each duplicate group",
+  "photosBatchFavorite": "Favorite",
+  "photosBatchUnfavorite": "Unfavorite",
+  "photosBatchUnfavorited": "Removed {count} photos from favorites",
+  "@photosBatchUnfavorited": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoBrightnessValue": "Brightness {percent}%",
+  "@videoBrightnessValue": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "videoGestureLongPressSpeed": "Playing at {speed}×",
+  "@videoGestureLongPressSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "videoScreenLocked": "Screen locked",
+  "videoScreenUnlocked": "Screen unlocked"
 }

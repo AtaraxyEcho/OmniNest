@@ -5,6 +5,8 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/auth/login_page_controller.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/workbench_panel.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -56,54 +58,72 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return WorkbenchPanel(
-      padding: const EdgeInsets.all(28),
-      shadow: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            widget.challenge.isPasswordChange
-                ? l10n.loginInitialPasswordChangeTitle
-                : widget.challenge.isEnrollment
-                ? l10n.twoFactorEnrollTitle
-                : l10n.loginTwoFactorTitle,
-            style: Theme.of(context).textTheme.headlineLarge,
+    final mobileForm =
+        MediaQuery.sizeOf(context).width < 920 || isMobilePlatform;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.challenge.isPasswordChange
+              ? l10n.loginInitialPasswordChangeTitle
+              : widget.challenge.isEnrollment
+              ? l10n.twoFactorEnrollTitle
+              : l10n.loginTwoFactorTitle,
+          style: Theme.of(context).textTheme.headlineLarge,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          widget.challenge.isPasswordChange
+              ? l10n.loginInitialPasswordChangeSubtitle
+              : widget.challenge.isEnrollment
+              ? l10n.twoFactorEnrollSubtitle
+              : l10n.loginTwoFactorSubtitle,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(height: 8),
-          Text(
-            widget.challenge.isPasswordChange
-                ? l10n.loginInitialPasswordChangeSubtitle
-                : widget.challenge.isEnrollment
-                ? l10n.twoFactorEnrollSubtitle
-                : l10n.loginTwoFactorSubtitle,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 24),
-          if (widget.challenge.isPasswordChange)
-            ..._buildInitialPasswordFields(l10n)
-          else if (widget.challenge.isEnrollment)
-            switch (_enrollStep) {
-              _EnrollStep.password => _buildEnrollPasswordStep(l10n),
-              _EnrollStep.scan => _buildEnrollScanStep(l10n),
-              _EnrollStep.codes => _buildEnrollCodesStep(l10n),
-            }
-          else
-            ..._buildVerifyFields(l10n),
-          if (widget.errorMessage != null || _errorMessage != null) ...[
-            const SizedBox(height: 18),
-            _ErrorBanner(message: _errorMessage ?? widget.errorMessage!),
-          ],
-          const SizedBox(height: 16),
-          TextButton.icon(
-            onPressed: _submitting ? null : widget.onBackToLogin,
-            icon: const Icon(Icons.arrow_back_rounded, size: 18),
-            label: Text(l10n.loginTwoFactorBackToLogin),
-          ),
+        ),
+        const SizedBox(height: 24),
+        if (widget.challenge.isPasswordChange)
+          ..._buildInitialPasswordFields(l10n)
+        else if (widget.challenge.isEnrollment)
+          switch (_enrollStep) {
+            _EnrollStep.password => _buildEnrollPasswordStep(l10n),
+            _EnrollStep.scan => _buildEnrollScanStep(l10n),
+            _EnrollStep.codes => _buildEnrollCodesStep(l10n),
+          }
+        else
+          ..._buildVerifyFields(l10n),
+        if (widget.errorMessage != null || _errorMessage != null) ...[
+          const SizedBox(height: 18),
+          _ErrorBanner(message: _errorMessage ?? widget.errorMessage!),
         ],
+        const SizedBox(height: 16),
+        TextButton.icon(
+          onPressed: _submitting ? null : widget.onBackToLogin,
+          icon: const Icon(Icons.arrow_back_rounded, size: 18),
+          label: Text(l10n.loginTwoFactorBackToLogin),
+        ),
+      ],
+    );
+    if (!mobileForm) {
+      return WorkbenchPanel(
+        padding: const EdgeInsets.all(28),
+        shadow: true,
+        child: body,
+      );
+    }
+    final env = context.env;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: env.sheetSolid,
+          borderRadius: const BorderRadius.all(Radius.circular(26)),
+          border: Border.fromBorderSide(BorderSide(color: env.line13)),
+          boxShadow: [BoxShadow(color: env.cardGlow, blurRadius: 35)],
+        ),
+        child: Padding(padding: const EdgeInsets.all(24), child: body),
       ),
     );
   }

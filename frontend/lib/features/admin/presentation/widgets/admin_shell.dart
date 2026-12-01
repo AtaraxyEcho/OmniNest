@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
@@ -24,6 +22,7 @@ import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/realtime/realtime_models.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/core/widgets/top_bar_search_focus.dart';
@@ -88,7 +87,8 @@ class AdminShell extends ConsumerWidget {
           }
           final isTablet =
               constraints.maxWidth >= ResponsiveBreakpoints.mobile &&
-              constraints.maxWidth < ResponsiveBreakpoints.workbenchRail;
+              (constraints.maxWidth < ResponsiveBreakpoints.workbenchRail ||
+                  isMobilePlatform);
           // 根路由没有桌面壳作用域，平板不能直接继承固定轨或六格底栏：
           // 独立触控轨保留全部分区，同时给内容留出连续工作区。
           if (isTablet) {
@@ -104,6 +104,15 @@ class AdminShell extends ConsumerWidget {
           final isUltraWide = constraints.maxWidth >= 1920;
           final l10n = AppLocalizations.of(context);
           final scheme = Theme.of(context).colorScheme;
+          final permissions =
+              ref.watch(authSessionProvider).value?.user?.permissions ??
+              const <String>{};
+          final dockSections =
+              AdminSection.visiblePrimary(permissions).take(5).toList();
+          final selectedDockIndex = dockSections.indexWhere(
+            (item) => item.group == section.group,
+          );
+          final hasSelectedDock = selectedDockIndex >= 0;
           final content = Column(
             children: [
               _AdminTopBar(section: section, isWide: isWide),
@@ -129,59 +138,53 @@ class AdminShell extends ConsumerWidget {
               ),
             ],
           );
+          final mobileNavBar = NavigationBar(
+            height: 64,
+            elevation: 0,
+            backgroundColor: context.env.navGlass,
+            indicatorColor:
+                hasSelectedDock ? context.env.surfaceTint : Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            selectedIndex: hasSelectedDock ? selectedDockIndex : 0,
+            onDestinationSelected: (i) {
+              final target = dockSections[i];
+              if (target != section) {
+                onSectionChanged(target);
+              }
+            },
+            destinations: [
+              for (final item in dockSections)
+                NavigationDestination(
+                  icon: Icon(_iconFor(item)),
+                  selectedIcon: Icon(_iconFor(item)),
+                  label: _sectionGroupLabel(l10n, item.group),
+                ),
+            ],
+          );
           return PopScope(
             canPop: true,
             child: Scaffold(
               backgroundColor: isWide ? Colors.transparent : scheme.surface,
               extendBody: true,
               bottomNavigationBar:
-                  isWide
+                  isWide || dockSections.length < 2
                       ? null
-                      : NavigationBar(
-                        height: 64,
-                        elevation: 0,
-                        backgroundColor: scheme.surface,
-                        indicatorColor: Colors.transparent,
-                        surfaceTintColor: Colors.transparent,
-                        selectedIndex: _adminDockIndex(section),
-                        onDestinationSelected: (i) {
-                          final target = _adminDockSection(i);
-                          if (target != null && target != section) {
-                            onSectionChanged(target);
-                          }
-                        },
-                        destinations: [
-                          NavigationDestination(
-                            icon: Icon(Icons.dashboard_customize_outlined),
-                            selectedIcon: Icon(Icons.dashboard_customize),
-                            label: l10n.adminGroupOverview,
+                      : hasSelectedDock
+                      ? mobileNavBar
+                      : NavigationBarTheme(
+                        data: NavigationBarThemeData(
+                          iconTheme: WidgetStatePropertyAll(
+                            IconThemeData(color: context.env.inkMuted),
                           ),
-                          NavigationDestination(
-                            icon: Icon(Icons.badge_outlined),
-                            selectedIcon: Icon(Icons.badge),
-                            label: l10n.adminGroupIdentity,
+                          labelTextStyle: WidgetStatePropertyAll(
+                            TextStyle(
+                              color: context.env.inkMuted,
+                              fontSize: AppTypography.labelSmall,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                          NavigationDestination(
-                            icon: Icon(Icons.video_library_outlined),
-                            selectedIcon: Icon(Icons.video_library),
-                            label: l10n.adminGroupLibrary,
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.task_alt_outlined),
-                            selectedIcon: Icon(Icons.task_alt),
-                            label: l10n.adminGroupOperations,
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.tune_outlined),
-                            selectedIcon: Icon(Icons.tune),
-                            label: l10n.adminGroupConfiguration,
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.dns_outlined),
-                            selectedIcon: Icon(Icons.dns),
-                            label: l10n.adminGroupStorage,
-                          ),
-                        ],
+                        ),
+                        child: mobileNavBar,
                       ),
               body:
                   isWide
@@ -605,7 +608,6 @@ class _AdminSearchFieldState extends ConsumerState<_AdminSearchField>
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     ref.listen<String>(adminSearchProvider, (_, query) {
       if (!_focusNode.hasFocus && _controller.text != query) {
@@ -658,34 +660,6 @@ class _AdminSearchFieldState extends ConsumerState<_AdminSearchField>
       decoration: workstationInputDecoration(
         context,
         hintText: l10n.adminSearchHint,
-      ).copyWith(
-        // 快捷键帽移入框内：等宽 mono 徽标，点击聚焦输入框。
-        suffixIcon: Tooltip(
-          message: AppLocalizations.of(context).adminSearchHint,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _focusNode.requestFocus(),
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Text(
-                  topBarSearchKeycapLabel,
-                  style: TextStyle(
-                    fontFamily: AppTypography.monoFamily,
-                    fontFamilyFallback: AppTypography.monoFamilyFallback,
-                    fontSize: AppTypography.labelMicro,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        // suffix 盒与 32px 槽同高：键帽文字垂直居中的关键
-        //（minHeight:0 会让 suffix 内容贴顶，正文随之上浮）。
-        suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 32),
-        suffixStyle: const TextStyle(),
       ),
     );
   }

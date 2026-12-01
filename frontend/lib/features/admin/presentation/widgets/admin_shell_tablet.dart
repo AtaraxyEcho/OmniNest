@@ -21,83 +21,93 @@ class _TabletAdminShell extends ConsumerWidget {
         const <String>{};
     final primary = AdminSection.visiblePrimary(permissions);
     return MobileEnvironmentScope(
-      child: Scaffold(
-        backgroundColor: context.env.stageSolid,
-        body: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SafeArea(
-              right: false,
-              child: SizedBox(
-                key: const ValueKey<String>('admin-tablet-navigation'),
-                width: _railWidth,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: context.env.navGlass,
-                    border: Border(
-                      right: BorderSide(color: context.env.line13),
+      child: Builder(
+        builder: (envContext) {
+          final env = envContext.env;
+          return Scaffold(
+            backgroundColor: env.stageSolid,
+            body: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SafeArea(
+                  right: false,
+                  child: SizedBox(
+                    key: const ValueKey<String>('admin-tablet-navigation'),
+                    width: _railWidth,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: env.navGlass,
+                        border: Border(right: BorderSide(color: env.line13)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const _TabletRailHeader(),
+                          Expanded(
+                            child: ListView(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    10,
+                                    8,
+                                    10,
+                                    12,
+                                  ),
+                                  child: Text(
+                                    AppLocalizations.of(
+                                      envContext,
+                                    ).adminConsole,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: env.groupLabelInk,
+                                      fontSize: AppTypography.labelSmall,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                for (final item in primary)
+                                  _TabletGroupItem(
+                                    section: item,
+                                    selected: item.group == section.group,
+                                    onTap: () => onSectionChanged(item),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const _TabletStorageStatus(),
+                        ],
+                      ),
                     ),
                   ),
+                ),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _TabletRailHeader(),
+                      _TabletAdminTopBar(section: section),
                       Expanded(
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
-                              child: Text(
-                                AppLocalizations.of(context).adminConsole,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: context.env.groupLabelInk,
-                                  fontSize: AppTypography.labelSmall,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                        child: SafeArea(
+                          top: false,
+                          child: MobileConstrainedContent(
+                            child: _AdminShellBody(
+                              section: section,
+                              isWide: false,
+                              isUltraWide: false,
+                              bottomClearance: 24,
+                              child: child,
                             ),
-                            for (final item in primary)
-                              _TabletGroupItem(
-                                section: item,
-                                selected: item.group == section.group,
-                                onTap: () => onSectionChanged(item),
-                              ),
-                          ],
+                          ),
                         ),
                       ),
-                      const _TabletStorageStatus(),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _TabletAdminTopBar(section: section),
-                  Expanded(
-                    child: SafeArea(
-                      top: false,
-                      child: MobileConstrainedContent(
-                        child: _AdminShellBody(
-                          section: section,
-                          isWide: false,
-                          isUltraWide: false,
-                          bottomClearance: 24,
-                          child: child,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -329,52 +339,69 @@ class _TabletAdminTopBar extends ConsumerWidget {
       builder:
           (sheetContext) => MobileSheetSemantics(
             child: ambience.wrap(
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: 520,
-                  maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
                 ),
-                child: Material(
-                  color: context.env.sheetSolid,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                  child: SafeArea(
-                    top: false,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-                          child: Row(
+                child: Builder(
+                  builder: (innerContext) {
+                    final env = innerContext.env;
+                    return ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: 520,
+                        maxHeight:
+                            MediaQuery.sizeOf(sheetContext).height * 0.72,
+                      ),
+                      child: Material(
+                        color: env.sheetSolid,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(28),
+                        ),
+                        child: SafeArea(
+                          top: false,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  l10n.adminSearchHint,
-                                  style: TextStyle(
-                                    color: context.env.ink,
-                                    fontSize: AppTypography.titleMedium,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  8,
+                                  12,
+                                  8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        l10n.adminSearchHint,
+                                        style: TextStyle(
+                                          color: env.ink,
+                                          fontSize: AppTypography.titleMedium,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: l10n.coreClose,
+                                      onPressed:
+                                          () =>
+                                              Navigator.of(sheetContext).pop(),
+                                      icon: const Icon(Icons.close_rounded),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              IconButton(
-                                tooltip: l10n.coreClose,
-                                onPressed:
-                                    () => Navigator.of(sheetContext).pop(),
-                                icon: const Icon(Icons.close_rounded),
+                              Divider(height: 1, color: env.line07),
+                              const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: _AdminSearchField(autofocus: true),
                               ),
                             ],
                           ),
                         ),
-                        Divider(height: 1, color: context.env.line07),
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: _AdminSearchField(autofocus: true),
-                        ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -383,7 +410,7 @@ class _TabletAdminTopBar extends ConsumerWidget {
   }
 
   Future<void> _showTabletSections(BuildContext context) {
-    final ambient = Theme.of(context);
+    final ambience = MobileSheetAmbience.capture(context);
     return showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -391,11 +418,8 @@ class _TabletAdminTopBar extends ConsumerWidget {
       backgroundColor: Colors.transparent,
       barrierColor: context.env.modalScrim,
       builder:
-          (sheetContext) => Theme(
-            data: ambient,
-            child: MobileSheetSemantics(
-              child: _MobileAdminSectionSheet(selected: section),
-            ),
+          (sheetContext) => MobileSheetSemantics(
+            child: ambience.wrap(_MobileAdminSectionSheet(selected: section)),
           ),
     );
   }

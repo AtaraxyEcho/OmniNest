@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/network/api_client.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 
 class AuthClient {
   AuthClient(Object client, {String? clientPlatform})
@@ -36,7 +37,7 @@ class AuthClient {
       'username': username,
       'password': password,
     });
-    return AuthLoginResult.fromJson(data);
+    return AuthLoginResult.fromJson(_resolveAuthData(data));
   }
 
   /// 两步验证登录第二步：验证码或备份码换取令牌。
@@ -48,7 +49,7 @@ class AuthClient {
       'challengeToken': challengeToken,
       'code': code,
     });
-    return AuthTokenResponse.fromJson(data);
+    return AuthTokenResponse.fromJson(_resolveAuthData(data));
   }
 
   /// 管理员创建账户后的首次登录改密；成功后返回登录令牌或后续 2FA 挑战。
@@ -60,7 +61,7 @@ class AuthClient {
       'challengeToken': challengeToken,
       'newPassword': newPassword,
     });
-    return AuthLoginResult.fromJson(data);
+    return AuthLoginResult.fromJson(_resolveAuthData(data));
   }
 
   /// 注册引导：用 enroll 挑战令牌生成 TOTP 秘钥。
@@ -94,7 +95,7 @@ class AuthClient {
     final data = await _postUnwrapped('/auth/login/2fa/complete', {
       'finalizeToken': finalizeToken,
     });
-    return AuthTokenResponse.fromJson(data);
+    return AuthTokenResponse.fromJson(_resolveAuthData(data));
   }
 
   Future<AuthTokenResponse> refresh({String? refreshToken}) async {
@@ -160,7 +161,7 @@ class AuthClient {
   }
 
   AuthTokenResponse parseAuthResponse(Map<String, dynamic>? body) {
-    return AuthTokenResponse.fromJson(_unwrap(body));
+    return AuthTokenResponse.fromJson(_resolveAuthData(_unwrap(body)));
   }
 
   /// 拉取当前用户资料；头像/显示名在其他设备变更后的实时重拉入口。
@@ -174,7 +175,31 @@ class AuthClient {
               ? null
               : Options(headers: {'Authorization': 'Bearer $accessToken'}),
     );
-    return UserProfile.fromJson(_unwrap(response.data));
+    return UserProfile.fromJson(_resolveUserJson(_unwrap(response.data)));
+  }
+
+  Map<String, dynamic> _resolveUserJson(Map<String, dynamic> json) {
+    final rawAvatar = json['avatarUrl']?.toString();
+    if (rawAvatar == null || rawAvatar.isEmpty) {
+      return json;
+    }
+    final resolved = resolveServerApiUrl(_dio.options.baseUrl, rawAvatar);
+    if (resolved == rawAvatar) {
+      return json;
+    }
+    return {...json, 'avatarUrl': resolved};
+  }
+
+  Map<String, dynamic> _resolveAuthData(Map<String, dynamic> data) {
+    final rawUser = data['user'];
+    if (rawUser is! Map<String, dynamic>) {
+      return data;
+    }
+    final resolvedUser = _resolveUserJson(rawUser);
+    if (identical(resolvedUser, rawUser)) {
+      return data;
+    }
+    return {...data, 'user': resolvedUser};
   }
 
   Future<Map<String, dynamic>> _postUnwrapped(

@@ -12,7 +12,7 @@ class MeApi {
 
   final ApiClient _client;
 
-  /// 上传头像，返回 presigned 下载 URL。
+  /// 上传头像，返回解析后的绝对下载 URL（保留子路径反代前缀）。
   Future<String> uploadAvatar(Uint8List bytes, String fileName) async {
     final formData = FormData.fromMap({
       'file': MultipartFile.fromBytes(bytes, filename: fileName),
@@ -23,7 +23,8 @@ class MeApi {
     );
     final data = response.data;
     ensureEnvelopeSuccess(data, fallbackMessage: '头像上传失败');
-    return data!['data']?.toString() ?? '';
+    final rawUrl = data!['data']?.toString() ?? '';
+    return _client.resolveUrl(rawUrl);
   }
 
   /// 移除当前用户头像。

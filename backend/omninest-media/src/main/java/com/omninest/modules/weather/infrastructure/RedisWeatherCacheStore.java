@@ -2,6 +2,7 @@ package com.omninest.modules.weather.infrastructure;
 
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.util.RedisUtil;
+import com.omninest.modules.weather.dto.WeatherCityDto;
 import com.omninest.modules.weather.dto.WeatherDto;
 import com.omninest.modules.weather.service.WeatherCacheStore;
 import com.omninest.modules.weather.service.WeatherCacheStore.ResolvedWeatherLocation;
@@ -30,12 +31,16 @@ public class RedisWeatherCacheStore implements WeatherCacheStore {
     private static final String GEO_KEY_PREFIX = "weather:geo:";
     private static final String GEO_MISS_KEY_PREFIX = "weather:geo:miss:";
     private static final String WEATHER_KEY_PREFIX = "weather:data:";
+    private static final String CITY_SEARCH_KEY_PREFIX = "weather:city-search:";
+    private static final String CITY_SEARCH_MISS_KEY_PREFIX = "weather:city-search:miss:";
     private static final String GEO_MISS_SENTINEL = "__MISS__";
 
     private static final Duration JWT_TTL = Duration.ofMinutes(55);
     private static final Duration GEO_TTL = Duration.ofHours(24);
     private static final Duration GEO_MISS_TTL = Duration.ofMinutes(10);
     private static final Duration WEATHER_TTL = Duration.ofMinutes(10);
+    private static final Duration CITY_SEARCH_TTL = Duration.ofHours(12);
+    private static final Duration CITY_SEARCH_MISS_TTL = Duration.ofMinutes(10);
 
     private final RedisUtil redisUtil;
 
@@ -159,6 +164,71 @@ public class RedisWeatherCacheStore implements WeatherCacheStore {
                 serializeWeather(weather),
                 WEATHER_TTL,
                 "保存天气数据缓存失败"
+        );
+    }
+
+    /**
+     * 查询城市搜索缓存结果。
+     *
+     * @param cacheKey 归一化查询词、语言与条数上限组合键
+     * @return 城市候选列表
+     */
+    @Override
+    public Optional<List<WeatherCityDto>> findCitySearch(String cacheKey) {
+        Optional<String> cached = read(CITY_SEARCH_KEY_PREFIX + cacheKey, "读取天气城市搜索缓存失败");
+        if (cached.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(parseCitySearch(cached.orElseThrow()));
+        } catch (RuntimeException exception) {
+            log.warn("天气城市搜索缓存格式无效", exception);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 判断城市搜索是否处于负命中有效期内。
+     *
+     * @param cacheKey 归一化查询词、语言与条数上限组合键
+     * @return 处于负命中有效期时返回 true
+     */
+    @Override
+    public boolean isCitySearchMissing(String cacheKey) {
+        return read(CITY_SEARCH_MISS_KEY_PREFIX + cacheKey, "读取天气城市搜索负命中缓存失败")
+                .filter(GEO_MISS_SENTINEL::equals)
+                .isPresent();
+    }
+
+    /**
+     * 保存城市搜索结果（TTL 12 小时）并清除负命中记录。
+     *
+     * @param cacheKey 归一化查询词、语言与条数上限组合键
+     * @param cities 城市候选列表
+     */
+    @Override
+    public void saveCitySearch(String cacheKey, List<WeatherCityDto> cities) {
+        write(
+                CITY_SEARCH_KEY_PREFIX + cacheKey,
+                serializeCitySearch(cities),
+                CITY_SEARCH_TTL,
+                "保存天气城市搜索缓存失败"
+        );
+        delete(CITY_SEARCH_MISS_KEY_PREFIX + cacheKey, "清除天气城市搜索负命中缓存失败");
+    }
+
+    /**
+     * 标记城市搜索负命中（TTL 10 分钟）。
+     *
+     * @param cacheKey 归一化查询词、语言与条数上限组合键
+     */
+    @Override
+    public void markCitySearchMissing(String cacheKey) {
+        write(
+                CITY_SEARCH_MISS_KEY_PREFIX + cacheKey,
+                GEO_MISS_SENTINEL,
+                CITY_SEARCH_MISS_TTL,
+                "保存天气城市搜索负命中缓存失败"
         );
     }
 
@@ -344,6 +414,48 @@ public class RedisWeatherCacheStore implements WeatherCacheStore {
                     item.path("textDay").asString(null),
                     item.path("iconNight").asString(null),
                     item.path("textNight").asString(null)
+            ));
+        }
+        return List.copyOf(items);
+    }
+
+    private String serializeCitySearch(List<WeatherCityDto> cities) {
+        List<Map<String, Object>> array = new ArrayList<>();
+        if (cities != null) {
+            for (WeatherCityDto city : cities) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", city.id());
+                item.put("name", city.name());
+                item.put("adm2", city.adm2());
+                item.put("adm1", city.adm1());
+                item.put("country", city.country());
+                item.put("lat", city.lat());
+                item.put("lon", city.lon());
+                array.add(item);
+            }
+        }
+        return JsonSupport.toJson(array);
+    }
+
+    private List<WeatherCityDto> parseCitySearch(String cached) {
+        JsonNode array = JsonSupport.readTree(cached);
+        if (array == null || !array.isArray() || array.isEmpty()) {
+            return List.of();
+        }
+        List<WeatherCityDto> items = new ArrayList<>(array.size());
+        for (int i = 0; i < array.size(); i++) {
+            JsonNode item = array.get(i);
+            if (item == null || !item.isObject()) {
+                continue;
+            }
+            items.add(new WeatherCityDto(
+                    item.path("id").asString(""),
+                    item.path("name").asString(""),
+                    item.path("adm2").asString(""),
+                    item.path("adm1").asString(""),
+                    item.path("country").asString(""),
+                    item.path("lat").asString(""),
+                    item.path("lon").asString("")
             ));
         }
         return List.copyOf(items);

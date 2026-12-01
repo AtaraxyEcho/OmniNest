@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
@@ -86,11 +87,13 @@ class MobileHostedRoute extends ConsumerWidget {
     );
     final envPalette = mobileEnvPaletteFor(baseTheme, accent: accent);
     final shellTheme = (envPalette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(baseTheme)
+            ? MobileAppTheme.resolve(baseTheme, envPalette: envPalette)
             : baseTheme)
         .withEnvPalette(envPalette);
-    return Theme(
+    return AnimatedTheme(
       data: shellTheme,
+      duration: MotionToken.reduced(context, MotionToken.fast),
+      curve: MotionToken.curve,
       child: MobileShellScope(hosted: true, child: child),
     );
   }

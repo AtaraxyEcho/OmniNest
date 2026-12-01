@@ -82,4 +82,11 @@ class TaskApi {
     );
     ensureEnvelopeSuccess(response.data, fallbackMessage: '重试任务失败');
   }
+
+  Future<void> cancelTask(String taskId) async {
+    final response = await _client.dio.post<Map<String, dynamic>>(
+      '/tasks/$taskId/cancel',
+    );
+    ensureEnvelopeSuccess(response.data, fallbackMessage: '取消任务失败');
+  }
 }

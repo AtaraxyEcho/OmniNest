@@ -1,6 +1,8 @@
 package com.omninest.modules.weather.service;
 
+import com.omninest.modules.weather.dto.WeatherCityDto;
 import com.omninest.modules.weather.dto.WeatherDto;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -73,6 +75,43 @@ public interface WeatherCacheStore {
      * @param weather 天气聚合结果
      */
     void saveWeather(String cacheKey, WeatherDto weather);
+
+    /**
+     * 查询城市搜索缓存结果。
+     *
+     * @param cacheKey 归一化查询词、语言与条数上限组合键
+     * @return 缓存的城市候选列表
+     */
+    default Optional<List<WeatherCityDto>> findCitySearch(String cacheKey) {
+        return Optional.empty();
+    }
+
+    /**
+     * 判断城市搜索是否处于负命中有效期内。
+     *
+     * @param cacheKey 归一化查询词、语言与条数上限组合键
+     * @return 处于负命中有效期时返回 true
+     */
+    default boolean isCitySearchMissing(String cacheKey) {
+        return false;
+    }
+
+    /**
+     * 保存城市搜索结果并清除对应负命中记录。
+     *
+     * @param cacheKey 归一化查询词、语言与条数上限组合键
+     * @param cities 城市候选列表
+     */
+    default void saveCitySearch(String cacheKey, List<WeatherCityDto> cities) {
+    }
+
+    /**
+     * 标记城市搜索负命中。
+     *
+     * @param cacheKey 归一化查询词、语言与条数上限组合键
+     */
+    default void markCitySearchMissing(String cacheKey) {
+    }
 
     /**
      * 天气 API 位置标识与经纬度组合。

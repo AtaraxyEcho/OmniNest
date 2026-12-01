@@ -199,27 +199,3 @@ String _sectionGroupLabel(AppLocalizations l10n, AdminSectionGroup group) {
     AdminSectionGroup.storage => l10n.adminGroupStorage,
   };
 }
-
-/// 窄屏底栏按 6 分区索引，与样例 `.set-nav` 的分区顺序一致。
-int _adminDockIndex(AdminSection section) {
-  return switch (section.group) {
-    AdminSectionGroup.overview => 0,
-    AdminSectionGroup.identity => 1,
-    AdminSectionGroup.library => 2,
-    AdminSectionGroup.operations => 3,
-    AdminSectionGroup.configuration => 4,
-    AdminSectionGroup.storage => 5,
-  };
-}
-
-AdminSection? _adminDockSection(int index) {
-  return switch (index) {
-    0 => AdminSectionGroup.overview.primary,
-    1 => AdminSectionGroup.identity.primary,
-    2 => AdminSectionGroup.library.primary,
-    3 => AdminSectionGroup.operations.primary,
-    4 => AdminSectionGroup.configuration.primary,
-    5 => AdminSectionGroup.storage.primary,
-    _ => null,
-  };
-}

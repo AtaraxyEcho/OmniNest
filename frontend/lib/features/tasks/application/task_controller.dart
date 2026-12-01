@@ -144,4 +144,35 @@ class TaskListNotifier extends Notifier<List<TaskRecord>> {
     ];
     ref.invalidate(activeTaskSummaryProvider);
   }
+
+  Future<void> cancelTask(String taskId) async {
+    await _api.cancelTask(taskId);
+    if (!ref.mounted) {
+      return;
+    }
+    state = [
+      for (final t in state)
+        if (t.id == taskId)
+          TaskRecord(
+            id: t.id,
+            taskType: t.taskType,
+            status: 'CANCELLED',
+            phase: t.phase,
+            progress: t.progress,
+            resourceType: t.resourceType,
+            resourceId: t.resourceId,
+            routingKey: t.routingKey,
+            result: t.result,
+            errorMessage: t.errorMessage,
+            retryCount: t.retryCount,
+            maxRetries: t.maxRetries,
+            startedAt: t.startedAt,
+            completedAt: t.completedAt,
+            createdAt: t.createdAt,
+          )
+        else
+          t,
+    ];
+    ref.invalidate(activeTaskSummaryProvider);
+  }
 }

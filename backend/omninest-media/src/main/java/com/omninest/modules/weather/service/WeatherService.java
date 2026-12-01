@@ -15,6 +15,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
+import com.omninest.modules.weather.dto.WeatherCityDto;
 import com.omninest.modules.weather.dto.WeatherDto;
 import com.omninest.modules.weather.service.WeatherCacheStore.ResolvedWeatherLocation;
 import java.io.ByteArrayInputStream;
@@ -75,6 +76,9 @@ public class WeatherService {
     private static final Duration CONFIG_CACHE_TTL = Duration.ofMinutes(5);
     /** 界面语言缺失或不在白名单时的状况文案语言。 */
     private static final String DEFAULT_LANG = "zh";
+    private static final int DEFAULT_CITY_SEARCH_LIMIT = 10;
+    private static final int MAX_CITY_SEARCH_LIMIT = 20;
+    private static final int MAX_CITY_QUERY_LENGTH = 100;
     /** 坐标格式与控制器同源：{@code 经度,纬度}，整数度（如 116,40）同样合法。 */
     private static final Pattern COORD_PATTERN =
             Pattern.compile("^(-?\\d{1,3}(?:\\.\\d+)?),\\s*(-?\\d{1,3}(?:\\.\\d+)?)$");
@@ -273,6 +277,106 @@ public class WeatherService {
             // 不取消共享 future：等待者超时只影响本次调用，后台任务仍可在
             // 内部 5 秒超时后收敛并写入缓存，避免把同 key 的并发请求一起打成空结果。
             return WeatherDto.empty();
+        }
+    }
+
+    /**
+     * 通过和风天气 GeoAPI 搜索候选城市列表。
+     *
+     * <p>复用既有 JWT 认证、{@link OutboundEndpointRules} 同源校验、有界 {@code httpGet}
+     * 与 Redis 缓存（正常命中 12 小时，负命中 10 分钟）。功能未启用、凭据未就绪或上游故障时
+     * 优雅降级返回空列表。</p>
+     *
+     * @param query 城市名称或拼音关键词
+     * @param lang 界面语言代码
+     * @param limit 最大返回条数（1..20，默认 10）
+     * @return 城市候选列表
+     */
+    public List<WeatherCityDto> searchCities(String query, String lang, int limit) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        String trimmed = query.trim();
+        if (trimmed.length() > MAX_CITY_QUERY_LENGTH) {
+            return List.of();
+        }
+        int safeLimit = limit <= 0
+                ? DEFAULT_CITY_SEARCH_LIMIT
+                : Math.min(limit, MAX_CITY_SEARCH_LIMIT);
+
+        Map<String, String> config = loadConfig();
+        if (!"true".equalsIgnoreCase(config.get("weather.enabled")) || !hasJwtConfiguration(config)) {
+            return List.of();
+        }
+
+        String apiLang = normalizeLang(lang);
+        String cacheKey = trimmed.toLowerCase(Locale.ROOT) + "|" + apiLang + "|" + safeLimit;
+        Optional<List<WeatherCityDto>> cached = weatherCacheStore.findCitySearch(cacheKey);
+        if (cached.isPresent()) {
+            return cached.orElseThrow();
+        }
+        if (weatherCacheStore.isCitySearchMissing(cacheKey)) {
+            return List.of();
+        }
+
+        try {
+            String jwt = generateJwt(config);
+            String baseUrl = config.get("weather.qweather.url");
+            String encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8);
+            URI uri = apiUri(baseUrl, "/geo/v2/city/lookup?location=" + encoded
+                    + "&lang=" + apiLang + "&number=" + safeLimit);
+            JsonNode result = httpGet(uri, jwt);
+            if (result == null) {
+                log.warn("天气城市搜索 GeoAPI 请求失败，跳过负缓存: queryLength={}", trimmed.length());
+                return List.of();
+            }
+            String code = result.path("code").asString(null);
+            JsonNode locations = result.path("location");
+            boolean notFound = "404".equals(code) || "204".equals(code)
+                    || ("200".equals(code) && (!locations.isArray() || locations.isEmpty()));
+            if (notFound) {
+                weatherCacheStore.markCitySearchMissing(cacheKey);
+                return List.of();
+            }
+            if (!"200".equals(code) || !locations.isArray()) {
+                log.warn("天气城市搜索 GeoAPI 返回非成功业务码: code={}", code);
+                return List.of();
+            }
+            int count = Math.min(locations.size(), safeLimit);
+            List<WeatherCityDto> cities = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                JsonNode item = locations.get(i);
+                if (item == null || !item.isObject()) {
+                    continue;
+                }
+                String id = item.path("id").asString("");
+                String name = item.path("name").asString("");
+                if (id.isBlank() || name.isBlank()) {
+                    continue;
+                }
+                cities.add(new WeatherCityDto(
+                        id,
+                        name,
+                        item.path("adm2").asString(""),
+                        item.path("adm1").asString(""),
+                        item.path("country").asString(""),
+                        item.path("lat").asString(""),
+                        item.path("lon").asString("")
+                ));
+            }
+            if (cities.isEmpty()) {
+                weatherCacheStore.markCitySearchMissing(cacheKey);
+                return List.of();
+            }
+            List<WeatherCityDto> immutable = List.copyOf(cities);
+            weatherCacheStore.saveCitySearch(cacheKey, immutable);
+            return immutable;
+        } catch (BusinessException e) {
+            log.warn("天气城市搜索 GeoAPI 配置不可用: errorType={}", e.getClass().getSimpleName());
+            return List.of();
+        } catch (Exception e) {
+            log.warn("天气城市搜索 GeoAPI 调用异常，跳过负缓存: errorType={}", e.getClass().getSimpleName());
+            return List.of();
         }
     }
 

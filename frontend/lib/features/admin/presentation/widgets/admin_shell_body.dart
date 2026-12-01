@@ -35,7 +35,9 @@ class _AdminShellBody extends StatelessWidget {
       baseHorizontal,
       32,
       baseHorizontal + extraRightPadding,
-      isWide ? DesktopMetrics.playerBarClearance : bottomClearance,
+      isWide
+          ? DesktopMetrics.playerBarClearance
+          : bottomClearance + MediaQuery.paddingOf(context).bottom,
     );
     final reduced = MotionToken.prefersReduced(context);
     final sectionKey = ValueKey<AdminSection>(section);

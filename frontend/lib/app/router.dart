@@ -24,6 +24,7 @@ import 'package:omninest/app/desktop/desktop_photo_transition.dart';
 import 'package:omninest/app/desktop/pages/desktop_photo_viewer_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_photos_page.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/mobile_shell/mobile_app_shell.dart';
 import 'package:omninest/app/phone_form_factor.dart';
@@ -89,6 +90,7 @@ import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 export 'package:omninest/app/route/auth_gate.dart';
 
 part 'router_desktop_transitions.dart';
+part 'router_mobile_transitions.dart';
 
 /// 根 Navigator 键：复用 `desktopCloseNavigatorKey`，确保窗口关闭确认弹窗与
 /// 沉浸式全窗路由均挂载在桌面工作区壳层之上的同一根导航器中。
@@ -180,7 +182,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               owner: 'route:file-share',
               policy: AppBackdropPolicy.work,
               routePath: '/s',
-              child: FileSharePreviewPage(token: token),
+              child: MobileHostedRoute(
+                child: FileSharePreviewPage(token: token),
+              ),
             ),
           );
         },
@@ -418,13 +422,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           _desktopDetailRoute(
             '/photos/albums/:albumId',
-            (state) =>
-                PhotoAlbumDetailPage(albumId: state.pathParameters['albumId']!),
+            (state) => MobileHostedRoute(
+              child: PhotoAlbumDetailPage(
+                albumId: state.pathParameters['albumId']!,
+              ),
+            ),
           ),
           _desktopDetailRoute(
             '/photos/albums/:albumId/add',
-            (state) => PhotoAlbumPhotoPickerPage(
-              albumId: state.pathParameters['albumId']!,
+            (state) => MobileHostedRoute(
+              child: PhotoAlbumPhotoPickerPage(
+                albumId: state.pathParameters['albumId']!,
+              ),
             ),
           ),
           _desktopDetailRoute(
@@ -433,9 +442,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           _desktopDetailRoute(
             '/photos/period/:year/:month',
-            (state) => PhotoPeriodPage(
-              year: int.tryParse(state.pathParameters['year'] ?? '') ?? 0,
-              month: int.tryParse(state.pathParameters['month'] ?? '') ?? 0,
+            (state) => MobileHostedRoute(
+              child: PhotoPeriodPage(
+                year: int.tryParse(state.pathParameters['year'] ?? '') ?? 0,
+                month: int.tryParse(state.pathParameters['month'] ?? '') ?? 0,
+              ),
             ),
           ),
           // 书本详情桌面端统一走 `_desktopRoutePage()`，移动端保留既有详情页。
@@ -443,18 +454,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _desktopDetailRoute('/reader/items/:itemId/import-status', (state) {
             final args = state.extra as ComicImportConfirmArgs?;
             final itemId = state.pathParameters['itemId']!;
-            return ComicImportConfirmPage(
-              itemId: itemId,
-              manifest:
-                  args?.manifest ??
-                  ComicManifest(
-                    itemId: itemId,
-                    sources: const [],
-                    catalog: const [],
-                    pages: const [],
-                    importStatus: 'PARSING',
-                  ),
-              fileName: args?.fileName ?? '',
+            return MobileHostedRoute(
+              child: ComicImportConfirmPage(
+                itemId: itemId,
+                manifest:
+                    args?.manifest ??
+                    ComicManifest(
+                      itemId: itemId,
+                      sources: const [],
+                      catalog: const [],
+                      pages: const [],
+                      importStatus: 'PARSING',
+                    ),
+                fileName: args?.fileName ?? '',
+              ),
             );
           }),
           // Admin 作为 Portal 之上的独立路由节点（push 进入、pop 返回）。
@@ -504,17 +517,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         '/music/now-playing',
         (state) => DesktopFormSwitch(
           desktop: const DesktopNowPlayingPage(),
-          mobile: Builder(
-            builder:
-                (context) => MusicImmersiveOverlay(
-                  onClose: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go('/music');
-                    }
-                  },
-                ),
+          mobile: MobileHostedRoute(
+            child: Builder(
+              builder:
+                  (context) => MusicImmersiveOverlay(
+                    onClose: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/music');
+                      }
+                    },
+                  ),
+            ),
           ),
         ),
         parentNavigatorKey: rootNavigatorKey,
@@ -573,7 +588,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       _desktopViewerRoute(
         '/photos/:photoId/edit',
-        (state) => PhotoEditorPage(photoId: state.pathParameters['photoId']!),
+        (state) => MobileHostedRoute(
+          child: PhotoEditorPage(photoId: state.pathParameters['photoId']!),
+        ),
         duration: DesktopMotion.immersiveViewerEnter,
         parentNavigatorKey: rootNavigatorKey,
       ),
@@ -667,24 +684,9 @@ Widget _buildSemanticsSafeBranchContainer(
       children: children,
     );
   }
-  return Semantics(
-    explicitChildNodes: true,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        for (var index = 0; index < children.length; index++)
-          Offstage(
-            offstage: index != currentIndex,
-            child: TickerMode(
-              enabled: index == currentIndex,
-              child: ExcludeSemantics(
-                excluding: index != currentIndex,
-                child: children[index],
-              ),
-            ),
-          ),
-      ],
-    ),
+  return _MobileBranchTransitionContainer(
+    currentIndex: currentIndex,
+    children: children,
   );
 }
 
@@ -692,57 +694,6 @@ bool _isDesktopRouteContext(BuildContext context) {
   return !shouldUseResponsiveMobileShell(
     mobilePlatform: isMobilePlatform,
     width: MediaQuery.sizeOf(context).width,
-  );
-}
-
-/// 桌面端二级详情页与管理后台页面构造。
-///
-/// 工作区（`DesktopShellMode.chrome`）内的常规与二级路由统一交由外层单一
-/// `_RouteEnter` 承载 GPU 合成层过渡，此处直接返回 `NoTransitionPage` 消除
-/// 双重入场动画打架；移动端保持平台默认 `MaterialPage`。
-Page<void> _desktopRoutePage(
-  BuildContext context,
-  GoRouterState state,
-  Widget child, {
-  LocalKey? pageKey,
-}) {
-  final key = pageKey ?? state.pageKey;
-  if (!_isDesktopRouteContext(context)) {
-    return buildAppRoutePage(key: key, child: child);
-  }
-  if (desktopShellModeForPath(state.uri.path) == DesktopShellMode.chrome) {
-    return _desktopWorkspaceTransitionPage(context, key, child);
-  }
-  return CustomTransitionPage<void>(
-    key: key,
-    transitionDuration: const Duration(milliseconds: 300),
-    reverseTransitionDuration: DesktopMotion.routeExit,
-    child: child,
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
-        return child;
-      }
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: DesktopMotion.ease,
-        reverseCurve: DesktopMotion.exitCurve,
-      );
-      return FadeTransition(
-        opacity: curved,
-        alwaysIncludeSemantics: true,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.015),
-            end: Offset.zero,
-          ).animate(curved),
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.992, end: 1.0).animate(curved),
-            alignment: Alignment.topCenter,
-            child: child,
-          ),
-        ),
-      );
-    },
   );
 }
 
@@ -769,10 +720,11 @@ GoRoute _readerRoute(
   return GoRoute(
     path: path,
     pageBuilder: (context, state) {
-      return NoTransitionPage<void>(
-        key: state.pageKey,
-        child: routeSurface(path, builder(state)),
-      );
+      final surface = routeSurface(path, builder(state));
+      if (path != '/reader' && !_isDesktopRouteContext(context)) {
+        return _mobileSecondaryTransitionPage(context, state.pageKey, surface);
+      }
+      return NoTransitionPage<void>(key: state.pageKey, child: surface);
     },
   );
 }
@@ -829,10 +781,13 @@ Page<void> _materialTransition(
   bool desktopNoTransition = false,
 }) {
   final key = pageKey ?? state.pageKey;
-  if (desktopNoTransition && _isDesktopRouteContext(context)) {
-    return _desktopWorkspaceTransitionPage(context, key, child);
+  if (_isDesktopRouteContext(context)) {
+    if (desktopNoTransition) {
+      return _desktopWorkspaceTransitionPage(context, key, child);
+    }
+    return buildAppRoutePage(key: key, child: child);
   }
-  return buildAppRoutePage(key: key, child: child);
+  return _mobileSecondaryTransitionPage(context, key, child);
 }
 
 /// 构建由 Navigator 管理生命周期和平台过渡的应用页面。

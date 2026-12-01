@@ -106,7 +106,7 @@ class _NotificationMobileViewState
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 650),
+                constraints: const BoxConstraints(maxWidth: 720),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -116,8 +116,18 @@ class _NotificationMobileViewState
                           unreadCount > 0
                               ? l10n.notificationUnreadCount(unreadCount)
                               : l10n.notificationSubtitleAllRead,
-                      onBack: () => context.pop(),
+                      onBack:
+                          () =>
+                              context.canPop()
+                                  ? context.pop()
+                                  : context.go('/portal'),
                       actions: [
+                        if (canManage && state.items.isNotEmpty)
+                          MobileGlassIconButton(
+                            tooltip: l10n.notificationClearAll,
+                            icon: Icons.delete_outline_rounded,
+                            onPressed: () => unawaited(_clearAll()),
+                          ),
                         MobileGlassIconButton(
                           tooltip: l10n.profileNotificationSettings,
                           icon: Icons.settings_outlined,
@@ -212,51 +222,55 @@ class _NotificationMobileViewState
       );
     }
     final entries = _NotificationListEntry.build(context, state.items);
-    return ListView.builder(
-      controller: _scrollController,
-      padding: EdgeInsets.fromLTRB(
-        20,
-        6,
-        20,
-        24 + MediaQuery.paddingOf(context).bottom,
+    return RefreshIndicator(
+      onRefresh: _refreshOnEntry,
+      child: ListView.builder(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          6,
+          20,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
+        itemCount: entries.length + (state.isLoading ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index >= entries.length) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Center(
+                child: SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                ),
+              ),
+            );
+          }
+          final entry = entries[index];
+          final notification = entry.notification;
+          if (notification == null) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(0, 16, 0, 2),
+              child: Text(
+                entry.groupLabel!,
+                style: TextStyle(
+                  fontSize: 11, // ignore: font_size_whitelist
+                  height: 1.45,
+                  letterSpacing: 1.5,
+                  fontWeight: FontWeight.w700,
+                  color: env.groupLabelInk,
+                ),
+              ),
+            );
+          }
+          return _NotificationMobileRow(
+            notification: notification,
+            canManage: canManage,
+            onTap: () => _markRead(notification),
+            onDelete: () => _deleteNotification(notification),
+          );
+        },
       ),
-      itemCount: entries.length + (state.isLoading ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index >= entries.length) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 18),
-            child: Center(
-              child: SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-              ),
-            ),
-          );
-        }
-        final entry = entries[index];
-        final notification = entry.notification;
-        if (notification == null) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 2),
-            child: Text(
-              entry.groupLabel!,
-              style: TextStyle(
-                fontSize: 9, // ignore: font_size_whitelist
-                height: 1.45,
-                letterSpacing: 1.5,
-                fontWeight: FontWeight.w700,
-                color: env.groupLabelInk,
-              ),
-            ),
-          );
-        }
-        return _NotificationMobileRow(
-          notification: notification,
-          canManage: canManage,
-          onTap: () => _markRead(notification),
-          onDelete: () => _deleteNotification(notification),
-        );
-      },
     );
   }
 
@@ -289,6 +303,31 @@ class _NotificationMobileViewState
         showOmniFeedback(
           context,
           failureToast(l10n, l10n.notificationMarkAllReadFailed, error),
+          severity: OmniFeedbackSeverity.error,
+        );
+      }
+    }
+  }
+
+  Future<void> _clearAll() async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.notificationClearConfirmTitle,
+      message: l10n.notificationClearConfirmMessage,
+      confirmLabel: l10n.notificationClearAll,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+    try {
+      await ref.read(notificationControllerProvider.notifier).clearAll();
+    } catch (error) {
+      if (mounted) {
+        showOmniFeedback(
+          context,
+          failureToast(l10n, l10n.notificationClearFailed, error),
           severity: OmniFeedbackSeverity.error,
         );
       }
@@ -338,7 +377,7 @@ class _NotificationSummaryRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 9, // ignore: font_size_whitelist
+                fontSize: 11, // ignore: font_size_whitelist
                 height: 1.45,
                 letterSpacing: 1.4,
                 fontWeight: FontWeight.w700,
@@ -366,7 +405,7 @@ class _NotificationSummaryRow extends StatelessWidget {
                     Text(
                       l10n.notificationMarkAllRead,
                       style: TextStyle(
-                        fontSize: 9, // ignore: font_size_whitelist
+                        fontSize: 11, // ignore: font_size_whitelist
                         color: env.ink,
                       ),
                     ),
@@ -487,7 +526,7 @@ class _NotificationMobileRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 9, // ignore: font_size_whitelist
+                      fontSize: 11, // ignore: font_size_whitelist
                       height: 1.45,
                       color: env.inkMuted,
                     ),
@@ -512,7 +551,7 @@ class _NotificationMobileRow extends StatelessWidget {
               Text(
                 formatNotificationTime(context, notification.createdAt),
                 style: TextStyle(
-                  fontSize: 8, // ignore: font_size_whitelist
+                  fontSize: 11, // ignore: font_size_whitelist
                   color: env.ink40,
                 ),
               ),
@@ -636,7 +675,7 @@ class _NotificationActionLink extends StatelessWidget {
               Text(
                 action.label,
                 style: TextStyle(
-                  fontSize: 9, // ignore: font_size_whitelist
+                  fontSize: 11, // ignore: font_size_whitelist
                   fontWeight: FontWeight.w600,
                   color: env.accentInk,
                 ),

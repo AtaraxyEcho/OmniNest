@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/core/widgets/workstation_pagination_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/feature/admin_colors.dart';
 import 'package:omninest/core/theme/workstation_skin.dart';
 import 'package:omninest/core/widgets/workstation_controls.dart';
@@ -20,9 +22,17 @@ Widget _wrap(Widget child, {Brightness brightness = Brightness.dark}) {
   );
 }
 
+void _setDesktopViewport(WidgetTester tester) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(1280, 900);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
   group('AdminWorkstationScope', () {
     testWidgets('暗色下注入 Zinc 调色板与工位 ColorScheme', (tester) async {
+      _setDesktopViewport(tester);
       late BuildContext captured;
       await tester.pumpWidget(
         _wrap(
@@ -46,6 +56,7 @@ void main() {
     });
 
     testWidgets('亮色下注入亮色 Zinc 调色板', (tester) async {
+      _setDesktopViewport(tester);
       late BuildContext captured;
       await tester.pumpWidget(
         _wrap(
@@ -65,6 +76,7 @@ void main() {
     });
 
     testWidgets('弹窗与按钮主题分级圆角、零阴影', (tester) async {
+      _setDesktopViewport(tester);
       late BuildContext captured;
       await tester.pumpWidget(
         _wrap(
@@ -91,10 +103,32 @@ void main() {
         BorderRadius.circular(AppControlTokens.controlRadius),
       );
     });
+
+    testWidgets('小于 1024 宽度时移动/平板分支走 MobileEnvironmentScope', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      late BuildContext captured;
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) {
+              captured = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      expect(find.byType(MobileEnvironmentScope), findsOneWidget);
+      expect(Theme.of(captured).extension<MobileEnvPalette>(), isNotNull);
+      expect(AdminColors.of(captured).surface, captured.env.stageSolid);
+    });
   });
 
   group('工位基础件直角度量', () {
     testWidgets('状态胶囊/迷你统计为圆角描边', (tester) async {
+      _setDesktopViewport(tester);
       await tester.pumpWidget(
         _wrap(
           const Center(
@@ -132,6 +166,7 @@ void main() {
     });
 
     testWidgets('指标卡进度槽为 1px 细线直角条', (tester) async {
+      _setDesktopViewport(tester);
       await tester.pumpWidget(
         _wrap(
           Center(
@@ -161,6 +196,7 @@ void main() {
     });
 
     testWidgets('分页页码 chip 直角并保持 44px 触达', (tester) async {
+      _setDesktopViewport(tester);
       await tester.pumpWidget(
         _wrap(
           Center(
@@ -211,6 +247,7 @@ void main() {
     testWidgets('未聚焦边框为 outlineVariant hairline，聚焦后 1px 升为 onSurface', (
       tester,
     ) async {
+      _setDesktopViewport(tester);
       final (decoration, captured) = await pumpField(tester);
       final scheme = Theme.of(captured).colorScheme;
 
@@ -257,6 +294,7 @@ void main() {
     }
 
     testWidgets('工位 Scope 内：字段圆角 hairline，注册工位标记扩展', (tester) async {
+      _setDesktopViewport(tester);
       late BuildContext captured;
       await tester.pumpWidget(
         _wrap(

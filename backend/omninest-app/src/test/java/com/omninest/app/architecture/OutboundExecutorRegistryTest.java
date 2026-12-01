@@ -112,7 +112,7 @@ class OutboundExecutorRegistryTest {
                     "ffmpeg 截帧；优先读本地 staging 文件"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/weather/service/WeatherService.java",
                     "RestTemplate 端点来自 config-center 的 weather.qweather.url（管理员维护，默认公共 API）；"
-                            + "仅拼接固定路径与编码后的位置参数"),
+                            + "仅拼接固定天气/GeoAPI 路径与编码后的位置或城市查询参数"),
             Map.entry("omninest-infrastructure/src/main/java/com/omninest/common/security/ClamAvScanner.java",
                     "TCP Socket 连接 clamd；主机与端口来自 config-center 的 clamav.* （内网自建服务属认可形态）"),
             Map.entry("omninest-worker/src/main/java/com/omninest/worker/runtime/WorkerRuntimeReporter.java",

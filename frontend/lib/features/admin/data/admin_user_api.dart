@@ -171,16 +171,22 @@ class AdminUserApi {
       throw const AppException(code: 'INVALID_RESPONSE', message: '用户列表格式不正确');
     }
     final users =
-        items
-            .whereType<Map<String, dynamic>>()
-            .map(AdminUser.fromJson)
-            .toList();
+        items.whereType<Map<String, dynamic>>().map(_parseUser).toList();
     final total = (data['totalElements'] as num?)?.toInt() ?? users.length;
     return (items: users, total: total);
   }
 
   AdminUser parseUserResponse(Map<String, dynamic>? body) {
-    return AdminUser.fromJson(parseData(body));
+    return _parseUser(parseData(body));
+  }
+
+  AdminUser _parseUser(Map<String, dynamic> json) {
+    final rawAvatar = json['avatarUrl']?.toString();
+    final resolvedAvatar = apiClient.resolveNullableUrl(rawAvatar);
+    if (resolvedAvatar == rawAvatar) {
+      return AdminUser.fromJson(json);
+    }
+    return AdminUser.fromJson({...json, 'avatarUrl': resolvedAvatar});
   }
 
   Map<String, dynamic> parseData(Map<String, dynamic>? body) {

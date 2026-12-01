@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 
 /// 环境极性与强调色的唯一判定：外观设置（浅色/深色 + accent）就是数据源。
 ///
@@ -47,7 +48,12 @@ class MobileEnvironmentScope extends StatelessWidget {
       photographic: photographic,
       accent: resolvedAccent,
     );
-    return Theme(data: base.withEnvPalette(palette), child: child);
+    return AnimatedTheme(
+      data: base.withEnvPalette(palette),
+      duration: MotionToken.reduced(context, MotionToken.fast),
+      curve: MotionToken.curve,
+      child: child,
+    );
   }
 
   @override

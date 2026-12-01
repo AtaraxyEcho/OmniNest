@@ -32,6 +32,7 @@ import com.omninest.modules.reader.service.ReaderBookshelfService;
 import com.omninest.modules.reader.service.ReaderBookmarkService;
 import com.omninest.modules.reader.service.ReaderDashboardService;
 import com.omninest.modules.reader.service.ReaderComicManifestService;
+import com.omninest.modules.reader.service.ReaderCoverThumbnailService;
 import com.omninest.modules.reader.service.ReaderImportService;
 import com.omninest.modules.reader.service.ReaderItemService;
 import com.omninest.modules.reader.service.ReaderNoteService;
@@ -87,6 +88,7 @@ public class ReaderLibraryController {
     private final CurrentUserContext currentUserContext;
     private final ReaderDashboardService readerDashboardService;
     private final ReaderItemService readerItemService;
+    private final ReaderCoverThumbnailService readerCoverThumbnailService;
     private final ReaderProgressService readerProgressService;
     private final ReaderBookmarkService readerBookmarkService;
     private final ReaderAnnotationService readerAnnotationService;
@@ -458,20 +460,32 @@ public class ReaderLibraryController {
     /**
      * 下载封面图片。
      */
-    @Operation(summary = "下载封面图片", description = "下载指定阅读条目的封面图片")
+    @Operation(summary = "下载封面图片", description = "下载指定阅读条目的封面图片，支持 width=300|600 缩略图与 ETag 缓存")
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
     @GetMapping(value = "/api/v1/reader/items/{itemId}/cover")
-    ResponseEntity<StreamingResponseBody> downloadCover(@PathVariable UUID itemId) {
+    ResponseEntity<StreamingResponseBody> downloadCover(
+            @PathVariable UUID itemId,
+            @RequestParam(required = false) Integer width,
+            @RequestParam(required = false) String v,
+            @RequestHeader(value = "If-None-Match", required = false) String ifNoneMatch
+    ) {
         UUID ownerUserId = currentUserContext.requireCurrentUserId();
-        ReaderItemService.DownloadDescriptor descriptor = readerItemService.prepareCoverDownload(
-                ownerUserId,
-                itemId
-        );
-        MediaType contentType = MediaType.parseMediaType(descriptor.contentType());
-        StreamingResponseBody body = outputStream -> readerItemService.streamFile(descriptor, outputStream);
+        ReaderItemService.DownloadDescriptor source = readerItemService.prepareCoverDownload(ownerUserId, itemId);
+        ReaderCoverThumbnailService.CoverResponsePlan plan = readerCoverThumbnailService.prepareCover(source, width, v);
+        if (readerCoverThumbnailService.isNotModified(ifNoneMatch, plan.etag())) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                    .eTag(plan.etag())
+                    .header(HttpHeaders.CACHE_CONTROL, plan.cacheControl())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .build();
+        }
+        StreamingResponseBody body = outputStream -> readerCoverThumbnailService.streamCover(plan, outputStream);
         return ResponseEntity.ok()
-                .contentType(contentType)
-                .contentLength(descriptor.sizeBytes())
+                .contentType(MediaType.parseMediaType(plan.descriptor().contentType()))
+                .contentLength(plan.descriptor().sizeBytes())
+                .eTag(plan.etag())
+                .header(HttpHeaders.CACHE_CONTROL, plan.cacheControl())
+                .header("X-Content-Type-Options", "nosniff")
                 .body(body);
     }
 

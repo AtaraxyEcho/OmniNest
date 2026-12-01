@@ -458,7 +458,7 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
     );
     final palette = mobileEnvPaletteFor(baseTheme, accent: accent);
     final shellTheme = (palette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(baseTheme)
+            ? MobileAppTheme.resolve(baseTheme, envPalette: palette)
             : baseTheme)
         .withEnvPalette(palette);
     final mobileFiles = FilesColors.of(context).copyWith(

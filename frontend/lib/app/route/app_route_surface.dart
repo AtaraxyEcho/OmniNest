@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop_policy.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_scene_scope.dart';
@@ -62,8 +63,12 @@ class AppRouteSurface extends StatelessWidget {
       child: child,
     );
     if (useMobileTheme) {
+      final currentTheme = Theme.of(context);
       content = Theme(
-        data: MobileAppTheme.resolve(Theme.of(context)),
+        data: MobileAppTheme.resolve(
+          currentTheme,
+          envPalette: currentTheme.extension<MobileEnvPalette>(),
+        ),
         child: content,
       );
     }

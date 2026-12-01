@@ -15,7 +15,10 @@ import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/mobile_shell/workspace_tools_page.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/auth/auth_models.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+import 'package:omninest/features/profile/application/profile_controller.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/tasks/domain/task_record.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -28,6 +31,8 @@ void main() {
     WidgetTester tester, {
     double textScale = 1.0,
     Brightness brightness = Brightness.dark,
+    bool canManageMediaLibrary = true,
+    bool isAdmin = false,
   }) async {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -104,6 +109,20 @@ void main() {
       ProviderScope(
         overrides: [
           mobileShellLocalBackdropActiveProvider.overrideWithValue(false),
+          userCapabilitiesProvider.overrideWithValue(
+            UserCapabilities.fromUser(
+              UserProfile(
+                id: 'test-user',
+                username: 'tester',
+                role: isAdmin ? 'ADMIN' : 'USER',
+                permissions:
+                    canManageMediaLibrary
+                        ? const <String>{'media:library:manage'}
+                        : const <String>{},
+              ),
+            ),
+          ),
+          isAdminProvider.overrideWithValue(isAdmin),
           activeTaskSummaryProvider.overrideWith(
             (ref) async =>
                 const ActiveTaskSummary(activeCount: 0, failedCount: 0),
@@ -259,5 +278,16 @@ void main() {
       closeTo(ResponsiveBreakpoints.moduleMainWideMaxWidth, 0.5),
       reason: '宽平板视口不应将单列工具入口拉伸至 1280 全宽',
     );
+  });
+
+  testWidgets('普通用户无权限时隐藏本地资源（/music/scan）', (tester) async {
+    await pumpTools(tester, canManageMediaLibrary: false, isAdmin: false);
+
+    for (final title in const <String>['我的分享', '后台任务', '合集', '观看历史', '年·月']) {
+      await reveal(tester, title);
+      expect(find.text(title), findsOneWidget, reason: '缺少普通用户可见行 $title');
+    }
+    expect(find.text('本地资源'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

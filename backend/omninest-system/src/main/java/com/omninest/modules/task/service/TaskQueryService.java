@@ -9,8 +9,11 @@ import com.omninest.modules.task.dto.TaskDto;
 import com.omninest.modules.task.dto.TaskSummaryDto;
 import com.omninest.modules.task.repository.TaskRecordRepository;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -33,6 +36,16 @@ public class TaskQueryService {
     private static final int RETRY_LIMIT = 10;
     private static final Duration RETRY_LIMIT_WINDOW = Duration.ofMinutes(5);
     private static final String RETRY_LIMIT_KEY_PREFIX = "task:retry:";
+
+    /** 单用户主动取消的额度：窗口内允许的次数。 */
+    private static final int CANCEL_LIMIT = 10;
+    private static final Duration CANCEL_LIMIT_WINDOW = Duration.ofMinutes(5);
+    private static final String CANCEL_LIMIT_KEY_PREFIX = "task:cancel:";
+    private static final String USER_CANCEL_REASON = "cancelled by user";
+    private static final Set<String> CANCELLABLE_STATUSES = Set.of(
+            TaskStatus.QUEUED.getValue(),
+            TaskStatus.RETRY_WAIT.getValue()
+    );
 
     private final TaskRecordRepository taskRecordRepository;
     private final TaskRecordService taskRecordService;
@@ -237,6 +250,40 @@ public class TaskQueryService {
     }
 
     /**
+     * 本人取消待执行任务。
+     *
+     * <p>Redis 限流在数据库事务外执行，避免连接池被空占；事务内加行锁校验归属与状态，
+     * 仅放行 {@code QUEUED} / {@code RETRY_WAIT}，其余状态（含运行中与终态）一律拒绝。</p>
+     *
+     * @param ownerUserId 所属用户 ID
+     * @param taskId 任务 ID
+     * @return 取消后的任务视图
+     */
+    public TaskDto cancelOwned(UUID ownerUserId, UUID taskId) {
+        requireCancelBudget(ownerUserId);
+        Supplier<TaskDto> action = () -> {
+            TaskRecord task = taskRecordRepository.findByIdForUpdate(taskId)
+                    .filter(record -> ownerUserId.equals(record.getOwnerUserId()))
+                    .orElseThrow(() -> new BusinessException(ErrorCode.TASK_NOT_FOUND, "任务不存在"));
+            if (!CANCELLABLE_STATUSES.contains(task.getStatus())) {
+                throw new BusinessException(ErrorCode.TASK_STATUS_ILLEGAL, "仅可取消排队或等待重试状态的本人任务");
+            }
+            task.setStatus(TaskStatus.CANCELLED.getValue());
+            task.setErrorMessage(USER_CANCEL_REASON);
+            task.setNextRetryAt(null);
+            task.setCompletedAt(Instant.now());
+            taskRecordRepository.save(task);
+            taskRecordService.publishSyncEvent(taskId);
+            log.info("本人取消待执行任务: taskId={}, taskType={}", taskId, task.getTaskType());
+            return TaskDto.from(task);
+        };
+        if (transactionManager == null) {
+            return action.get();
+        }
+        return new TransactionTemplate(transactionManager).execute(status -> action.get());
+    }
+
+    /**
      * 限制单个用户的主动重试频率。
      *
      * <p>重试会把 {@code retryCount} 归零并重新投递，等于绕开"默认最多 3 次重试"的重试阶梯；
@@ -247,6 +294,18 @@ public class TaskQueryService {
         if (!rateLimitService.tryAcquire(
                 RETRY_LIMIT_KEY_PREFIX + ownerUserId, RETRY_LIMIT, RETRY_LIMIT_WINDOW)) {
             throw new BusinessException(ErrorCode.RATE_LIMITED, "任务重试过于频繁，请稍后再试");
+        }
+    }
+
+    /**
+     * 限制单个用户的主动取消频率。
+     *
+     * @param ownerUserId 所属用户 ID
+     */
+    private void requireCancelBudget(UUID ownerUserId) {
+        if (!rateLimitService.tryAcquire(
+                CANCEL_LIMIT_KEY_PREFIX + ownerUserId, CANCEL_LIMIT, CANCEL_LIMIT_WINDOW)) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "任务取消过于频繁，请稍后再试");
         }
     }
 }

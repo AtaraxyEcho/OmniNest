@@ -21,7 +21,6 @@ import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_status_kit.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
-import 'package:omninest/core/widgets/module_switch_transition.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/music/music_shell_ui.dart';
@@ -41,26 +40,6 @@ class MobileAppShell extends ConsumerStatefulWidget {
 }
 
 class _MobileAppShellState extends ConsumerState<MobileAppShell> {
-  late int _previousBranch;
-  bool _transitionForward = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _previousBranch = widget.navigationShell.currentIndex;
-  }
-
-  @override
-  void didUpdateWidget(covariant MobileAppShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final branch = widget.navigationShell.currentIndex;
-    if (branch == _previousBranch) {
-      return;
-    }
-    _transitionForward = branch > _previousBranch;
-    _previousBranch = branch;
-  }
-
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
@@ -89,11 +68,13 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
     );
     final envPalette = mobileEnvPaletteFor(baseTheme, accent: accent);
     final shellTheme = (envPalette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(baseTheme)
+            ? MobileAppTheme.resolve(baseTheme, envPalette: envPalette)
             : baseTheme)
         .withEnvPalette(envPalette);
-    final content = Theme(
+    final content = AnimatedTheme(
       data: shellTheme,
+      duration: MotionToken.reduced(context, MotionToken.fast),
+      curve: MotionToken.curve,
       child: MobileShellScope(
         hosted: true,
         child: Scaffold(
@@ -129,7 +110,8 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
           _MobileTopBar(branch: widget.navigationShell.currentIndex),
         if (offline)
           _MobileSystemBanner(branch: widget.navigationShell.currentIndex),
-        Expanded(child: _moduleContent()),
+        // 分支过渡由 `_MobileBranchTransitionContainer` 统一承载，这里不再叠外层过渡。
+        Expanded(child: widget.navigationShell),
         if (!selectionActive && !subpageActive) ...[
           MusicMobileMiniPlayerSlot(onOpenPlayer: _openNowPlaying),
           _MobileBottomNavigation(
@@ -145,14 +127,6 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
   int get _destinationIndex {
     return MobileNavigationConfig.destinationIndexForBranch(
       widget.navigationShell.currentIndex,
-    );
-  }
-
-  Widget _moduleContent() {
-    return ModuleSwitchTransition(
-      transitionKey: widget.navigationShell.currentIndex,
-      forward: _transitionForward,
-      child: widget.navigationShell,
     );
   }
 
@@ -328,12 +302,9 @@ class _MobileBottomNavigation extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        // 原型 600-979 档：.bottom-nav 收为 min(460px, 100%-24px) 居中（外层
-        // 12 留边已实现 100%-24px，这里再限宽 460）；其余档保持壳层 720 限宽。
+        // >= 600 平板/横屏统一收拢到 520 居中，消除 600–979 缩 460 后 >= 980 突跳回 720。
         final tabGroupMaxWidth =
-            width >= 600 && width < 980
-                ? 460.0
-                : MobileLayoutTokens.chromeMaxWidth;
+            width >= 600 ? 520.0 : MobileLayoutTokens.chromeMaxWidth;
         return Padding(
           padding: EdgeInsets.fromLTRB(12, 0, 12, bottomPadding),
           child: Center(
@@ -346,9 +317,69 @@ class _MobileBottomNavigation extends ConsumerWidget {
                   // 直接子级，因此带宽在这里量一次再传进去。
                   final bandWidth =
                       constraints.maxWidth - _navHorizontalPadding * 2;
+                  final navGlass = context.env.navGlass;
+                  final navSurface = DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: navGlass,
+                      border: Border.all(color: context.env.line12),
+                    ),
+                    child: SizedBox(
+                      height: _navBarHeight,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: _navHorizontalPadding,
+                          vertical: _navVerticalPadding,
+                        ),
+                        child: Stack(
+                          children: [
+                            // 选中胶囊是单层滑块：横向按等宽槽位居中，竖向
+                            // 复刻目的地列的整组居中（图标带 + 间隙 + 单行
+                            // 标签），因此滑块与图标带同心且槽位几何不变。
+                            AnimatedPositioned(
+                              key: const ValueKey(
+                                'omninest.mobile.bottom-nav-pill',
+                              ),
+                              duration: MotionToken.reduced(
+                                context,
+                                MobileLayoutTokens.stateDuration,
+                              ),
+                              curve: MobileLayoutTokens.motionCurve,
+                              left: _navPillLeft(
+                                bandWidth: bandWidth,
+                                selectedIndex: selectedIndex,
+                                slotCount: destinations.length,
+                              ),
+                              top: _navPillTop(context),
+                              width: _navPillWidth,
+                              height: _navPillHeight,
+                              child: const IgnorePointer(
+                                child: _MobileBottomPill(),
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                for (
+                                  var index = 0;
+                                  index < destinations.length;
+                                  index++
+                                )
+                                  Expanded(
+                                    child: _MobileBottomDestination(
+                                      destination: destinations[index],
+                                      selected: selectedIndex == index,
+                                      onTap: () => onSelected(index),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
                   return DecoratedBox(
-                    // 投影留在裁切之外，模糊与描边在裁切之内；样例 `.bottom-nav`
-                    // 两态都带 backdrop-filter，浅态只是把底色换成半透明白。
+                    // 投影留在裁切之外，模糊与描边在裁切之内；浅态实底
+                    // （navGlass.a >= 0.99）关闭冗余 BackdropFilter 省去离屏采样。
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(23),
                       boxShadow: [
@@ -361,68 +392,10 @@ class _MobileBottomNavigation extends ConsumerWidget {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(23),
-                      child: MobileEnvBlur(
-                        sigma: 28,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: context.env.navGlass,
-                            border: Border.all(color: context.env.line12),
-                          ),
-                          child: SizedBox(
-                            height: _navBarHeight,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: _navHorizontalPadding,
-                                vertical: _navVerticalPadding,
-                              ),
-                              child: Stack(
-                                children: [
-                                  // 选中胶囊是单层滑块：横向按等宽槽位居中，竖向
-                                  // 复刻目的地列的整组居中（图标带 + 间隙 + 单行
-                                  // 标签），因此滑块与图标带同心且槽位几何不变。
-                                  AnimatedPositioned(
-                                    key: const ValueKey(
-                                      'omninest.mobile.bottom-nav-pill',
-                                    ),
-                                    duration: MotionToken.reduced(
-                                      context,
-                                      MobileLayoutTokens.stateDuration,
-                                    ),
-                                    curve: MobileLayoutTokens.motionCurve,
-                                    left: _navPillLeft(
-                                      bandWidth: bandWidth,
-                                      selectedIndex: selectedIndex,
-                                      slotCount: destinations.length,
-                                    ),
-                                    top: _navPillTop(context),
-                                    width: _navPillWidth,
-                                    height: _navPillHeight,
-                                    child: const IgnorePointer(
-                                      child: _MobileBottomPill(),
-                                    ),
-                                  ),
-                                  Row(
-                                    children: [
-                                      for (
-                                        var index = 0;
-                                        index < destinations.length;
-                                        index++
-                                      )
-                                        Expanded(
-                                          child: _MobileBottomDestination(
-                                            destination: destinations[index],
-                                            selected: selectedIndex == index,
-                                            onTap: () => onSelected(index),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      child:
+                          navGlass.a >= 0.99
+                              ? navSurface
+                              : MobileEnvBlur(sigma: 28, child: navSurface),
                     ),
                   );
                 },

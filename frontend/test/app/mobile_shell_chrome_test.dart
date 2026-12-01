@@ -541,21 +541,21 @@ void main() {
     expect(find.byKey(const Key('branch-library')), findsNothing);
   });
 
-  testWidgets('平板宽度：tab 组限宽 720 居中，各空间保持搜索图标', (tester) async {
+  testWidgets('平板宽度：tab 组限宽 520 居中，顶栏保持 720，各空间保持搜索图标', (tester) async {
     await pumpShell(
       tester,
       initialLocation: '/portal',
       surface: const Size(1280, 800),
     );
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
-    expect(tester.getSize(nav).width, 720);
+    expect(tester.getSize(nav).width, 520.0);
     expect(tester.getSize(nav).height, 70);
     final navRect = tester.getRect(nav);
-    expect(navRect.left, closeTo((1280 - 720) / 2, 0.5));
-    // 宽档不切左侧 rail，顶栏必须与 tab 组同宽同边，否则顶行坐到内容列之外。
+    expect(navRect.left, closeTo((1280 - 520.0) / 2, 0.5));
+    // 宽档不切左侧 rail，顶栏保持 720 居中，底栏收拢为 520 居中胶囊。
     final topBar = find.byKey(const ValueKey('omninest.mobile.top-bar'));
     expect(tester.getSize(topBar).width, 720);
-    expect(tester.getRect(topBar).left, closeTo(navRect.left, 0.5));
+    expect(tester.getRect(topBar).left, closeTo((1280 - 720) / 2, 0.5));
     // 平板不切换左侧 rail。
     expect(find.byType(NavigationRail), findsNothing);
     await tapNav(tester, '媒体库');
@@ -563,8 +563,8 @@ void main() {
     expect(find.byType(OmniIcon), findsAtLeastNWidgets(1));
   });
 
-  testWidgets('600-979 档：tab 组收成 460 胶囊，顶栏保持 720 限宽', (tester) async {
-    // 原型 600-979 档 `.bottom-nav` 为 min(460, 100%-24) 居中，三档边界同式。
+  testWidgets('600-979 档：tab 组收成 520 胶囊，顶栏保持 720 限宽', (tester) async {
+    // >= 600 档 `.bottom-nav` 统一收拢为 520.0 居中，三档边界同式。
     for (final width in <double>[600, 720, 979]) {
       await pumpShell(
         tester,
@@ -574,12 +574,12 @@ void main() {
       final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
       expect(
         tester.getSize(nav),
-        const Size(460, 70),
-        reason: '$width 视口下 tab 组收成 460',
+        const Size(520.0, 70),
+        reason: '$width 视口下 tab 组收成 520.0',
       );
       expect(
         tester.getRect(nav).left,
-        closeTo((width - 460) / 2, 0.5),
+        closeTo((width - 520.0) / 2, 0.5),
         reason: '$width 视口下 tab 组居中',
       );
       expect(
@@ -592,19 +592,19 @@ void main() {
     }
   });
 
-  testWidgets('980 起 tab 组回到壳层 720 上限并与顶栏同边', (tester) async {
+  testWidgets('980 起 tab 组保持 520 居中，顶栏保持 720 上限', (tester) async {
     await pumpShell(
       tester,
       initialLocation: '/portal',
       surface: const Size(980, 900),
     );
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
-    expect(tester.getSize(nav), const Size(720, 70));
+    expect(tester.getSize(nav), const Size(520.0, 70));
     final navRect = tester.getRect(nav);
-    expect(navRect.left, closeTo((980 - 720) / 2, 0.5));
+    expect(navRect.left, closeTo((980 - 520.0) / 2, 0.5));
     final topBar = find.byKey(const ValueKey('omninest.mobile.top-bar'));
     expect(tester.getSize(topBar).width, 720);
-    expect(tester.getRect(topBar).left, closeTo(navRect.left, 0.5));
+    expect(tester.getRect(topBar).left, closeTo((980 - 720) / 2, 0.5));
   });
 }
 

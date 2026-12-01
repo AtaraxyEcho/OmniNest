@@ -22,11 +22,12 @@ abstract final class MobileAppTheme {
   static const GlobalThemeColors _lightColors = AppThemePalette.light;
 
   /// 根据根主题返回移动端局部主题。
-  static ThemeData resolve(ThemeData source) {
+  static ThemeData resolve(ThemeData source, {MobileEnvPalette? envPalette}) {
     if (source.brightness == Brightness.dark) {
       return source;
     }
     final colors = _lightColors;
+    final palette = envPalette ?? MobileEnvPalette.light;
     final scheme = source.colorScheme.copyWith(
       surface: colors.surface,
       surfaceContainerLowest: colors.surfaceContainerLowest,
@@ -36,13 +37,13 @@ abstract final class MobileAppTheme {
       surfaceContainerHighest: colors.surfaceContainerHighest,
       onSurface: colors.onSurface,
       onSurfaceVariant: colors.onSurfaceVariant,
-      // 主行动色在移动端单开：样例浅态的 CTA 族是薄荷填充配深墨字
+      // 主行动色在移动端单开：样例浅态的 CTA 族随当前环境极性/强调色联动
       //（`.login-enter`、`.accent-square-btn`、`.segmented button.active`），
       // 软性动作是 5% 中性叠加配墨字，与桌面共享的那份深青 primary 不同族。
-      primary: MobileEnvPalette.light.actionFill,
-      onPrimary: MobileEnvPalette.light.actionFillInk,
-      primaryContainer: MobileEnvPalette.light.surfaceTint,
-      onPrimaryContainer: MobileEnvPalette.light.ink,
+      primary: palette.actionFill,
+      onPrimary: palette.actionFillInk,
+      primaryContainer: palette.surfaceTint,
+      onPrimaryContainer: palette.ink,
       secondary: colors.secondary,
       secondaryContainer: colors.secondaryContainer,
       tertiary: colors.tertiary,
@@ -57,8 +58,8 @@ abstract final class MobileAppTheme {
       colorScheme: scheme,
       // 无壁纸时的画布必须与环境层同色，否则"有壁纸/无壁纸"两态会露出
       // 一层接缝；样例的浅态画布是 #f4f6f3。
-      scaffoldBackgroundColor: MobileEnvPalette.light.stageSolid,
-      canvasColor: MobileEnvPalette.light.stageSolid,
+      scaffoldBackgroundColor: palette.stageSolid,
+      canvasColor: palette.stageSolid,
       cardColor: colors.surfaceContainerLow,
       dividerColor: colors.outlineVariant,
       textTheme: source.textTheme.apply(

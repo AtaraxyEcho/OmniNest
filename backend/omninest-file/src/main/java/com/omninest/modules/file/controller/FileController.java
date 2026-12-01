@@ -25,6 +25,7 @@ import com.omninest.modules.file.dto.CreateFileUploadSessionRequest;
 import com.omninest.modules.file.dto.CreateFolderRequest;
 import com.omninest.modules.file.dto.ExternalStorageAccountDto;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
+import com.omninest.modules.file.dto.DuplicateFileGroupDto;
 import com.omninest.modules.file.dto.FileDuplicateSummaryDto;
 import com.omninest.modules.file.dto.FileMediaInfoDto;
 import com.omninest.modules.file.dto.BatchItemResult;
@@ -53,6 +54,7 @@ import com.omninest.modules.file.service.FileFavoriteService;
 import com.omninest.modules.file.service.FileManagerService;
 import com.omninest.modules.file.service.FileMediaImportRequestService;
 import com.omninest.modules.file.service.FileDeletionService;
+import com.omninest.modules.file.service.FileDuplicateService;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.file.service.FileShareAccessService;
 import com.omninest.modules.file.service.FileStorageMetricsService;
@@ -100,6 +102,7 @@ public class FileController {
     private final FileUploadQueueService fileUploadQueueService;
     private final ExternalStorageAccountService externalStorageAccountService;
     private final FileStorageMetricsService fileStorageMetricsService;
+    private final FileDuplicateService fileDuplicateService;
     private final FileMediaImportRequestService fileMediaImportRequestService;
     private final CurrentUserContext currentUserContext;
     private final ClientIpResolver clientIpResolver;
@@ -564,6 +567,27 @@ public class FileController {
         UUID ownerUserId = currentUserContext.requireCurrentUserId();
         return ApiResponse.success(
                 fileStorageMetricsService.personalDuplicateSummary(ownerUserId));
+    }
+
+    @Operation(summary = "分页查询重复文件分组", description = "按可释放空间降序分页返回当前用户个人空间的重复文件分组与组内文件明细")
+    @GetMapping("/api/v1/files/duplicates/groups")
+    @PreAuthorize("hasAuthority('" + Permissions.FILE_READ + "')")
+    ApiResponse<PageResponse<DuplicateFileGroupDto>> duplicateFileGroups(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        UUID ownerUserId = currentUserContext.requireCurrentUserId();
+        return ApiResponse.success(fileDuplicateService.listDuplicateGroups(ownerUserId, page, size));
+    }
+
+    @Operation(summary = "安全批量移入回收站（重复文件）", description = "校验每组重复文件至少保留 1 份后，将选中副本批量移入回收站")
+    @PostMapping("/api/v1/files/duplicates/trash")
+    @PreAuthorize("hasAuthority('" + Permissions.FILE_WRITE + "')")
+    ApiResponse<List<BatchItemResult>> trashDuplicateFiles(
+            @Valid @RequestBody BatchFileOperationRequest body
+    ) {
+        UUID ownerUserId = currentUserContext.requireCurrentUserId();
+        return ApiResponse.success(fileDuplicateService.trashDuplicates(ownerUserId, body.fileIds()));
     }
 
     @Operation(summary = "获取上传策略", description = "获取文件上传的策略配置（大小限制、允许类型等）")

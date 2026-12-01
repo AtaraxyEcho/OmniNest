@@ -68,6 +68,9 @@ class TaskRecord {
 
   /// 本人可重试：仅 FAILED。DLQ 仅管理端可重试。
   bool get canRetry => status == 'FAILED' && retryCount < maxRetries;
+
+  /// 本人可取消：排队中或等待重试的任务。
+  bool get canCancel => status == 'QUEUED' || status == 'RETRY_WAIT';
   bool get isCancelled => status == 'CANCELLED';
 
   /// 管理员在死信队列里显式丢弃的任务：不会再有任何状态流转。
