@@ -35,6 +35,8 @@ import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_detail_filmstrip.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_detail_mobile_gestures.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_hosted_chrome.dart';
 
 part 'photo_detail_page_image.dart';
@@ -185,6 +187,15 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
 
   /// 分享侧栏开合；与幻灯片共用 PhotoSharePanel。
   bool _showSharePanel = false;
+
+  /// 当前页是否处于缩放放大态（scale > 1.01）；为 true 时锁定外层 PageView 滚动。
+  bool _isZoomed = false;
+
+  /// 沉浸模式：单击画面切换顶底栏与胶片条显隐。
+  bool _chromeVisible = true;
+
+  /// 当前照片的快捷 90° 预览旋转次数（切页自动复位）。
+  int _quarterTurns = 0;
   final Set<String> _locationBackfillAttempted = {};
 
   /// 已触发过详情预取的相邻页，避免往复翻页时重复请求。
@@ -378,11 +389,16 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
     if (!_pageController.hasClients) return;
     final target = index.clamp(0, _pages.length - 1);
     if (animate) {
-      _pageController.animateToPage(
-        target,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.fastOutSlowIn,
-      );
+      final duration = MotionToken.reduced(context, MotionToken.normal);
+      if (duration == Duration.zero) {
+        _pageController.jumpToPage(target);
+      } else {
+        _pageController.animateToPage(
+          target,
+          duration: duration,
+          curve: MotionToken.curve,
+        );
+      }
     } else {
       _pageController.jumpToPage(target);
     }
@@ -419,6 +435,21 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
   void _setMotionPinned(bool playing) {
     if (!mounted || _motionPinnedPlaying == playing) return;
     setState(() => _motionPinnedPlaying = playing);
+  }
+
+  void _toggleChrome() {
+    if (!mounted) return;
+    setState(() => _chromeVisible = !_chromeVisible);
+  }
+
+  void _setZoomed(bool zoomed) {
+    if (!mounted || _isZoomed == zoomed) return;
+    setState(() => _isZoomed = zoomed);
+  }
+
+  void _rotateCurrentPhoto() {
+    if (!mounted) return;
+    setState(() => _quarterTurns = (_quarterTurns + 1) % 4);
   }
 
   void _handleMotionPlayError() {
@@ -528,9 +559,11 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
     return Stack(
       children: [
         // 照片舞台：PageView 支持左右滑动切换（信息侧栏以覆盖层滑入，不挤压舞台）。
+        // 放大态（scale > 1.01）锁定外层滚动，避免缩放拖动与翻页手势冲突。
         Positioned.fill(
           child: PageView.builder(
             controller: _pageController,
+            physics: _isZoomed ? const NeverScrollableScrollPhysics() : null,
             itemCount: _pages.length,
             onPageChanged: (index) {
               setState(() {
@@ -539,6 +572,8 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
                 _lastPageAnchorId = _pages[index].id;
                 _motionHoldPlaying = false;
                 _motionPinnedPlaying = false;
+                _isZoomed = false;
+                _quarterTurns = 0;
               });
               _backfillLocationIfNeeded(_pages[index]);
               _precacheNeighbors(index);
@@ -569,6 +604,7 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
                     badgeBottom: badgeBottom,
                     imageRadius: stageImageRadius,
                     hosted: hosted,
+                    compact: compact,
                   );
                 },
               );
@@ -592,85 +628,63 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
           child: PhotoInfoPanel(photo: currentFresh, onShare: _openSharePanel),
         ),
         // 顶部横幅：托管态用样例玻璃横幅（地名 + N of M · 时间 + 幻灯片），
-        // 工位态保留原半透明浮层。
+        // 工位态保留原半透明浮层；沉浸模式下随单击平滑显隐。
         Positioned(
           top: 0,
           left: 0,
           right: 0,
-          child:
-              hosted
-                  ? PhotoViewerHostedHeader(
-                    title: viewerTitle,
-                    subtitle: viewerSubtitle,
-                    onBack: _closeViewer,
-                    onSlideshow: _launchSlideshow,
-                  )
-                  : PhotoViewerTopBar(
-                    photo: currentFresh,
-                    onClose: _closeViewer,
-                    onToggleFavorite:
-                        () => unawaited(_toggleViewerFavorite(currentFresh)),
-                    onDelete: _confirmDelete,
-                    onToggleInfo:
-                        () =>
-                            ref
-                                .read(photoInfoPanelVisibleProvider.notifier)
-                                .toggle(),
-                    onAddToAlbum: () => _showAddToAlbumDialog(context, ref),
-                    onEdit: () {
-                      context.push('/photos/${currentFresh.id}/edit');
-                    },
-                    onSlideshow: _launchSlideshow,
-                    onDownload: () => unawaited(_downloadPhoto()),
-                    onShare: _openSharePanel,
-                    showInfo: _showInfo,
-                    compact: compact,
-                    countText: '${_currentPage + 1} / ${_pages.length}',
-                  ),
+          child: IgnorePointer(
+            ignoring: !_chromeVisible,
+            child: AnimatedOpacity(
+              opacity: _chromeVisible ? 1 : 0,
+              duration: MotionToken.reduced(context, MotionToken.fast),
+              alwaysIncludeSemantics: true,
+              child:
+                  hosted
+                      ? PhotoViewerHostedHeader(
+                        title: viewerTitle,
+                        subtitle: viewerSubtitle,
+                        onBack: _closeViewer,
+                        onSlideshow: _launchSlideshow,
+                      )
+                      : PhotoViewerTopBar(
+                        photo: currentFresh,
+                        onClose: _closeViewer,
+                        onToggleFavorite:
+                            () =>
+                                unawaited(_toggleViewerFavorite(currentFresh)),
+                        onDelete: _confirmDelete,
+                        onToggleInfo:
+                            () =>
+                                ref
+                                    .read(
+                                      photoInfoPanelVisibleProvider.notifier,
+                                    )
+                                    .toggle(),
+                        onAddToAlbum: () => _showAddToAlbumDialog(context, ref),
+                        onEdit: () {
+                          context.push('/photos/${currentFresh.id}/edit');
+                        },
+                        onRotate: _rotateCurrentPhoto,
+                        onSlideshow: _launchSlideshow,
+                        onDownload: () => unawaited(_downloadPhoto()),
+                        onShare: _openSharePanel,
+                        showInfo: _showInfo,
+                        compact: compact,
+                        countText: '${_currentPage + 1} / ${_pages.length}',
+                      ),
+            ),
+          ),
         ),
-        // 底部七钮动作行（样例 photo-actions）：信息面板以底部 sheet
-        // 呈现时不渲染，避免两层叠底。
-        if (actionsVisible)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child:
-                hosted
-                    ? PhotoViewerHostedActions(
-                      photo: currentFresh,
-                      onToggleFavorite:
-                          () => unawaited(_toggleViewerFavorite(currentFresh)),
-                      onShare: _openSharePanel,
-                      onDownload: () => unawaited(_downloadPhoto()),
-                      onEdit:
-                          () => context.push('/photos/${currentFresh.id}/edit'),
-                      onAddToAlbum: () => _showAddToAlbumDialog(context, ref),
-                      onToggleInfo:
-                          () =>
-                              ref
-                                  .read(photoInfoPanelVisibleProvider.notifier)
-                                  .toggle(),
-                      onDelete: _confirmDelete,
-                      showInfo: _showInfo,
-                    )
-                    : PhotoViewerBottomActions(
-                      photo: currentFresh,
-                      onToggleFavorite:
-                          () => unawaited(_toggleViewerFavorite(currentFresh)),
-                      onShare: _openSharePanel,
-                      onDownload: () => unawaited(_downloadPhoto()),
-                      onEdit:
-                          () => context.push('/photos/${currentFresh.id}/edit'),
-                      onAddToAlbum: () => _showAddToAlbumDialog(context, ref),
-                      onToggleInfo:
-                          () =>
-                              ref
-                                  .read(photoInfoPanelVisibleProvider.notifier)
-                                  .toggle(),
-                      onDelete: _confirmDelete,
-                      showInfo: _showInfo,
-                    ),
+        // 底部胶片条与动作行：信息面板以底部 sheet 呈现时不渲染，避免两层叠底；
+        // 沉浸模式下随单击平滑显隐。
+        if (actionsVisible || (!_showInfo && _pages.length > 1))
+          _buildViewerBottomChrome(
+            context,
+            photo: currentFresh,
+            hosted: hosted,
+            actionsVisible: actionsVisible,
+            safeBottom: safeBottom,
           ),
         // 分享侧栏：与幻灯片共用组件，scrim 在面板之下。
         // 面板必须常驻由 visible 驱动，条件挂载会让 AnimatedSlide 失去

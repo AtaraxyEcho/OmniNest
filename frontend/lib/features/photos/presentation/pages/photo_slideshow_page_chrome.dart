@@ -28,6 +28,7 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
                 transitioning: _transitioning,
                 leavingFrame: _leavingFrame,
                 enteringFrame: _currentFrame,
+                intervalSeconds: _intervalSeconds,
               ),
             ],
           ),

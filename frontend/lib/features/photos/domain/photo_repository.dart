@@ -47,9 +47,6 @@ abstract interface class PhotoRepository {
   /// 提交外部编辑器产出的整图字节，保存为新编辑版本。
   Future<PhotoEditVersion> applyEditedImage(String photoId, Uint8List bytes);
 
-  /// 按标签查询照片列表。
-  Future<List<PhotoItem>> listByTag(String tag);
-
   /// 按标签分页查询照片：滚动加载消费。
   Future<PhotoPage> listByTagPage(String tag, {int page = 0, int size = 50});
 
@@ -78,9 +75,6 @@ abstract interface class PhotoRepository {
 
   /// 取消收藏
   Future<void> removeFavorite(String photoId);
-
-  /// 获取相册列表
-  Future<List<PhotoAlbum>> listAlbums();
 
   /// 分页获取相册列表：滚动加载消费。
   Future<PhotoAlbumPage> listAlbumsPage({int page = 0, int size = 50});

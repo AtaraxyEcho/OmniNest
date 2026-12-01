@@ -123,6 +123,7 @@ class SlideshowSlideLayers extends StatelessWidget {
     required this.transitioning,
     this.leavingFrame,
     this.enteringFrame,
+    this.intervalSeconds = 5,
     super.key,
   });
 
@@ -130,6 +131,7 @@ class SlideshowSlideLayers extends StatelessWidget {
   final bool transitioning;
   final SlideFrame? leavingFrame;
   final SlideFrame? enteringFrame;
+  final int intervalSeconds;
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +153,7 @@ class SlideshowSlideLayers extends StatelessWidget {
                     photoId: leaving.photo.id,
                     image: leaving.image,
                     opacity: (1 - t).clamp(0.0, 1.0),
+                    intervalSeconds: intervalSeconds,
                   ),
                 ),
               ),
@@ -162,6 +165,7 @@ class SlideshowSlideLayers extends StatelessWidget {
                 // 过渡控制器在静止态停在 0：入场层不透明度必须按过渡态门控，
                 // 否则首图与切换完成后都会以 opacity 0 渲染成黑屏。
                 opacity: transitioning ? t.clamp(0.0, 1.0) : 1.0,
+                intervalSeconds: intervalSeconds,
               ),
             ),
           ],
@@ -177,11 +181,13 @@ class _KenBurnsSlideLayer extends StatefulWidget {
     required this.photoId,
     required this.image,
     required this.opacity,
+    this.intervalSeconds = 5,
   });
 
   final String photoId;
   final ui.Image? image;
   final double opacity;
+  final int intervalSeconds;
 
   @override
   State<_KenBurnsSlideLayer> createState() => _KenBurnsSlideLayerState();
@@ -189,10 +195,12 @@ class _KenBurnsSlideLayer extends StatefulWidget {
 
 class _KenBurnsSlideLayerState extends State<_KenBurnsSlideLayer>
     with SingleTickerProviderStateMixin {
-  static const Duration _kenBurnsDuration = Duration(milliseconds: 7200);
   static const double _scaleStart = 1.015;
   static const double _scaleDelta = 0.055; // 1.015 → 1.070
   static const double _panFraction = 0.008; // ±0.8%
+
+  Duration get _kenBurnsDuration =>
+      Duration(milliseconds: widget.intervalSeconds * 1000 + 1600);
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
@@ -216,6 +224,12 @@ class _KenBurnsSlideLayerState extends State<_KenBurnsSlideLayer>
   @override
   void didUpdateWidget(covariant _KenBurnsSlideLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.intervalSeconds != widget.intervalSeconds) {
+      _controller.duration = _kenBurnsDuration;
+      if (!_disableAnimations && _controller.isAnimating) {
+        _controller.forward(from: _controller.value);
+      }
+    }
     if (oldWidget.photoId != widget.photoId) {
       if (_disableAnimations) {
         _controller.value = 0;
@@ -402,12 +416,12 @@ class SlideshowArrow extends StatelessWidget {
           ignoring: !visible,
           child: AnimatedOpacity(
             opacity: visible ? 1 : 0,
-            duration: const Duration(milliseconds: 400),
+            duration: MotionToken.reduced(context, MotionToken.pageSwitch),
             // 语义子树常驻：opacity 归零默认摘除语义，会触发 Windows 桥更新失败。
             alwaysIncludeSemantics: true,
             child: AnimatedSlide(
               offset: visible ? Offset.zero : Offset(right ? 0.08 : -0.08, 0),
-              duration: const Duration(milliseconds: 400),
+              duration: MotionToken.reduced(context, MotionToken.pageSwitch),
               curve: Curves.ease,
               child: Material(
                 color: Colors.transparent,

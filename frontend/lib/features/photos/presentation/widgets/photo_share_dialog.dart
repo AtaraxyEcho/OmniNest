@@ -9,12 +9,18 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/photos/domain/photo_share_link.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_dialogs.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_common_widgets.dart';
 import 'package:omninest/app/theme/severity_colors.dart';
+
+part 'photo_share_dialog_mobile.dart';
 
 /// 照片/相册分享管理对话框：密码 + 有效期 + 现有链接管理（Frame 极简风格）。
 ///
@@ -294,6 +300,17 @@ Future<(String, String)?> showPhotoShareDialog(
                   },
                 ),
           ),
+    );
+  }
+
+  if (MobileShellScope.isHosted(context)) {
+    return _showHostedPhotoShareSheet(
+      context,
+      title: title,
+      remainingShares: remainingShares,
+      onRevoke: onRevoke,
+      onRevokeAll: onRevokeAll,
+      shareUrlOf: shareUrlOf,
     );
   }
 

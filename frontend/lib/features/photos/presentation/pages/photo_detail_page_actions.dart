@@ -140,7 +140,9 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
     WidgetRef ref,
   ) async {
     final albums =
-        await ref.read(photoCenterControllerProvider.notifier).listAlbums();
+        (await ref
+            .read(photoCenterControllerProvider.notifier)
+            .listAlbumsPage(size: 100)).items;
     if (!context.mounted) return;
 
     final selected = await showFrameChoiceDialog<String>(

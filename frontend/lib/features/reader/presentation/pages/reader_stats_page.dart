@@ -3,7 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/app/desktop/widgets/desktop_chart_tooltip.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
@@ -16,7 +19,11 @@ class ReaderStatsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
+    final ink = hosted ? context.env.ink : rc.onSurface;
+    final divider =
+        hosted ? context.env.line13 : rc.outlineVariant.withValues(alpha: 0.6);
     return ReaderPageScaffold(
       target: ReaderPageTarget.stats,
       onRefresh: () async {
@@ -28,7 +35,7 @@ class ReaderStatsPage extends ConsumerWidget {
           Text(
             AppLocalizations.of(context).readerStatsTitle,
             style: TextStyle(
-              color: rc.onSurface,
+              color: ink,
               fontSize: MediaQuery.sizeOf(context).width >= 1024 ? 36 : 30,
               height: 1.15,
               fontFamily: kReaderSerifFamily,
@@ -37,7 +44,7 @@ class ReaderStatsPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Container(height: 1, color: rc.outlineVariant.withValues(alpha: 0.6)),
+          Container(height: 1, color: divider),
         ],
       ),
       child: const _ReaderStatsOverviewSection(),
@@ -229,10 +236,18 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
+    final ink = hosted ? context.env.ink : rc.onSurface;
+    final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
+    final border = hosted ? context.env.line13 : rc.outlineVariant;
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(border: Border.all(color: rc.outlineVariant)),
+      decoration: BoxDecoration(
+        color: hosted ? context.env.line07 : null,
+        borderRadius: hosted ? BorderRadius.circular(14) : null,
+        border: Border.all(color: border),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -241,7 +256,7 @@ class _StatCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: rc.onSurfaceVariant,
+              color: muted,
               // ignore: font_size_whitelist
               fontSize: 9,
               height: 1.2,
@@ -257,7 +272,7 @@ class _StatCard extends StatelessWidget {
               Text(
                 value,
                 style: TextStyle(
-                  color: rc.onSurface,
+                  color: ink,
                   fontSize: AppTypography.headlineLarge,
                   height: 1,
                   fontFamily: kReaderSerifFamily,
@@ -269,7 +284,7 @@ class _StatCard extends StatelessWidget {
                 Text(
                   unit,
                   style: TextStyle(
-                    color: rc.onSurfaceVariant,
+                    color: muted,
                     fontSize: AppTypography.labelSmall,
                     height: 1.2,
                   ),
@@ -291,7 +306,12 @@ class _ActivityChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
+    final ink = hosted ? context.env.ink : rc.onSurface;
+    final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
+    final track = hosted ? context.env.line13 : rc.outlineVariant;
+    final accent = hosted ? context.env.accentInk : rc.reading;
     final l10n = AppLocalizations.of(context);
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final days = overview.dailyMinutes;
@@ -306,10 +326,10 @@ class _ActivityChart extends StatelessWidget {
           final isToday = i == days.length - 1;
           final barColor =
               day.minutes <= 0
-                  ? rc.outlineVariant
+                  ? track
                   : isToday
-                  ? rc.reading
-                  : rc.onSurface.withValues(alpha: 0.35);
+                  ? accent
+                  : ink.withValues(alpha: 0.35);
           return DesktopChartBarItem(
             fraction:
                 day.minutes <= 0
@@ -327,7 +347,7 @@ class _ActivityChart extends StatelessWidget {
       ],
     ];
     final axisStyle = TextStyle(
-      color: rc.onSurfaceVariant,
+      color: muted,
       // ignore: font_size_whitelist
       fontSize: 9,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -343,7 +363,7 @@ class _ActivityChart extends StatelessWidget {
             Text(
               l10n.readerStatsLast14,
               style: TextStyle(
-                color: rc.onSurfaceVariant,
+                color: muted,
                 // ignore: font_size_whitelist
                 fontSize: 9,
                 height: 1.2,
@@ -386,7 +406,10 @@ class _SectionLabel extends StatelessWidget {
     return Text(
       label.toUpperCase(),
       style: TextStyle(
-        color: context.readerColors.onSurfaceVariant,
+        color:
+            MobileShellScope.isHosted(context)
+                ? context.env.inkMuted
+                : context.readerColors.onSurfaceVariant,
         // ignore: font_size_whitelist
         fontSize: 10,
         height: 1.2,
@@ -405,7 +428,12 @@ class _LibraryBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
+    final ink = hosted ? context.env.ink : rc.onSurface;
+    final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
+    final track = hosted ? context.env.line13 : rc.outlineVariant;
+    final accent = hosted ? context.env.accentInk : rc.reading;
     final l10n = AppLocalizations.of(context);
     final rows = [
       (l10n.readerStatsCompleted, overview.completedCount, overview.totalItems),
@@ -430,7 +458,7 @@ class _LibraryBreakdown extends StatelessWidget {
                   child: Text(
                     row.$1,
                     style: TextStyle(
-                      color: rc.onSurfaceVariant,
+                      color: muted,
                       fontSize: AppTypography.bodyMedium,
                       height: 1.2,
                     ),
@@ -439,7 +467,7 @@ class _LibraryBreakdown extends StatelessWidget {
                 Text(
                   '${row.$2}',
                   style: TextStyle(
-                    color: rc.onSurface,
+                    color: ink,
                     fontSize: AppTypography.bodyMedium,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
@@ -450,11 +478,11 @@ class _LibraryBreakdown extends StatelessWidget {
                     width: 96,
                     child: Container(
                       height: 1,
-                      color: rc.outlineVariant,
+                      color: track,
                       alignment: Alignment.centerLeft,
                       child: FractionallySizedBox(
                         widthFactor: (row.$2 / row.$3!).clamp(0.0, 1.0),
-                        child: Container(height: 1, color: rc.reading),
+                        child: Container(height: 1, color: accent),
                       ),
                     ),
                   ),
@@ -475,7 +503,12 @@ class _InProgressList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
+    final ink = hosted ? context.env.ink : rc.onSurface;
+    final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
+    final track = hosted ? context.env.line13 : rc.outlineVariant;
+    final accent = hosted ? context.env.accentInk : rc.reading;
     final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -485,81 +518,81 @@ class _InProgressList extends StatelessWidget {
         if (items.isEmpty)
           Text(
             l10n.readerEmptyHint,
-            style: TextStyle(
-              color: rc.onSurfaceVariant,
-              fontSize: AppTypography.bodySmall,
-            ),
+            style: TextStyle(color: muted, fontSize: AppTypography.bodySmall),
           )
         else
-          for (final item in items)
-            InkWell(
-              // 与阅读管理页一致：点正在读的书直接继续阅读。
-              onTap: () => context.push('/reader/items/${item.id}'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: rc.onSurface,
-                              fontSize: AppTypography.bodyMedium,
-                              height: 1.3,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (item.authorName?.isNotEmpty == true)
+          for (final item in items) ...[
+            () {
+              final percent = normalizeReaderProgressPercent(
+                item.progressPercent,
+              );
+              return InkWell(
+                // 与阅读管理页一致：点正在读的书直接继续阅读。
+                onTap: () => context.push('/reader/items/${item.id}'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              item.authorName!,
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: rc.onSurfaceVariant,
-                                fontSize: AppTypography.labelSmall,
-                                height: 1.2,
+                                color: ink,
+                                fontSize: AppTypography.bodyMedium,
+                                height: 1.3,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                        ],
+                            if (item.authorName?.isNotEmpty == true)
+                              Text(
+                                item.authorName!,
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: AppTypography.labelSmall,
+                                  height: 1.2,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 80,
-                      child: Container(
-                        height: 1,
-                        color: rc.outlineVariant,
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: (item.progressPercent ?? 0).clamp(
-                            0.0,
-                            1.0,
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 80,
+                        child: Container(
+                          height: 1,
+                          color: track,
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: (percent / 100.0).clamp(0.0, 1.0),
+                            child: Container(height: 1, color: accent),
                           ),
-                          child: Container(height: 1, color: rc.reading),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 34,
-                      child: Text(
-                        '${((item.progressPercent ?? 0) * 100).round()}%',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          color: rc.onSurfaceVariant,
-                          // ignore: font_size_whitelist
-                          fontSize: 10,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 34,
+                        child: Text(
+                          '${percent.round()}%',
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            color: muted,
+                            // ignore: font_size_whitelist
+                            fontSize: 10,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            }(),
+          ],
       ],
     );
   }

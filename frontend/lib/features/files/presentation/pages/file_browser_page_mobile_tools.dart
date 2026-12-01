@@ -244,3 +244,210 @@ class _InlineGoUpBar extends StatelessWidget {
     );
   }
 }
+
+/// 更多分区抽屉行（环境皮肤：36r11 图标盒 + 标题 + chevron + 发丝线）。
+class _MoreSheetRow extends StatelessWidget {
+  const _MoreSheetRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 54),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.env.line07)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: context.env.accentInk.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, size: 17, color: context.env.accentInk),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12, // ignore: font_size_whitelist
+                    fontWeight: FontWeight.w600,
+                    color: context.env.ink,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: context.env.inkFaint,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeToolbarTab extends StatelessWidget {
+  const _HomeToolbarTab(
+    this.label, {
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+      child: SizedBox(
+        height: 48,
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Center(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: active ? context.env.ink : context.env.inkMuted,
+                    fontSize: AppTypography.bodySmall,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+            AnimatedContainer(
+              duration: MotionToken.reduced(
+                context,
+                const Duration(milliseconds: 190),
+              ),
+              width: active ? 28 : 0,
+              height: 2,
+              color: active ? context.env.accentInk : Colors.transparent,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolbarIconButton extends StatelessWidget {
+  const _ToolbarIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+    this.active = false,
+  });
+  final String tooltip;
+  final OmniIconsData icon;
+  final VoidCallback onTap;
+  final bool active;
+  @override
+  Widget build(BuildContext context) {
+    final foreground = active ? context.env.accentInk : context.env.inkMuted;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: OmniIcon(icon: icon, size: 19, color: foreground),
+      style: IconButton.styleFrom(
+        foregroundColor: foreground,
+        minimumSize: const Size.square(48),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+  }
+}
+
+class _HomeToolsLabel extends StatelessWidget {
+  const _HomeToolsLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 16, 0, 2),
+      child: Text(
+        label.toUpperCase(),
+        style: TextStyle(
+          fontSize: AppTypography.labelNano,
+          height: 1.45,
+          letterSpacing: 1.5,
+          fontWeight: FontWeight.w700,
+          color: context.env.groupLabelInk,
+        ),
+      ),
+    );
+  }
+}
+
+/// 计数行动作胶囊：逃生控件使用 48dp，其余沿用 35dp 次级触控档。
+class _HostedPillAction extends StatelessWidget {
+  const _HostedPillAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.minHeight = 35,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final double minHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.env.surfaceTint,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(11),
+        side: BorderSide(color: context.env.line09),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: onTap,
+        child: Container(
+          constraints: BoxConstraints(minHeight: minHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: context.env.ink),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: AppTypography.labelNano,
+                  color: context.env.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -5,6 +5,7 @@ import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/app/theme/severity_colors.dart';
 
@@ -149,12 +150,12 @@ class PhotoSlideshowTopBar extends StatelessWidget {
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
-          duration: const Duration(milliseconds: 400),
+          duration: MotionToken.reduced(context, MotionToken.pageSwitch),
           // 语义子树常驻：opacity 归零默认摘除语义，会触发 Windows 桥更新失败。
           alwaysIncludeSemantics: true,
           child: AnimatedSlide(
             offset: visible ? Offset.zero : const Offset(0, -0.2),
-            duration: const Duration(milliseconds: 400),
+            duration: MotionToken.reduced(context, MotionToken.pageSwitch),
             curve: Curves.ease,
             child: Padding(
               padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),

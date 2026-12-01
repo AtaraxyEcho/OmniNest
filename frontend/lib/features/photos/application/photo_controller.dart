@@ -40,9 +40,12 @@ part 'photo_center_collection_loaders.dart';
 
 enum _ImportTaskPollOutcome { completed, failed, pending, unavailable }
 
-final photoAlbumsProvider = FutureProvider<List<PhotoAlbum>>((ref) {
+final photoAlbumsProvider = FutureProvider<List<PhotoAlbum>>((ref) async {
   ref.watch(sessionEpochProvider);
-  return ref.watch(photoRepositoryProvider).listAlbums();
+  final page = await ref
+      .watch(photoRepositoryProvider)
+      .listAlbumsPage(size: 100);
+  return page.items;
 });
 
 /// Frame 地点视图的分组来源：服务端按城市聚合地点与张数。

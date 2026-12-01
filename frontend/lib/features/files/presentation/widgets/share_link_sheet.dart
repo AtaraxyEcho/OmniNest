@@ -431,71 +431,6 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
     );
   }
 
-  Widget _buildPasswordSection() {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 方形开关行：与工位弹窗框架同一设计语言（M3 胶囊开关
-        // 无法经主题直角化，见 workstation_skin switchTheme 注释）。
-        WorkstationToggle(
-          value: _enablePassword,
-          onChanged: (v) => setState(() => _enablePassword = v),
-          label: l10n.filesSetPassword,
-          subtitle:
-              _enablePassword
-                  ? l10n.filesPasswordRequired
-                  : l10n.filesNoPasswordAnyone,
-        ),
-        if (_enablePassword) ...[
-          const SizedBox(height: 8),
-          // SegmentedButton 高度只有 40/32 两档可达（minimumSize 在段内
-          // 不生效），取 compact 32 后在 36/44 输入框槽位内垂直居中，
-          // 保证控件节奏与相邻字段一致。
-          SizedBox(
-            height: AppControlTokens.fieldHeight,
-            child: Center(
-              child: SegmentedButton<_PasswordMode>(
-                style: SegmentedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                segments: [
-                  ButtonSegment(
-                    value: _PasswordMode.random,
-                    label: Text(l10n.filesRandomGenerate),
-                  ),
-                  ButtonSegment(
-                    value: _PasswordMode.custom,
-                    label: Text(l10n.filesCustomPassword),
-                  ),
-                ],
-                selected: {_passwordMode},
-                onSelectionChanged:
-                    (v) => setState(() => _passwordMode = v.first),
-              ),
-            ),
-          ),
-          if (_passwordMode == _PasswordMode.custom) ...[
-            const SizedBox(height: 8),
-            TextField(
-              controller: _passwordController,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: l10n.filesCustomPassword,
-                hintText: l10n.filesEnterPassword,
-                isDense: true,
-                border: const OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ],
-      ],
-    );
-  }
-
   bool get _supportsMediaShareOptions {
     if (widget.file.isFolder) {
       return false;
@@ -514,7 +449,7 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
       required bool value,
       required ValueChanged<bool> onChanged,
     }) {
-      if (hosted) {
+      if (hosted || MobileShellScope.isHosted(context)) {
         return _HostedToggleRow(
           icon: icon,
           title: title,

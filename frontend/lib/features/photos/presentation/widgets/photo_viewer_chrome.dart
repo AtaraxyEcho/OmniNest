@@ -18,6 +18,7 @@ class PhotoViewerTopBar extends StatelessWidget {
     required this.onToggleInfo,
     required this.onAddToAlbum,
     required this.onEdit,
+    this.onRotate,
     required this.onSlideshow,
     required this.onDownload,
     required this.onShare,
@@ -33,6 +34,7 @@ class PhotoViewerTopBar extends StatelessWidget {
   final VoidCallback onToggleInfo;
   final VoidCallback onAddToAlbum;
   final VoidCallback onEdit;
+  final VoidCallback? onRotate;
   final VoidCallback onSlideshow;
   final VoidCallback onDownload;
   final VoidCallback onShare;
@@ -195,6 +197,17 @@ class PhotoViewerTopBar extends StatelessWidget {
                       ),
                       visualDensity: VisualDensity.compact,
                     ),
+                  if (!photo.isVideo && onRotate != null)
+                    IconButton(
+                      tooltip: AppLocalizations.of(context).photosRotate,
+                      onPressed: onRotate,
+                      icon: Icon(
+                        Icons.rotate_right_rounded,
+                        color: iconColor,
+                        size: 20,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   IconButton(
                     tooltip: AppLocalizations.of(context).photosSlideshow,
                     onPressed: onSlideshow,
@@ -266,6 +279,7 @@ class PhotoViewerBottomActions extends StatelessWidget {
     required this.onShare,
     required this.onDownload,
     required this.onEdit,
+    this.onRotate,
     required this.onAddToAlbum,
     required this.onToggleInfo,
     required this.onDelete,
@@ -277,6 +291,7 @@ class PhotoViewerBottomActions extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback onDownload;
   final VoidCallback onEdit;
+  final VoidCallback? onRotate;
   final VoidCallback onAddToAlbum;
   final VoidCallback onToggleInfo;
   final VoidCallback onDelete;
@@ -311,67 +326,102 @@ class PhotoViewerBottomActions extends StatelessWidget {
         top: false,
         child: SizedBox(
           height: 60,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              IconButton(
-                tooltip:
-                    photo.favorite
-                        ? l10n.photosUnfavorite
-                        : l10n.photosFavorite,
-                onPressed: onToggleFavorite,
-                icon: Icon(
-                  photo.favorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: photo.favorite ? activeColor : iconColor,
-                  size: 22,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      IconButton(
+                        tooltip:
+                            photo.favorite
+                                ? l10n.photosUnfavorite
+                                : l10n.photosFavorite,
+                        onPressed: onToggleFavorite,
+                        icon: Icon(
+                          photo.favorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: photo.favorite ? activeColor : iconColor,
+                          size: 22,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.photosSharePhoto,
+                        onPressed: onShare,
+                        icon: Icon(
+                          Icons.share_outlined,
+                          color: iconColor,
+                          size: 22,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.photosDownloadPhoto,
+                        onPressed: onDownload,
+                        icon: Icon(
+                          Icons.download_outlined,
+                          color: iconColor,
+                          size: 22,
+                        ),
+                      ),
+                      if (!photo.isVideo)
+                        IconButton(
+                          tooltip: l10n.photosEdit,
+                          onPressed: onEdit,
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            color: iconColor,
+                            size: 22,
+                          ),
+                        ),
+                      if (!photo.isVideo && onRotate != null)
+                        IconButton(
+                          tooltip: l10n.photosRotate,
+                          onPressed: onRotate,
+                          icon: Icon(
+                            Icons.rotate_right_rounded,
+                            color: iconColor,
+                            size: 22,
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: l10n.photosAddToAlbum,
+                        onPressed: onAddToAlbum,
+                        icon: Icon(
+                          Icons.create_new_folder_outlined,
+                          color: iconColor,
+                          size: 22,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip:
+                            showInfo
+                                ? l10n.photosHideInfo
+                                : l10n.photosShowInfo,
+                        onPressed: onToggleInfo,
+                        icon: Icon(
+                          Icons.info_outline_rounded,
+                          color: showInfo ? activeColor : iconColor,
+                          size: 22,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.photosDelete,
+                        onPressed: onDelete,
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          color: iconColor,
+                          size: 22,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: l10n.photosSharePhoto,
-                onPressed: onShare,
-                icon: Icon(Icons.share_outlined, color: iconColor, size: 22),
-              ),
-              IconButton(
-                tooltip: l10n.photosDownloadPhoto,
-                onPressed: onDownload,
-                icon: Icon(Icons.download_outlined, color: iconColor, size: 22),
-              ),
-              if (!photo.isVideo)
-                IconButton(
-                  tooltip: l10n.photosEdit,
-                  onPressed: onEdit,
-                  icon: Icon(Icons.edit_outlined, color: iconColor, size: 22),
-                ),
-              IconButton(
-                tooltip: l10n.photosAddToAlbum,
-                onPressed: onAddToAlbum,
-                icon: Icon(
-                  Icons.create_new_folder_outlined,
-                  color: iconColor,
-                  size: 22,
-                ),
-              ),
-              IconButton(
-                tooltip: showInfo ? l10n.photosHideInfo : l10n.photosShowInfo,
-                onPressed: onToggleInfo,
-                icon: Icon(
-                  Icons.info_outline_rounded,
-                  color: showInfo ? activeColor : iconColor,
-                  size: 22,
-                ),
-              ),
-              IconButton(
-                tooltip: l10n.photosDelete,
-                onPressed: onDelete,
-                icon: Icon(
-                  Icons.delete_outline_rounded,
-                  color: iconColor,
-                  size: 22,
-                ),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
@@ -485,6 +535,7 @@ class PhotoViewerHostedActions extends StatelessWidget {
     required this.onShare,
     required this.onDownload,
     required this.onEdit,
+    this.onRotate,
     required this.onAddToAlbum,
     required this.onToggleInfo,
     required this.onDelete,
@@ -497,6 +548,7 @@ class PhotoViewerHostedActions extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback onDownload;
   final VoidCallback onEdit;
+  final VoidCallback? onRotate;
   final VoidCallback onAddToAlbum;
   final VoidCallback onToggleInfo;
   final VoidCallback onDelete;
@@ -530,6 +582,12 @@ class PhotoViewerHostedActions extends StatelessWidget {
           icon: Icons.edit_outlined,
           tooltip: l10n.photosEdit,
           onTap: onEdit,
+        ),
+      if (!photo.isVideo && onRotate != null)
+        _HostedViewerActionButton(
+          icon: Icons.rotate_right_rounded,
+          tooltip: l10n.photosRotate,
+          onTap: onRotate!,
         ),
       _HostedViewerActionButton(
         icon: Icons.add_rounded,

@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
-import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/reader/application/reader_data_manager.dart';
 import 'package:omninest/features/reader/domain/reader_highlight_palette.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_annotation_dialog.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_annotation_panel.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
@@ -308,15 +308,12 @@ class ReaderAnnotationHandler {
     final chapter = chapterId;
     final l10n = AppLocalizations.of(context);
 
-    final result = await showWorkstationDialog<_AnnotationDraft>(
+    final result = await showReaderAnnotationEditor(
       context: context,
-      builder:
-          (_) => _AnnotationDialog(
-            title: l10n.readerAddAnnotation,
-            quote: selectedText,
-            initialColor: '#E0E0E0',
-            requireNote: true,
-          ),
+      title: l10n.readerAddAnnotation,
+      quote: selectedText,
+      initialColor: '#E0E0E0',
+      requireNote: true,
     );
 
     if (result != null) {
@@ -500,14 +497,11 @@ class ReaderAnnotationHandler {
   Future<void> edit(ReaderAnnotation annotation, BuildContext context) async {
     final l10n = AppLocalizations.of(context);
 
-    final result = await showWorkstationDialog<_AnnotationDraft>(
+    final result = await showReaderAnnotationEditor(
       context: context,
-      builder:
-          (_) => _AnnotationDialog(
-            title: l10n.readerEditAnnotation,
-            initialNote: annotation.note,
-            initialColor: _presetColorOrDefault(annotation.color),
-          ),
+      title: l10n.readerEditAnnotation,
+      initialNote: annotation.note,
+      initialColor: _presetColorOrDefault(annotation.color),
     );
 
     if (result != null) {
@@ -577,193 +571,6 @@ class ReaderAnnotationHandler {
                 annotation.chapterId,
                 annotation.startOffset,
               ),
-    );
-  }
-}
-
-/// 预设高亮色选一列：新建与编辑批注对话框共用同一份色板与选中态。
-class _PresetColorRow extends StatelessWidget {
-  const _PresetColorRow({required this.selectedColor, required this.onChanged});
-
-  final String selectedColor;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (final colorHex in ReaderHighlightPalette.colors)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: InkWell(
-              onTap: () => onChanged(colorHex),
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: ReaderAnnotationHandler.parseAnnotationColor(colorHex),
-                  border: Border.all(
-                    color:
-                        selectedColor == colorHex
-                            ? Theme.of(context).colorScheme.outline
-                            : Colors.transparent,
-                    width: 2,
-                  ),
-                ),
-                child:
-                    selectedColor == colorHex
-                        ? const Icon(Icons.check, size: 16, color: Colors.black)
-                        : null,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// 批注对话框的确认结果。
-class _AnnotationDraft {
-  const _AnnotationDraft({required this.note, required this.color});
-
-  final String note;
-  final String color;
-}
-
-/// 批注编辑对话框：新建与修改共用。
-///
-/// 文本控制器与色板选中态由对话框自身释放。调用方若在弹层退场动画期间
-/// 继续 await 后 dispose 控制器，TextField 会在已销毁的控制器上重新
-/// addListener，触发 `A TextEditingController was used after being disposed`。
-class _AnnotationDialog extends StatefulWidget {
-  const _AnnotationDialog({
-    required this.title,
-    required this.initialColor,
-    this.initialNote,
-    this.quote,
-    this.requireNote = false,
-  });
-
-  final String title;
-  final String initialColor;
-  final String? initialNote;
-
-  /// 新建时展示的引文；修改时为 null。
-  final String? quote;
-
-  /// 新建必须写备注；修改允许清空备注。
-  final bool requireNote;
-
-  @override
-  State<_AnnotationDialog> createState() => _AnnotationDialogState();
-}
-
-class _AnnotationDialogState extends State<_AnnotationDialog> {
-  late final TextEditingController _noteController = TextEditingController(
-    text: widget.initialNote,
-  );
-  late String _selectedColor = widget.initialColor;
-  late bool _noteEmpty = _noteController.text.trim().isEmpty;
-
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return AlertDialog(
-      title: Text(widget.title),
-      // 键盘弹出时引文+备注+色板可能超出可用高，滚动兜底。
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.quote != null) ...[
-              _QuoteBox(text: widget.quote!),
-              const SizedBox(height: 12),
-            ],
-            _PresetColorRow(
-              selectedColor: _selectedColor,
-              onChanged:
-                  (colorHex) => setState(() => _selectedColor = colorHex),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteController,
-              maxLines: 3,
-              onChanged: (value) {
-                setState(() => _noteEmpty = value.trim().isEmpty);
-              },
-              decoration: InputDecoration(
-                hintText: l10n.readerAnnotationHint,
-                border: const OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-        ),
-        FilledButton(
-          onPressed:
-              _noteEmpty && widget.requireNote
-                  ? null
-                  : () => Navigator.pop(
-                    context,
-                    _AnnotationDraft(
-                      note: _noteController.text.trim(),
-                      color: _selectedColor,
-                    ),
-                  ),
-          child: Text(MaterialLocalizations.of(context).okButtonLabel),
-        ),
-      ],
-    );
-  }
-}
-
-/// 新建批注时展示的选中文本引用块。
-class _QuoteBox extends StatelessWidget {
-  const _QuoteBox({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 150),
-      child: SingleChildScrollView(
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: Theme.of(
-                context,
-              ).colorScheme.outlineVariant.withValues(alpha: 0.3),
-            ),
-          ),
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontSize: AppTypography.bodyMedium,
-              fontStyle: FontStyle.italic,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

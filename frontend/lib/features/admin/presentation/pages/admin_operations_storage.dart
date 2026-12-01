@@ -157,7 +157,7 @@ void _showStorageLocationDetail(
           (drawerContext) => DesktopDrawerFrame(
             title: location.name,
             eyebrow: l10n.adminStorageManagement,
-            subtitle: location.healthStatus,
+            subtitle: healthStatusLabel(l10n, location.healthStatus),
             footer: Wrap(
               spacing: 8,
               children: [
@@ -204,8 +204,7 @@ void _showStorageLocationDetail(
                 ),
                 _DetailKeyValueRow(
                   label: l10n.adminStorageFieldManagement,
-                  value: location.managementMode,
-                  mono: true,
+                  value: managementModeLabel(l10n, location.managementMode),
                 ),
                 _DetailKeyValueRow(
                   label: l10n.adminMountKey,

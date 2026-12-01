@@ -719,7 +719,10 @@ class _HealthRow extends StatelessWidget {
         ),
         status: Align(
           alignment: Alignment.centerLeft,
-          child: AdminStatusTag(label: status, tone: _tagTone(status)),
+          child: AdminStatusTag(
+            label: _statusLabel(AppLocalizations.of(context), status),
+            tone: _tagTone(status),
+          ),
         ),
         latency: Text(
           detail,
@@ -737,27 +740,30 @@ class _HealthRow extends StatelessWidget {
     );
   }
 
-  AdminTagTone _tagTone(String status) {
-    return switch (status) {
-      'UP' => AdminTagTone.success,
-      'WARN' => AdminTagTone.warning,
-      _ => AdminTagTone.error,
-    };
-  }
+  String _statusLabel(AppLocalizations l10n, String status) => switch (status
+      .toUpperCase()) {
+    'UP' || 'HEALTHY' => l10n.adminHealthy,
+    'WARN' || 'WARNING' || 'DEGRADED' => l10n.adminWarning,
+    'DOWN' || 'UNAVAILABLE' => l10n.statusHealthUnavailable,
+    _ => status,
+  };
+
+  AdminTagTone _tagTone(String status) => switch (status.toUpperCase()) {
+    'UP' || 'HEALTHY' => AdminTagTone.success,
+    'WARN' || 'WARNING' || 'DEGRADED' => AdminTagTone.warning,
+    _ => AdminTagTone.error,
+  };
 }
 
 class _EmptyText extends StatelessWidget {
   const _EmptyText(this.message);
-
   final String message;
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      message,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Text(
+    message,
+    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
 }

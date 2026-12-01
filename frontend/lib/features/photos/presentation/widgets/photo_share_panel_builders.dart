@@ -491,4 +491,87 @@ extension _PhotoSharePanelBuilders on _PhotoSharePanelState {
       ],
     );
   }
+
+  void _showHostedQrSheet(AppLocalizations l10n, String? url) {
+    final ambience = MobileSheetAmbience.capture(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.env.sheetSolid,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder:
+          (_) => MobileSheetSemantics(
+            child: ambience.wrap(
+              Builder(
+                builder: (ctx) {
+                  final env = ctx.env;
+                  return SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 14),
+                            decoration: BoxDecoration(
+                              color: env.line12,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          Text(
+                            l10n.photosShareToQr,
+                            style: TextStyle(
+                              color: env.ink,
+                              fontSize: AppTypography.titleLarge,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          if (url == null || url.isEmpty)
+                            Text(
+                              l10n.photosShareLinkFailed,
+                              style: TextStyle(color: env.inkMuted),
+                            )
+                          else ...[
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                // polarity-stable: 二维码扫描底必须纯白以保证识别率。
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: QrImageView(data: url, size: 192),
+                            ),
+                            const SizedBox(height: 12),
+                            SelectableText(
+                              url,
+                              style: TextStyle(
+                                color: env.inkMuted,
+                                fontSize: AppTypography.bodySmall,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              child: Text(l10n.coreConfirm),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+    );
+  }
 }

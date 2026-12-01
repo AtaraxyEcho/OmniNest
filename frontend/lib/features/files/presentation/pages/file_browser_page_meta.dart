@@ -163,3 +163,69 @@ extension FileBrowserFileCategoryMeta on FileBrowserFileCategory {
     };
   }
 }
+
+/// 按目录标记、MIME 或文件扩展名匹配托管态文件图标。
+OmniIconsData _fileGlyphForName(
+  String name, {
+  bool isDir = false,
+  String? mimeType,
+}) {
+  if (isDir) {
+    return OmniIcons.folder;
+  }
+  final mime = mimeType?.toLowerCase() ?? '';
+  if (mime.startsWith('image/')) {
+    return OmniIcons.image;
+  }
+  if (mime.startsWith('video/')) {
+    return OmniIcons.film;
+  }
+  if (mime.startsWith('audio/')) {
+    return OmniIcons.music;
+  }
+  final dot = name.lastIndexOf('.');
+  final ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
+  return switch (ext) {
+    'jpg' ||
+    'jpeg' ||
+    'png' ||
+    'gif' ||
+    'webp' ||
+    'heic' ||
+    'heif' ||
+    'bmp' ||
+    'svg' ||
+    'avif' => OmniIcons.image,
+    'mp4' ||
+    'mov' ||
+    'mkv' ||
+    'avi' ||
+    'webm' ||
+    'm4v' ||
+    'flv' ||
+    'ts' ||
+    'wmv' => OmniIcons.film,
+    'mp3' ||
+    'flac' ||
+    'wav' ||
+    'aac' ||
+    'ogg' ||
+    'm4a' ||
+    'opus' ||
+    'wma' => OmniIcons.music,
+    'zip' || 'rar' || '7z' || 'tar' || 'gz' || 'bz2' || 'xz' => OmniIcons.grid,
+    _ => OmniIcons.book,
+  };
+}
+
+/// 外部存储 provider 枚举本地化展示。
+String _externalProviderLabel(AppLocalizations l10n, String provider) {
+  return switch (provider.toUpperCase()) {
+    'S3' => l10n.filesS3Compatible,
+    'WEBDAV' => 'WebDAV',
+    'ONEDRIVE' => 'OneDrive',
+    'GDRIVE' || 'GOOGLE_DRIVE' => 'Google Drive',
+    'DROPBOX' => 'Dropbox',
+    _ => provider,
+  };
+}

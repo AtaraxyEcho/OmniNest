@@ -461,7 +461,14 @@ class _UnavailableMediaPanelState
                                 ),
                               ),
                             ),
-                            DataCell(Text(item.availabilityStatus)),
+                            DataCell(
+                              Text(
+                                _availabilityStatusLabel(
+                                  l10n,
+                                  item.availabilityStatus,
+                                ),
+                              ),
+                            ),
                             DataCell(
                               Text(
                                 _maintenanceDate(context, item.missingSince),
@@ -742,6 +749,15 @@ String _maintenanceDate(BuildContext context, DateTime? value) {
     return '—';
   }
   return MaterialLocalizations.of(context).formatShortDate(value);
+}
+
+String _availabilityStatusLabel(AppLocalizations l10n, String status) {
+  return switch (status.toUpperCase()) {
+    'AVAILABLE' => l10n.statusHealthAvailable,
+    'MISSING' || 'UNAVAILABLE' || 'OFFLINE' => l10n.statusHealthUnavailable,
+    'DISABLED' => l10n.adminStatusDisabled,
+    _ => status,
+  };
 }
 
 String _shareStatusLabel(AppLocalizations l10n, String status) {

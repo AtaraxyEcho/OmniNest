@@ -141,9 +141,9 @@ extension MusicCenterQueueRestore on MusicCenterController {
       return null;
     }
     return switch (source.kind) {
-      MusicQueueSourceKind.playlist => _api.playlistTracks(id),
-      MusicQueueSourceKind.album => _api.albumTracks(id),
-      MusicQueueSourceKind.artist => _api.artistTracks(id),
+      MusicQueueSourceKind.playlist => fetchAllPlaylistTracks(_api, id),
+      MusicQueueSourceKind.album => fetchAllAlbumTracks(_api, id),
+      MusicQueueSourceKind.artist => fetchAllArtistTracks(_api, id),
       _ => null,
     };
   }

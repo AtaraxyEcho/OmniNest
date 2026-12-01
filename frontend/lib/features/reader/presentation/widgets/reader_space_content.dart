@@ -367,6 +367,7 @@ class _FeatureCover extends StatelessWidget {
                 AuthCoverImage(
                   itemId: item.id,
                   coverUrl: item.coverUrl,
+                  thumbnailWidth: 300,
                   fit: BoxFit.cover,
                   fallback: _PaperCover(
                     title: item.title,
@@ -644,6 +645,7 @@ class _RailCover extends StatelessWidget {
                   ? AuthCoverImage(
                     itemId: item.id,
                     coverUrl: item.coverUrl,
+                    thumbnailWidth: 300,
                     fit: BoxFit.cover,
                     fallback: _paper(letter, palette),
                   )

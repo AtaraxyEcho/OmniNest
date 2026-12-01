@@ -15,7 +15,8 @@ Future<void> _showFileCreateActions(
       container.read(userCapabilitiesProvider).canContributeContent;
   final canWrite =
       canContribute &&
-      state.section == FileManagerSection.allFiles &&
+      (state.section == FileManagerSection.allFiles ||
+          state.section == FileManagerSection.sharedSpace) &&
       !state.isBusy;
   return showModalBottomSheet<void>(
     context: context,
@@ -134,17 +135,13 @@ class _MobileSheetHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 8),
-        child: Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: context.env.line25,
-            borderRadius: BorderRadius.circular(3),
-          ),
+    return Center(
+      child: Container(
+        width: 36,
+        height: 4,
+        decoration: BoxDecoration(
+          color: context.env.line25,
+          borderRadius: BorderRadius.circular(3),
         ),
       ),
     );

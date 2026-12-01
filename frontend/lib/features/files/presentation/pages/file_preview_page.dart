@@ -77,7 +77,6 @@ class _FilePreviewPageState extends ConsumerState<FilePreviewPage> {
         backgroundColor: context.mobileColors.pageMask,
         body: MobilePageSurface(
           child: SafeArea(
-            bottom: false,
             child: Column(
               children: [
                 MobileModuleHeader(
@@ -534,7 +533,12 @@ class _PdfActionBarState extends State<_PdfActionBar> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Align(
         alignment: Alignment.centerRight,
         child: OutlinedButton.icon(

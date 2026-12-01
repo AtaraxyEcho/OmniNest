@@ -127,7 +127,12 @@ class _HostedComicDetailState extends ConsumerState<HostedComicDetail> {
       bookshelfAdded: widget.item.addedToBookshelf,
       onToggleBookshelf: widget.onToggleBookshelf,
       onReadChapter: (chapterId, {required resume, int? charOffset}) {
-        context.push(comicReaderRoute(widget.item.id));
+        context.push(
+          comicReaderRoute(
+            widget.item.id,
+            catalogNodeId: chapterId.isEmpty ? null : chapterId,
+          ),
+        );
       },
       comicManifest: manifest,
       comicParseProgress: manifest.parseTask?.progress,
@@ -137,6 +142,12 @@ class _HostedComicDetailState extends ConsumerState<HostedComicDetail> {
           manifest.pages.isEmpty
               ? null
               : () => context.push(comicReaderRoute(widget.item.id)),
+      onStartFromBeginning:
+          manifest.pages.isEmpty
+              ? null
+              : () => context.push(
+                '${comicReaderRoute(widget.item.id)}?fromStart=1',
+              ),
       hasProgressOverride:
           (widget.progress?.progressPercent ??
               widget.item.progressPercent ??

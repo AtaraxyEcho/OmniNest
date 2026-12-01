@@ -489,9 +489,9 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
     }
   }
 
-  /// 获取相册列表（用于选择对话框）
-  Future<List<PhotoAlbum>> listAlbums() async {
-    return _repo.listAlbums();
+  /// 分页获取相册列表（用于选择对话框）
+  Future<PhotoAlbumPage> listAlbumsPage({int page = 0, int size = 50}) {
+    return _repo.listAlbumsPage(page: page, size: size);
   }
 
   /// 触发照片扫描

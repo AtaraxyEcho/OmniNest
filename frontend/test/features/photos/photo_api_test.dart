@@ -167,36 +167,42 @@ void main() {
       expect(result.items.first.favorite, isTrue);
     });
 
-    test('listAlbums sends GET to /photos/albums', () async {
+    test('listAlbumsPage sends GET to /photos/albums/page', () async {
       final adapter = _CapturingHttpClientAdapter(
         body: {
           'code': 200,
           'message': 'success',
-          'data': [
-            {
-              'id': 'album-1',
-              'name': 'Vacation',
-              'description': 'Summer trip',
-              'photoCount': 25,
-            },
-            {
-              'id': 'album-2',
-              'name': 'Family',
-              'description': '',
-              'photoCount': 10,
-            },
-          ],
+          'data': {
+            'items': [
+              {
+                'id': 'album-1',
+                'name': 'Vacation',
+                'description': 'Summer trip',
+                'photoCount': 25,
+              },
+              {
+                'id': 'album-2',
+                'name': 'Family',
+                'description': '',
+                'photoCount': 10,
+              },
+            ],
+            'page': 0,
+            'size': 50,
+            'totalElements': 2,
+          },
         },
       );
       final api = PhotoApi(_apiClient(adapter));
 
-      final result = await api.listAlbums();
+      final result = await api.listAlbumsPage();
 
       expect(adapter.lastMethod, 'GET');
-      expect(adapter.lastPath, '/photos/albums');
-      expect(result, hasLength(2));
-      expect(result.first.name, 'Vacation');
-      expect(result.first.photoCount, 25);
+      expect(adapter.lastPath, '/photos/albums/page');
+      expect(result.items, hasLength(2));
+      expect(result.items.first.name, 'Vacation');
+      expect(result.items.first.photoCount, 25);
+      expect(result.totalElements, 2);
     });
 
     test('movePhotoToTrash sends DELETE to /photos/:id', () async {

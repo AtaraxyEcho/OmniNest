@@ -17,6 +17,7 @@ class ReaderBookCover extends StatefulWidget {
     required this.item,
     required this.size,
     this.zoomOnHover = false,
+    this.thumbnailWidth,
     super.key,
   });
 
@@ -26,6 +27,9 @@ class ReaderBookCover extends StatefulWidget {
   /// 悬停时封面图内容放大（Photos 照片卡同构的裁切缩放）：画幅钉死、
   /// 只放大内部像素；生成封面（无真实封面）不缩放。
   final bool zoomOnHover;
+
+  /// 可选封面缩略图宽度；缺省时大封面用 600，其余网格/列表用 300。
+  final int? thumbnailWidth;
 
   @override
   State<ReaderBookCover> createState() => _ReaderBookCoverState();
@@ -52,10 +56,13 @@ class _ReaderBookCoverState extends State<ReaderBookCover> {
     if (!item.hasCover) {
       return generated;
     }
+    final effectiveThumbnailWidth =
+        widget.thumbnailWidth ?? (size == ReaderCoverSize.large ? 600 : 300);
     // 加载中与拉取失败时退化为生成封面观感，避免空白卡片。
     final image = AuthCoverImage(
       itemId: item.id,
       coverUrl: item.coverUrl,
+      thumbnailWidth: effectiveThumbnailWidth,
       fit: BoxFit.cover,
       fallback: generated,
     );

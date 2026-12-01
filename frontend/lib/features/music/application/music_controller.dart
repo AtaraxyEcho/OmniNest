@@ -11,6 +11,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/errors/user_facing_error_locale.dart';
 import 'package:omninest/core/network/capability_gate_interceptor.dart';
 import 'package:omninest/features/music/application/music_local_preferences_controller.dart';
+import 'package:omninest/features/music/application/music_paged_track_loader.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
 import 'package:omninest/features/music/application/music_playback_resolver.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
@@ -452,7 +453,7 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
             : null;
     if (openPlaylistId != null) {
       try {
-        final remoteTracks = await _api.playlistTracks(openPlaylistId);
+        final remoteTracks = await fetchAllPlaylistTracks(_api, openPlaylistId);
         if (_controllerDisposed ||
             !ref.mounted ||
             generation != _refreshGeneration) {
@@ -469,7 +470,7 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
             : null;
     if (openAlbumId != null) {
       try {
-        final remoteTracks = await _api.albumTracks(openAlbumId);
+        final remoteTracks = await fetchAllAlbumTracks(_api, openAlbumId);
         if (_controllerDisposed ||
             !ref.mounted ||
             generation != _refreshGeneration) {
@@ -486,7 +487,7 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
             : null;
     if (openArtistId != null) {
       try {
-        final remoteTracks = await _api.artistTracks(openArtistId);
+        final remoteTracks = await fetchAllArtistTracks(_api, openArtistId);
         if (_controllerDisposed ||
             !ref.mounted ||
             generation != _refreshGeneration) {
@@ -580,5 +581,40 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
       state = AsyncData(current!.copyWith(clearError: true));
     }
     _queuePersistenceErrorMessage = null;
+  }
+
+  /// 从当前歌单移除曲目。
+  Future<void> removeTrackFromSelectedPlaylist(MusicTrack track) async {
+    final current = _currentState;
+    final playlist = current?.selectedPlaylist;
+    if (current == null || playlist == null) {
+      return;
+    }
+    try {
+      final updatedPlaylist = await _api.removePlaylistItems(playlist.id, [
+        track.id,
+      ]);
+      final live = _liveOr(current);
+      final nextTracks =
+          live.selectedPlaylistTracks
+              .where((item) => item.id != track.id)
+              .toList();
+      _replaceState(
+        live.copyWith(
+          selectedPlaylist: updatedPlaylist,
+          selectedPlaylistTracks: nextTracks,
+          playlists:
+              live.playlists
+                  .map(
+                    (item) =>
+                        item.id == updatedPlaylist.id ? updatedPlaylist : item,
+                  )
+                  .toList(),
+        ),
+      );
+    } on Exception catch (error) {
+      _setError(userFacingErrorText(error));
+      rethrow;
+    }
   }
 }

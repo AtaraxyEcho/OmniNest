@@ -186,83 +186,88 @@ class _HostedUploadQueue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasMore = loadedCount < totalCount;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _HostedSectionMetaRow(
-          text: l10n.filesUploadQueueDesc,
-          action:
-              hasMore
-                  ? _HostedPillAction(
-                    icon: Icons.expand_more_rounded,
-                    label: l10n.filesUploadQueueLoadMore(
-                      '$loadedCount',
-                      '$totalCount',
-                    ),
-                    onTap: onLoadNext,
-                  )
-                  : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MobileTransferSummary(
-                entries: [
-                  MobileTransferSummaryEntry(
-                    value: '$_activeCount',
-                    label: l10n.filesUploadQueueSummaryActive,
-                  ),
-                  MobileTransferSummaryEntry(
-                    value: '${_countByStatus('COMPLETED')}',
-                    label: l10n.filesUploadQueueSummaryCompleted,
-                  ),
-                  MobileTransferSummaryEntry(
-                    value: '${_countByStatus('FAILED')}',
-                    label: l10n.filesUploadQueueSummaryFailed,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (localTasks.isEmpty && serverItems.isEmpty)
-                EnvEmptyState(
-                  icon: OmniIcons.queue,
-                  title: l10n.filesUploadQueueEmptyTitle,
-                  message: l10n.filesUploadQueueEmptyMessage,
-                )
-              else ...[
-                for (final task in localTasks)
-                  MobileTransferRow(
-                    icon: OmniIcons.queue,
-                    title: task.fileName,
-                    detail:
-                        '${formatFileSize(task.uploadedBytes)} / '
-                        '${formatFileSize(task.sizeBytes)}',
-                    progress: task.progress,
-                    statusLabel: _uploadStatusLabel(l10n, task.status),
-                    tone: _toneOf(task.status),
-                    trailingActions: _localActions(context, task),
-                  ),
-                for (final item in serverItems)
-                  MobileTransferRow(
-                    icon: OmniIcons.queue,
-                    title: item.fileName,
-                    detail:
-                        '${formatFileSize((item.sizeBytes * item.progress).round())} / '
-                        '${formatFileSize(item.sizeBytes)}',
-                    progress: item.progress,
-                    statusLabel: _uploadStatusLabel(l10n, item.status),
-                    tone: _toneOf(item.status),
-                    trailingActions: _serverActions(context, item),
-                  ),
-              ],
-            ],
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _HostedSectionMetaRow(
+            text: l10n.filesUploadQueueDesc,
+            action:
+                hasMore
+                    ? _HostedPillAction(
+                      icon: Icons.expand_more_rounded,
+                      label: l10n.filesUploadQueueLoadMore(
+                        '$loadedCount',
+                        '$totalCount',
+                      ),
+                      onTap: onLoadNext,
+                    )
+                    : null,
           ),
-        ),
-      ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                MobileTransferSummary(
+                  entries: [
+                    MobileTransferSummaryEntry(
+                      value: '$_activeCount',
+                      label: l10n.filesUploadQueueSummaryActive,
+                    ),
+                    MobileTransferSummaryEntry(
+                      value: '${_countByStatus('COMPLETED')}',
+                      label: l10n.filesUploadQueueSummaryCompleted,
+                    ),
+                    MobileTransferSummaryEntry(
+                      value: '${_countByStatus('FAILED')}',
+                      label: l10n.filesUploadQueueSummaryFailed,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (localTasks.isEmpty && serverItems.isEmpty)
+                  EnvEmptyState(
+                    icon: OmniIcons.queue,
+                    title: l10n.filesUploadQueueEmptyTitle,
+                    message: l10n.filesUploadQueueEmptyMessage,
+                  )
+                else ...[
+                  for (final task in localTasks)
+                    MobileTransferRow(
+                      icon: OmniIcons.queue,
+                      title: task.fileName,
+                      detail:
+                          '${formatFileSize(task.uploadedBytes)} / '
+                          '${formatFileSize(task.sizeBytes)}',
+                      progress: task.progress,
+                      statusLabel: _uploadStatusLabel(l10n, task.status),
+                      tone: _toneOf(task.status),
+                      trailingActions: _localActions(context, task),
+                    ),
+                  for (final item in serverItems)
+                    MobileTransferRow(
+                      icon: OmniIcons.queue,
+                      title: item.fileName,
+                      detail:
+                          '${formatFileSize((item.sizeBytes * item.progress).round())} / '
+                          '${formatFileSize(item.sizeBytes)}',
+                      progress: item.progress,
+                      statusLabel: _uploadStatusLabel(l10n, item.status),
+                      tone: _toneOf(item.status),
+                      trailingActions: _serverActions(context, item),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

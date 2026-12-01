@@ -4,6 +4,30 @@ import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/features/reader/application/reader_image_provider.dart';
 
+/// 为站内 `/api/v1/reader/items/` 封面 URL 拼接缩略图宽度参数（Phase 0 对接）。
+///
+/// 外部图床或其他路径保持原样；已有查询参数时自动拼接 `&width=`，否则拼接 `?width=`。
+String? resolveReaderCoverThumbnailUrl(
+  String? coverUrl, {
+  int? thumbnailWidth,
+}) {
+  if (coverUrl == null ||
+      coverUrl.isEmpty ||
+      thumbnailWidth == null ||
+      thumbnailWidth <= 0) {
+    return coverUrl;
+  }
+  if (!coverUrl.contains('/api/v1/reader/items/')) {
+    return coverUrl;
+  }
+  final parsed = Uri.tryParse(coverUrl);
+  if (parsed != null && parsed.queryParameters.containsKey('width')) {
+    return coverUrl;
+  }
+  final separator = coverUrl.contains('?') ? '&' : '?';
+  return '$coverUrl${separator}width=$thumbnailWidth';
+}
+
 /// 认证封面图片组件
 ///
 /// 通过应用层图片 Provider 加载带认证的封面字节。
@@ -11,6 +35,7 @@ class AuthCoverImage extends ConsumerWidget {
   const AuthCoverImage({
     required this.itemId,
     this.coverUrl,
+    this.thumbnailWidth,
     this.width,
     this.height,
     this.fit = BoxFit.cover,
@@ -21,6 +46,9 @@ class AuthCoverImage extends ConsumerWidget {
 
   final String itemId;
   final String? coverUrl;
+
+  /// 站内封面缩略图宽度（书架/列表建议 300，详情页建议 600）。
+  final int? thumbnailWidth;
   final double? width;
   final double? height;
   final BoxFit fit;
@@ -69,10 +97,7 @@ class AuthCoverImage extends ConsumerWidget {
                 }
                 return AnimatedOpacity(
                   opacity: frame == null ? 0 : 1,
-                  duration: MotionToken.reduced(
-                    context,
-                    const Duration(milliseconds: 300),
-                  ),
+                  duration: MotionToken.reduced(context, MotionToken.normal),
                   alwaysIncludeSemantics: true,
                   child: child,
                 );
@@ -104,6 +129,12 @@ class AuthCoverImage extends ConsumerWidget {
   }
 
   Widget _buildExternalImage(BuildContext context) {
+    final resolvedUrl =
+        resolveReaderCoverThumbnailUrl(
+          coverUrl,
+          thumbnailWidth: thumbnailWidth,
+        ) ??
+        coverUrl!;
     return LayoutBuilder(
       builder: (context, constraints) {
         final effectiveWidth = _resolveFiniteExtent(
@@ -119,7 +150,7 @@ class AuthCoverImage extends ConsumerWidget {
               (effectiveHeight == null ? null : effectiveHeight * 0.75),
         );
         Widget image = Image.network(
-          coverUrl!,
+          resolvedUrl,
           fit: fit,
           width: effectiveWidth,
           height: effectiveHeight,
@@ -131,10 +162,7 @@ class AuthCoverImage extends ConsumerWidget {
             if (wasSynchronouslyLoaded) return child;
             return AnimatedOpacity(
               opacity: frame == null ? 0 : 1,
-              duration: MotionToken.reduced(
-                context,
-                const Duration(milliseconds: 300),
-              ),
+              duration: MotionToken.reduced(context, MotionToken.normal),
               alwaysIncludeSemantics: true,
               child: child,
             );

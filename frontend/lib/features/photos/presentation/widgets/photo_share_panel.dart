@@ -10,6 +10,10 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
@@ -684,6 +688,10 @@ class _PhotoSharePanelState extends ConsumerState<PhotoSharePanel> {
   void _showQrCode(AppLocalizations l10n) {
     final url = _shareUrl;
     if (!mounted) {
+      return;
+    }
+    if (MobileShellScope.isHosted(context)) {
+      _showHostedQrSheet(l10n, url);
       return;
     }
     showWorkstationDialog<void>(

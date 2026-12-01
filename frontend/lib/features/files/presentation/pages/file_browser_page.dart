@@ -142,7 +142,8 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage> {
       return;
     }
     if (current != null &&
-        current.section == FileManagerSection.allFiles &&
+        (current.section == FileManagerSection.allFiles ||
+            current.section == FileManagerSection.sharedSpace) &&
         current.breadcrumbs.isNotEmpty) {
       final crumbs = current.breadcrumbs;
       if (crumbs.length > 1) {
@@ -153,6 +154,27 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage> {
         );
       } else {
         unawaited(ref.read(fileBrowserControllerProvider.notifier).goToRoot());
+      }
+      return;
+    }
+    if (current != null &&
+        current.section == FileManagerSection.externalStorage &&
+        current.externalBrowseAccountId != null) {
+      final accountId = current.externalBrowseAccountId!;
+      final browsePath = current.externalBrowsePath ?? '/';
+      final segments = browsePath
+          .split('/')
+          .where((segment) => segment.isNotEmpty)
+          .toList(growable: false);
+      final controller = ref.read(fileBrowserControllerProvider.notifier);
+      if (segments.isNotEmpty) {
+        final parentPath =
+            segments.length <= 1
+                ? '/'
+                : '/${segments.take(segments.length - 1).join('/')}';
+        unawaited(controller.browseExternalSubdirectory(accountId, parentPath));
+      } else {
+        controller.closeExternalBrowse();
       }
       return;
     }
@@ -338,18 +360,32 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
                 else
                   const SizedBox(height: 8),
                 if (_isMobileFolderSection(state.section) &&
-                    state.section == FileManagerSection.allFiles &&
-                    state.breadcrumbs.length > 1)
+                    (state.section == FileManagerSection.allFiles ||
+                        state.section == FileManagerSection.sharedSpace) &&
+                    state.breadcrumbs.isNotEmpty)
                   _MobileGoUpBar(
                     parentName:
-                        state.breadcrumbs[state.breadcrumbs.length - 2].name,
+                        state.breadcrumbs.length > 1
+                            ? state
+                                .breadcrumbs[state.breadcrumbs.length - 2]
+                                .name
+                            : (state.section ==
+                                        FileManagerSection.sharedSpace ||
+                                    state.spaceType == 'SHARED'
+                                ? AppLocalizations.of(context).filesSharedSpace
+                                : AppLocalizations.of(
+                                  context,
+                                ).filesHomeTabMyFiles),
                     onTap:
                         () => unawaited(
                           _runFileAction(
                             context,
-                            () => ref
-                                .read(fileBrowserControllerProvider.notifier)
-                                .goToBreadcrumb(state.breadcrumbs.length - 2),
+                            () =>
+                                state.breadcrumbs.length > 1
+                                    ? controller.goToBreadcrumb(
+                                      state.breadcrumbs.length - 2,
+                                    )
+                                    : controller.goToRoot(),
                           ),
                         ),
                   ),
@@ -402,11 +438,15 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
                                 background: true,
                               ),
                             );
-                            await Future<void>.delayed(MotionToken.pageSwitch);
                           },
                           child: Padding(
-                            // 托管态无自有底栏，仅按内容净距预留。
-                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                            // 托管态无自有底栏，仅按内容净距与底部安全区预留。
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              10,
+                              16,
+                              16 + MediaQuery.paddingOf(context).bottom,
+                            ),
                             child: _AnimatedSectionBody(state: state),
                           ),
                         ),

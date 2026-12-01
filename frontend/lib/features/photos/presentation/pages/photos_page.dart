@@ -85,7 +85,16 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
     _leavePhotos(context);
   }
 
+  static const List<int> _gridDensityOptions = <int>[3, 4, 5];
+  int _hostedGridColumns = 3;
   bool _hostedViewResetApplied = false;
+
+  void _cycleGridDensity() {
+    final currentIndex = _gridDensityOptions.indexOf(_hostedGridColumns);
+    final nextIndex = (currentIndex + 1) % _gridDensityOptions.length;
+    setState(() => _hostedGridColumns = _gridDensityOptions[nextIndex]);
+  }
+
   VoidCallback? _routeListener;
   GoRouter? _router;
   DateTime _lastRefresh = DateTime.fromMillisecondsSinceEpoch(0);
@@ -177,6 +186,8 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
         Widget contentFor(FrameView view) => _FrameViewContent(
           state: data.copyWith(frameView: view),
           compact: true,
+          hostedGridColumns: _hostedGridColumns,
+          onCycleGridDensity: _cycleGridDensity,
           onOpenPhoto: (photo) => context.push('/photos/${photo.id}'),
           onOpenAlbum: (album) => context.push('/photos/albums/${album.id}'),
           onDeleteAlbum: (album) => _confirmDeleteAlbum(context, album),
@@ -207,6 +218,21 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
                 // 图库→清搜索）只留给系统返回，见 PopScope 分支。
                 onBack: () => _leavePhotos(context),
                 actions: [
+                  if (!data.isSelectionMode &&
+                      MediaQuery.sizeOf(context).width >= 260)
+                    MobileGlassIconButton(
+                      tooltip: l10n.photosFrameNavTags,
+                      icon:
+                          data.frameView == FrameView.tags
+                              ? Icons.sell_rounded
+                              : Icons.sell_outlined,
+                      onPressed:
+                          () => notifier.setFrameView(
+                            data.frameView == FrameView.tags
+                                ? FrameView.grid
+                                : FrameView.tags,
+                          ),
+                    ),
                   if (!data.isSelectionMode) const _PhotosImportAction(),
                   MobileGlassIconButton(
                     tooltip: l10n.photosSearchHint,

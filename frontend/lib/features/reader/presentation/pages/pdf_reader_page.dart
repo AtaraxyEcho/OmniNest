@@ -21,10 +21,9 @@ import 'package:omninest/features/reader/application/reader_session_recorder.dar
 import 'package:omninest/features/reader/domain/reader_bookmark.dart';
 import 'package:omninest/features/reader/domain/reader_progress.dart';
 import 'package:omninest/features/reader/presentation/widgets/pdf_reader_desktop_chrome.dart';
+import 'package:omninest/features/reader/presentation/widgets/pdf_reader_mobile_chrome.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_panel_coordinator.dart';
-import 'package:omninest/features/reader/presentation/widgets/reader_progress_indicator.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_shortcuts.dart';
-import 'package:omninest/features/reader/presentation/widgets/reader_comfort_filter.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/platform/android/reader_volume_key_service.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -514,63 +513,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
           if (useDesktopChrome) {
             return _buildDesktopReader(context, l10n, readerSettings);
           }
-          return Scaffold(
-            backgroundColor: readerSettings.surfaceColor,
-            appBar: AppBar(
-              flexibleSpace: const DesktopWindowDragRegion(
-                child: SizedBox.expand(),
-              ),
-              title: Text(
-                l10n.readerPdfPageIndicator(_currentPage, _totalPages),
-              ),
-              leading: IconButton(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => unawaited(_handleExit()),
-              ),
-              actions: [
-                IconButton(
-                  tooltip: l10n.readerSettingsTitle,
-                  icon: const Icon(Icons.tune_rounded),
-                  onPressed:
-                      () => showPdfMobileComfortSheet(
-                        context: context,
-                        initialSettings: readerSettings,
-                        onChanged:
-                            (next) => unawaited(
-                              ref
-                                  .read(readerPreferencesProvider.notifier)
-                                  .save(next.toJson()),
-                            ),
-                      ),
-                ),
-              ],
-            ),
-            body: Stack(
-              children: [
-                Positioned.fill(
-                  child: ReaderComfortFilter(
-                    brightness: readerSettings.brightness,
-                    warmth: readerSettings.warmth,
-                    child: _buildViewerBody(),
-                  ),
-                ),
-                if (_totalPages > 0)
-                  Positioned(
-                    right: 16,
-                    bottom: 16,
-                    child: IgnorePointer(
-                      child: ReaderProgressIndicator(
-                        settings: readerSettings,
-                        progress: _currentPage / _totalPages,
-                        currentPage: _currentPage - 1,
-                        totalPages: _totalPages,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          );
+          return _buildMobileReader(context, l10n, readerSettings);
         },
       ),
     );
@@ -703,6 +646,47 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
             ref.read(readerPreferencesProvider.notifier).save(next.toJson()),
           ),
       onToggleChrome: () => setState(() => _chromeVisible = !_chromeVisible),
+    );
+  }
+
+  Widget _buildMobileReader(
+    BuildContext context,
+    AppLocalizations l10n,
+    ReaderViewSettings readerSettings,
+  ) {
+    final detail =
+        ref.watch(readerItemDetailProvider(widget.itemId)).asData?.value;
+    final bookmarks =
+        ref.watch(readerItemBookmarksProvider(widget.itemId)).asData?.value ??
+        const <ReaderBookmark>[];
+    final isBookmarked = bookmarks.any((b) => b.charOffset == _currentPage);
+    final bookTitle =
+        (detail?.item.title.trim().isNotEmpty ?? false)
+            ? detail!.item.title.trim()
+            : l10n.readerPdfTitle;
+    return PdfMobileReaderScaffold(
+      settings: readerSettings,
+      title: bookTitle,
+      currentPage: _currentPage,
+      totalPages: _totalPages,
+      chromeVisible: _chromeVisible,
+      viewerReady: _viewerReady,
+      viewer: _buildViewerBody(),
+      outline: _outline,
+      textSearcher: _textSearcher,
+      bookmarks: bookmarks,
+      isCurrentPageBookmarked: isBookmarked,
+      onBack: () => unawaited(_handleExit()),
+      onToggleChrome: () => setState(() => _chromeVisible = !_chromeVisible),
+      onJumpToPage: _jumpToPage,
+      onZoomReset: _resetZoom,
+      onToggleBookmark: () => unawaited(_toggleCurrentPageBookmark(bookmarks)),
+      onDeleteBookmark: (bm) => unawaited(_deleteBookmark(bm)),
+      onSelectOutlineNode: _jumpToOutlineNode,
+      onSettingsChanged:
+          (next) => unawaited(
+            ref.read(readerPreferencesProvider.notifier).save(next.toJson()),
+          ),
     );
   }
 

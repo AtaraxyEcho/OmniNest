@@ -21,7 +21,8 @@ class _MobileFolderHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final inFolder =
-        state.section == FileManagerSection.allFiles &&
+        (state.section == FileManagerSection.allFiles ||
+            state.section == FileManagerSection.sharedSpace) &&
         state.breadcrumbs.isNotEmpty;
     return MobileModuleHeader(
       title:
@@ -69,35 +70,65 @@ class _MobileFolderHeader extends ConsumerWidget {
 
   List<Widget> _actionsOf(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final canContribute =
+        ref.read(userCapabilitiesProvider).canContributeContent;
     return switch (state.section) {
-      // 样例 FeaturePage 三页不复用 FolderView 的上传圆钮。
-      FileManagerSection.recent ||
-      FileManagerSection.favorites ||
-      FileManagerSection.sharedWithMe => const <Widget>[],
-      _ => <Widget>[
-        if (_canCreateFolder(ref, state))
-          MobileGlassIconButton(
-            tooltip: l10n.filesNewFolder,
-            icon: Icons.create_new_folder_outlined,
-            onPressed:
-                () => unawaited(
-                  showNewFolderNameDialog(context, controller, state),
+      FileManagerSection.allFiles || FileManagerSection.sharedSpace =>
+        canContribute
+            ? <Widget>[
+              if (_canCreateFolder(ref, state))
+                MobileGlassIconButton(
+                  tooltip: l10n.filesNewFolder,
+                  icon: Icons.create_new_folder_outlined,
+                  onPressed:
+                      () => unawaited(
+                        showNewFolderNameDialog(context, controller, state),
+                      ),
                 ),
-          ),
-        MobileGlassIconButton(
-          tooltip: l10n.portalQuickUpload,
-          icon: Icons.add_rounded,
-          onPressed: () => unawaited(_pickAndUploadFiles(context, controller)),
-        ),
-      ],
+              MobileGlassIconButton(
+                tooltip: l10n.portalQuickUpload,
+                icon: Icons.add_rounded,
+                onPressed:
+                    () => unawaited(_pickAndUploadFiles(context, controller)),
+              ),
+            ]
+            : const <Widget>[],
+      FileManagerSection.recycleBin =>
+        state.recycleBin.isEmpty || state.isBusy
+            ? const <Widget>[]
+            : <Widget>[
+              MobileGlassIconButton(
+                tooltip: l10n.desktopFilesEmptyRecycle,
+                icon: Icons.delete_sweep_outlined,
+                onPressed:
+                    () => unawaited(
+                      _confirmTypedAndRun(
+                        context,
+                        title: l10n.filesBatchPurgeTitle,
+                        message: l10n.filesBatchPurgeMessage(
+                          state.recycleBin.length,
+                        ),
+                        confirmPhrase: state.recycleBin.length.toString(),
+                        confirmLabel: l10n.filesPurge,
+                        action:
+                            () => controller.batchPurgeFiles(
+                              fileIds: state.recycleBin
+                                  .map((node) => node.id)
+                                  .toList(growable: false),
+                            ),
+                      ),
+                    ),
+              ),
+            ],
+      _ => const <Widget>[],
     };
   }
 
-  /// 目录分区、有贡献权且不在写入中时，页头才给新建文件夹
-  /// （回收站/共享空间/只读分区不给；判据与移动端「+」面板同源）。
+  /// 可写目录分区（我的文件 / 共享空间）、有贡献权且不在写入中时允许建夹。
   bool _canCreateFolder(WidgetRef ref, FileBrowserState state) {
     return ref.read(userCapabilitiesProvider).canContributeContent &&
-        state.section == FileManagerSection.allFiles &&
+        (state.section == FileManagerSection.allFiles ||
+            state.section == FileManagerSection.sharedSpace) &&
         !state.isBusy;
   }
 }

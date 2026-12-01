@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 
@@ -8,7 +9,7 @@ String _bookshelfPreferenceScope(Ref ref) =>
 
 enum ReaderShelfStatus { all, inProgress, completed }
 
-enum ReaderShelfSort { recent, title, progress }
+enum ReaderShelfSort { recent, title, author, progress, added }
 
 enum ReaderShelfLayout { grid, list }
 
@@ -165,7 +166,7 @@ List<ReaderItem> filterReaderBookshelf(
   final query = view.search.trim().toLowerCase();
   final filtered =
       items.where((item) {
-        final progress = item.progressPercent ?? 0;
+        final percent = normalizeReaderProgressPercent(item.progressPercent);
         if (query.isNotEmpty &&
             !'${item.title} ${item.authorName ?? ''} ${item.seriesName ?? ''}'
                 .toLowerCase()
@@ -173,10 +174,10 @@ List<ReaderItem> filterReaderBookshelf(
           return false;
         }
         if (view.status == ReaderShelfStatus.inProgress &&
-            (progress <= 0 || progress >= 1)) {
+            (percent <= 0 || percent >= 100)) {
           return false;
         }
-        if (view.status == ReaderShelfStatus.completed && progress < 1) {
+        if (view.status == ReaderShelfStatus.completed && percent < 100) {
           return false;
         }
         if (view.type != null &&
@@ -197,9 +198,31 @@ List<ReaderItem> filterReaderBookshelf(
       filtered..sort(
         (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
       ),
+    ReaderShelfSort.author =>
+      filtered..sort((a, b) {
+        final byAuthor = (a.authorName ?? '').toLowerCase().compareTo(
+          (b.authorName ?? '').toLowerCase(),
+        );
+        if (byAuthor != 0) return byAuthor;
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      }),
     ReaderShelfSort.progress =>
       filtered..sort(
-        (b, a) => (b.progressPercent ?? 0).compareTo(a.progressPercent ?? 0),
+        (a, b) => normalizeReaderProgressPercent(
+          b.progressPercent,
+        ).compareTo(normalizeReaderProgressPercent(a.progressPercent)),
       ),
+    ReaderShelfSort.added =>
+      filtered..sort((a, b) {
+        final timeA =
+            a.createdAt ??
+            a.updatedAt ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final timeB =
+            b.createdAt ??
+            b.updatedAt ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        return timeB.compareTo(timeA);
+      }),
   };
 }

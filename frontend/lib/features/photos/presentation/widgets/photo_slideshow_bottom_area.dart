@@ -43,12 +43,12 @@ class SlideshowBottomArea extends StatelessWidget {
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
-          duration: MotionToken.slow,
+          duration: MotionToken.reduced(context, MotionToken.pageSwitch),
           // 语义子树常驻：opacity 归零默认摘除语义，会触发 Windows 桥更新失败。
           alwaysIncludeSemantics: true,
           child: AnimatedSlide(
             offset: visible ? Offset.zero : const Offset(0, 0.12),
-            duration: MotionToken.slow,
+            duration: MotionToken.reduced(context, MotionToken.pageSwitch),
             curve: MotionToken.curve,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
@@ -119,7 +119,10 @@ class SlideshowBottomArea extends StatelessWidget {
                     ],
                   ),
                   AnimatedSize(
-                    duration: MotionToken.slow,
+                    duration: MotionToken.reduced(
+                      context,
+                      MotionToken.pageSwitch,
+                    ),
                     curve: Curves.easeOutCubic,
                     alignment: Alignment.bottomCenter,
                     child:

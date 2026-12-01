@@ -62,9 +62,6 @@ class PhotoRepositoryImpl implements PhotoRepository {
       _api.applyEditedImage(photoId, bytes);
 
   @override
-  Future<List<PhotoItem>> listByTag(String tag) => _api.listByTag(tag);
-
-  @override
   Future<PhotoPage> listByTagPage(String tag, {int page = 0, int size = 50}) =>
       _api.listByTagPage(tag, page: page, size: size);
 
@@ -103,9 +100,6 @@ class PhotoRepositoryImpl implements PhotoRepository {
 
   @override
   Future<void> removeFavorite(String photoId) => _api.removeFavorite(photoId);
-
-  @override
-  Future<List<PhotoAlbum>> listAlbums() => _api.listAlbums();
 
   @override
   Future<PhotoAlbumPage> listAlbumsPage({int page = 0, int size = 50}) =>

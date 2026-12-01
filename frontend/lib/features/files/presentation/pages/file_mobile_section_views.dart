@@ -1,19 +1,6 @@
 part of 'file_browser_page.dart';
 
-/// 托管移动态的次级分区通用件：计数眉标行 + 状态丸 + 原型 `.feature-list`
-/// 行。覆盖 与我共享 / 外部存储 / 导入任务 三个原桌面工位分区；与我共享已按
-/// 样例 FeaturePage 收到「页头计数 + 纯列表」形态，计数眉标行只留给外部存储
-/// 与导入任务。
-///
-/// 各区具体以 [ListView] 自带纵向滚动：宿主的正文插槽是 `Expanded` 下的
-/// 有界高度，纯 Column 的分区体在条目超过一屏时会 RenderFlex 溢出且无法
-/// 滚动（与最近/收藏的 `_HostedFeatureFileList` 同档）。空态与「加载更多」
-/// 都作为列表子项随内容滚动。
-
-/// 次级分区页的 `.feature-hero` 身份块：分区名 + 分区说明 + 样例同源的图标舱。
-///
-/// 样例把 header 与 hero 的同一份文案渲染两遍，这里 header 留给真实计数
-/// （[MobileModuleHeader] 的副题），hero 说明用 `descriptionOf`，两行不再重复。
+/// 托管移动态次级分区通用件（与我共享 / 外部存储 / 导入任务）。
 class _FeatureSectionHero extends StatelessWidget {
   const _FeatureSectionHero({required this.section});
 
@@ -215,12 +202,14 @@ class _HostedSharedWithMe extends StatelessWidget {
     required this.loadedCount,
     required this.totalCount,
     required this.onLoadNext,
+    this.onMore,
   });
 
   final FileBrowserState state;
   final int loadedCount;
   final int totalCount;
   final VoidCallback onLoadNext;
+  final ValueChanged<SharedFileItem>? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -265,7 +254,7 @@ class _HostedSharedWithMe extends StatelessWidget {
         return FileEnvRow(
           file: file,
           selected: false,
-          // 分享来的文件夹不在本人空间里，不能按自有节点去开预览页。
+          onMore: onMore == null ? null : () => onMore!(item),
           onTap:
               file.isFolder
                   ? () => showSharedFolderBrowser(
@@ -389,13 +378,14 @@ class _HostedExternalStorage extends StatelessWidget {
                 );
               }
               final account = accounts[index];
+              final provider = _externalProviderLabel(l10n, account.provider);
               return MobileFeatureListRow(
                 icon: OmniIcons.device,
                 title: account.displayName,
                 detail:
                     account.credentialsConfigured
-                        ? account.provider
-                        : '${account.provider} · ${l10n.filesExternalCredentialsMissing}',
+                        ? provider
+                        : '$provider · ${l10n.filesExternalCredentialsMissing}',
                 trailing: MobileStatusPill(
                   label: _hostedStatusLabel(l10n, account.status),
                   tone: _hostedStatusTone(account.status),
@@ -451,7 +441,7 @@ class _HostedExternalBrowse extends StatelessWidget {
       return error;
     }
     if (state.isExternalBrowseLoading) {
-      return l10n.importUploading;
+      return l10n.photosLoading;
     }
     final current =
         '$_currentPath · ${l10n.filesHostedItemCount(items.length)}';
@@ -539,7 +529,7 @@ class _HostedExternalBrowse extends StatelessWidget {
               }
               final item = items[index];
               return MobileFeatureListRow(
-                icon: item.isDir ? OmniIcons.folder : OmniIcons.book,
+                icon: _fileGlyphForName(item.name, isDir: item.isDir),
                 neutralIcon: !item.isDir,
                 title: item.name,
                 detail:
@@ -633,7 +623,10 @@ class _HostedImportTasks extends StatelessWidget {
               }
               final task = tasks[index];
               return MobileFeatureListRow(
-                icon: task.isDirectory ? OmniIcons.folder : OmniIcons.book,
+                icon: _fileGlyphForName(
+                  task.fileName ?? task.sourcePath,
+                  isDir: task.isDirectory,
+                ),
                 neutralIcon: !task.isDirectory,
                 title: task.fileName ?? task.sourcePath,
                 detail: _detail(l10n, task),
@@ -646,154 +639,6 @@ class _HostedImportTasks extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _HomeToolbarTab extends StatelessWidget {
-  const _HomeToolbarTab(
-    this.label, {
-    required this.active,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Center(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: active ? context.env.ink : context.env.inkMuted,
-                    fontSize: AppTypography.bodySmall,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-            AnimatedContainer(
-              duration: MotionToken.reduced(
-                context,
-                const Duration(milliseconds: 190),
-              ),
-              width: active ? 28 : 0,
-              height: 2,
-              color: active ? context.env.accentInk : Colors.transparent,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ToolbarIconButton extends StatelessWidget {
-  const _ToolbarIconButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onTap,
-    this.active = false,
-  });
-  final String tooltip;
-  final OmniIconsData icon;
-  final VoidCallback onTap;
-  final bool active;
-  @override
-  Widget build(BuildContext context) {
-    final foreground = active ? context.env.accentInk : context.env.inkMuted;
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      icon: OmniIcon(icon: icon, size: 19, color: foreground),
-      style: IconButton.styleFrom(
-        foregroundColor: foreground,
-        minimumSize: const Size.square(43),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    );
-  }
-}
-
-class _HomeToolsLabel extends StatelessWidget {
-  const _HomeToolsLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 16, 0, 2),
-      child: Text(
-        label.toUpperCase(),
-        style: TextStyle(
-          fontSize: AppTypography.labelNano,
-          height: 1.45,
-          letterSpacing: 1.5,
-          fontWeight: FontWeight.w700,
-          color: context.env.groupLabelInk,
-        ),
-      ),
-    );
-  }
-}
-
-/// 计数行动作胶囊：逃生控件使用 48dp，其余沿用 35dp 次级触控档。
-class _HostedPillAction extends StatelessWidget {
-  const _HostedPillAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.minHeight = 35,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final double minHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: context.env.surfaceTint,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(11),
-        side: BorderSide(color: context.env.line09),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(11),
-        onTap: onTap,
-        child: Container(
-          constraints: BoxConstraints(minHeight: minHeight),
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: context.env.ink),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: AppTypography.labelNano,
-                  color: context.env.ink,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

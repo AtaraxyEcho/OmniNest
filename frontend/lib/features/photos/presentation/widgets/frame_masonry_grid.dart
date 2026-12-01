@@ -30,6 +30,7 @@ class FrameMasonryGrid extends ConsumerStatefulWidget {
     this.onToggleFavorite,
     this.emptyMessage,
     this.emptySubtitle,
+    this.crossAxisCountOverride,
     super.key,
   });
 
@@ -44,6 +45,9 @@ class FrameMasonryGrid extends ConsumerStatefulWidget {
 
   /// 空态补充文案。
   final String? emptySubtitle;
+
+  /// 可选列数覆盖（移动端密度切换 3/4/5 列）；为空时按视口宽度自适应。
+  final int? crossAxisCountOverride;
 
   @override
   ConsumerState<FrameMasonryGrid> createState() => _FrameMasonryGridState();
@@ -146,7 +150,9 @@ class _FrameMasonryGridState extends ConsumerState<FrameMasonryGrid> {
             SliverLayoutBuilder(
               builder: (context, constraints) {
                 final padding = constraints.crossAxisExtent > 768 ? 24.0 : 16.0;
-                final columns = _columnCountFor(constraints.crossAxisExtent);
+                final columns =
+                    widget.crossAxisCountOverride ??
+                    _columnCountFor(constraints.crossAxisExtent);
                 final contentWidth = (constraints.crossAxisExtent - padding * 2)
                     .clamp(0.0, double.infinity);
                 final columnWidth =

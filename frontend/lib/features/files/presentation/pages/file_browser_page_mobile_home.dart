@@ -33,11 +33,9 @@ class _FileMobileHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final controller = ref.read(fileBrowserControllerProvider.notifier);
-    // 目录原地展开态：内联列表已进入某目录（面包屑非空）。此态收起
-    // 存储条与分类格，仅保留工具栏 + 返回上级栏 + 全量目录内容，
-    // 语义对齐主流网盘（同视图内导航，不切换页面 chrome）。
     final inFolder =
-        state.section == FileManagerSection.allFiles &&
+        (state.section == FileManagerSection.allFiles ||
+            state.section == FileManagerSection.sharedSpace) &&
         state.breadcrumbs.isNotEmpty;
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -53,76 +51,94 @@ class _FileMobileHome extends ConsumerWidget {
         });
         return false;
       },
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
-          ),
-          slivers: [
-            if (!inFolder) ...[
-              SliverToBoxAdapter(
-                child: _HomeStorageStrip(
-                  stats: state.storageStats,
-                  onTap: () => onOpenSection(FileManagerSection.storageStats),
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                if (!inFolder) ...[
+                  SliverToBoxAdapter(
+                    child: _HomeStorageStrip(
+                      stats: state.storageStats,
+                      onTap:
+                          () => onOpenSection(FileManagerSection.storageStats),
+                    ),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 22)),
+                  SliverToBoxAdapter(
+                    child: Row(
+                      children: [
+                        for (
+                          var index = 0;
+                          index < _cardSections.length;
+                          index++
+                        ) ...[
+                          if (index > 0) const SizedBox(width: 7),
+                          Expanded(
+                            child: _HomeSectionCard(
+                              section: _cardSections[index],
+                              hint: _hintOfCard(context, _cardSections[index]),
+                              onTap: () => onOpenSection(_cardSections[index]),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                ] else ...[
+                  SliverToBoxAdapter(
+                    child: _InlineGoUpBar(state: state, controller: controller),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                ],
+                SliverToBoxAdapter(
+                  child: _HomeToolbar(
+                    state: state,
+                    controller: controller,
+                    onOpenSection: onOpenSection,
+                    onEnterWorkspace: onEnterWorkspace,
+                  ),
                 ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 22)),
-              SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    for (
-                      var index = 0;
-                      index < _cardSections.length;
-                      index++
-                    ) ...[
-                      if (index > 0) const SizedBox(width: 7),
-                      Expanded(
-                        child: _HomeSectionCard(
-                          section: _cardSections[index],
-                          hint: _hintOfCard(context, _cardSections[index]),
-                          onTap: () => onOpenSection(_cardSections[index]),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 20)),
-            ] else ...[
-              SliverToBoxAdapter(
-                child: _InlineGoUpBar(state: state, controller: controller),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 4)),
-            ],
-            SliverToBoxAdapter(
-              child: _HomeToolbar(
-                state: state,
-                controller: controller,
-                onOpenSection: onOpenSection,
-                onEnterWorkspace: onEnterWorkspace,
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 8)),
-            ..._HomeInlineList(
-              state: state,
-              controller: controller,
-              onEnterWorkspace: onEnterWorkspace,
-              onOpenSection: onOpenSection,
-            ).slivers(context),
-            if (!inFolder) ...[
-              SliverToBoxAdapter(
-                child: _HomeToolsLabel(l10n.filesHomeWorkspaceTools),
-              ),
-              SliverToBoxAdapter(
-                child: _HomeToolShortcuts(
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                ..._HomeInlineList(
                   state: state,
+                  controller: controller,
+                  onEnterWorkspace: onEnterWorkspace,
                   onOpenSection: onOpenSection,
-                ),
-              ),
-            ],
-          ],
-        ),
+                ).slivers(context),
+                if (!inFolder) ...[
+                  SliverToBoxAdapter(
+                    child: _HomeToolsLabel(l10n.filesHomeWorkspaceTools),
+                  ),
+                  SliverToBoxAdapter(
+                    child: _HomeToolShortcuts(
+                      state: state,
+                      onOpenSection: onOpenSection,
+                    ),
+                  ),
+                ],
+                if (state.hasSelection)
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: 76 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (state.hasSelection)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _MobileStickyBatchBar(state: state),
+            ),
+        ],
       ),
     );
   }
@@ -349,7 +365,7 @@ class _ToolbarMoreButton extends ConsumerWidget {
       ),
       style: IconButton.styleFrom(
         foregroundColor: context.env.inkMuted,
-        minimumSize: const Size.square(43),
+        minimumSize: const Size.square(48),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
     );
@@ -403,10 +419,9 @@ class _HomeInlineList {
         ),
       ];
     }
-    // 目录原地展开态：不再截断预览条数（续载由外层滚动监听负责），
-    // 也不渲染「查看全部」。
     final inFolder =
-        state.section == FileManagerSection.allFiles &&
+        (state.section == FileManagerSection.allFiles ||
+            state.section == FileManagerSection.sharedSpace) &&
         state.breadcrumbs.isNotEmpty;
     final visible =
         inFolder
@@ -428,8 +443,12 @@ class _HomeInlineList {
             final file = visible[index];
             return FileEnvTile(
               file: file,
-              selected: false,
+              selected: state.selectedFileIds.contains(file.id),
               favorite: state.favoriteIdSet.contains(file.id),
+              onLongPress:
+                  !state.isBusy
+                      ? () => controller.toggleSelection(file.id)
+                      : null,
               onTap: () => _activate(context, file),
             );
           }, childCount: visible.length),
@@ -445,7 +464,15 @@ class _HomeInlineList {
               children: [
                 FileEnvRow(
                   file: file,
-                  selected: false,
+                  selected: state.selectedFileIds.contains(file.id),
+                  onLongPress:
+                      !state.isBusy
+                          ? () => controller.toggleSelection(file.id)
+                          : null,
+                  onMore:
+                      !state.isBusy
+                          ? () => controller.inspectNode(file.id)
+                          : null,
                   onTap: () => _activate(context, file),
                 ),
                 if (index + 1 < visible.length)
@@ -462,7 +489,12 @@ class _HomeInlineList {
           child: Padding(
             padding: const EdgeInsets.only(top: 4),
             child: TextButton(
-              onPressed: () => onOpenSection(FileManagerSection.allFiles),
+              onPressed:
+                  () => onOpenSection(
+                    state.spaceType == 'SHARED'
+                        ? FileManagerSection.sharedSpace
+                        : FileManagerSection.allFiles,
+                  ),
               style: TextButton.styleFrom(
                 foregroundColor: context.env.white70,
                 minimumSize: const Size(48, 44),
@@ -477,8 +509,11 @@ class _HomeInlineList {
   }
 
   void _activate(BuildContext context, FileNode file) {
+    if (state.hasSelection) {
+      controller.toggleSelection(file.id);
+      return;
+    }
     if (file.isFolder) {
-      // 主流网盘语义：目录在当前视图内原地展开，不切换页面 chrome。
       unawaited(controller.openFolder(file));
       return;
     }
@@ -511,10 +546,11 @@ class _HomeStorageStrip extends StatelessWidget {
     return Material(
       color: c.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.zero,
+        borderRadius: BorderRadius.circular(17),
         side: BorderSide(color: c.outlineVariant),
       ),
       child: InkWell(
+        borderRadius: BorderRadius.circular(17),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -525,7 +561,7 @@ class _HomeStorageStrip extends StatelessWidget {
                 height: 40,
                 decoration: BoxDecoration(
                   color: c.storageAccent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.zero,
+                  borderRadius: BorderRadius.circular(13),
                 ),
                 child: OmniIcon(
                   icon: OmniIcons.cloud,
@@ -590,7 +626,7 @@ OmniIconsData _sectionGlyph(FileManagerSection? section) {
     FileManagerSection.recent => OmniIcons.clock,
     FileManagerSection.favorites => OmniIcons.heart,
     FileManagerSection.sharedWithMe => OmniIcons.share,
-    FileManagerSection.recycleBin => OmniIcons.close,
+    FileManagerSection.recycleBin => OmniIcons.trash,
     _ => OmniIcons.grid,
   };
 }
@@ -676,115 +712,57 @@ void showFileMoreSectionsSheet(
       ],
   }..removeWhere((_, value) => value.isEmpty);
 
+  final ambience = MobileSheetAmbience.capture(context);
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    // 根级呈现：整屏遮罩盖住底部导航与迷你播放器，腾出完整纵向空间。
     useRootNavigator: true,
     isScrollControlled: true,
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * 0.85,
     ),
-    // 托管态环境重绑后 filesColors 是玻璃半透明：贴底面板须实底。
     backgroundColor: context.env.sheetSolid,
     builder:
         (sheetContext) => MobileSheetSemantics(
-          child: SafeArea(
-            top: false,
-            // 小屏/大字号下分组列表可能超出 sheet 可用高，滚动兜底。
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final entry in groups.entries) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
-                      child: Text(
-                        entry.key.labelOf(l10n),
-                        style: TextStyle(
-                          fontSize: AppTypography.labelSmall,
-                          height: 1.45,
-                          letterSpacing: 1.5,
-                          fontWeight: FontWeight.w700,
-                          color: context.env.groupLabelInk,
+          child: ambience.wrap(
+            SafeArea(
+              top: false,
+              // 小屏/大字号下分组列表可能超出 sheet 可用高，滚动兜底。
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final entry in groups.entries) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+                        child: Text(
+                          entry.key.labelOf(l10n),
+                          style: TextStyle(
+                            fontSize: AppTypography.labelSmall,
+                            height: 1.45,
+                            letterSpacing: 1.5,
+                            fontWeight: FontWeight.w700,
+                            color: context.env.groupLabelInk,
+                          ),
                         ),
                       ),
-                    ),
-                    for (final item in entry.value)
-                      _MoreSheetRow(
-                        icon: item.icon,
-                        label: item.labelOf(l10n),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          onOpen(item);
-                        },
-                      ),
-                    const SizedBox(height: 8),
+                      for (final item in entry.value)
+                        _MoreSheetRow(
+                          icon: item.icon,
+                          label: item.labelOf(l10n),
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onOpen(item);
+                          },
+                        ),
+                      const SizedBox(height: 8),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
         ),
   );
-}
-
-/// 更多分区抽屉行（环境皮肤：36r11 图标盒 + 标题 + chevron + 发丝线）。
-class _MoreSheetRow extends StatelessWidget {
-  const _MoreSheetRow({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 54),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.env.line07)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: context.env.accentInk.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(icon, size: 17, color: context.env.accentInk),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12, // ignore: font_size_whitelist
-                    fontWeight: FontWeight.w600,
-                    color: context.env.ink,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: context.env.inkFaint,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

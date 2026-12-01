@@ -5,7 +5,7 @@
 # 只盯 features 等于把最容易被扩散的一层留在门外。
 lib/features/music/presentation/player/music_immersive_overlay.dart 1
 lib/features/music/presentation/widgets/music_volume_button.dart 1
-lib/features/reader/presentation/pages/reader_admin_page.dart 5
+lib/features/reader/presentation/pages/reader_admin_page.dart 2
 lib/features/reader/presentation/widgets/reader_image_preview.dart 1
 lib/features/reader/presentation/widgets/reader_import_section.dart 8
 lib/app/mobile_shell/mobile_account_sheet.dart 7

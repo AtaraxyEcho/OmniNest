@@ -146,18 +146,12 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
           onEnter: (_) => widget.onHoverChanged?.call(true),
           onExit: (_) => widget.onHoverChanged?.call(false),
           child: AnimatedContainer(
-            duration:
-                MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 350),
+            duration: MotionToken.reduced(context, MotionToken.pageSwitch),
             curve: Curves.easeOutCubic,
             transform: Matrix4.translationValues(0, widget.visible ? 0 : 8, 0),
             child: AnimatedOpacity(
               opacity: widget.visible ? 1 : 0,
-              duration:
-                  MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 350),
+              duration: MotionToken.reduced(context, MotionToken.pageSwitch),
               curve: Curves.easeOutCubic,
               alwaysIncludeSemantics: true,
               child: DecoratedBox(
@@ -504,10 +498,7 @@ class ComicPageIndicator extends StatelessWidget {
       child: IgnorePointer(
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
-          duration:
-              MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 180),
+          duration: MotionToken.reduced(context, MotionToken.fast),
           alwaysIncludeSemantics: true,
           child: Center(
             child: DecoratedBox(

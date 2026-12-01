@@ -117,15 +117,6 @@ class PhotoApi {
     return PhotoEditVersion.fromJson(parseData(response.data));
   }
 
-  /// 按标签查询照片列表。
-  Future<List<PhotoItem>> listByTag(String tag) async {
-    final response = await apiClient.dio.get<Map<String, dynamic>>(
-      '/photos/by-tag',
-      queryParameters: {'tag': tag},
-    );
-    return parseList(response.data).map(PhotoItem.fromJson).toList();
-  }
-
   /// 按标签分页查询照片：滚动加载消费，totalElements 为标签关联总数。
   Future<PhotoPage> listByTagPage(
     String tag, {
@@ -228,14 +219,6 @@ class PhotoApi {
       '/photos/${Uri.encodeComponent(photoId)}/favorite',
     );
     ensureEnvelopeSuccess(response.data, fallbackMessage: '取消收藏失败');
-  }
-
-  /// 获取相册列表
-  Future<List<PhotoAlbum>> listAlbums() async {
-    final response = await apiClient.dio.get<Map<String, dynamic>>(
-      '/photos/albums',
-    );
-    return parseList(response.data).map(PhotoAlbum.fromJson).toList();
   }
 
   /// 分页获取相册列表：滚动加载消费，按更新时间倒序。

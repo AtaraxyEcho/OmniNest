@@ -6,6 +6,7 @@ import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/app/module_entry_refresh_listener.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -507,6 +508,8 @@ class _LibraryHeader extends StatelessWidget {
     final rc = context.readerColors;
     final l10n = AppLocalizations.of(context);
     final hosted = MobileShellScope.isHosted(context);
+    final ink = hosted ? context.env.ink : rc.onSurface;
+    final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -517,7 +520,7 @@ class _LibraryHeader extends StatelessWidget {
             Text(
               l10n.readerNavLibrary,
               style: TextStyle(
-                color: rc.onSurface,
+                color: ink,
                 fontSize: MediaQuery.sizeOf(context).width >= 1024 ? 36 : 30,
                 height: 1.15,
                 fontFamily: kReaderSerifFamily,
@@ -529,7 +532,7 @@ class _LibraryHeader extends StatelessWidget {
             Text(
               '$itemCount',
               style: TextStyle(
-                color: rc.onSurfaceVariant,
+                color: muted,
                 fontSize: AppTypography.bodySmall,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -576,7 +579,11 @@ class _SearchAndFilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rc = context.readerColors;
+    final hosted = MobileShellScope.isHosted(context);
+    final divider =
+        hosted
+            ? context.env.line13
+            : context.readerColors.outlineVariant.withValues(alpha: 0.6);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -595,10 +602,8 @@ class _SearchAndFilterRow extends StatelessWidget {
             _FilterTabs(segment: segment, onChanged: onSegmentChanged),
           ],
         ),
-        // 分割线是整行的收尾，不是搜索框与页签的同伴：留在 Wrap 里会被当成一个
-        // 流式子项另起一 run，既叠上 runSpacing，又画不出贯穿宽度的线。
         const SizedBox(height: 16),
-        Container(height: 1, color: rc.outlineVariant.withValues(alpha: 0.6)),
+        Container(height: 1, color: divider),
       ],
     );
   }
@@ -613,7 +618,11 @@ class _FilterTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
+    final ink = hosted ? context.env.ink : rc.onSurface;
+    final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
+    final indicator = hosted ? context.env.accentInk : rc.onSurface;
     final l10n = AppLocalizations.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -628,7 +637,7 @@ class _FilterTabs extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: selected ? rc.onSurface : Colors.transparent,
+                      color: selected ? indicator : Colors.transparent,
                       width: 2,
                     ),
                   ),
@@ -644,7 +653,7 @@ class _FilterTabs extends StatelessWidget {
                     fontSize: AppTypography.bodyMedium,
                     height: 1.2,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    color: selected ? rc.onSurface : rc.onSurfaceVariant,
+                    color: selected ? ink : muted,
                   ),
                 ),
               ),
@@ -663,7 +672,10 @@ class _ContinueSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rc = context.readerColors;
+    final muted =
+        MobileShellScope.isHosted(context)
+            ? context.env.inkMuted
+            : context.readerColors.onSurfaceVariant;
     final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -671,7 +683,7 @@ class _ContinueSection extends StatelessWidget {
         Text(
           l10n.readerContinueReading,
           style: TextStyle(
-            color: rc.onSurfaceVariant,
+            color: muted,
             // ignore: font_size_whitelist
             fontSize: 10,
             height: 1.2,

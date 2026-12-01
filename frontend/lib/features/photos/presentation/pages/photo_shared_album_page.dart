@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/photos_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ import 'package:omninest/features/photos/application/photo_repository_providers.
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_share_link.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_hosted_chrome.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
 part 'photo_shared_album_page_lightbox.dart';
 
@@ -204,8 +206,10 @@ class _PhotoSharedAlbumPageState extends ConsumerState<PhotoSharedAlbumPage> {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = photosHostedForm(context);
     return Scaffold(
-      backgroundColor: context.photosColors.surface,
+      backgroundColor:
+          hosted ? context.env.sheetSolid : context.photosColors.surface,
       body: _buildBody(),
     );
   }
@@ -284,63 +288,70 @@ class _PasswordPromptState extends State<_PasswordPrompt> {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = photosHostedForm(context);
+    final env = context.env;
+    final cardBg =
+        hosted ? env.surfaceTint : context.photosColors.surfaceContainer;
+    final accentColor =
+        hosted ? env.accentInk : context.photosColors.primaryContainer;
+    final onAccentColor =
+        hosted ? env.onSelectionBar : context.photosColors.onPrimaryContainer;
+    final inkColor = hosted ? env.ink : context.photosColors.onSurface;
+    final mutedColor =
+        hosted ? env.inkMuted : context.photosColors.onSurfaceVariant;
+    final dangerColor = hosted ? env.statusDanger : context.photosColors.danger;
     return Center(
       child: ConstrainedBox(
         // 手机宽度不足 360 时固定宽会横向溢出，改为上限。
         constraints: const BoxConstraints(maxWidth: 360),
         child: Container(
-          padding: EdgeInsets.all(32),
+          padding: const EdgeInsets.all(32),
           decoration: BoxDecoration(
-            color: context.photosColors.surfaceContainer,
+            color: cardBg,
             borderRadius: BorderRadius.circular(16),
+            border: hosted ? Border.all(color: env.line09) : null,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.lock_outline_rounded,
-                color: context.photosColors.primaryContainer,
-                size: 48,
-              ),
-              SizedBox(height: 16),
+              Icon(Icons.lock_outline_rounded, color: accentColor, size: 48),
+              const SizedBox(height: 16),
               Text(
                 AppLocalizations.of(context).photosSharedAlbumPasswordRequired,
                 style: TextStyle(
-                  color: context.photosColors.onSurface,
+                  color: inkColor,
                   fontSize: AppTypography.titleMedium,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 8),
               Text(
                 AppLocalizations.of(context).photosSharedAlbumPasswordHint,
                 style: TextStyle(
-                  color: context.photosColors.onSurfaceVariant,
+                  color: mutedColor,
                   fontSize: AppTypography.bodyMedium,
                 ),
               ),
               if (widget.errorText != null) ...[
-                SizedBox(height: 8),
+                const SizedBox(height: 8),
                 Text(
                   widget.errorText!,
                   style: TextStyle(
-                    color: context.photosColors.danger,
+                    color: dangerColor,
                     fontSize: AppTypography.bodyMedium,
                   ),
                 ),
               ],
-              SizedBox(height: 20),
+              const SizedBox(height: 20),
               TextField(
                 controller: _controller,
                 obscureText: true,
                 autofocus: true,
-                style: TextStyle(color: context.photosColors.onSurface),
+                style: TextStyle(color: inkColor),
                 decoration: InputDecoration(
                   hintText: AppLocalizations.of(context).photosEnterPassword,
                   hintStyle: TextStyle(
-                    color: context.photosColors.onSurfaceVariant.withValues(
-                      alpha: 0.6,
-                    ),
+                    color: mutedColor.withValues(alpha: 0.6),
                   ),
                   prefixIcon: const Icon(Icons.key_rounded, size: 18),
                   border: OutlineInputBorder(
@@ -351,7 +362,7 @@ class _PasswordPromptState extends State<_PasswordPrompt> {
                   if (v.isNotEmpty) widget.onSubmit(v);
                 },
               ),
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -360,8 +371,8 @@ class _PasswordPromptState extends State<_PasswordPrompt> {
                     if (text.isNotEmpty) widget.onSubmit(text);
                   },
                   style: FilledButton.styleFrom(
-                    backgroundColor: context.photosColors.primaryContainer,
-                    foregroundColor: context.photosColors.onPrimaryContainer,
+                    backgroundColor: accentColor,
+                    foregroundColor: onAccentColor,
                   ),
                   child: Text(AppLocalizations.of(context).photosAccess),
                 ),
@@ -394,6 +405,21 @@ class _SharedAlbumContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = photosHostedForm(context);
+    final env = context.env;
+    final headerBg =
+        hosted
+            ? env.sheetSolid
+            : context.photosColors.surfaceContainer.withValues(alpha: 0.70);
+    final headerBorder =
+        hosted
+            ? env.line09
+            : context.photosColors.outlineVariant.withValues(alpha: 0.32);
+    final inkColor = hosted ? env.ink : context.photosColors.onSurface;
+    final mutedColor =
+        hosted ? env.inkMuted : context.photosColors.onSurfaceVariant;
+    final accentColor =
+        hosted ? env.accentInk : context.photosColors.primaryContainer;
     return Column(
       children: [
         // 顶部栏：Scaffold body 不自动避让状态栏，分享页在手机上需自行加高。
@@ -405,32 +431,21 @@ class _SharedAlbumContent extends StatelessWidget {
             top: MediaQuery.paddingOf(context).top,
           ),
           decoration: BoxDecoration(
-            color: context.photosColors.surfaceContainer.withValues(
-              alpha: 0.70,
-            ),
-            border: Border(
-              bottom: BorderSide(
-                color: context.photosColors.outlineVariant.withValues(
-                  alpha: 0.32,
-                ),
-              ),
-            ),
+            color: headerBg,
+            border: Border(bottom: BorderSide(color: headerBorder)),
           ),
           child: Row(
             children: [
               // 本页挂在应用壳层之外：桌面端没有浏览器后退键时，这是唯一退出入口。
               IconButton(
                 tooltip: AppLocalizations.of(context).coreBackToPortal,
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: Icon(Icons.arrow_back_rounded, color: inkColor),
                 onPressed:
                     () => exitDetailRoute(context, fallbackRoute: '/portal'),
               ),
-              SizedBox(width: 4),
-              Icon(
-                Icons.photo_album_rounded,
-                color: context.photosColors.primaryContainer,
-              ),
-              SizedBox(width: 12),
+              const SizedBox(width: 4),
+              Icon(Icons.photo_album_rounded, color: accentColor),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -441,7 +456,7 @@ class _SharedAlbumContent extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.photosColors.onSurface,
+                        color: inkColor,
                         fontSize: AppTypography.titleMedium,
                         fontWeight: FontWeight.w700,
                       ),
@@ -453,7 +468,7 @@ class _SharedAlbumContent extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: context.photosColors.onSurfaceVariant,
+                          color: mutedColor,
                           fontSize: AppTypography.bodySmall,
                         ),
                       ),
@@ -466,7 +481,7 @@ class _SharedAlbumContent extends StatelessWidget {
                   album.total > 0 ? album.total : album.photos.length,
                 ),
                 style: TextStyle(
-                  color: context.photosColors.onSurfaceVariant,
+                  color: mutedColor,
                   fontSize: AppTypography.bodyMedium,
                 ),
               ),

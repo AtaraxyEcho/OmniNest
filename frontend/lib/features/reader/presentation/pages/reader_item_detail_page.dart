@@ -138,6 +138,12 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
                         '/reader/pdfs/${Uri.encodeComponent(item.id)}/read',
                       )
                       : null,
+              onStartFromBeginning:
+                  isPdf
+                      ? () => context.push(
+                        '/reader/pdfs/${Uri.encodeComponent(item.id)}/read?fromStart=1',
+                      )
+                      : null,
               hasProgressOverride:
                   isPdf
                       ? (detail.progress?.progressPercent ??

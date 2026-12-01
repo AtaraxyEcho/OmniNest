@@ -6,7 +6,9 @@ import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
@@ -29,7 +31,12 @@ class ReaderBookshelfPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
+    final borderColor =
+        hosted ? context.env.line13 : rc.outlineVariant.withValues(alpha: 0.6);
+    final primaryBg = hosted ? context.env.accent : rc.primary;
+    final primaryFg = hosted ? context.env.onAccent : rc.surface;
     final stateAsync = ref.watch(readerBookshelfControllerProvider);
     final shelf = stateAsync.asData?.value;
     final shelved = shelf?.items ?? const <ReaderItem>[];
@@ -194,8 +201,8 @@ class ReaderBookshelfPage extends ConsumerWidget {
                               AppLocalizations.of(context).readerGoToLibrary,
                             ),
                             style: FilledButton.styleFrom(
-                              backgroundColor: rc.primary,
-                              foregroundColor: rc.surface,
+                              backgroundColor: primaryBg,
+                              foregroundColor: primaryFg,
                             ),
                           ),
                           ReaderLibraryImportAction(
@@ -264,11 +271,7 @@ class ReaderBookshelfPage extends ConsumerWidget {
                               return Container(
                                 decoration: BoxDecoration(
                                   border: Border(
-                                    bottom: BorderSide(
-                                      color: rc.outlineVariant.withValues(
-                                        alpha: 0.6,
-                                      ),
-                                    ),
+                                    bottom: BorderSide(color: borderColor),
                                   ),
                                 ),
                                 child: ReaderShelfRow(
@@ -309,7 +312,14 @@ class _BookshelfCoverTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final progress = item.progressPercent ?? 0;
+    final hosted = MobileShellScope.isHosted(context);
+    final percent = normalizeReaderProgressPercent(item.progressPercent);
+    final titleColor =
+        hosted ? context.env.ink : Theme.of(context).colorScheme.onSurface;
+    final subColor =
+        hosted
+            ? context.env.inkMuted
+            : Theme.of(context).colorScheme.onSurfaceVariant;
     return InkWell(
       onTap: () => context.push('/reader/items/${item.id}'),
       borderRadius: BorderRadius.circular(6),
@@ -322,7 +332,11 @@ class _BookshelfCoverTile extends StatelessWidget {
                 top: Radius.circular(6),
                 bottom: Radius.circular(3),
               ),
-              child: ReaderBookCover(item: item, size: ReaderCoverSize.large),
+              child: ReaderBookCover(
+                item: item,
+                size: ReaderCoverSize.large,
+                thumbnailWidth: 300,
+              ),
             ),
           ),
           const SizedBox(height: 7),
@@ -335,20 +349,20 @@ class _BookshelfCoverTile extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppTypography.bodySmall,
                 fontWeight: FontWeight.w600,
-                color: Theme.of(context).colorScheme.onSurface,
+                color: titleColor,
               ),
             ),
           ),
-          if (progress > 0)
+          if (percent > 0)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Text(
-                l10n.readerReadingProgress((progress * 100).round()),
+                l10n.readerReadingProgress(percent.round()),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: AppTypography.labelSmall,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: subColor,
                 ),
               ),
             ),

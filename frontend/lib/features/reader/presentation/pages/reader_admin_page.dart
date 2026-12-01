@@ -6,7 +6,10 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_import_queue_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
@@ -29,13 +32,10 @@ class ReaderAdminPage extends ConsumerWidget {
     final importJobs = ref.watch(readerImportQueueProvider);
     final items = stateAsync.asData?.value.items ?? const <ReaderItem>[];
     final inProgressCount =
-        items
-            .where(
-              (item) =>
-                  (item.progressPercent ?? 0) > 0 &&
-                  (item.progressPercent ?? 0) < 1,
-            )
-            .length;
+        items.where((item) {
+          final percent = normalizeReaderProgressPercent(item.progressPercent);
+          return percent > 0 && percent < 100;
+        }).length;
     return ReaderPageScaffold(
       target: ReaderPageTarget.admin,
       // 托管态此前只有深链进得来：页面顶端没有模块头，也就没有返回位。
@@ -44,7 +44,8 @@ class ReaderAdminPage extends ConsumerWidget {
               ? MobileModuleHeader(
                 title: l10n.readerAdminModuleTitle,
                 subtitle: l10n.readerAdminModuleSubtitle,
-                onBack: () => Navigator.of(context).maybePop(),
+                onBack:
+                    () => exitDetailRoute(context, fallbackRoute: '/reader'),
               )
               : null,
       headerPadding: EdgeInsets.zero,
@@ -116,7 +117,10 @@ class _AdminDivider extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 24),
       child: Container(
         height: 1,
-        color: context.readerColors.outlineVariant.withValues(alpha: 0.6),
+        color:
+            MobileShellScope.isHosted(context)
+                ? context.env.line13
+                : context.readerColors.outlineVariant.withValues(alpha: 0.6),
       ),
     );
   }
@@ -131,7 +135,9 @@ class _AdminSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rc = context.readerColors;
+    final hosted = MobileShellScope.isHosted(context);
+    final muted =
+        hosted ? context.env.inkMuted : context.readerColors.onSurfaceVariant;
     final label = switch (labelKey) {
       'readerImports' => AppLocalizations.of(context).readerImports,
       'readerPendingImport' => AppLocalizations.of(context).readerPendingImport,
@@ -146,7 +152,7 @@ class _AdminSectionHeader extends StatelessWidget {
         Text(
           label.toUpperCase(),
           style: TextStyle(
-            color: rc.onSurfaceVariant,
+            color: muted,
             fontSize: 10,
             height: 1.2,
             letterSpacing: 2.4,
@@ -158,7 +164,7 @@ class _AdminSectionHeader extends StatelessWidget {
           Text(
             '$count',
             style: TextStyle(
-              color: rc.onSurfaceVariant,
+              color: muted,
               fontSize: 10,
               height: 1.2,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -176,96 +182,97 @@ class _RecentReading extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
+    final ink = hosted ? context.env.ink : rc.onSurface;
+    final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
+    final track = hosted ? context.env.line13 : rc.outlineVariant;
+    final fill = hosted ? context.env.accentInk : rc.reading;
+    final hover = hosted ? context.env.line07 : rc.surfaceContainerHigh;
     final items =
-        ref
-            .watch(readerCenterControllerProvider)
-            .asData
-            ?.value
-            .items
-            .where(
-              (item) =>
-                  (item.progressPercent ?? 0) > 0 &&
-                  (item.progressPercent ?? 0) < 1,
-            )
-            .toList() ??
+        ref.watch(readerCenterControllerProvider).asData?.value.items.where((
+          item,
+        ) {
+          final percent = normalizeReaderProgressPercent(item.progressPercent);
+          return percent > 0 && percent < 100;
+        }).toList() ??
         const <ReaderItem>[];
     if (items.isEmpty) {
       return Text(
         AppLocalizations.of(context).adminHistoryEmpty,
-        style: TextStyle(
-          color: rc.onSurfaceVariant,
-          fontSize: AppTypography.bodySmall,
-        ),
+        style: TextStyle(color: muted, fontSize: AppTypography.bodySmall),
       );
     }
     return Column(
       children: [
-        for (final item in items)
-          InkWell(
-            onTap: () => context.push('/reader/items/${item.id}'),
-            hoverColor: rc.surfaceContainerHigh,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: rc.onSurface,
-                            fontSize: 14,
-                            height: 1.3,
-                            fontFamily: kReaderSerifFamily,
-                          ),
-                        ),
-                        if (item.authorName?.isNotEmpty == true) ...[
-                          const SizedBox(height: 2),
+        for (final item in items) ...[
+          () {
+            final percent = normalizeReaderProgressPercent(
+              item.progressPercent,
+            );
+            return InkWell(
+              onTap: () => context.push('/reader/items/${item.id}'),
+              hoverColor: hover,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            item.authorName!,
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: rc.onSurfaceVariant,
-                              fontSize: 11,
-                              height: 1.2,
+                              color: ink,
+                              fontSize: AppTypography.bodyMedium,
+                              height: 1.3,
+                              fontFamily: kReaderSerifFamily,
+                            ),
+                          ),
+                          if (item.authorName?.isNotEmpty == true) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              item.authorName!,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: AppTypography.labelSmall,
+                                height: 1.2,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 1,
+                            color: track,
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: (percent / 100.0).clamp(0.0, 1.0),
+                              child: Container(height: 1, color: fill),
                             ),
                           ),
                         ],
-                        const SizedBox(height: 6),
-                        Container(
-                          height: 1,
-                          color: rc.outlineVariant,
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: (item.progressPercent ?? 0).clamp(
-                              0.0,
-                              1.0,
-                            ),
-                            child: Container(height: 1, color: rc.reading),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Text(
-                    '${((item.progressPercent ?? 0) * 100).round()}%',
-                    style: TextStyle(
-                      color: rc.onSurfaceVariant,
-                      fontSize: 12,
-                      height: 1.2,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(width: 16),
+                    Text(
+                      '${percent.round()}%',
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: AppTypography.bodySmall,
+                        height: 1.2,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ),
+            );
+          }(),
+        ],
       ],
     );
   }

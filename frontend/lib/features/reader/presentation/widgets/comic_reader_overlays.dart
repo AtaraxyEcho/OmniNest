@@ -23,5 +23,6 @@ import 'package:omninest/features/reader/presentation/widgets/reader_view_settin
 import 'package:omninest/platform/platform_capabilities.dart';
 
 part 'comic_reader_overlays_top_bar.dart';
+part 'comic_reader_overlays_top_bar_controls.dart';
 part 'comic_reader_overlays_bottom_bar.dart';
 part 'comic_reader_overlays_panels.dart';

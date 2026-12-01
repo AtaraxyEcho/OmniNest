@@ -4,8 +4,8 @@ part of 'file_browser_page.dart';
 ///
 /// 稿子的 file-shared 页签是 Links/People，本项目后端只有分享链接与其派生状态，
 /// 因此不照抄页签，只给有效/已过期/已撤销的真实计数与逐条状态；编辑与撤销在
-/// 点开的分享面板内完成。分区宿主自带纵向滚动（下发无界高约束），所以本组件
-/// 只出非滚动内容，不用 Expanded 也不在横排取 stretch。
+/// 点开的分享面板内完成。本组件自带纵向滚动视图（弹性物理效果），
+/// 内部使用紧凑纵向列，不在横排取 stretch。
 class _HostedSharesPage extends StatelessWidget {
   const _HostedSharesPage({
     required this.l10n,
@@ -62,52 +62,57 @@ class _HostedSharesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasMore = loadedCount < totalCount;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _HostedSectionMetaRow(
-          text: _summaryText,
-          action:
-              hasMore
-                  ? _HostedPillAction(
-                    icon: Icons.expand_more_rounded,
-                    label: l10n.filesUploadQueueLoadMore(
-                      '$loadedCount',
-                      '$totalCount',
-                    ),
-                    onTap: onLoadNext,
-                  )
-                  : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-          child:
-              shares.isEmpty
-                  ? EnvEmptyState(
-                    icon: OmniIcons.share,
-                    title: l10n.filesSharesEmptyTitle,
-                    message: l10n.filesSharesEmptyMessage,
-                  )
-                  : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final share in shares)
-                        _HostedInfoRow(
-                          icon: Icons.link_rounded,
-                          title: share.resourceName,
-                          subtitle: _expiryLabel(context, share),
-                          trailing: MobileStatusPill(
-                            label: _stateLabel(_derivedShareState(share)),
-                            tone: _toneOf(_derivedShareState(share)),
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _HostedSectionMetaRow(
+            text: _summaryText,
+            action:
+                hasMore
+                    ? _HostedPillAction(
+                      icon: Icons.expand_more_rounded,
+                      label: l10n.filesUploadQueueLoadMore(
+                        '$loadedCount',
+                        '$totalCount',
+                      ),
+                      onTap: onLoadNext,
+                    )
+                    : null,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child:
+                shares.isEmpty
+                    ? EnvEmptyState(
+                      icon: OmniIcons.share,
+                      title: l10n.filesSharesEmptyTitle,
+                      message: l10n.filesSharesEmptyMessage,
+                    )
+                    : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final share in shares)
+                          _HostedInfoRow(
+                            icon: Icons.link_rounded,
+                            title: share.resourceName,
+                            subtitle: _expiryLabel(context, share),
+                            trailing: MobileStatusPill(
+                              label: _stateLabel(_derivedShareState(share)),
+                              tone: _toneOf(_derivedShareState(share)),
+                            ),
+                            onTap: () => onOpen(share),
                           ),
-                          onTap: () => onOpen(share),
-                        ),
-                    ],
-                  ),
-        ),
-      ],
+                      ],
+                    ),
+          ),
+        ],
+      ),
     );
   }
 }

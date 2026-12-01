@@ -347,21 +347,6 @@ class _AnimatedSectionBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = _FileSectionBody(key: ValueKey(state.section), state: state);
-    // 文件节点工作区自带滚动主体，其它分区需要外层滚动。
-    final virtualizedWorkspace = switch (state.section) {
-      FileManagerSection.allFiles ||
-      FileManagerSection.sharedSpace ||
-      FileManagerSection.recent ||
-      FileManagerSection.favorites ||
-      FileManagerSection.recycleBin ||
-      FileManagerSection.storageStats => true,
-      _ => false,
-    };
-    if (!virtualizedWorkspace) {
-      // 子页使用 Column>Expanded 布局，需要稳定有界约束；AnimatedSwitcher 的
-      // Stack 在过渡期间引入无界旧子树会触发布局与 Ticker 断言。
-      return child;
-    }
     return AnimatedSwitcher(
       duration: MotionToken.resolve(context, MotionToken.pageSwitch),
       switchInCurve: MotionToken.curve,

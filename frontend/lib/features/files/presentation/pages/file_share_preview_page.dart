@@ -435,17 +435,28 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 600;
-    final scaffold = Scaffold(
-      backgroundColor:
-          compact ? Colors.transparent : context.filesColors.surface,
-      // 本页挂在应用壳层之外：刘海/横屏会切到卡片，同时路由本身没有
-      // 任何返回入口，访客直达链接后会被困在此页。
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(context),
-            Expanded(child: _buildMobileBody()),
-          ],
+    final scaffold = PopScope(
+      canPop: _trail.isEmpty,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          return;
+        }
+        if (_trail.isNotEmpty) {
+          unawaited(_ascend());
+        }
+      },
+      child: Scaffold(
+        backgroundColor:
+            compact ? Colors.transparent : context.filesColors.surface,
+        // 本页挂在应用壳层之外：刘海/横屏会切到卡片，同时路由本身没有
+        // 任何返回入口，访客直达链接后会被困在此页。
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildTopBar(context),
+              Expanded(child: _buildMobileBody()),
+            ],
+          ),
         ),
       ),
     );

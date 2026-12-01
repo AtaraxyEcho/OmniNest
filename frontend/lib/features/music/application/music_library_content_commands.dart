@@ -501,7 +501,10 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!snapshot.detailPaging.hasMore || snapshot.selectedPlaylist == null) {
       return snapshot.selectedPlaylistTracks;
     }
-    final all = await _api.playlistTracks(snapshot.selectedPlaylist!.id);
+    final all = await fetchAllPlaylistTracks(
+      _api,
+      snapshot.selectedPlaylist!.id,
+    );
     final live = _liveOr(snapshot);
     _replaceState(
       live.copyWith(
@@ -529,7 +532,7 @@ extension MusicLibraryContentCommands on MusicCenterController {
   /// 拉取专辑全量曲目（失败时回退已加载曲库页子集），供卡片直接播放或入队。
   Future<List<MusicTrack>> fetchAlbumTracks(MusicAlbum album) async {
     try {
-      final fetched = await _api.albumTracks(album.id);
+      final fetched = await fetchAllAlbumTracks(_api, album.id);
       if (fetched.isNotEmpty) {
         return fetched;
       }
@@ -628,7 +631,7 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!snapshot.detailPaging.hasMore || snapshot.selectedAlbum == null) {
       return snapshot.selectedAlbumTracks;
     }
-    final all = await _api.albumTracks(snapshot.selectedAlbum!.id);
+    final all = await fetchAllAlbumTracks(_api, snapshot.selectedAlbum!.id);
     final live = _liveOr(snapshot);
     _replaceState(
       live.copyWith(
@@ -738,7 +741,7 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!snapshot.detailPaging.hasMore || snapshot.selectedArtist == null) {
       return snapshot.selectedArtistTracks;
     }
-    final all = await _api.artistTracks(snapshot.selectedArtist!.id);
+    final all = await fetchAllArtistTracks(_api, snapshot.selectedArtist!.id);
     final live = _liveOr(snapshot);
     _replaceState(
       live.copyWith(
@@ -761,40 +764,5 @@ extension MusicLibraryContentCommands on MusicCenterController {
         clearSelectedArtist: true,
       ),
     );
-  }
-
-  /// 从当前歌单移除曲目。
-  Future<void> removeTrackFromSelectedPlaylist(MusicTrack track) async {
-    final current = _currentState;
-    final playlist = current?.selectedPlaylist;
-    if (current == null || playlist == null) {
-      return;
-    }
-    try {
-      final updatedPlaylist = await _api.removePlaylistItems(playlist.id, [
-        track.id,
-      ]);
-      final live = _liveOr(current);
-      final nextTracks =
-          live.selectedPlaylistTracks
-              .where((item) => item.id != track.id)
-              .toList();
-      _replaceState(
-        live.copyWith(
-          selectedPlaylist: updatedPlaylist,
-          selectedPlaylistTracks: nextTracks,
-          playlists:
-              live.playlists
-                  .map(
-                    (item) =>
-                        item.id == updatedPlaylist.id ? updatedPlaylist : item,
-                  )
-                  .toList(),
-        ),
-      );
-    } on Exception catch (error) {
-      _setError(userFacingErrorText(error));
-      rethrow;
-    }
   }
 }

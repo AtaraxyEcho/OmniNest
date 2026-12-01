@@ -178,6 +178,25 @@ class PhotoAlbumPickerNotifier extends Notifier<PhotoAlbumPickerState> {
     );
   }
 
+  /// 清空当前已选照片（用于多选态返回拦截）。
+  void clearSelection() {
+    final current = state;
+    if (current.selectedIds.isEmpty) {
+      return;
+    }
+    state = PhotoAlbumPickerState(
+      albumId: current.albumId,
+      candidates: current.candidates,
+      selectedIds: const <String>{},
+      totalElements: current.totalElements,
+      nextPage: current.nextPage,
+      hasMore: current.hasMore,
+      isLoadingMore: current.isLoadingMore,
+      isSubmitting: current.isSubmitting,
+      error: current.error,
+    );
+  }
+
   /// 提交所选照片到相册；提交中或无选择时直接返回结果。
   Future<bool> submit() async {
     final current = state;

@@ -80,16 +80,25 @@ class _PhotoAlbumPhotoPickerPageState
     final l10n = AppLocalizations.of(context);
     final hosted = photosHostedForm(context);
     return PhotoHostedScope(
-      child: Scaffold(
-        backgroundColor:
-            hosted ? Colors.transparent : context.photosColors.surface,
-        body:
-            hosted
-                ? _buildHostedBody(state, l10n)
-                : _buildWorkstationBody(state, l10n),
-        // 托管态提交走工具行「完成」，不再叠一条底部栏。
-        bottomNavigationBar:
-            hosted ? null : _buildWorkstationSubmitBar(l10n, state),
+      child: PopScope(
+        // 多选态拦截误退：先清空已选，再允许返回上一页。
+        canPop: state.selectedIds.isEmpty,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && state.selectedIds.isNotEmpty) {
+            ref.read(photoAlbumPickerProvider.notifier).clearSelection();
+          }
+        },
+        child: Scaffold(
+          backgroundColor:
+              hosted ? Colors.transparent : context.photosColors.surface,
+          body:
+              hosted
+                  ? _buildHostedBody(state, l10n)
+                  : _buildWorkstationBody(state, l10n),
+          // 托管态提交走工具行「完成」，不再叠一条底部栏。
+          bottomNavigationBar:
+              hosted ? null : _buildWorkstationSubmitBar(l10n, state),
+        ),
       ),
     );
   }

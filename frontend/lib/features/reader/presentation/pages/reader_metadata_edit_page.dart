@@ -16,6 +16,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/confirm_action_dialog.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -72,6 +73,7 @@ class _ReaderMetadataEditPageState
   String _readerType = 'BOOK';
   String _serialStatus = 'UNKNOWN';
   bool _saving = false;
+  bool _allowPop = false;
 
   /// 表单只在首次拿到详情时回填一次。在 `build` 里无条件回填会让用户清空
   /// 任一字段后，任何一次 `setState`（切下拉框、点保存）都把旧值顶回去。
@@ -94,7 +96,29 @@ class _ReaderMetadataEditPageState
     _seriesCtrl = TextEditingController();
     _volumeCtrl = TextEditingController();
     _coverImageUrlCtrl = TextEditingController();
+    for (final controller in _textControllers) {
+      controller.addListener(_onFieldChanged);
+    }
     unawaited(_seedFormFromDetail());
+  }
+
+  List<TextEditingController> get _textControllers => [
+    _titleCtrl,
+    _authorCtrl,
+    _descriptionCtrl,
+    _publisherCtrl,
+    _releaseDateCtrl,
+    _ratingCtrl,
+    _genresCtrl,
+    _isbnCtrl,
+    _seriesCtrl,
+    _volumeCtrl,
+    _coverImageUrlCtrl,
+  ];
+
+  void _onFieldChanged() {
+    if (!_formInitialized || !mounted) return;
+    setState(() {});
   }
 
   /// 首次拿到详情后回填一次表单；正文渲染只读状态，不在 build 中写控制器。
@@ -115,17 +139,10 @@ class _ReaderMetadataEditPageState
 
   @override
   void dispose() {
-    _titleCtrl.dispose();
-    _authorCtrl.dispose();
-    _descriptionCtrl.dispose();
-    _publisherCtrl.dispose();
-    _releaseDateCtrl.dispose();
-    _ratingCtrl.dispose();
-    _genresCtrl.dispose();
-    _isbnCtrl.dispose();
-    _seriesCtrl.dispose();
-    _volumeCtrl.dispose();
-    _coverImageUrlCtrl.dispose();
+    for (final controller in _textControllers) {
+      controller.removeListener(_onFieldChanged);
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -291,9 +308,40 @@ class _ReaderMetadataEditPageState
     }
   }
 
+  bool _hasUnsavedChanges(ReaderItem? original) {
+    if (!_formInitialized || original == null) return false;
+    return _buildUpdatePayload(original).isNotEmpty;
+  }
+
+  Future<void> _handleCloseRequest() async {
+    final original =
+        ref.read(readerItemDetailProvider(widget.itemId)).asData?.value.item;
+    if (!_hasUnsavedChanges(original)) {
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final confirmed = await confirmDestructiveAction(
+      context,
+      title: isZh ? '放弃未保存的更改？' : 'Discard unsaved changes?',
+      message:
+          isZh
+              ? '当前编辑的元数据尚未保存，退出后将丢失。'
+              : 'Your metadata edits have not been saved.',
+      confirmLabel: l10n.desktopConfigDiscard,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(readerItemDetailProvider(widget.itemId));
+    final original = detailAsync.asData?.value.item;
     final body = detailAsync.when(
       data: _buildForm,
       error:
@@ -306,41 +354,64 @@ class _ReaderMetadataEditPageState
           ),
       loading: () => const AppLoading(),
     );
-    return Container(
-      color: context.env.sheetSolid,
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.88,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      AppLocalizations.of(context).readerEditMetadata,
-                      style: TextStyle(
-                        color: context.env.ink,
-                        fontSize: AppTypography.titleMedium,
-                        fontWeight: FontWeight.w700,
-                      ),
+    return PopScope(
+      canPop: _allowPop || !_hasUnsavedChanges(original),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_handleCloseRequest());
+      },
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.env.sheetSolid,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.88,
+            child: Column(
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 10, bottom: 4),
+                    decoration: BoxDecoration(
+                      color: context.env.line15,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  IconButton(
-                    tooltip: AppLocalizations.of(context).coreClose,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          AppLocalizations.of(context).readerEditMetadata,
+                          style: TextStyle(
+                            color: context.env.ink,
+                            fontSize: AppTypography.titleMedium,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: AppLocalizations.of(context).coreClose,
+                        onPressed: () => unawaited(_handleCloseRequest()),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                      FilledButton(
+                        onPressed: _saving ? null : _save,
+                        child: Text(AppLocalizations.of(context).readerSave),
+                      ),
+                    ],
                   ),
-                  FilledButton(
-                    onPressed: _saving ? null : _save,
-                    child: Text(AppLocalizations.of(context).readerSave),
-                  ),
-                ],
-              ),
+                ),
+                Divider(height: 1, color: context.env.line07),
+                Expanded(child: body),
+              ],
             ),
-            Divider(height: 1, color: context.env.line07),
-            Expanded(child: body),
-          ],
+          ),
         ),
       ),
     );
@@ -352,7 +423,12 @@ class _ReaderMetadataEditPageState
     return Form(
       key: _formKey,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+        padding: EdgeInsets.fromLTRB(
+          24,
+          20,
+          24,
+          40 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
@@ -641,119 +717,5 @@ class _ReaderMetadataEditPageState
         if (v != null) setState(() => _serialStatus = v);
       },
     );
-  }
-
-  Future<void> _pickFromFiles() async {
-    // 弹出文件选择对话框，列出托管存储中的图片文件。
-    try {
-      final candidates =
-          await ref
-              .read(readerCenterControllerProvider.notifier)
-              .coverCandidates();
-      if (!mounted) {
-        return;
-      }
-      if (candidates.isEmpty) {
-        final l10n = AppLocalizations.of(context);
-        showReaderSnackBar(context, l10n.readerNoImageFiles);
-        return;
-      }
-      final ambience = MobileSheetAmbience.capture(context);
-      final selected = await showModalBottomSheet<ReaderCoverCandidate>(
-        context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: context.env.modalScrim,
-        builder:
-            (sheetContext) => MobileSheetSemantics(
-              child: ambience.wrap(
-                ReaderCoverFilePickerDialog(
-                  files: candidates,
-                  title: AppLocalizations.of(context).readerSelectCoverImage,
-                ),
-              ),
-            ),
-      );
-      if (selected == null || !mounted) return;
-      final fileNodeId = selected.fileNodeId;
-      if (fileNodeId.isEmpty) return;
-      await ref
-          .read(readerCenterControllerProvider.notifier)
-          .setCoverFromFile(itemId: widget.itemId, fileNodeId: fileNodeId);
-      if (!mounted) {
-        return;
-      }
-      // 新封面上传后旧字节缓存必须同步失效，否则 LRU 会继续命中旧图。
-      ReaderCoverByteCache.remove(widget.itemId);
-      ref.invalidate(coverBytesProvider(widget.itemId));
-      ref.invalidate(readerItemDetailProvider(widget.itemId));
-      _coverImageUrlCtrl.clear();
-      final l10n = AppLocalizations.of(context);
-      showReaderSnackBar(context, l10n.readerCoverUpdated);
-    } on Exception catch (e) {
-      if (mounted) {
-        final l10n = AppLocalizations.of(context);
-        showReaderSnackBar(
-          context,
-          describeUserFacingError(e, l10n: l10n).displayMessage,
-        );
-      }
-    }
-  }
-
-  Future<void> _pickAndUpload() async {
-    try {
-      final result = await FilePick.pickFiles(
-        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
-      );
-      if (result.isEmpty) return;
-      if (!mounted) {
-        return;
-      }
-      final file = result.first;
-      final length = await file.length();
-      if (!mounted) {
-        return;
-      }
-      if (length != null && length > FileSizeThresholds.readerCoverMaxBytes) {
-        final l10n = AppLocalizations.of(context);
-        showReaderSnackBar(context, l10n.readerCoverTooLarge);
-        return;
-      }
-      final bytes = await file.readBytes();
-      if (!mounted) {
-        return;
-      }
-      if (bytes.isEmpty) return;
-      await ref
-          .read(readerCenterControllerProvider.notifier)
-          .uploadCover(
-            itemId: widget.itemId,
-            // readBytes 已经返回 Uint8List，再包一层 fromList 只是白拷一份。
-            imageBytes: bytes,
-            fileName: file.name,
-          );
-      if (!mounted) {
-        return;
-      }
-      // 新封面上传后旧字节缓存必须同步失效，否则 LRU 会继续命中旧图。
-      ReaderCoverByteCache.remove(widget.itemId);
-      ref.invalidate(coverBytesProvider(widget.itemId));
-      ref.invalidate(readerItemDetailProvider(widget.itemId));
-      _coverImageUrlCtrl.clear();
-      final l10n = AppLocalizations.of(context);
-      showReaderSnackBar(context, l10n.readerCoverUploaded);
-    } on Exception catch (e) {
-      if (mounted) {
-        final l10n = AppLocalizations.of(context);
-        showReaderSnackBar(
-          context,
-          l10n.readerUploadFailed(
-            describeUserFacingError(e, l10n: l10n).displayMessage,
-          ),
-        );
-      }
-    }
   }
 }

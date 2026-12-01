@@ -15,6 +15,8 @@ class _FrameViewContent extends ConsumerWidget {
     required this.onRestoreFromTrash,
     required this.onDeleteForeverFromTrash,
     required this.onEmptyTrash,
+    this.hostedGridColumns = 3,
+    this.onCycleGridDensity,
   });
 
   final PhotoCenterState state;
@@ -29,6 +31,8 @@ class _FrameViewContent extends ConsumerWidget {
   final ValueChanged<PhotoItem> onRestoreFromTrash;
   final ValueChanged<PhotoItem> onDeleteForeverFromTrash;
   final VoidCallback onEmptyTrash;
+  final int hostedGridColumns;
+  final VoidCallback? onCycleGridDensity;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -225,6 +229,14 @@ class _FrameViewContent extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (!state.isSelectionMode && onCycleGridDensity != null) ...[
+                _ToolbarPillButton(
+                  icon: Icons.grid_view_rounded,
+                  label: '$hostedGridColumns',
+                  onPressed: onCycleGridDensity!,
+                ),
+                const SizedBox(width: 7),
+              ],
               if (state.isSelectionMode) ...[
                 _ToolbarPillButton(
                   icon: Icons.check_rounded,
@@ -249,6 +261,7 @@ class _FrameViewContent extends ConsumerWidget {
           child: FrameMasonryGrid(
             key: const ValueKey('frame-grid-hosted'),
             photos: photos,
+            crossAxisCountOverride: hostedGridColumns,
             onOpenPhoto: (photo) {
               ref
                   .read(photoBrowseScopeProvider.notifier)
@@ -287,6 +300,8 @@ class _FrameViewContent extends ConsumerWidget {
     final grid = FrameMasonryGrid(
       key: ValueKey(isFavorites ? 'frame-grid-favorites' : 'frame-grid-all'),
       photos: state.visiblePhotos,
+      crossAxisCountOverride:
+          MobileShellScope.isHosted(context) ? hostedGridColumns : null,
       onOpenPhoto: (photo) {
         // 记录浏览范围：详情页的上一张/下一张与幻灯片以该序列为准。
         ref
