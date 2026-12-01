@@ -18,6 +18,12 @@ export 'package:omninest/features/files/application/file_browser_models.dart'
         FileBrowserState,
         FileBrowserViewMode,
         FileManagerSection;
+export 'package:omninest/features/files/domain/file_duplicate_models.dart'
+    show
+        FileDuplicateGroup,
+        FileDuplicateGroupPage,
+        FileDuplicateItem,
+        FileDuplicateTrashItemResult;
 export 'package:omninest/features/files/domain/file_manager_models.dart'
     show
         ExternalStorageAccount,

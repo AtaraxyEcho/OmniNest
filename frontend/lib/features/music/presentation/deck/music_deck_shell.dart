@@ -619,6 +619,10 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
   }
 
   Future<void> _openBackdropSettings() {
+    if (MobileShellScope.isHosted(context) ||
+        MediaQuery.sizeOf(context).width < 760) {
+      return showMobileEnvSettingsSheet(context);
+    }
     return showAppBackdropSettings(context);
   }
 

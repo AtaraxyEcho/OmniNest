@@ -40,6 +40,7 @@ class ProfileMobileView extends ConsumerStatefulWidget {
 
 class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
   _MobileProfileSection? _section;
+  bool _navigatingBack = false;
 
   @override
   void initState() {
@@ -54,18 +55,44 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
   void didUpdateWidget(ProfileMobileView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialSection != widget.initialSection) {
+      final next =
+          widget.initialSection?.isNotEmpty == true
+              ? _MobileProfileSection.parse(widget.initialSection)
+              : null;
       setState(() {
-        _section =
-            widget.initialSection?.isNotEmpty == true
-                ? _MobileProfileSection.parse(widget.initialSection)
-                : null;
+        _navigatingBack = _section != null && next == null;
+        _section = next;
       });
     }
   }
 
   void _openSection(_MobileProfileSection section) {
-    setState(() => _section = section);
+    setState(() {
+      _navigatingBack = false;
+      _section = section;
+    });
   }
+
+  void _returnToRoot() {
+    setState(() {
+      _navigatingBack = true;
+      _section = null;
+    });
+  }
+
+  String _sectionTitle(AppLocalizations l10n, _MobileProfileSection section) =>
+      switch (section) {
+        _MobileProfileSection.account => l10n.profileRowAccountInfo,
+        _MobileProfileSection.appearance => l10n.profileRowTheme,
+        _MobileProfileSection.security => l10n.profileGroupSecurity,
+        _MobileProfileSection.notifications => l10n.profileRowNotifications,
+        _MobileProfileSection.server => l10n.profileRowServer,
+        _MobileProfileSection.storage => l10n.desktopStorage,
+        _MobileProfileSection.services => l10n.desktopConnectedServices,
+        _MobileProfileSection.weather => l10n.weatherSettingsTitle,
+        _MobileProfileSection.backdrop => l10n.desktopBackdropLibrary,
+        _MobileProfileSection.about => l10n.profileRowAbout,
+      };
 
   /// 进入账户空间时作废两份 keepAlive 数据源：会话列表与通知类型字典。
   ///
@@ -92,6 +119,11 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
       'ADMIN' => l10n.profileRoleAdmin,
       _ => l10n.profileRoleMember,
     };
+    final activeKey = ValueKey<String>(_section?.name ?? 'root');
+    final headerTitle =
+        _section == null ? displayName : _sectionTitle(l10n, _section!);
+    final headerSubtitle =
+        _section == null ? '$email · $roleLabel' : displayName;
     return ModuleEntryRefreshListener(
       modulePath: '/profile',
       onRefresh: _invalidateCachedFeeds,
@@ -101,7 +133,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
         canPop: _section == null,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
-          setState(() => _section = null);
+          _returnToRoot();
         },
         child: Scaffold(
           backgroundColor: Colors.transparent,
@@ -115,11 +147,11 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     MobileModuleHeader(
-                      title: displayName,
-                      subtitle: '$email · $roleLabel',
+                      title: headerTitle,
+                      subtitle: headerSubtitle,
                       onBack: () {
                         if (_section != null) {
-                          setState(() => _section = null);
+                          _returnToRoot();
                           return;
                         }
                         Navigator.of(context).maybePop();
@@ -144,30 +176,36 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
                           ),
                           reverseDuration: MotionToken.reduced(
                             context,
-                            const Duration(milliseconds: 200),
+                            MotionToken.fast,
                           ),
                           switchInCurve: MotionToken.curve,
                           switchOutCurve: MotionToken.curveIn,
                           layoutBuilder: excludeExitingSemanticsStack,
-                          transitionBuilder:
-                              (child, animation) => FadeTransition(
-                                opacity: animation,
-                                alwaysIncludeSemantics: true,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: const Offset(0.12, 0),
-                                    end: Offset.zero,
-                                  ).animate(
-                                    CurvedAnimation(
-                                      parent: animation,
-                                      curve: MotionToken.curve,
-                                    ),
+                          transitionBuilder: (child, animation) {
+                            final isIncoming = child.key == activeKey;
+                            final dx =
+                                isIncoming
+                                    ? (_navigatingBack ? -0.12 : 0.12)
+                                    : (_navigatingBack ? 0.12 : -0.12);
+                            return FadeTransition(
+                              opacity: animation,
+                              alwaysIncludeSemantics: true,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: Offset(dx, 0),
+                                  end: Offset.zero,
+                                ).animate(
+                                  CurvedAnimation(
+                                    parent: animation,
+                                    curve: MotionToken.curve,
                                   ),
-                                  child: child,
                                 ),
+                                child: child,
                               ),
+                            );
+                          },
                           child: KeyedSubtree(
-                            key: ValueKey<String>(_section?.name ?? 'root'),
+                            key: activeKey,
                             child:
                                 _section == null
                                     ? _buildGroupList(context, l10n)
@@ -525,203 +563,6 @@ class _PmPrimaryButton extends StatelessWidget {
           fontSize: AppTypography.labelMedium,
           fontWeight: FontWeight.w700,
         ),
-      ),
-    );
-  }
-}
-
-// ── 二级视图 ───────────────────────────────────────────────────────────
-
-/// 个人信息：头像 + 显示名称/邮箱编辑。
-class _PmAccountSection extends ConsumerStatefulWidget {
-  const _PmAccountSection();
-
-  @override
-  ConsumerState<_PmAccountSection> createState() => _PmAccountSectionState();
-}
-
-class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _name;
-  late final TextEditingController _email;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final user = ref.read(authSessionProvider).value?.user;
-    _name = TextEditingController(
-      text: user?.displayName ?? user?.username ?? '',
-    );
-    _email = TextEditingController(text: user?.email ?? '');
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _email.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickAvatar() async {
-    final l10n = AppLocalizations.of(context);
-    final service = ref.read(profileCommandServiceProvider);
-    final result = await FilePick.pickImages();
-    if (!mounted || result.isEmpty) {
-      return;
-    }
-    final file = result.first;
-    // 先看长度再读字节：选到超大图时 readBytes 会先把整份内容读进内存。
-    final length = await file.length();
-    if (!mounted) {
-      return;
-    }
-    if (length != null && length > FileSizeThresholds.avatarUploadMaxBytes) {
-      showOmniFeedback(context, l10n.profileAvatarSizeError);
-      return;
-    }
-    final bytes = await file.readBytes();
-    if (!mounted || bytes.isEmpty) {
-      return;
-    }
-    final extension = file.extension;
-    if (extension == null ||
-        !['jpg', 'jpeg', 'png', 'webp'].contains(extension)) {
-      showOmniFeedback(context, l10n.profileAvatarFormatError);
-      return;
-    }
-    if (bytes.length > FileSizeThresholds.avatarUploadMaxBytes) {
-      showOmniFeedback(context, l10n.profileAvatarSizeError);
-      return;
-    }
-    try {
-      await service.uploadAvatar(bytes, file.name);
-      if (!mounted) {
-        return;
-      }
-      await ref.read(authSessionProvider.notifier).reloadProfile();
-      if (!mounted) {
-        return;
-      }
-      showOmniFeedback(context, l10n.profileAvatarSuccess);
-    } on Exception catch (error) {
-      if (!mounted) {
-        return;
-      }
-      showOmniFeedback(
-        context,
-        failureToast(l10n, l10n.profileAvatarFailed, error),
-        severity: OmniFeedbackSeverity.error,
-      );
-    }
-  }
-
-  Future<void> _save() async {
-    final l10n = AppLocalizations.of(context);
-    // 空值与非法格式先在框内内联提示，不打后端。
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(profileCommandServiceProvider)
-          .updateProfile(
-            displayName: _name.text.trim(),
-            email: _email.text.trim(),
-          );
-      if (!mounted) {
-        return;
-      }
-      await ref.read(authSessionProvider.notifier).reloadProfile();
-      if (!mounted) {
-        return;
-      }
-      showOmniFeedback(context, l10n.profileUpdateSuccess);
-    } on Exception catch (error) {
-      if (!mounted) {
-        return;
-      }
-      showOmniFeedback(
-        context,
-        failureToast(l10n, l10n.profileUpdateFailed, error),
-        severity: OmniFeedbackSeverity.error,
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final user = ref.watch(authSessionProvider).value?.user;
-    final avatarUrl = user?.avatarUrl;
-    final displayName =
-        user?.displayName ?? user?.username ?? l10n.profileUnknownUser;
-    return Form(
-      key: _formKey,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        children: [
-          Center(
-            child: Column(
-              children: [
-                Semantics(
-                  button: true,
-                  label: l10n.profileChangeAvatar,
-                  child: GestureDetector(
-                    onTap: _pickAvatar,
-                    child: _ProfileAvatarChip(
-                      avatarUrl: avatarUrl,
-                      name: displayName,
-                      size: 76,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  l10n.profileChangeAvatar,
-                  style: TextStyle(
-                    fontSize: AppTypography.labelMicro,
-                    fontWeight: FontWeight.w600,
-                    color: context.env.accentInk,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          _PmTextField(
-            label: l10n.profileDisplayNameField,
-            controller: _name,
-            keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.next,
-            maxLength: ProfileEditDialog.displayNameMaxLength,
-            // 分区进入不自动聚焦：该视图还承担头像更换，软键盘会遮住首屏。
-            autofocus: false,
-            validator:
-                (value) =>
-                    ProfileEditDialog.validateDisplayName(context, value),
-          ),
-          const SizedBox(height: 14),
-          _PmTextField(
-            label: l10n.profileEmailField,
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.done,
-            maxLength: ProfileEditDialog.emailMaxLength,
-            validator:
-                (value) => ProfileEditDialog.validateEmail(context, value),
-          ),
-          const SizedBox(height: 22),
-          _PmPrimaryButton(
-            label: l10n.profileSaveChanges,
-            onPressed: _saving ? null : () => unawaited(_save()),
-          ),
-        ],
       ),
     );
   }

@@ -13,6 +13,7 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
   final _cityFocus = FocusNode();
   bool _dirty = false;
   bool _saving = false;
+  bool _showSuggestions = false;
 
   @override
   void initState() {
@@ -29,14 +30,37 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
 
   void _onCityChanged(String value) {
     final language = Localizations.localeOf(context).languageCode;
-    setState(() => _dirty = true);
-    ref.read(mobileWeatherSearchProvider.notifier).search(value, language);
+    final hasQuery = value.trim().length >= 2;
+    setState(() {
+      _dirty = true;
+      _showSuggestions = hasQuery;
+    });
+    if (hasQuery) {
+      ref.read(mobileWeatherSearchProvider.notifier).search(value, language);
+    } else {
+      ref.read(mobileWeatherSearchProvider.notifier).clear();
+    }
+  }
+
+  void _selectSuggestion(WeatherCitySuggestion city) {
+    _city.text = city.name;
+    _city.selection = TextSelection.collapsed(offset: city.name.length);
+    _cityFocus.unfocus();
+    ref.read(mobileWeatherSearchProvider.notifier).clear();
+    setState(() {
+      _dirty = true;
+      _showSuggestions = false;
+    });
   }
 
   Future<void> _save(String? value) async {
     if (_saving) return;
     final l10n = AppLocalizations.of(context);
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _showSuggestions = false;
+    });
+    ref.read(mobileWeatherSearchProvider.notifier).clear();
     try {
       await ref.read(weatherLocationProvider.notifier).save(value);
       if (!mounted) return;
@@ -77,10 +101,11 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
-        _PmGroupLabel(l10n.weatherSettingsTitle),
+        _PmGroupLabel(l10n.weatherSettingsLocation),
         _PmTextField(
           label: l10n.weatherSettingsLocation,
           controller: _city,
+          focusNode: _cityFocus,
           keyboardType: TextInputType.text,
           textInputAction: TextInputAction.search,
           maxLength: 120,
@@ -91,7 +116,7 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
                       ? l10n.weatherSettingsLocationHint
                       : null,
         ),
-        if (_city.text.trim().length >= 2) ...[
+        if (_showSuggestions && _city.text.trim().length >= 2) ...[
           const SizedBox(height: 8),
           suggestions.when(
             loading:
@@ -139,20 +164,7 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
                             children: [
                               for (final city in cities)
                                 InkWell(
-                                  onTap: () {
-                                    _city.text = city.name;
-                                    _city.selection = TextSelection.collapsed(
-                                      offset: city.name.length,
-                                    );
-                                    _cityFocus.unfocus();
-                                    ref
-                                        .read(
-                                          mobileWeatherSearchProvider.notifier,
-                                        )
-                                        .search('', 'zh');
-                                    _dirty = true;
-                                    setState(() {});
-                                  },
+                                  onTap: () => _selectSuggestion(city),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 13,
@@ -171,7 +183,7 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
                                             city.name,
                                             style: TextStyle(
                                               fontSize:
-                                                  11, // ignore: font_size_whitelist
+                                                  AppTypography.labelSmall,
                                               color: context.env.ink,
                                             ),
                                           ),

@@ -21,9 +21,12 @@ class MobileBackdropControls extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final state = ref.watch(appBackdropControllerProvider).asData?.value;
-    if (state == null) return const SizedBox.shrink();
-    final settings = state.settings;
+    final settings = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) => async.asData?.value.settings,
+      ),
+    );
+    if (settings == null) return const SizedBox.shrink();
     final controller = ref.read(appBackdropControllerProvider.notifier);
     final scope = ref.watch(desktopBackdropScopeProvider);
     final contrast = ref.watch(desktopBackdropAdaptiveContrastProvider);

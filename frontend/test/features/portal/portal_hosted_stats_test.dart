@@ -13,8 +13,7 @@ import 'package:omninest/features/photos/photo_dashboard.dart';
 import 'package:omninest/features/portal/application/portal_dashboard_providers.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
 import 'package:omninest/features/portal/presentation/widgets/portal_mobile_shell.dart';
-import 'package:omninest/features/reader/domain/reader_dashboard.dart';
-import 'package:omninest/features/reader/domain/reader_stats.dart';
+import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,6 +26,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final movie = MovieDashboard.fromJson({
+      'stats': {
+        'movieCount': 18,
+        'seriesCount': 6,
+        'episodeCount': 72,
+        'scrapeFailedCount': 0,
+      },
       'continueWatching': [
         {
           'id': 'video-1',
@@ -131,7 +136,9 @@ void main() {
       );
     }
 
-    expectStat('video', '2');
+    expectStat('video', '24');
+    expectStat('video', 'titles');
+    expect(find.textContaining('2 in progress'), findsOneWidget);
     expectStat('music', '128');
     expectStat('photos', '321');
     expectStat('reader', '45');
@@ -165,6 +172,132 @@ void main() {
       expect(decoration.borderRadius, BorderRadius.circular(19));
       expect(decoration.color, MobileEnvPalette.dark.surfaceRaised);
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('未配置天气展示轻引导胶囊，同书不重复且保留继续观看与最近听歌入口', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final movie = MovieDashboard.fromJson({
+      'stats': {'movieCount': 10, 'seriesCount': 2},
+      'continueWatching': [
+        {
+          'id': 'video-1',
+          'title': 'Dune Part Two',
+          'positionSeconds': 45,
+          'durationSeconds': 100,
+          'progressPercent': 45,
+        },
+      ],
+    });
+    const music = MusicPortalSnapshot(
+      featuredTrack: null,
+      featuredAlbum: null,
+      activeTrack: null,
+      queuePreview: [],
+      recentTracks: [
+        MusicPortalTrack(
+          id: 'track-1',
+          title: 'Evening Drift',
+          artistName: 'Nujabes',
+          albumTitle: 'Modal Soul',
+          lyrics: [],
+        ),
+      ],
+      recentPlayCount: 1,
+      trackCount: 12,
+      weekListeningSeconds: 3600,
+      itemsAddedToday: 0,
+      isPlaying: false,
+    );
+    const photos = PhotoDashboard(
+      totalPhotos: 0,
+      totalAlbums: 0,
+      totalFavorites: 0,
+      itemsAddedToday: 0,
+      recentPhotos: [],
+      favoritePhotos: [],
+    );
+    final singleBook = ReaderItem(
+      id: 'book-1',
+      title: 'Unique Novel Title',
+      itemType: 'EPUB',
+      updatedAt: DateTime(2026, 11, 1),
+      progressPercent: 0.42,
+    );
+    final reader = ReaderDashboard(
+      overview: const ReaderOverview(totalItems: 1, continueCount: 1),
+      continueReading: [singleBook],
+      recentItems: [singleBook],
+    );
+    const readingStats = ReaderReadingStats(
+      totalMinutesToday: 10,
+      totalMinutesThisWeek: 30,
+      currentStreak: 3,
+      longestStreak: 5,
+      totalBooksRead: 1,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          portalMovieDashboardProvider.overrideWith((ref) async => movie),
+          portalMusicSnapshotProvider.overrideWithValue(AsyncValue.data(music)),
+          portalPhotoDashboardProvider.overrideWith(
+            () => _SeededPhotoDashboardController(photos),
+          ),
+          portalReaderDashboardProvider.overrideWith((ref) async => reader),
+          portalReaderStatsProvider.overrideWith((ref) async => readingStats),
+          fileRecentEntriesProvider.overrideWith((ref) async => []),
+          fileStorageStatsProvider.overrideWith(
+            (ref) async => const FileStorageStats(
+              totalFiles: 1,
+              totalFolders: 0,
+              usedBytes: 1024 * 1024 * 1024,
+              quotaBytes: 4 * 1024 * 1024 * 1024,
+              quotaStatus: 'NORMAL',
+              typeDistribution: [],
+            ),
+          ),
+          realtimeWeatherProvider.overrideWith(
+            (ref) async => WeatherData.fromJson({'updateTime': ''}),
+          ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: OmniNestTheme.from(AppThemePalette.dark),
+          home: const MobileShellScope(
+            hosted: true,
+            child: Scaffold(body: PortalMobileShell()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('portal-weather-setup-pill')),
+      findsOneWidget,
+    );
+    expect(find.text('Unique Novel Title'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('portal-home-resume-video')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('portal-home-resume-music')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('portal-home-reading')),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 }

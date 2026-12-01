@@ -8,6 +8,40 @@ mixin FileApiBrowse on FileApiBase {
     return parseDuplicateSummaryResponse(response.data);
   }
 
+  Future<FileDuplicateGroupPage> listDuplicateGroups({
+    int page = 0,
+    int size = 20,
+  }) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/files/duplicates/groups',
+      queryParameters: {'page': page, 'size': size},
+    );
+    return parseDuplicateGroupPageResponse(response.data);
+  }
+
+  Future<List<FileDuplicateTrashItemResult>> trashDuplicateFiles(
+    List<String> fileIds,
+  ) async {
+    if (fileIds.isEmpty) {
+      return const <FileDuplicateTrashItemResult>[];
+    }
+    const batchSize = 200;
+    final results = <FileDuplicateTrashItemResult>[];
+    for (var start = 0; start < fileIds.length; start += batchSize) {
+      final end =
+          start + batchSize < fileIds.length
+              ? start + batchSize
+              : fileIds.length;
+      final batch = fileIds.sublist(start, end);
+      final response = await apiClient.dio.post<Map<String, dynamic>>(
+        '/files/duplicates/trash',
+        data: {'fileIds': batch},
+      );
+      results.addAll(parseDuplicateTrashResponse(response.data));
+    }
+    return List<FileDuplicateTrashItemResult>.unmodifiable(results);
+  }
+
   Future<List<FileMediaImportTask>> requestMediaImports({
     required List<String> fileNodeIds,
     required String mediaType,

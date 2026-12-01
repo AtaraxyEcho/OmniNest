@@ -64,9 +64,21 @@ class _SpatialRecentStrip extends ConsumerWidget {
     final photos = ref.watch(portalPhotoDashboardProvider).asData?.value;
     final reader = ref.watch(portalReaderDashboardProvider).asData?.value;
     final recentFiles = ref.watch(fileRecentEntriesProvider).asData?.value;
+    final hasActiveTrack = ref.watch(
+      portalMusicSnapshotProvider.select(
+        (value) => value.asData?.value.activeTrack != null,
+      ),
+    );
+    final focusedReaderId = _focusedReaderItemId(
+      hasActiveTrack: hasActiveTrack,
+      continueReading: reader?.continueReading ?? const <ReaderItem>[],
+    );
     final recentPhoto = photos?.recentPhotos.firstOrNull;
-    final readingItem =
-        reader?.continueReading.firstOrNull ?? reader?.recentItems.firstOrNull;
+    final readingItem = _pickDistinctReaderItem(
+      continueReading: reader?.continueReading ?? const <ReaderItem>[],
+      recentItems: reader?.recentItems ?? const <ReaderItem>[],
+      excludedIds: {if (focusedReaderId != null) focusedReaderId},
+    );
     final fileNode = recentFiles?.firstOrNull;
 
     final tiles = <Widget>[
@@ -244,11 +256,16 @@ class _SpatialRecentTile extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.all(10),
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    // 照片卡没有顶部图标：单子项用 spaceBetween 会贴顶，与底部暗渐变错位。
+                    mainAxisAlignment:
+                        visual != null
+                            ? MainAxisAlignment.spaceBetween
+                            : MainAxisAlignment.end,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (visual != null) visual,
                       Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -389,7 +406,7 @@ class _SpatialQuickLine extends StatelessWidget {
         }),
         const SizedBox(width: 9),
         action(OmniIcons.plus, l10n.spatialActionAddMedia, () {
-          context.go('/files');
+          unawaited(_showAddMediaSheet(context));
         }),
       ],
     );
@@ -402,6 +419,308 @@ class _SpatialQuickLine extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: row,
+      ),
+    );
+  }
+}
+
+/// 当前焦点卡正在展示的阅读条目 ID（当音乐未在播且存在续读书籍时）。
+String? _focusedReaderItemId({
+  required bool hasActiveTrack,
+  required List<ReaderItem> continueReading,
+}) {
+  if (hasActiveTrack) {
+    return null;
+  }
+  return continueReading.firstOrNull?.id;
+}
+
+/// 从续读与最近书籍中挑选首个不在 [excludedIds] 内的条目，避免同书多处重复展示。
+ReaderItem? _pickDistinctReaderItem({
+  required List<ReaderItem> continueReading,
+  required List<ReaderItem> recentItems,
+  Set<String> excludedIds = const <String>{},
+}) {
+  for (final item in continueReading) {
+    if (!excludedIds.contains(item.id)) {
+      return item;
+    }
+  }
+  for (final item in recentItems) {
+    if (!excludedIds.contains(item.id)) {
+      return item;
+    }
+  }
+  return null;
+}
+
+class _SecondaryResumeEntry {
+  const _SecondaryResumeEntry({
+    required this.icon,
+    required this.eyebrow,
+    required this.title,
+    required this.onTap,
+    this.trailing,
+    this.key,
+  });
+
+  final Key? key;
+  final OmniIconsData icon;
+  final String eyebrow;
+  final String title;
+  final String? trailing;
+  final VoidCallback onTap;
+}
+
+/// 轻量化次级续接入口：确保「继续观看」与「最近听歌」不被单一互斥焦点卡彻底淹没。
+class _SpatialSecondaryResumeRow extends StatelessWidget {
+  const _SpatialSecondaryResumeRow({required this.entries});
+
+  final List<_SecondaryResumeEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var index = 0; index < entries.length; index++) ...[
+          if (index > 0) const SizedBox(width: 8),
+          Expanded(
+            child: MobilePressable(
+              key: entries[index].key,
+              semanticLabel:
+                  '${entries[index].eyebrow} · ${entries[index].title}',
+              onTap: entries[index].onTap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 40),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: context.env.surfaceGlass,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: context.env.line09),
+                ),
+                child: Row(
+                  children: [
+                    OmniIcon(
+                      icon: entries[index].icon,
+                      size: 16,
+                      color: context.env.accentInk,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        entries[index].title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.env.ink,
+                          fontSize: AppTypography.labelSmall,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (entries[index].trailing != null &&
+                        entries[index].trailing!.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        flex: 0,
+                        child: Text(
+                          entries[index].trailing!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.env.inkMuted,
+                            fontSize: AppTypography.labelMicro,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 「添加媒体」快捷入口抽屉：直达文件上传队列、导入任务、音乐扫描或阅读器。
+Future<void> _showAddMediaSheet(BuildContext context) {
+  final router = GoRouter.maybeOf(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) {
+      final l10n = AppLocalizations.of(sheetContext);
+      void openRoute(String route, {required bool push}) {
+        Navigator.of(sheetContext).pop();
+        if (router == null) {
+          return;
+        }
+        if (push) {
+          unawaited(router.push(route));
+        } else {
+          router.go(route);
+        }
+      }
+
+      return MobileSheetSemantics(
+        child: MobileEnvironmentScope(
+          child: Builder(
+            builder: (envContext) {
+              final env = envContext.env;
+              final safeBottom = MediaQuery.paddingOf(envContext).bottom;
+              return Container(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, safeBottom + 16),
+                decoration: BoxDecoration(
+                  color: env.sheetSolid,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                  border: Border(top: BorderSide(color: env.line13)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: env.line15,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      l10n.spatialActionAddMedia,
+                      style: TextStyle(
+                        color: env.ink,
+                        fontSize: AppTypography.titleMedium,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _AddMediaSheetRow(
+                      key: const ValueKey<String>('portal-add-media-upload'),
+                      icon: OmniIcons.folder,
+                      title: l10n.filesUploadFile,
+                      subtitle: l10n.filesUploadQueue,
+                      onTap:
+                          () => openRoute(
+                            '/files?section=uploadQueue',
+                            push: false,
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                    _AddMediaSheetRow(
+                      key: const ValueKey<String>('portal-add-media-import'),
+                      icon: OmniIcons.download,
+                      title: l10n.filesImportTasks,
+                      subtitle: l10n.spatialRecentFiles,
+                      onTap:
+                          () => openRoute(
+                            '/files?section=importTasks',
+                            push: false,
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                    _AddMediaSheetRow(
+                      key: const ValueKey<String>('portal-add-media-music'),
+                      icon: OmniIcons.music,
+                      title: l10n.desktopNavMusic,
+                      subtitle: l10n.musicScanSubtitle,
+                      onTap: () => openRoute('/music/scan', push: true),
+                    ),
+                    const SizedBox(height: 8),
+                    _AddMediaSheetRow(
+                      key: const ValueKey<String>('portal-add-media-reader'),
+                      icon: OmniIcons.book,
+                      title: l10n.readerImportBooks,
+                      subtitle: l10n.desktopNavReader,
+                      onTap: () => openRoute('/reader', push: false),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _AddMediaSheetRow extends StatelessWidget {
+  const _AddMediaSheetRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    super.key,
+  });
+
+  final OmniIconsData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return MobilePressable(
+      semanticLabel: title,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 54),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: env.surfaceRaised,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: env.line10),
+        ),
+        child: Row(
+          children: [
+            OmniIcon(icon: icon, size: 20, color: env.accentInk),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: env.ink,
+                      fontSize: AppTypography.titleSmall,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: env.inkMuted,
+                      fontSize: AppTypography.labelSmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            OmniIcon(icon: OmniIcons.chevron, size: 16, color: env.inkFaint),
+          ],
+        ),
       ),
     );
   }

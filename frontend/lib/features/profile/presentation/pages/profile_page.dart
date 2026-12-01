@@ -27,6 +27,7 @@ import 'package:omninest/core/version/app_version_controller.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/core/widgets/font_scale_control.dart';
 import 'package:omninest/core/widgets/mobile_appearance_options.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
@@ -41,17 +42,22 @@ import 'package:omninest/features/profile/application/profile_controller.dart';
 import 'package:omninest/features/profile/domain/user_session.dart';
 import 'package:omninest/features/profile/presentation/widgets/change_password_dialog.dart';
 import 'package:omninest/features/profile/presentation/widgets/profile_edit_dialog.dart';
+import 'package:omninest/features/profile/presentation/widgets/profile_two_factor_backup_codes_dialog.dart';
 import 'package:omninest/features/profile/presentation/widgets/profile_two_factor_card.dart';
 import 'package:omninest/features/portal/application/weather_preferences_controller.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
+import 'package:omninest/features/portal/portal_ui.dart';
 import 'package:omninest/platform/file_pick.dart';
 
 part 'profile_mobile_view.dart';
+part 'profile_mobile_account.dart';
 part 'profile_mobile_controls.dart';
 part 'profile_mobile_appearance.dart';
 part 'profile_mobile_sections.dart';
 part 'profile_mobile_weather.dart';
 part 'profile_mobile_settings.dart';
+part 'profile_mobile_duplicates_sheet.dart';
+part 'profile_mobile_backdrop.dart';
 
 /// 个人中心移动内容入口；宽屏路由由 DesktopSettingsPage 独立承接。
 class ProfilePage extends StatelessWidget {

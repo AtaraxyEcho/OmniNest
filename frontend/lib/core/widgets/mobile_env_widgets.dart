@@ -424,47 +424,54 @@ class MobileEnvSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (eyebrow != null && eyebrow!.isNotEmpty)
-          Text(
-            eyebrow!.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            // 样例 .section-title > small 眉标：9px + 字距 1.5，浅态第 4 层把它
-            // 与 .notif-group 一起换成 rgba(26,29,27,.58)，暗态是主墨 43%——同一档
-            // groupLabelInk。行高 1.45 只在浅层声明，暗态无人声明，两态按 1.45 走。
-            style: TextStyle(
-              color: context.env.groupLabelInk,
-              fontSize: AppTypography.labelNano,
-              height: 1.45,
-              letterSpacing: 1.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        Row(
+    return MobileDensityBuilder(
+      builder: (context, density) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Text(
-                title,
+            if (eyebrow != null && eyebrow!.isNotEmpty)
+              Text(
+                eyebrow!.toUpperCase(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                // 样例 .section-title > small 眉标：9px + 字距 1.5，浅态第 4 层把它
+                // 与 .notif-group 一起换成 rgba(26,29,27,.58)，暗态是主墨 43%——同一档
+                // groupLabelInk。行高 1.45 只在浅层声明，暗态无人声明，两态按 1.45 走。
                 style: TextStyle(
-                  fontFamily: AppTypography.serifFamily,
-                  fontFamilyFallback: AppTypography.serifFamilyFallback,
-                  color: context.env.ink,
-                  // 样例 .section-title 的 h2 是 21，不是卡片区头档（24）。
-                  fontSize: AppTypography.headlineSection,
-                  fontWeight: FontWeight.w600,
-                  height: 1.15,
+                  color: context.env.groupLabelInk,
+                  fontSize: AppTypography.labelNano,
+                  height: 1.45,
+                  letterSpacing: 1.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTypography.serifFamily,
+                      fontFamilyFallback: AppTypography.serifFamilyFallback,
+                      color: context.env.ink,
+                      // 样例 .section-title 的 h2 是 21，不是卡片区头档（24）。
+                      fontSize: AppTypography.headlineSection,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+                if (action != null) ...[
+                  SizedBox(width: density.listRowGap),
+                  action!,
+                ],
+              ],
             ),
-            if (action != null) ...[const SizedBox(width: 12), action!],
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -531,75 +538,85 @@ class MobileFeatureListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final row = Container(
-      constraints: const BoxConstraints(minHeight: 69),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.env.line07)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color:
-                  neutralIcon
-                      ? context.env.surfaceTint
-                      : context.env.accentInk.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: OmniIcon(
-              icon: icon,
-              size: 18,
-              color: neutralIcon ? context.env.inkMuted : context.env.accentInk,
-            ),
+    return MobileDensityBuilder(
+      builder: (context, density) {
+        final row = Container(
+          constraints: BoxConstraints(minHeight: density.rowMinHeight),
+          padding: EdgeInsets.symmetric(vertical: density.rowVerticalPadding),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: context.env.line07)),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: context.env.ink,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color:
+                      neutralIcon
+                          ? context.env.surfaceTint
+                          : context.env.accentInk.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  detail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 9, // ignore: font_size_whitelist
-                    color: context.env.inkMuted,
-                  ),
+                child: OmniIcon(
+                  icon: icon,
+                  size: 18,
+                  color:
+                      neutralIcon
+                          ? context.env.inkMuted
+                          : context.env.accentInk,
+                ),
+              ),
+              SizedBox(width: density.rowHorizontalGap),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: context.env.ink,
+                      ),
+                    ),
+                    SizedBox(height: density.rowTitleDetailGap),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9, // ignore: font_size_whitelist
+                        color: context.env.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[
+                SizedBox(width: density.rowHorizontalGap),
+                trailing!,
+              ],
+              if (showChevron) ...[
+                const SizedBox(width: 8),
+                OmniIcon(
+                  icon: OmniIcons.chevron,
+                  size: 16,
+                  color: context.env.ink40,
                 ),
               ],
-            ),
+            ],
           ),
-          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-          if (showChevron) ...[
-            const SizedBox(width: 8),
-            OmniIcon(
-              icon: OmniIcons.chevron,
-              size: 16,
-              color: context.env.ink40,
-            ),
-          ],
-        ],
-      ),
+        );
+        if (onTap == null) {
+          return row;
+        }
+        return MobilePressable(semanticLabel: title, onTap: onTap, child: row);
+      },
     );
-    if (onTap == null) {
-      return row;
-    }
-    return MobilePressable(semanticLabel: title, onTap: onTap, child: row);
   }
 }

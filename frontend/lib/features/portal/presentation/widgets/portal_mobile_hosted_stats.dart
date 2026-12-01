@@ -18,6 +18,8 @@ class _SpatialModuleStats extends ConsumerWidget {
     final reader = readerAsync.asData?.value;
     final readingStats = readerStatsAsync.asData?.value;
     final watchingCount = movie?.continueWatching.length;
+    final totalMovieTitles =
+        movie == null ? null : movie.stats.movieCount + movie.stats.seriesCount;
     final listeningHours = (music?.weekListeningSeconds ?? 0) / 3600;
 
     final entries = <_SpatialModuleStat>[
@@ -25,7 +27,8 @@ class _SpatialModuleStats extends ConsumerWidget {
         key: const ValueKey<String>('portal-home-stat-video'),
         icon: OmniIcons.film,
         label: l10n.desktopNavMovies,
-        value: watchingCount,
+        value: totalMovieTitles,
+        unit: l10n.desktopHomeQuietUnitTitles,
         detail:
             watchingCount == null
                 ? null
@@ -110,7 +113,35 @@ class _SpatialUtilityCards extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final storage = ref.watch(portalStorageStatsProvider).asData?.value;
     final reader = ref.watch(portalReaderDashboardProvider).asData?.value;
-    if (storage == null && reader == null) {
+    final hasActiveTrack = ref.watch(
+      portalMusicSnapshotProvider.select(
+        (value) => value.asData?.value.activeTrack != null,
+      ),
+    );
+    final focusedReaderId = _focusedReaderItemId(
+      hasActiveTrack: hasActiveTrack,
+      continueReading: reader?.continueReading ?? const <ReaderItem>[],
+    );
+    final recentReaderId =
+        _pickDistinctReaderItem(
+          continueReading: reader?.continueReading ?? const <ReaderItem>[],
+          recentItems: reader?.recentItems ?? const <ReaderItem>[],
+          excludedIds: {if (focusedReaderId != null) focusedReaderId},
+        )?.id;
+    final utilityReadingItem = _pickDistinctReaderItem(
+      continueReading: reader?.continueReading ?? const <ReaderItem>[],
+      recentItems: reader?.recentItems ?? const <ReaderItem>[],
+      excludedIds: {
+        if (focusedReaderId != null) focusedReaderId,
+        if (recentReaderId != null) recentReaderId,
+      },
+    );
+    final hasAnyReaderBook =
+        reader != null &&
+        (reader.continueReading.isNotEmpty || reader.recentItems.isNotEmpty);
+    final showReadingCard =
+        reader != null && (utilityReadingItem != null || !hasAnyReaderBook);
+    if (storage == null && !showReadingCard) {
       return const SizedBox.shrink();
     }
     final cards = <Widget>[
@@ -119,10 +150,10 @@ class _SpatialUtilityCards extends ConsumerWidget {
           key: const ValueKey<String>('portal-home-storage'),
           stats: storage,
         ),
-      if (reader != null)
+      if (showReadingCard)
         _SpatialReadingCard(
           key: const ValueKey<String>('portal-home-reading'),
-          item: reader.continueReading.firstOrNull,
+          item: utilityReadingItem,
         ),
     ];
     return LayoutBuilder(
@@ -190,8 +221,8 @@ class _SpatialStorageCard extends StatelessWidget {
                     color: env.surfaceTint,
                     borderRadius: BorderRadius.circular(13),
                   ),
-                  child: Icon(
-                    Icons.cloud_outlined,
+                  child: OmniIcon(
+                    icon: OmniIcons.cloud,
                     size: 20,
                     color: env.accentInk,
                   ),
@@ -207,8 +238,8 @@ class _SpatialStorageCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right_rounded,
+                OmniIcon(
+                  icon: OmniIcons.chevron,
                   size: 18,
                   color: env.inkFaint,
                 ),
@@ -260,7 +291,10 @@ class _SpatialReadingCard extends StatelessWidget {
     final current = item;
     final progress = (current?.progressPercent ?? 0).clamp(0.0, 1.0);
     return MobilePressable(
-      onTap: () => context.go('/reader'),
+      onTap:
+          current == null
+              ? () => context.go('/reader')
+              : () => unawaited(context.push('/reader/items/${current.id}')),
       child: Container(
         constraints: const BoxConstraints(minHeight: 116),
         padding: const EdgeInsets.all(16),
@@ -280,9 +314,12 @@ class _SpatialReadingCard extends StatelessWidget {
                     current == null
                         ? ColoredBox(
                           color: env.surfaceTint,
-                          child: Icon(
-                            Icons.menu_book_outlined,
-                            color: env.accentInk,
+                          child: Center(
+                            child: OmniIcon(
+                              icon: OmniIcons.book,
+                              size: 20,
+                              color: env.accentInk,
+                            ),
                           ),
                         )
                         : AuthCoverImage(
@@ -290,9 +327,12 @@ class _SpatialReadingCard extends StatelessWidget {
                           coverUrl: current.coverUrl,
                           width: 48,
                           height: 64,
-                          fallback: Icon(
-                            Icons.menu_book_outlined,
-                            color: env.accentInk,
+                          fallback: Center(
+                            child: OmniIcon(
+                              icon: OmniIcons.book,
+                              size: 20,
+                              color: env.accentInk,
+                            ),
                           ),
                         ),
               ),
@@ -352,7 +392,7 @@ class _SpatialReadingCard extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, size: 18, color: env.inkFaint),
+            OmniIcon(icon: OmniIcons.chevron, size: 18, color: env.inkFaint),
           ],
         ),
       ),
@@ -442,52 +482,117 @@ class _SpatialModuleStat extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Flexible(
-                  child: Text(
-                    value == null ? '—' : format.format(value),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.env.ink,
-                      fontSize: AppTypography.headlineMedium,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (unit != null) ...[
-                  const SizedBox(width: 5),
+            if (loading) ...[
+              const MobileSkeletonBlock(width: 56, height: 28),
+              const SizedBox(height: 8),
+              const MobileSkeletonBlock(width: 88, height: 12),
+            ] else ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
                   Flexible(
                     child: Text(
-                      unit!,
+                      value == null ? '—' : format.format(value),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.env.inkFaint,
-                        fontSize: AppTypography.labelMicro,
+                        color: context.env.ink,
+                        fontSize: AppTypography.headlineMedium,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
+                  if (unit != null) ...[
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        unit!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.env.inkFaint,
+                          fontSize: AppTypography.labelMicro,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-            if (shownDetail != null) ...[
-              const SizedBox(height: 5),
-              Text(
-                shownDetail,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: failed ? context.env.accentInk : context.env.inkMuted,
-                  fontSize: AppTypography.labelMicro,
-                  height: 1.4,
-                ),
               ),
+              if (shownDetail != null) ...[
+                const SizedBox(height: 5),
+                Text(
+                  shownDetail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color:
+                        failed ? context.env.accentInk : context.env.inkMuted,
+                    fontSize: AppTypography.labelMicro,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 天气胶囊（原型 weather-line）：常驻轻玻璃态（移除 sigma: 0 空滤镜），
+/// 悬停时略微提亮描边与底色；几何取原型（min-height 42 / radius 21）。
+class _WeatherLinePill extends StatefulWidget {
+  const _WeatherLinePill({
+    required this.child,
+    required this.onTap,
+    required this.semanticLabel,
+    super.key,
+  });
+
+  final Widget child;
+  final VoidCallback onTap;
+  final String semanticLabel;
+
+  @override
+  State<_WeatherLinePill> createState() => _WeatherLinePillState();
+}
+
+class _WeatherLinePillState extends State<_WeatherLinePill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: MobilePressable(
+        semanticLabel: widget.semanticLabel,
+        onTap: widget.onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(21),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: AnimatedContainer(
+              duration: MotionToken.reduced(context, MotionToken.fast),
+              curve: MotionToken.curve,
+              // 样例 `.weather-line` 是块级 flex：胶囊铺满舞台宽度，内容组
+              // 靠 justify-content:center 聚到中间，所以底色与点击区都是整条。
+              width: double.infinity,
+              alignment: Alignment.center,
+              constraints: const BoxConstraints(minHeight: 42),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: _hovered ? context.env.surfaceGlass : context.env.line07,
+                borderRadius: BorderRadius.circular(21),
+                border: Border.all(
+                  color: _hovered ? context.env.line15 : context.env.line09,
+                ),
+              ),
+              child: widget.child,
+            ),
+          ),
         ),
       ),
     );

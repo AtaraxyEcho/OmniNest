@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_density_metrics.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -20,16 +27,15 @@ import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 /// `Theme.of` 要么拿到没有极性注册的根主题（`MobileEnvPalette.of` 退回暗
 /// 基准，于是"浅色模式"成了空操作），要么拿到打开那一刻的旧主题（翻设置
 /// 不跟随）。两条都不是要的，所以极性不在自身 Theme 上取，而是按壳层同一
-/// 判据现取（外观设置解析出的亮度，即 `mobileEnvPaletteFor` 读的
-/// `theme.brightness`），再由 [_MobileEnvPaletteScope] 注册回抽屉子树。
-/// modal 背景同时改透明：表面色由抽屉自身画，取值不再冻在打开那一刻。
+/// 判据现取（外观设置解析出的亮度与强调色），再由 [_MobileEnvPaletteScope]
+/// 注册回抽屉子树。modal 背景同时改透明：表面色由抽屉自身画，取值不再冻在打开那一刻。
 Future<void> showMobileEnvSettingsSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     isDismissible: true,
-    enableDrag: false,
+    enableDrag: true,
     backgroundColor: Colors.transparent,
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * 0.85,
@@ -45,8 +51,8 @@ Future<void> showMobileEnvSettingsSheet(BuildContext context) {
   );
 }
 
-/// 抽屉子树的极性注册：与壳层共用 `MobileEnvPalette.resolve`，
-/// 亮度来源是外观设置，翻设置即刻跟随（不把 palette 快照进 widget）。
+/// 抽屉子树的极性与强调色注册：与壳层共用 `MobileEnvPalette.resolve`，
+/// 亮度与强调色均取自外观设置，翻设置即刻跟随（不把 palette 快照进 widget）。
 class _MobileEnvPaletteScope extends ConsumerWidget {
   const _MobileEnvPaletteScope({required this.child});
 
@@ -55,9 +61,15 @@ class _MobileEnvPaletteScope extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final base = Theme.of(context);
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
     return Theme(
       data: base.withEnvPalette(
-        MobileEnvPalette.resolve(_appearanceBrightness(context, ref)),
+        MobileEnvPalette.resolve(
+          _appearanceBrightness(context, ref),
+          accent: accent,
+        ),
       ),
       child: child,
     );
@@ -101,12 +113,7 @@ class _MobileEnvSettingsSheetState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final async = ref.watch(appBackdropControllerProvider);
-    final state = async.asData?.value;
-    final controller = ref.read(appBackdropControllerProvider.notifier);
-    final backdrops = state?.backdrops ?? const <AppBackdropAsset>[];
-    final selected = state?.selectedBackdrop;
-    final enabled = state?.settings.enabled ?? true;
+    final density = MobileDensityMetrics.watch(ref);
 
     return DecoratedBox(
       key: const ValueKey<String>('omninest.envSheet.surface'),
@@ -120,9 +127,25 @@ class _MobileEnvSettingsSheetState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 顶部拖动手柄：提示可下拉收起抽屉。
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: context.env.line25,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             // 抽屉头：眉标 + 衬线标题 + 关闭圆钮（样例 sheet-head）。
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 10, 4),
+              padding: const EdgeInsets.fromLTRB(20, 10, 10, 4),
               child: Row(
                 children: [
                   Expanded(
@@ -130,9 +153,9 @@ class _MobileEnvSettingsSheetState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'PREFERENCES',
+                          l10n.profileGroupAppearance.toUpperCase(),
                           style: TextStyle(
-                            fontSize: 8, // ignore: font_size_whitelist
+                            fontSize: AppTypography.labelNano,
                             height: 1.45,
                             letterSpacing: 1.4,
                             fontWeight: FontWeight.w700,
@@ -143,7 +166,7 @@ class _MobileEnvSettingsSheetState
                         Text(
                           l10n.accountEntryEnvironment,
                           style: TextStyle(
-                            fontSize: 21, // ignore: font_size_whitelist
+                            fontSize: AppTypography.headlineSection,
                             color: context.env.ink,
                             fontWeight: FontWeight.w400,
                           ),
@@ -164,96 +187,184 @@ class _MobileEnvSettingsSheetState
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  density.compact ? 8 : 10,
+                  20,
+                  24,
+                ),
                 children: [
-                  // 当前环境大卡（样例 env-current）。
-                  _CurrentEnvCard(selected: selected, enabled: enabled),
-                  const SizedBox(height: 18),
+                  // 当前环境大卡（仅订阅选中素材与开关，不随滑杆重建）。
+                  const _CurrentEnvCardSection(),
+                  SizedBox(height: density.compact ? 14 : 18),
                   _GroupLabel(l10n.envSheetLibrary),
                   const SizedBox(height: 8),
-                  if (backdrops.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 28),
-                      child: Center(
-                        child: Text(
-                          l10n.envSheetEmpty,
-                          style: TextStyle(
-                            fontSize: 12, // ignore: font_size_whitelist
-                            color: context.env.inkMuted,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.zero,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            mainAxisSpacing: 7,
-                            crossAxisSpacing: 7,
-                          ),
-                      itemCount: backdrops.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == backdrops.length) {
-                          return _UploadTile(
-                            onTap: () => controller.addBackdropFiles(),
-                          );
-                        }
-                        final backdrop = backdrops[index];
-                        final active =
-                            selected != null && backdrop.id == selected.id;
-                        return _LibraryTile(
-                          backdrop: backdrop,
-                          active: active,
-                          onTap: () => controller.selectBackdrop(backdrop.id),
-                        );
-                      },
-                    ),
+                  // 图库网格（仅订阅素材列表与选中 ID，拖动 Dim/Blur 滑杆不触发重建）。
+                  const _EnvLibraryGridSection(),
                   const SizedBox(height: 6),
                   Center(
                     child: Text(
                       l10n.envSheetUploadHint,
                       style: TextStyle(
-                        fontSize: 8, // ignore: font_size_whitelist
+                        fontSize: AppTypography.labelNano,
                         color: context.env.inkFaint,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: density.listRowGap),
                   const MobileBackdropControls(),
-                  if (backdrops.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: TextButton(
-                        onPressed: () => controller.clearBackdrops(),
-                        style: TextButton.styleFrom(
-                          foregroundColor: context.env.statusDanger,
-                          minimumSize: const Size.fromHeight(44),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                            side: BorderSide(
-                              color: context.env.statusDanger.withValues(
-                                alpha: 0.22,
-                              ),
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          l10n.envSheetClearAll,
-                          style: const TextStyle(
-                            fontSize: 11, // ignore: font_size_whitelist
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
+                  const _ClearBackdropsSection(),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 当前环境大卡分区：通过 `.select` 隔离选中素材与启用开关，避免滑杆拖动重建。
+class _CurrentEnvCardSection extends ConsumerWidget {
+  const _CurrentEnvCardSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) => async.asData?.value.selectedBackdrop,
+      ),
+    );
+    final enabled = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) => async.asData?.value.settings.enabled ?? true,
+      ),
+    );
+    return _CurrentEnvCard(selected: selected, enabled: enabled);
+  }
+}
+
+/// 图库缩略图网格分区：通过 `.select` 仅订阅素材列表与选中 ID，隔离滑杆高频刷新。
+class _EnvLibraryGridSection extends ConsumerWidget {
+  const _EnvLibraryGridSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final backdrops = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) => async.asData?.value.backdrops ?? const <AppBackdropAsset>[],
+      ),
+    );
+    final selectedId = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) => async.asData?.value.selectedBackdrop?.id,
+      ),
+    );
+    final controller = ref.read(appBackdropControllerProvider.notifier);
+
+    if (backdrops.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28),
+        child: Center(
+          child: Text(
+            l10n.envSheetEmpty,
+            style: TextStyle(
+              fontSize: AppTypography.bodySmall,
+              color: context.env.inkMuted,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 7,
+        crossAxisSpacing: 7,
+      ),
+      itemCount: backdrops.length + 1,
+      itemBuilder: (context, index) {
+        if (index == backdrops.length) {
+          return _UploadTile(onTap: () => controller.addBackdropFiles());
+        }
+        final backdrop = backdrops[index];
+        final active = selectedId != null && backdrop.id == selectedId;
+        return _LibraryTile(
+          backdrop: backdrop,
+          active: active,
+          onTap: () => controller.selectBackdrop(backdrop.id),
+        );
+      },
+    );
+  }
+}
+
+/// 清空全部背景按钮分区：仅订阅列表非空标记，点击先弹移动端二次确认面板。
+class _ClearBackdropsSection extends ConsumerWidget {
+  const _ClearBackdropsSection();
+
+  Future<void> _confirmClearAll(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.portalLocalBackdropClearAllTitle,
+      message: l10n.portalLocalBackdropClearAllMessage,
+      confirmLabel: l10n.portalLocalBackdropClearAllConfirm,
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+    try {
+      await ref.read(appBackdropControllerProvider.notifier).clearBackdrops();
+    } on Object catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      showOmniFeedback(
+        context,
+        failureToast(l10n, l10n.portalLocalBackdropClearAll, error),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasBackdrops = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) => async.asData?.value.backdrops.isNotEmpty ?? false,
+      ),
+    );
+    if (!hasBackdrops) {
+      return const SizedBox.shrink();
+    }
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: TextButton(
+        onPressed: () => unawaited(_confirmClearAll(context, ref)),
+        style: TextButton.styleFrom(
+          foregroundColor: context.env.statusDanger,
+          minimumSize: const Size.fromHeight(44),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(13),
+            side: BorderSide(
+              color: context.env.statusDanger.withValues(alpha: 0.22),
+            ),
+          ),
+        ),
+        child: Text(
+          l10n.envSheetClearAll,
+          style: const TextStyle(
+            fontSize: AppTypography.labelSmall,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );
@@ -271,7 +382,7 @@ class _GroupLabel extends StatelessWidget {
     return Text(
       text.toUpperCase(),
       style: TextStyle(
-        fontSize: 8, // ignore: font_size_whitelist
+        fontSize: AppTypography.labelNano,
         height: 1.45,
         letterSpacing: 1.4,
         fontWeight: FontWeight.w700,
@@ -319,7 +430,7 @@ class _CurrentEnvCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13, // ignore: font_size_whitelist
+                    fontSize: AppTypography.bodyMedium,
                     fontWeight: FontWeight.w700,
                     color: context.env.ink,
                   ),
@@ -330,7 +441,7 @@ class _CurrentEnvCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 9, // ignore: font_size_whitelist
+                    fontSize: AppTypography.labelNano,
                     color: context.env.inkMuted,
                   ),
                 ),
@@ -347,7 +458,7 @@ class _CurrentEnvCard extends StatelessWidget {
               child: Text(
                 l10n.envSheetActive,
                 style: TextStyle(
-                  fontSize: 8, // ignore: font_size_whitelist
+                  fontSize: AppTypography.labelNano,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 1,
                   color: context.env.accentInk,
@@ -485,7 +596,7 @@ class _UploadTile extends StatelessWidget {
               Text(
                 l10n.envSheetUpload,
                 style: TextStyle(
-                  fontSize: 8, // ignore: font_size_whitelist
+                  fontSize: AppTypography.labelNano,
                   color: context.env.inkFaint,
                 ),
               ),

@@ -6,6 +6,7 @@ import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/app/theme/mobile_density_metrics.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/status_tint_colors.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';

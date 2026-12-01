@@ -51,7 +51,17 @@ class _StubWeatherLocation extends WeatherLocationController {
 class _StubMusicCenter extends MusicCenterController {
   @override
   Future<MusicCenterState> build() async => MusicCenterState(
-    dashboard: MusicDashboard.empty(),
+    dashboard: const MusicDashboard(
+      trackCount: 42,
+      albumCount: 5,
+      artistCount: 4,
+      playHistoryCount: 10,
+      weekListeningSeconds: 3600,
+      itemsAddedToday: 1,
+      recentTracks: [],
+      recentAlbums: [],
+      featuredArtists: [],
+    ),
     tracks: [],
     albums: [],
     artists: [],
@@ -65,12 +75,39 @@ class _StubBackdrop extends AppBackdropController {
 }
 
 class _FakeDuplicateScan implements MobileDuplicateScan {
-  _FakeDuplicateScan(this.summary);
+  _FakeDuplicateScan(this.summary, {this.groupsPage, this.trashedIds});
 
   final FileDuplicateSummary summary;
+  final FileDuplicateGroupPage? groupsPage;
+  final List<String>? trashedIds;
 
   @override
   Future<FileDuplicateSummary> scan() async => summary;
+
+  @override
+  Future<FileDuplicateGroupPage> listGroups({
+    int page = 0,
+    int size = 20,
+  }) async =>
+      groupsPage ??
+      const FileDuplicateGroupPage(
+        items: <FileDuplicateGroup>[],
+        page: 0,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0,
+      );
+
+  @override
+  Future<List<FileDuplicateTrashItemResult>> trashDuplicates(
+    List<String> fileIds,
+  ) async {
+    trashedIds?.addAll(fileIds);
+    return [
+      for (final id in fileIds)
+        FileDuplicateTrashItemResult(id: id, status: 'SUCCESS'),
+    ];
+  }
 }
 
 class _FakeVersionController implements AppVersionController {
@@ -162,12 +199,43 @@ void main() {
     return router;
   }
 
-  testWidgets('存储分布、扫描结果与清理入口可用', (tester) async {
+  testWidgets('存储分布、扫描结果与重复文件清理面板可用', (tester) async {
+    final trashed = <String>[];
     final summary = const FileDuplicateSummary(
       duplicateFileCount: 4,
       duplicateGroupCount: 2,
       reclaimableBytes: 2048,
       filesWithoutVerifiedHash: 1,
+    );
+    final groups = const FileDuplicateGroupPage(
+      items: [
+        FileDuplicateGroup(
+          sha256: 'abc123',
+          fileCount: 2,
+          singleFileBytes: 1024,
+          reclaimableBytes: 1024,
+          items: [
+            FileDuplicateItem(
+              id: 'f1',
+              name: 'photo.jpg',
+              path: '/Photos/photo.jpg',
+              sizeBytes: 1024,
+              recommendedKeep: true,
+            ),
+            FileDuplicateItem(
+              id: 'f2',
+              name: 'photo_copy.jpg',
+              path: '/Downloads/photo_copy.jpg',
+              sizeBytes: 1024,
+              recommendedKeep: false,
+            ),
+          ],
+        ),
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
     );
     final router = await pumpProfile(
       tester,
@@ -187,7 +255,7 @@ void main() {
           ),
         ),
         mobileDuplicateScanProvider.overrideWithValue(
-          _FakeDuplicateScan(summary),
+          _FakeDuplicateScan(summary, groupsPage: groups, trashedIds: trashed),
         ),
       ],
     );
@@ -196,6 +264,19 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '查找重复文件'));
     await tester.pumpAndSettle();
     expect(find.textContaining('2.0 KB'), findsWidgets);
+    expect(find.widgetWithText(TextButton, '重复文件清理'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '重复文件清理'));
+    await tester.pumpAndSettle();
+    expect(find.text('保留原件'), findsOneWidget);
+    expect(find.text('photo_copy.jpg'), findsOneWidget);
+    await tester.tap(find.text('photo_copy.jpg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移入回收站 (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移入回收站').last);
+    await tester.pumpAndSettle();
+    expect(trashed, ['f2']);
+
     await tester.ensureVisible(find.text('文件'));
     await tester.pumpAndSettle();
     tester
@@ -205,11 +286,10 @@ void main() {
     expect(find.text('storage-management'), findsOneWidget);
     expect(router.state.uri.path, '/files');
     expect(router.state.uri.queryParameters['section'], 'storageStats');
-    expect(find.text('storage-management'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('服务本地扫库仅导航到既有扫描页', (tester) async {
+  testWidgets('服务展示本地曲目数并保留扫描页导航入口', (tester) async {
     final router = await pumpProfile(
       tester,
       section: 'services',
@@ -221,6 +301,7 @@ void main() {
       ],
     );
     expect(find.text('网易云音乐'), findsOneWidget);
+    expect(find.textContaining('42 曲目'), findsOneWidget);
     await tester.ensureVisible(find.text('本地曲库'));
     await tester.pumpAndSettle();
     tester
@@ -231,7 +312,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('music-scan-route'), findsOneWidget);
     expect(router.state.uri.path, '/music/scan');
-    expect(find.text('music-scan-route'), findsOneWidget);
   });
 
   testWidgets('天气提供城市、设备位置、刷新与温标控制', (tester) async {
@@ -245,7 +325,7 @@ void main() {
         ),
       ],
     );
-    expect(find.text('天气'), findsOneWidget);
+    expect(find.text('天气'), findsWidgets);
     expect(find.text('Hangzhou'), findsOneWidget);
     expect(find.text('使用设备位置'), findsOneWidget);
     expect(find.text('刷新天气'), findsOneWidget);
@@ -254,7 +334,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('背景分区包含完整显示控制且两极性可渲染', (tester) async {
+  testWidgets('背景分区包含完整显示控制与分类筛选且两极性可渲染', (tester) async {
     for (final brightness in Brightness.values) {
       await pumpProfile(
         tester,
@@ -265,6 +345,10 @@ void main() {
         ],
       );
       expect(find.byType(MobileBackdropControls), findsOneWidget);
+      expect(find.text('全部'), findsOneWidget);
+      expect(find.text('静态'), findsOneWidget);
+      expect(find.text('动态'), findsOneWidget);
+      expect(find.text('我的'), findsOneWidget);
       expect(find.text('显示方式'), findsWidgets);
       expect(find.text('自适应文字对比度'), findsOneWidget);
       expect(find.text('视频静音'), findsWidgets);
@@ -273,7 +357,7 @@ void main() {
     }
   });
 
-  testWidgets('关于显示真实版本并复用更新控制器与链接入口', (tester) async {
+  testWidgets('关于显示真实版本、常驻最新状态并复用更新控制器与链接入口', (tester) async {
     final link = _FakeUpdateLink();
     await pumpProfile(
       tester,
@@ -287,6 +371,7 @@ void main() {
       ],
     );
     expect(find.text('v1.2.3 (42)'), findsOneWidget);
+    expect(find.text('已是最新版本'), findsOneWidget);
     await tester.tap(find.text('检查更新'));
     await tester.pumpAndSettle();
     expect(find.textContaining('9.9.9'), findsWidgets);

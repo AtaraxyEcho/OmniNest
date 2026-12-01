@@ -1,6 +1,6 @@
 part of 'profile_page.dart';
 
-/// 存储：容量分布与重复文件扫描；实际清理仍在文件存储管理页执行。
+/// 存储：容量分布（按总配额比例含剩余空间）与重复文件扫描及清理。
 class _PmStorageSection extends ConsumerStatefulWidget {
   const _PmStorageSection();
 
@@ -47,6 +47,13 @@ class _PmStorageSectionState extends ConsumerState<_PmStorageSection> {
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
+  }
+
+  Future<void> _openDuplicatesSheet() async {
+    final cleaned = await _showMobileDuplicatesSheet(context);
+    if (!mounted || cleaned != true) return;
+    ref.invalidate(fileStorageStatsProvider);
+    await _scan();
   }
 
   @override
@@ -108,6 +115,14 @@ class _PmStorageSectionState extends ConsumerState<_PmStorageSection> {
                   : l10n.desktopStorageFindDuplicates,
           onPressed: _scanning ? null : () => unawaited(_scan()),
         ),
+        if (_summary != null && _summary!.duplicateGroupCount > 0) ...[
+          const SizedBox(height: 8),
+          _PmSecondaryButton(
+            label: l10n.filesDuplicateGroupsTitle,
+            onPressed:
+                _scanning ? null : () => unawaited(_openDuplicatesSheet()),
+          ),
+        ],
         const SizedBox(height: 8),
         _PmSecondaryButton(
           label: l10n.desktopNavFiles,
@@ -141,7 +156,12 @@ class _PmStorageDistribution extends StatelessWidget {
           },
         ),
     ];
-    final total = rows.fold<int>(0, (sum, row) => sum + row.bytes);
+    final usedTotal = rows.fold<int>(0, (sum, row) => sum + row.bytes);
+    final hasQuota = !stats.isQuotaUnlimited && stats.quotaBytes > 0;
+    final denominator =
+        hasQuota ? math.max(stats.quotaBytes, usedTotal) : usedTotal;
+    final remainingBytes =
+        hasQuota ? math.max(0, stats.quotaBytes - usedTotal) : 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -174,12 +194,23 @@ class _PmStorageDistribution extends StatelessWidget {
             child: Row(
               children: [
                 for (final row in rows)
-                  if (row.bytes > 0 && total > 0)
+                  if (row.bytes > 0 && denominator > 0)
                     Expanded(
-                      flex: math.max(1, (row.bytes / total * 1000).round()),
+                      flex: math.max(
+                        1,
+                        (row.bytes / denominator * 1000).round(),
+                      ),
                       child: ColoredBox(color: row.color),
                     ),
-                if (total == 0)
+                if (remainingBytes > 0 && denominator > 0)
+                  Expanded(
+                    flex: math.max(
+                      1,
+                      (remainingBytes / denominator * 1000).round(),
+                    ),
+                    child: ColoredBox(color: context.env.line12),
+                  ),
+                if (denominator == 0)
                   Expanded(child: ColoredBox(color: context.env.line12)),
               ],
             ),
@@ -259,7 +290,7 @@ class _PmStorageDistribution extends StatelessWidget {
       };
 }
 
-/// 服务：网易云账号与本地音乐扫库状态，扫码复用音乐模块既有移动弹层。
+/// 服务：网易云账号、本地曲目数展示与页内确认触发扫库。
 class _PmServicesSection extends ConsumerWidget {
   const _PmServicesSection();
 
@@ -269,10 +300,24 @@ class _PmServicesSection extends ConsumerWidget {
     final music = ref.watch(musicCenterControllerProvider).asData?.value;
     final scan = ref.watch(musicScanJobControllerProvider);
     final user = music?.neteaseUserInfo;
+    final trackCount = music?.dashboard.trackCount;
     final detail =
         user == null
             ? l10n.musicPlatformNeteaseQrHint
             : '${user.nickname.isEmpty ? l10n.musicPlatformAnonymousUser : user.nickname} · ${l10n.musicPlatformUserId(user.userId)}';
+    final scanDetail =
+        scan.job == null
+            ? l10n.musicScanIdleHint
+            : l10n.musicScanStatus(
+              scan.job!.id,
+              scan.job!.status,
+              scan.job!.progress,
+              scan.job!.scannedFiles,
+            );
+    final localSubtitle =
+        trackCount == null
+            ? scanDetail
+            : '$trackCount ${l10n.desktopMusicTracks} · $scanDetail';
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
@@ -296,16 +341,17 @@ class _PmServicesSection extends ConsumerWidget {
         _PmRow(
           icon: Icons.library_music_outlined,
           label: l10n.filesLocalLibrary,
-          subtitle:
-              scan.job == null
-                  ? l10n.musicScanIdleHint
-                  : l10n.musicScanStatus(
-                    scan.job!.id,
-                    scan.job!.status,
-                    scan.job!.progress,
-                    scan.job!.scannedFiles,
-                  ),
+          subtitle: localSubtitle,
           onTap: () => context.push('/music/scan'),
+          trailing: TextButton(
+            onPressed:
+                scan.polling
+                    ? null
+                    : () => unawaited(_confirmAndScanLocalMusic(context, ref)),
+            child: Text(
+              scan.polling ? l10n.musicScanStatusLabel : l10n.coreConfirm,
+            ),
+          ),
         ),
         const SizedBox(height: 16),
         _PmGroupLabel(l10n.desktopServicesOther),
@@ -317,6 +363,32 @@ class _PmServicesSection extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _confirmAndScanLocalMusic(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.filesLocalLibrary,
+      message: l10n.musicScanStartConfirmMessage,
+      confirmLabel: l10n.coreConfirm,
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await ref.read(musicScanJobControllerProvider.notifier).startScan();
+      if (!context.mounted) return;
+      showOmniFeedback(context, l10n.musicScanQueued);
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      showOmniFeedback(
+        context,
+        failureToast(l10n, l10n.filesLocalLibrary, error),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
@@ -346,145 +418,7 @@ class _PmServicesSection extends ConsumerWidget {
   }
 }
 
-/// 背景：素材选择与完整显示参数共用移动环境抽屉的同一控制器与控件。
-class _PmBackdropSection extends ConsumerWidget {
-  const _PmBackdropSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final state = ref.watch(appBackdropControllerProvider).asData?.value;
-    if (state == null) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        children: [
-          _PmGroupLabel(l10n.desktopBackdropLibrary),
-          const MobileSkeletonBlock(height: 180),
-        ],
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      children: [
-        _PmGroupLabel(l10n.desktopBackdropLibrary),
-        if (state.backdrops.isEmpty)
-          Text(
-            l10n.envSheetEmpty,
-            style: TextStyle(
-              fontSize: AppTypography.labelSmall,
-              color: context.env.inkMuted,
-            ),
-          )
-        else
-          SizedBox(
-            height: 126,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: state.backdrops.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final asset = state.backdrops[index];
-                final selected = asset.id == state.selectedBackdropId;
-                return Semantics(
-                  button: true,
-                  selected: selected,
-                  label: asset.title,
-                  child: InkWell(
-                    onTap:
-                        asset.isSelectable
-                            ? () => ref
-                                .read(appBackdropControllerProvider.notifier)
-                                .selectBackdrop(asset.id)
-                            : null,
-                    child: Container(
-                      width: 150,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color:
-                              selected
-                                  ? context.env.accentInk
-                                  : context.env.line09,
-                          width: selected ? 2 : 1,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(13),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (asset.sourceType ==
-                                AppBackdropSourceType.bundled)
-                              const BundledWallpaperPoster()
-                            else
-                              AppBackdropImage(
-                                url:
-                                    asset.thumbnailPath?.isNotEmpty == true
-                                        ? asset.thumbnailPath!
-                                        : asset.path,
-                                cacheKey: 'profile-backdrop:${asset.id}',
-                                fit: BoxFit.cover,
-                                maxDecodeWidth: 480,
-                              ),
-                            if (selected)
-                              Align(
-                                alignment: Alignment.topRight,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(7),
-                                  child: Icon(
-                                    Icons.check_circle_rounded,
-                                    color: context.env.accent,
-                                  ),
-                                ),
-                              ),
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Container(
-                                width: double.infinity,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.scrim.withValues(alpha: 0.5),
-                                padding: const EdgeInsets.all(7),
-                                child: Text(
-                                  asset.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: AppTypography.labelNano,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        const SizedBox(height: 8),
-        Center(
-          child: TextButton.icon(
-            onPressed:
-                () =>
-                    ref
-                        .read(appBackdropControllerProvider.notifier)
-                        .addBackdropFiles(),
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            label: Text(l10n.portalLocalBackdropAddFiles),
-          ),
-        ),
-        const SizedBox(height: 18),
-        const MobileBackdropControls(),
-      ],
-    );
-  }
-}
-
-/// 关于：随包版本、服务端主机和真实更新检查。
+/// 关于：随包版本、服务端主机、常驻最新版本状态与真实更新检查。
 class _PmAboutSection extends ConsumerStatefulWidget {
   const _PmAboutSection();
 
@@ -545,6 +479,7 @@ class _PmAboutSectionState extends ConsumerState<_PmAboutSection> {
     final host =
         Uri.tryParse(ref.watch(appEnvironmentProvider)?.apiBaseUrl ?? '')?.host;
     final download = _info?.downloadUrl ?? _info?.releaseNotesUrl;
+    final hasNewVersion = _info?.latestVersion != null;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
@@ -569,8 +504,8 @@ class _PmAboutSectionState extends ConsumerState<_PmAboutSection> {
                 color: context.env.statusDanger,
               ),
             ),
-          ),
-        if (_info?.latestVersion != null)
+          )
+        else if (hasNewVersion)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(
@@ -579,6 +514,27 @@ class _PmAboutSectionState extends ConsumerState<_PmAboutSection> {
                 fontSize: AppTypography.labelSmall,
                 color: context.env.accentInk,
               ),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 16,
+                  color: context.env.accentInk,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  l10n.settingsAlreadyLatest,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelSmall,
+                    color: context.env.inkMuted,
+                  ),
+                ),
+              ],
             ),
           ),
         _PmPrimaryButton(

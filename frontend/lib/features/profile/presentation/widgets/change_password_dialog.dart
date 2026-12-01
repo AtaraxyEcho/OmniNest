@@ -7,18 +7,43 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/errors/error_codes.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/workstation_controls.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/profile/application/profile_controller.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 
-/// 修改密码工位窗口：直角表单 + 焦点陷阱，成功/失败经 OmniFeedback 反馈。
+/// 修改密码工位窗口 / 移动端底部表单：成功与失败经 OmniFeedback 反馈。
 class ChangePasswordDialog extends ConsumerStatefulWidget {
-  const ChangePasswordDialog({super.key});
+  const ChangePasswordDialog({this.mobileSheet = false, super.key});
 
-  /// 工位弹窗入口：Esc 退栈 / 焦点陷阱 / 焦点还原由统一壳承担。
+  final bool mobileSheet;
+
+  static bool _shouldUseMobileSheet(BuildContext context) {
+    return MobileShellScope.isHosted(context) ||
+        MediaQuery.sizeOf(context).width < 600;
+  }
+
+  /// 桌面走工位弹窗，移动壳层或窄屏走 `showModalBottomSheet` + `MobileSheetSemantics`。
   static Future<void> show(BuildContext context) {
+    if (_shouldUseMobileSheet(context)) {
+      final ambience = MobileSheetAmbience.capture(context);
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder:
+            (_) => ambience.wrap(
+              const MobileSheetSemantics(
+                child: _ChangePasswordSheetHost(
+                  child: ChangePasswordDialog(mobileSheet: true),
+                ),
+              ),
+            ),
+      );
+    }
     return showWorkstationDialog<void>(
       context: context,
       builder: (_) => const ChangePasswordDialog(),
@@ -28,6 +53,49 @@ class ChangePasswordDialog extends ConsumerStatefulWidget {
   @override
   ConsumerState<ChangePasswordDialog> createState() =>
       _ChangePasswordDialogState();
+}
+
+class _ChangePasswordSheetHost extends StatelessWidget {
+  const _ChangePasswordSheetHost({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: env.sheetSolid,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border(top: BorderSide(color: env.line09)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 4),
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: env.line15,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
@@ -51,7 +119,7 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (MobileShellScope.isHosted(context)) {
+    if (widget.mobileSheet || MobileShellScope.isHosted(context)) {
       return _buildMobileForm(context, l10n);
     }
     return WorkstationDialogFrame(
@@ -123,7 +191,7 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
     );
   }
 
-  /// 托管移动态表单：玻璃底字段 + 酸绿主钮（底部 sheet 宿主内）。
+  /// 托管移动态表单：玻璃底字段 + 酸绿主钮 + 取消按钮（底部 sheet 宿主内）。
   Widget _buildMobileForm(BuildContext context, AppLocalizations l10n) {
     final env = context.env;
     return Padding(
@@ -135,9 +203,9 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'SECURITY',
+              l10n.profileGroupSecurity.toUpperCase(),
               style: TextStyle(
-                fontSize: 8, // ignore: font_size_whitelist
+                fontSize: AppTypography.labelNano,
                 height: 1.45,
                 letterSpacing: 1.4,
                 fontWeight: FontWeight.w700,
@@ -148,8 +216,8 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
             Text(
               l10n.profileChangePassword,
               style: TextStyle(
-                fontSize: 21, // ignore: font_size_whitelist
-                fontWeight: FontWeight.w400,
+                fontSize: AppTypography.headlineSection,
+                fontWeight: FontWeight.w500,
                 color: env.ink,
               ),
             ),
@@ -200,19 +268,32 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
                   borderRadius: BorderRadius.circular(13),
                 ),
               ),
-              child:
-                  _loading
-                      ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                      : Text(
-                        l10n.changePasswordConfirm,
-                        style: const TextStyle(
-                          fontSize: 12, // ignore: font_size_whitelist
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+              child: Text(
+                l10n.changePasswordConfirm,
+                style: const TextStyle(
+                  fontSize: AppTypography.labelMedium,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _loading ? null : () => Navigator.of(context).pop(),
+              style: TextButton.styleFrom(
+                foregroundColor: env.ink,
+                minimumSize: const Size.fromHeight(44),
+                side: BorderSide(color: env.line12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+              child: Text(
+                l10n.changePasswordCancel,
+                style: const TextStyle(
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
@@ -235,7 +316,7 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
         Text(
           label,
           style: TextStyle(
-            fontSize: 9, // ignore: font_size_whitelist
+            fontSize: AppTypography.labelNano,
             letterSpacing: 1.2,
             fontWeight: FontWeight.w700,
             color: env.inkFaint,
@@ -253,10 +334,7 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
                 }
                 return null;
               },
-          style: TextStyle(
-            fontSize: 13, // ignore: font_size_whitelist
-            color: env.ink,
-          ),
+          style: TextStyle(fontSize: AppTypography.bodyMedium, color: env.ink),
           decoration: InputDecoration(
             isCollapsed: true,
             contentPadding: const EdgeInsets.symmetric(
@@ -368,14 +446,18 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
           severity: OmniFeedbackSeverity.success,
         );
       }
-    } catch (e) {
+    } on Object catch (error) {
       if (mounted) {
-        final code = describeUserFacingError(e).code;
+        final code = describeUserFacingError(error).code;
         final message =
             code == AppErrorCodes.oldPasswordInvalid
                 ? l10n.changePasswordWrongOld
-                : l10n.changePasswordFailed;
-        showOmniFeedback(context, message);
+                : failureToast(l10n, l10n.changePasswordFailed, error);
+        showOmniFeedback(
+          context,
+          message,
+          severity: OmniFeedbackSeverity.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _loading = false);

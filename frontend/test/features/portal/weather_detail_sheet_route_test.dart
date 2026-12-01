@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -419,6 +420,95 @@ void main() {
     expect(find.text('5 mph'), findsOneWidget);
     expect(find.text('75°'), findsOneWidget);
     expect(find.text('57°'), findsWidgets);
+  });
+
+  testWidgets('天气抽屉带拖拽把手且下拉可关闭，天气设置按钮关闭抽屉后跳 /profile?section=weather', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    String? navigatedTo;
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder:
+              (context, state) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed:
+                        () => showWeatherDetailSheet(
+                          context,
+                          weather: _sampleWeather(
+                            hourlyCount: 3,
+                            dailyCount: 3,
+                          ),
+                        ),
+                    child: const Text('open-router'),
+                  ),
+                ),
+              ),
+        ),
+        GoRoute(
+          path: '/profile',
+          builder: (context, state) {
+            navigatedTo = state.uri.toString();
+            return Scaffold(
+              body: Text('profile:${state.uri.queryParameters['section']}'),
+            );
+          },
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp.router(
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open-router'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('weather-sheet-drag-handle')),
+      findsOneWidget,
+    );
+
+    // 向下拖拽把手超过阈值关闭抽屉。
+    await tester.drag(
+      find.byKey(const ValueKey<String>('weather-sheet-drag-handle')),
+      const Offset(0, 160),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('HANGZHOU · LOCAL WEATHER'), findsNothing);
+
+    // 重新打开并点击天气设置按钮，先关抽屉再跳 /profile?section=weather。
+    await tester.tap(find.text('open-router'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('weather-sheet-settings-button')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('weather-sheet-settings-button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('HANGZHOU · LOCAL WEATHER'), findsNothing);
+    expect(navigatedTo, '/profile?section=weather');
+    expect(find.text('profile:weather'), findsOneWidget);
   });
 }
 

@@ -9,6 +9,8 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
@@ -74,10 +76,12 @@ class _WeatherSheetRoute extends PopupRoute<void> {
   bool get maintainState => true;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 300);
+  Duration get transitionDuration =>
+      MotionToken.resolveForPlatform(MotionToken.normal);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 200);
+  Duration get reverseTransitionDuration =>
+      MotionToken.resolveForPlatform(MotionToken.fast);
 
   @override
   Widget buildPage(
@@ -85,11 +89,16 @@ class _WeatherSheetRoute extends PopupRoute<void> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeIn,
-    );
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final Animation<double> progress =
+        disableAnimations
+            ? const AlwaysStoppedAnimation<double>(1.0)
+            : CurvedAnimation(
+              parent: animation,
+              curve: MotionToken.curve,
+              reverseCurve: MotionToken.curveIn,
+            );
     // 遮罩即关闭入口：点暗区、系统返回/侧滑、下拉甩动三条退路都在，
     // 头部不再放第四颗重复的关闭钮（2026-10-15 定）。
     final closeTooltip = MaterialLocalizations.of(context).closeButtonTooltip;
@@ -97,52 +106,123 @@ class _WeatherSheetRoute extends PopupRoute<void> {
     // 文本会落到 MaterialApp 的兜底样式（黄色双下划线），抽屉内每个文字都带上它。
     return Material(
       type: MaterialType.transparency,
-      child: Stack(
-        children: [
-          // 遮罩：先 blur(8) 再压一层 modalScrim（暗态 45% 黑，浅态 32% 深绿黑）。
-          Positioned.fill(
-            child: Semantics(
-              button: true,
-              label: closeTooltip,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(),
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                    child: DecoratedBoxTransition(
-                      decoration: DecorationTween(
-                        begin: const BoxDecoration(color: Colors.transparent),
-                        end: BoxDecoration(color: context.env.modalScrim),
-                      ).animate(curved),
-                      child: const SizedBox.expand(),
+      child: MobileSheetSemantics(
+        child: Stack(
+          children: [
+            // 遮罩：先 blur(8) 再压一层 modalScrim（暗态 45% 黑，浅态 32% 深绿黑）。
+            Positioned.fill(
+              child: Semantics(
+                button: true,
+                label: closeTooltip,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).pop(),
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                      child: DecoratedBoxTransition(
+                        decoration: DecorationTween(
+                          begin: const BoxDecoration(color: Colors.transparent),
+                          end: BoxDecoration(color: context.env.modalScrim),
+                        ).animate(progress),
+                        child: const SizedBox.expand(),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 1),
-                end: Offset.zero,
-              ).animate(curved),
-              child: _WeatherDragDismissSheet(weather: weather),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 1),
+                  end: Offset.zero,
+                ).animate(progress),
+                child: _WeatherDragDismissSheet(weather: weather),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// 面板容器：承接垂直拖拽（下拉关闭），替代系统 BottomSheet 手势。
-class _WeatherDragDismissSheet extends StatelessWidget {
+/// 面板容器：承接顶部拖拽把手与头部的跟手下拉关闭，避免与内部滚动冲突。
+class _WeatherDragDismissSheet extends StatefulWidget {
   const _WeatherDragDismissSheet({required this.weather});
 
   final WeatherData weather;
+
+  @override
+  State<_WeatherDragDismissSheet> createState() =>
+      _WeatherDragDismissSheetState();
+}
+
+class _WeatherDragDismissSheetState extends State<_WeatherDragDismissSheet>
+    with SingleTickerProviderStateMixin {
+  static const double _dismissOffsetThreshold = 96;
+  static const double _dismissVelocityThreshold = 240;
+
+  late final AnimationController _snapController;
+  double _dragOffset = 0;
+  double _snapStartOffset = 0;
+  bool _dismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _snapController = AnimationController(
+      vsync: this,
+      duration: MotionToken.resolveForPlatform(MotionToken.fast),
+    )..addListener(() {
+      if (!mounted) return;
+      final t = MotionToken.curve.transform(_snapController.value);
+      setState(() => _dragOffset = _snapStartOffset * (1 - t));
+    });
+  }
+
+  @override
+  void dispose() {
+    _snapController.dispose();
+    super.dispose();
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    if (_dismissed) return;
+    if (_snapController.isAnimating) {
+      _snapController.stop();
+    }
+    final next = (_dragOffset + details.delta.dy).clamp(0.0, 320.0);
+    if (next != _dragOffset) {
+      setState(() => _dragOffset = next);
+    }
+  }
+
+  void _handleDragEnd(DragEndDetails details) {
+    if (_dismissed) return;
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity > _dismissVelocityThreshold ||
+        _dragOffset > _dismissOffsetThreshold) {
+      _dismissed = true;
+      Navigator.of(context).pop();
+      return;
+    }
+    _snapBack();
+  }
+
+  void _snapBack() {
+    if (_dragOffset <= 0) return;
+    final duration = MotionToken.resolve(context, MotionToken.fast);
+    if (duration == Duration.zero) {
+      setState(() => _dragOffset = 0);
+      return;
+    }
+    _snapStartOffset = _dragOffset;
+    _snapController.duration = duration;
+    _snapController.forward(from: 0);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -150,25 +230,31 @@ class _WeatherDragDismissSheet extends StatelessWidget {
     // 所以自带一份。面板本身是画布面（样例 `.weather-sheet` 浅态是实色纸面），
     // 只有首页子树才是摄影面，因此这里不传 photographic。
     return MobileEnvironmentScope(
-      child: GestureDetector(
-        onVerticalDragEnd:
-            (details) => _maybeDismiss(context, details.primaryVelocity),
-        child: _WeatherDetailSheet(weather: weather),
+      child: Transform.translate(
+        offset: Offset(0, _dragOffset),
+        child: _WeatherDetailSheet(
+          weather: widget.weather,
+          onDragUpdate: _handleDragUpdate,
+          onDragEnd: _handleDragEnd,
+          onDragCancel: _snapBack,
+        ),
       ),
     );
-  }
-
-  void _maybeDismiss(BuildContext context, double? velocity) {
-    if (velocity != null && velocity > 240) {
-      Navigator.of(context).pop();
-    }
   }
 }
 
 class _WeatherDetailSheet extends ConsumerWidget {
-  const _WeatherDetailSheet({required this.weather});
+  const _WeatherDetailSheet({
+    required this.weather,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+    required this.onDragCancel,
+  });
 
   final WeatherData weather;
+  final GestureDragUpdateCallback onDragUpdate;
+  final GestureDragEndCallback onDragEnd;
+  final VoidCallback onDragCancel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -188,15 +274,27 @@ class _WeatherDetailSheet extends ConsumerWidget {
     final safeBottom = max(12.0, MediaQuery.paddingOf(context).bottom);
     if (weather.isDegraded) {
       // 降级态只给原因与重试入口，避免整屏 "--" 占位符。
-      return Container(
-        width: isWide ? 600 : double.infinity,
-        padding: EdgeInsets.only(bottom: safeBottom),
-        decoration: BoxDecoration(
-          color: context.env.sheetSolid,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-          border: Border(top: BorderSide(color: context.env.line13)),
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragUpdate: onDragUpdate,
+        onVerticalDragEnd: onDragEnd,
+        onVerticalDragCancel: onDragCancel,
+        child: Container(
+          width: isWide ? 600 : double.infinity,
+          padding: EdgeInsets.only(bottom: safeBottom),
+          decoration: BoxDecoration(
+            color: context.env.sheetSolid,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+            border: Border(top: BorderSide(color: context.env.line13)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _WeatherSheetDragHandle(),
+              WeatherDegradedNotice(status: weather.status),
+            ],
+          ),
         ),
-        child: WeatherDegradedNotice(status: weather.status),
       );
     }
     return Container(
@@ -230,40 +328,52 @@ class _WeatherDetailSheet extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 86),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(19, 24, 19, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n
-                              .weatherSheetLocationEyebrow(location)
-                              .toUpperCase(),
-                          style: TextStyle(
-                            color: context.env.white70,
-                            // ignore: font_size_whitelist
-                            fontSize: 8,
-                            letterSpacing: 1.4,
-                            fontWeight: FontWeight.w700,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragUpdate: onDragUpdate,
+                  onVerticalDragEnd: onDragEnd,
+                  onVerticalDragCancel: onDragCancel,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _WeatherSheetDragHandle(),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 74),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(19, 10, 19, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n
+                                    .weatherSheetLocationEyebrow(location)
+                                    .toUpperCase(),
+                                style: TextStyle(
+                                  color: context.env.white70,
+                                  fontSize: AppTypography.labelMicro,
+                                  letterSpacing: 1.4,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                weather.text,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: context.env.ink,
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  fontSize: AppTypography.headlineMedium,
+                                  height: 1.05,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          weather.text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.env.ink,
-                            fontFamily: 'InstrumentSerif',
-                            // ignore: font_size_whitelist
-                            fontSize: 27,
-                            height: 1.05,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
                 Flexible(
@@ -281,7 +391,7 @@ class _WeatherDetailSheet extends ConsumerWidget {
                             weather: weather,
                             fahrenheit: fahrenheit,
                           ),
-                        _WeatherMetrics(
+                        WeatherMetricsSection(
                           weather: weather,
                           fahrenheit: fahrenheit,
                         ),
@@ -316,8 +426,7 @@ class _WeatherDetailSheet extends ConsumerWidget {
                                 // 声明的 line-height 1.45（暗态无人声明行高）。
                                 style: TextStyle(
                                   color: context.env.microLabelInk,
-                                  // ignore: font_size_whitelist
-                                  fontSize: 8,
+                                  fontSize: AppTypography.labelMicro,
                                   height: 1.45,
                                 ),
                               ),
@@ -443,11 +552,9 @@ class _WeatherCurrent extends StatelessWidget {
             l10n.weatherSheetFeelsLike(
               formatWeatherTempValue(weather.feelsLike, fahrenheit: fahrenheit),
             ),
-            // ignore: font_size_whitelist
             style: TextStyle(
               color: context.env.ink,
-              // ignore: font_size_whitelist
-              fontSize: 10,
+              fontSize: AppTypography.bodySmall,
             ),
           ),
           const SizedBox(height: 3),
@@ -456,8 +563,10 @@ class _WeatherCurrent extends StatelessWidget {
           if (_nearTermRange(l10n) case final String range)
             Text(
               range,
-              // ignore: font_size_whitelist
-              style: TextStyle(color: context.env.microLabelInk, fontSize: 10),
+              style: TextStyle(
+                color: context.env.microLabelInk,
+                fontSize: AppTypography.labelSmall,
+              ),
             ),
         ],
       ),
@@ -545,8 +654,7 @@ class _HourlyWeather extends StatelessWidget {
                             '${formatWeatherTempValue(hours[index].temp, fahrenheit: fahrenheit)}°',
                             style: TextStyle(
                               color: context.env.ink,
-                              // ignore: font_size_whitelist
-                              fontSize: 12,
+                              fontSize: AppTypography.bodySmall,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -563,177 +671,24 @@ class _HourlyWeather extends StatelessWidget {
   }
 }
 
-class _WeatherMetrics extends StatelessWidget {
-  const _WeatherMetrics({required this.weather, required this.fahrenheit});
-
-  final WeatherData weather;
-  final bool fahrenheit;
+class _WeatherSheetDragHandle extends StatelessWidget {
+  const _WeatherSheetDragHandle();
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    // 后端 /weather/realtime 返回的风速与湿度已带单位
-    // （WeatherService.java:481 那句 `+ " km/h"` / `+ "%"`），这里再拼一次
-    // 就成了截图上的 "5 km/h km/h" 与 "81%%"。
-    final cells = <(String, String, String, bool)>[
-      (
-        l10n.weatherMetricWind,
-        formatWeatherWindDisplay(weather.windSpeed, fahrenheit: fahrenheit),
-        weather.windDir,
-        false,
-      ),
-      // 样例湿度格有第三行（"Comfortable"），我们之前留空，格子比别的格空一截。
-      (
-        l10n.weatherMetricHumidity,
-        weather.humidity,
-        _humidityNote(l10n),
-        false,
-      ),
-      (
-        l10n.weatherMetricAirQuality,
-        weather.aqiDisplay,
-        weather.aqiCategory,
-        true,
-      ),
-      (l10n.weatherMetricSunset, weather.sunset, _sunsetDelta(context), false),
-    ];
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 20),
-      decoration: BoxDecoration(
-        border: Border.all(color: context.env.line13),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Column(
-          children: [
-            for (var row = 0; row < 2; row++)
-              IntrinsicHeight(
-                child: Row(
-                  children: [
-                    for (var col = 0; col < 2; col++)
-                      Expanded(
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 88),
-                          decoration: BoxDecoration(
-                            color: context.env.metricCell,
-                            border: Border(
-                              right:
-                                  col == 0
-                                      ? BorderSide(color: context.env.line13)
-                                      : BorderSide.none,
-                              bottom:
-                                  row == 0
-                                      ? BorderSide(color: context.env.line13)
-                                      : BorderSide.none,
-                            ),
-                          ),
-                          padding: const EdgeInsets.all(14),
-                          child: _MetricCell(
-                            label: cells[row * 2 + col].$1,
-                            value: cells[row * 2 + col].$2,
-                            detail: cells[row * 2 + col].$3,
-                            highlight: cells[row * 2 + col].$4,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 湿度格的说明行：按百分比给档位，不写死。后端返回的是 "62%" 这种带单位串。
-  String _humidityNote(AppLocalizations l10n) {
-    final percent = int.tryParse(
-      weather.humidity.replaceAll(RegExp(r'[^0-9]'), ''),
-    );
-    if (percent == null) {
-      return '';
-    }
-    if (percent >= 70) {
-      return l10n.weatherHumidityHumid;
-    }
-    if (percent <= 30) {
-      return l10n.weatherHumidityDry;
-    }
-    return l10n.weatherHumidityComfortable;
-  }
-
-  String _sunsetDelta(BuildContext context) {
-    final parsed = DateTime.tryParse(
-      '${DateTime.now().toString().substring(0, 10)}T${weather.sunset}',
-    );
-    if (parsed == null) {
-      return '';
-    }
-    final delta = parsed.difference(DateTime.now());
-    if (delta.isNegative || delta.inMinutes < 1) {
-      return '';
-    }
-    return AppLocalizations.of(context).weatherSunsetIn(delta.inMinutes);
-  }
-}
-
-class _MetricCell extends StatelessWidget {
-  const _MetricCell({
-    required this.label,
-    required this.value,
-    required this.detail,
-    required this.highlight,
-  });
-
-  final String label;
-  final String value;
-  final String detail;
-  final bool highlight;
-
-  @override
-  Widget build(BuildContext context) {
-    // 样例 weather-metrics 单元格：标签置顶，数值紧随（margin 5 0 1），
-    // 明细沉在数值下，全部顶部打包而非撑满沉底。
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          // ignore: font_size_whitelist
-          style: TextStyle(
-            color: context.env.microLabelInk,
-            // ignore: font_size_whitelist
-            fontSize: 7,
-            letterSpacing: 1.2,
-            fontWeight: FontWeight.w700,
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 2),
+      child: Center(
+        child: Container(
+          key: const ValueKey<String>('weather-sheet-drag-handle'),
+          width: 36,
+          height: 4,
+          decoration: BoxDecoration(
+            color: context.env.line15,
+            borderRadius: BorderRadius.circular(999),
           ),
         ),
-        const SizedBox(height: 5),
-        Text(
-          value,
-          style: TextStyle(
-            color: context.env.ink,
-            fontFamily: 'InstrumentSerif',
-            // ignore: font_size_whitelist
-            fontSize: 22,
-            height: 1,
-          ),
-        ),
-        const SizedBox(height: 1),
-        if (detail.isNotEmpty)
-          Text(
-            detail,
-            // ignore: font_size_whitelist
-            style: TextStyle(
-              color:
-                  highlight ? context.env.accentInk : context.env.microLabelInk,
-              // ignore: font_size_whitelist
-              fontSize: 8,
-            ),
-          ),
-      ],
+      ),
     );
   }
 }

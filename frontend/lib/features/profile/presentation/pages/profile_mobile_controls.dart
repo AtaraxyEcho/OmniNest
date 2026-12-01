@@ -5,6 +5,7 @@ class _PmTextField extends StatelessWidget {
   const _PmTextField({
     required this.label,
     required this.controller,
+    this.focusNode,
     this.keyboardType,
     this.textInputAction,
     this.autofocus = false,
@@ -15,6 +16,7 @@ class _PmTextField extends StatelessWidget {
 
   final String label;
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final bool autofocus;
@@ -39,6 +41,7 @@ class _PmTextField extends StatelessWidget {
         const SizedBox(height: 6),
         TextFormField(
           controller: controller,
+          focusNode: focusNode,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
           autofocus: autofocus,

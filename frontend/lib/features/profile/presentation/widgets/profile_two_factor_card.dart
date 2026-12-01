@@ -6,7 +6,11 @@ import 'package:omninest/features/profile/presentation/widgets/profile_two_facto
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/auth_models.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/workstation_controls.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -17,6 +21,8 @@ import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+
+part 'profile_two_factor_sheets.dart';
 
 final profileTwoFactorStatusProvider =
     FutureProvider.autoDispose<TwoFactorStatusData>((ref) {
@@ -35,6 +41,12 @@ class ProfileTwoFactorCard extends ConsumerWidget {
   /// 桌面分区内由凭证卡提供表面；移动端底部弹层补一层内边距。
   final bool framed;
   final bool showTitle;
+
+  static bool _useMobileSheet(BuildContext context) {
+    return DesktopSkin.maybeOf(context) == null &&
+        (MobileShellScope.isHosted(context) ||
+            MediaQuery.sizeOf(context).width < 600);
+  }
 
   Widget _wrap({required Widget child}) {
     if (!framed) {
@@ -138,7 +150,7 @@ class ProfileTwoFactorCard extends ConsumerWidget {
                           : l10n.profileTwoFactorEnableAction,
                   onPressed:
                       value.enabled
-                          ? () => _showDisableDialog(context, ref)
+                          ? () => _showManageDialog(context)
                           : () => _showEnableDialog(context, ref),
                 ),
             ],
@@ -152,16 +164,17 @@ class ProfileTwoFactorCard extends ConsumerWidget {
     return showEnableWizard(context);
   }
 
-  Future<void> _showDisableDialog(BuildContext context, WidgetRef ref) {
-    return showDisableWizard(context);
-  }
-
   Future<void> _showManageDialog(BuildContext context) async {
     final disableRequested = await showTwoFactorBackupCodesDialog(context);
     if (!context.mounted || disableRequested != true) {
       return;
     }
     await showDisableWizard(context);
+  }
+
+  /// 备份码查看与重新生成面板：桌面走弹窗，移动端走底部 Sheet。
+  static Future<bool?> showBackupCodesSheet(BuildContext context) {
+    return showTwoFactorBackupCodesDialog(context);
   }
 
   /// 开启向导（密码复核 → 扫码 → 备份码）：供移动行开关等外部入口复用。
@@ -171,6 +184,24 @@ class ProfileTwoFactorCard extends ConsumerWidget {
         context,
         dismissible: false,
         builder: (_) => const _TwoFactorEnableDialog(),
+      );
+    }
+    if (_useMobileSheet(context)) {
+      final ambience = MobileSheetAmbience.capture(context);
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        enableDrag: false,
+        backgroundColor: Colors.transparent,
+        builder:
+            (_) => PopScope(
+              canPop: false,
+              child: ambience.wrap(
+                const MobileSheetSemantics(
+                  child: _TwoFactorEnableDialog(mobileSheet: true),
+                ),
+              ),
+            ),
       );
     }
     return showWorkstationDialog<void>(
@@ -188,6 +219,20 @@ class ProfileTwoFactorCard extends ConsumerWidget {
         builder: (_) => const _TwoFactorDisableDialog(),
       );
     }
+    if (_useMobileSheet(context)) {
+      final ambience = MobileSheetAmbience.capture(context);
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder:
+            (_) => ambience.wrap(
+              const MobileSheetSemantics(
+                child: _TwoFactorDisableDialog(mobileSheet: true),
+              ),
+            ),
+      );
+    }
     return showWorkstationDialog<void>(
       context: context,
       builder: (_) => const _TwoFactorDisableDialog(),
@@ -198,7 +243,9 @@ class ProfileTwoFactorCard extends ConsumerWidget {
 enum _EnableStep { password, scan, codes }
 
 class _TwoFactorEnableDialog extends ConsumerStatefulWidget {
-  const _TwoFactorEnableDialog();
+  const _TwoFactorEnableDialog({this.mobileSheet = false});
+
+  final bool mobileSheet;
 
   @override
   ConsumerState<_TwoFactorEnableDialog> createState() =>
@@ -222,6 +269,14 @@ class _TwoFactorEnableDialogState
     _passwordController.dispose();
     _codeController.dispose();
     super.dispose();
+  }
+
+  void _dismiss() {
+    if (widget.mobileSheet || DesktopSkin.maybeOf(context) == null) {
+      Navigator.of(context).pop();
+    } else {
+      closeDesktopModal(context);
+    }
   }
 
   @override
@@ -267,6 +322,42 @@ class _TwoFactorEnableDialogState
         ],
       ),
     );
+    if (widget.mobileSheet) {
+      final env = context.env;
+      return _MobileTwoFactorSheetShell(
+        title: l10n.profileTwoFactorTitle,
+        body: body,
+        actions: [
+          if (_step == _EnableStep.password)
+            TextButton(
+              key: const Key('profileTwoFactorNextButton'),
+              onPressed: _submitting ? null : _submitPassword,
+              style: _mobileTwoFactorPrimaryStyle(env),
+              child: Text(l10n.twoFactorEnrollContinue),
+            ),
+          if (_step == _EnableStep.scan)
+            TextButton(
+              key: const Key('profileTwoFactorEnableButton'),
+              onPressed: _submitting ? null : _submitCode,
+              style: _mobileTwoFactorPrimaryStyle(env),
+              child: Text(l10n.twoFactorEnrollConfirmCode),
+            ),
+          if (_step == _EnableStep.codes)
+            TextButton(
+              key: const Key('profileTwoFactorDoneButton'),
+              onPressed: (_submitting || !_codesSaved) ? null : _finish,
+              style: _mobileTwoFactorPrimaryStyle(env),
+              child: Text(l10n.twoFactorEnrollSavedAndFinish),
+            ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _submitting ? null : _dismiss,
+            style: _mobileTwoFactorSecondaryStyle(env),
+            child: Text(l10n.coreCancel),
+          ),
+        ],
+      );
+    }
     if (DesktopSkin.maybeOf(context) != null) {
       return DesktopDialog(
         width: 440,
@@ -276,7 +367,7 @@ class _TwoFactorEnableDialogState
           DesktopButton(
             label: l10n.coreCancel,
             variant: DesktopButtonVariant.ghost,
-            onPressed: _submitting ? null : () => closeDesktopModal(context),
+            onPressed: _submitting ? null : _dismiss,
           ),
           if (_step == _EnableStep.password)
             DesktopButton(
@@ -302,16 +393,16 @@ class _TwoFactorEnableDialogState
         ],
       );
     }
-    return AlertDialog(
-      title: Text(l10n.profileTwoFactorTitle),
-      content: ConstrainedBox(
-        // 手机宽度下 AlertDialog 可用宽小于 380，固定宽会溢出。
+    return WorkstationDialogFrame(
+      title: l10n.profileTwoFactorTitle,
+      headerLabel: l10n.profileGroupSecurity.toUpperCase(),
+      body: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
         child: body,
       ),
       actions: [
         TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          onPressed: _submitting ? null : _dismiss,
           child: Text(l10n.coreCancel),
         ),
         if (_step == _EnableStep.password)
@@ -439,8 +530,9 @@ class _TwoFactorEnableDialogState
 
   Future<void> _finish() async {
     ref.invalidate(profileTwoFactorStatusProvider);
+    ref.invalidate(profileTwoFactorBackupCodesProvider);
     if (mounted) {
-      closeDesktopModal(context);
+      _dismiss();
     }
   }
 
@@ -453,7 +545,7 @@ class _TwoFactorEnableDialogState
     });
     try {
       await action();
-    } catch (error) {
+    } on Object catch (error) {
       if (mounted) {
         setState(() => _error = errorReason(error, l10n));
       }
@@ -473,150 +565,6 @@ class _TwoFactorEnableDialogState
         severity:
             copied ? OmniFeedbackSeverity.success : OmniFeedbackSeverity.error,
       );
-    }
-  }
-}
-
-class _TwoFactorDisableDialog extends ConsumerStatefulWidget {
-  const _TwoFactorDisableDialog();
-
-  @override
-  ConsumerState<_TwoFactorDisableDialog> createState() =>
-      _TwoFactorDisableDialogState();
-}
-
-class _TwoFactorDisableDialogState
-    extends ConsumerState<_TwoFactorDisableDialog> {
-  final _passwordController = TextEditingController();
-  final _codeController = TextEditingController();
-  bool _obscurePassword = true;
-  bool _submitting = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _passwordController.dispose();
-    _codeController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(l10n.twoFactorDisableHint),
-        const SizedBox(height: 14),
-        TextFormField(
-          key: const Key('profileTwoFactorDisablePasswordField'),
-          controller: _passwordController,
-          obscureText: _obscurePassword,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: l10n.twoFactorEnrollPasswordLabel,
-            prefixIcon: const Icon(Icons.lock_outline_rounded),
-            suffixIcon: IconButton(
-              tooltip: l10n.loginShowPassword,
-              onPressed:
-                  () => setState(() => _obscurePassword = !_obscurePassword),
-              icon: Icon(
-                _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          key: const Key('profileTwoFactorDisableCodeField'),
-          controller: _codeController,
-          keyboardType: TextInputType.text,
-          autocorrect: false,
-          decoration: InputDecoration(
-            labelText: l10n.loginTwoFactorCodeLabel,
-            hintText: l10n.loginTwoFactorCodeHint,
-            helperText: l10n.loginTwoFactorUseBackupHint,
-            prefixIcon: const Icon(Icons.pin_outlined),
-          ),
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ],
-      ],
-    );
-    if (DesktopSkin.maybeOf(context) != null) {
-      return DesktopDialog(
-        width: 420,
-        title: l10n.profileTwoFactorDisableAction,
-        content: body,
-        actions: [
-          DesktopButton(
-            label: l10n.coreCancel,
-            variant: DesktopButtonVariant.ghost,
-            onPressed: _submitting ? null : () => closeDesktopModal(context),
-          ),
-          DesktopButton(
-            key: const Key('profileTwoFactorDisableButton'),
-            label: l10n.profileTwoFactorDisableConfirm,
-            variant: DesktopButtonVariant.danger,
-            onPressed: _submitting ? null : _submit,
-          ),
-        ],
-      );
-    }
-    return AlertDialog(
-      title: Text(l10n.profileTwoFactorDisableAction),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 340),
-        child: body,
-      ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.coreCancel),
-        ),
-        FilledButton(
-          key: const Key('profileTwoFactorDisableButton'),
-          onPressed: _submitting ? null : _submit,
-          child: Text(l10n.profileTwoFactorDisableConfirm),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _submit() async {
-    final l10n = AppLocalizations.of(context);
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-    try {
-      await ref
-          .read(twoFactorControllerProvider)
-          .disable(
-            password: _passwordController.text,
-            code: _codeController.text,
-          );
-      if (!mounted) {
-        return;
-      }
-      ref.invalidate(profileTwoFactorStatusProvider);
-      closeDesktopModal(context);
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error = errorReason(error, l10n));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _submitting = false);
-      }
     }
   }
 }

@@ -1,15 +1,48 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/desktop/desktop_backdrop_contrast.dart';
+import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/backdrop_scrim_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_scene_controller.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop_policy.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_surface.dart';
+
+/// 判定当前场景是否在用户配置的壁纸作用域内。
+///
+/// 默认 [DesktopBackdropScope.everywhere] 全站放行；切换为
+/// [DesktopBackdropScope.homeMusic] 时仅在门户（`/portal`）与音乐场景展示壁纸，
+/// 其余路由平滑退场至纯色/画布背景。
+bool _backdropAllowedByScope(
+  DesktopBackdropScope scope,
+  AppBackdropSceneState sceneState,
+) {
+  if (scope == DesktopBackdropScope.everywhere) {
+    return true;
+  }
+  final scene = sceneState.policy.scene;
+  if (scene == AppBackdropScene.portal ||
+      scene == AppBackdropScene.musicDeck ||
+      scene == AppBackdropScene.musicImmersive) {
+    return true;
+  }
+  final owner = sceneState.owner;
+  if (owner == null || owner.isEmpty) {
+    return false;
+  }
+  final normalized =
+      owner.startsWith('route:') ? owner.substring('route:'.length) : owner;
+  return normalized == '/portal' ||
+      normalized.startsWith('/portal/') ||
+      normalized == '/music' ||
+      normalized.startsWith('/music/');
+}
 
 /// 在路由内容下方承载唯一应用背景实例。
 class AppBackdropHost extends ConsumerWidget {
@@ -22,16 +55,21 @@ class AppBackdropHost extends ConsumerWidget {
     final backdropState =
         ref.watch(appBackdropControllerProvider).asData?.value ??
         const AppBackdropState();
-    final policy = ref.watch(appBackdropSceneControllerProvider).policy;
+    final sceneState = ref.watch(appBackdropSceneControllerProvider);
+    final policy = sceneState.policy;
+    final scope = ref.watch(desktopBackdropScopeProvider);
+    final adaptiveContrast = ref.watch(desktopBackdropAdaptiveContrastProvider);
+    final inScope = _backdropAllowedByScope(scope, sceneState);
     final asset = backdropState.selectedBackdrop;
-    final enabled = policy.visible && backdropState.hasActiveBackdrop;
+    final enabled =
+        policy.visible && inScope && backdropState.hasActiveBackdrop;
     final motionAllowed =
         enabled &&
         policy.motionAllowed &&
         !(MediaQuery.maybeOf(context)?.disableAnimations ?? false);
     final effectivePolicy = AppBackdropPolicy(
       scene: policy.scene,
-      visible: policy.visible,
+      visible: policy.visible && inScope,
       playbackMode: policy.playbackMode,
       readabilityMode: policy.readabilityMode,
       motionAllowed: motionAllowed,
@@ -51,6 +89,14 @@ class AppBackdropHost extends ConsumerWidget {
         mobileShell
             ? AppEnvironmentPresentation.of(policy.environmentMode)
             : null;
+    final surfaceOpacity =
+        enabled ? (presentation?.opacityFor(light: lightPolarity) ?? 1.0) : 0.0;
+    final showAdaptiveContrast =
+        enabled && adaptiveContrast && surfaceOpacity > 0;
+    final transitionDuration = MotionToken.reduced(
+      context,
+      MotionToken.pageSwitch,
+    );
     // 条件子项必须携带稳定 Key：无 Key 时 Stack 按位置匹配，可见性翻转会
     // 让路由内容被错误复用到兄弟元素之下并整树重挂（Router 期间 setState 断言）。
     Widget surface = AppBackdropSurface(
@@ -82,15 +128,9 @@ class AppBackdropHost extends ConsumerWidget {
         Positioned.fill(
           key: const ValueKey<String>('omninest.backdrop.surface'),
           child: AnimatedOpacity(
-            opacity:
-                enabled
-                    ? (presentation?.opacityFor(light: lightPolarity) ?? 1)
-                    : 0,
-            duration:
-                MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
+            opacity: surfaceOpacity,
+            duration: transitionDuration,
+            curve: MotionToken.curve,
             alwaysIncludeSemantics: true,
             child: surface,
           ),
@@ -110,10 +150,59 @@ class AppBackdropHost extends ConsumerWidget {
             mode: policy.readabilityMode,
           ),
         Positioned.fill(
+          key: const ValueKey<String>('omninest.backdrop.adaptive-contrast'),
+          child: AnimatedOpacity(
+            opacity: showAdaptiveContrast ? 1 : 0,
+            duration: transitionDuration,
+            curve: MotionToken.curve,
+            alwaysIncludeSemantics: true,
+            child: _AdaptiveContrastScrim(
+              lightSurface:
+                  !mobileShell &&
+                  Theme.of(context).brightness == Brightness.light,
+            ),
+          ),
+        ),
+        Positioned.fill(
           key: const ValueKey<String>('omninest.backdrop.content'),
           child: RepaintBoundary(child: child),
         ),
       ],
+    );
+  }
+}
+
+class _AdaptiveContrastScrim extends StatelessWidget {
+  const _AdaptiveContrastScrim({required this.lightSurface});
+
+  /// 桌面浅色界面使用轻白幕托底深字；其余暗极性及移动摄影面使用轻墨幕托底浅字。
+  final bool lightSurface;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors =
+        lightSurface
+            ? <Color>[
+              Colors.white.withValues(alpha: 0.14),
+              Colors.white.withValues(alpha: 0.04),
+              Colors.white.withValues(alpha: 0.18),
+            ]
+            : const <Color>[
+              BackdropScrimColors.minimalTop,
+              BackdropScrimColors.minimalMid,
+              BackdropScrimColors.minimalBottom,
+            ];
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: colors,
+            stops: const <double>[0, 0.48, 1],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:omninest/features/files/domain/file_duplicate_models.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/domain/file_upload_complete_result.dart';
@@ -332,4 +333,16 @@ abstract interface class FileShareTransferRepository {
     required String shareId,
     String? targetParentId,
   });
+}
+
+/// 重复文件分组明细与安全移入回收站能力独立声明，避免既有浏览替身被迫实现清理接口。
+abstract interface class FileDuplicateCleanupRepository {
+  Future<FileDuplicateGroupPage> listDuplicateGroups({
+    int page = 0,
+    int size = 20,
+  });
+
+  Future<List<FileDuplicateTrashItemResult>> trashDuplicateFiles(
+    List<String> fileIds,
+  );
 }

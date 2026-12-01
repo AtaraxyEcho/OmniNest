@@ -1,11 +1,12 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
+import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
-import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
 
 /// 天气详情抽屉底部的未来三日预报区块。
@@ -36,24 +37,24 @@ class WeatherForecastSection extends StatelessWidget {
                 Expanded(
                   child: Text(
                     l10n.weatherForecastTitle.toUpperCase(),
-                    // ignore: font_size_whitelist
                     style: TextStyle(
                       color: context.env.microLabelInk,
-                      // ignore: font_size_whitelist
-                      fontSize: 8,
+                      fontSize: AppTypography.labelMicro,
                       letterSpacing: 1.2,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 TextButton(
-                  onPressed: () => unawaited(_openEnvironmentSettings(context)),
+                  key: const ValueKey<String>('weather-sheet-settings-button'),
+                  onPressed: () => _openWeatherSettings(context),
                   style: TextButton.styleFrom(
                     foregroundColor: context.env.microLabelInk,
                     minimumSize: const Size(48, 40),
                     padding: EdgeInsets.zero,
-                    // ignore: font_size_whitelist
-                    textStyle: const TextStyle(fontSize: 8),
+                    textStyle: const TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -119,14 +120,13 @@ class _ForecastRow extends StatelessWidget {
               label,
               style: TextStyle(
                 color: context.env.ink,
-                // ignore: font_size_whitelist
-                fontSize: 10,
+                fontSize: AppTypography.bodySmall,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
           SizedBox(
-            width: 90,
+            width: 96,
             child: Row(
               children: [
                 OmniIcon(
@@ -140,11 +140,9 @@ class _ForecastRow extends StatelessWidget {
                     day.textDay,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    // ignore: font_size_whitelist
                     style: TextStyle(
                       color: context.env.microLabelInk,
-                      // ignore: font_size_whitelist
-                      fontSize: 9,
+                      fontSize: AppTypography.labelSmall,
                     ),
                   ),
                 ),
@@ -152,25 +150,23 @@ class _ForecastRow extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: 30,
+            width: 34,
             child: Text(
               '${formatWeatherTempValue(day.tempMax, fahrenheit: fahrenheit)}°',
               style: TextStyle(
                 color: context.env.ink,
-                // ignore: font_size_whitelist
-                fontSize: 11,
+                fontSize: AppTypography.bodySmall,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
           SizedBox(
-            width: 25,
+            width: 28,
             child: Text(
               '${formatWeatherTempValue(day.tempMin, fahrenheit: fahrenheit)}°',
               style: TextStyle(
                 color: context.env.microLabelInk,
-                // ignore: font_size_whitelist
-                fontSize: 10,
+                fontSize: AppTypography.labelSmall,
               ),
             ),
           ),
@@ -180,10 +176,189 @@ class _ForecastRow extends StatelessWidget {
   }
 }
 
-/// 关闭天气面板后打开视觉环境面板（跨 async gap 用根导航上下文）。
-Future<void> _openEnvironmentSettings(BuildContext sheetContext) async {
-  final rootElement =
-      sheetContext.findRootAncestorStateOfType<NavigatorState>();
-  showAppBackdropSettings(sheetContext);
-  rootElement?.pop();
+/// 先安全关闭当前天气抽屉，再通过 GoRouter 进入天气设置页。
+void _openWeatherSettings(BuildContext sheetContext) {
+  final router = GoRouter.maybeOf(sheetContext);
+  final rootNavigator = Navigator.of(sheetContext, rootNavigator: true);
+  if (rootNavigator.canPop()) {
+    rootNavigator.pop();
+  }
+  if (router != null) {
+    unawaited(router.push('/profile?section=weather'));
+  }
+}
+
+class WeatherMetricsSection extends StatelessWidget {
+  const WeatherMetricsSection({
+    required this.weather,
+    required this.fahrenheit,
+    super.key,
+  });
+
+  final WeatherData weather;
+  final bool fahrenheit;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    // 后端 /weather/realtime 返回的风速与湿度已带单位
+    // （WeatherService.java:481 那句 `+ " km/h"` / `+ "%"`），这里再拼一次
+    // 就成了截图上的 "5 km/h km/h" 与 "81%%"。
+    final cells = <(String, String, String, bool)>[
+      (
+        l10n.weatherMetricWind,
+        formatWeatherWindDisplay(weather.windSpeed, fahrenheit: fahrenheit),
+        weather.windDir,
+        false,
+      ),
+      // 样例湿度格有第三行（"Comfortable"），我们之前留空，格子比别的格空一截。
+      (
+        l10n.weatherMetricHumidity,
+        weather.humidity,
+        _humidityNote(l10n),
+        false,
+      ),
+      (
+        l10n.weatherMetricAirQuality,
+        weather.aqiDisplay,
+        weather.aqiCategory,
+        true,
+      ),
+      (l10n.weatherMetricSunset, weather.sunset, _sunsetDelta(context), false),
+    ];
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 20),
+      decoration: BoxDecoration(
+        border: Border.all(color: context.env.line13),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Column(
+          children: [
+            for (var row = 0; row < 2; row++)
+              IntrinsicHeight(
+                child: Row(
+                  children: [
+                    for (var col = 0; col < 2; col++)
+                      Expanded(
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 88),
+                          decoration: BoxDecoration(
+                            color: context.env.metricCell,
+                            border: Border(
+                              right:
+                                  col == 0
+                                      ? BorderSide(color: context.env.line13)
+                                      : BorderSide.none,
+                              bottom:
+                                  row == 0
+                                      ? BorderSide(color: context.env.line13)
+                                      : BorderSide.none,
+                            ),
+                          ),
+                          padding: const EdgeInsets.all(14),
+                          child: _MetricCell(
+                            label: cells[row * 2 + col].$1,
+                            value: cells[row * 2 + col].$2,
+                            detail: cells[row * 2 + col].$3,
+                            highlight: cells[row * 2 + col].$4,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 湿度格的说明行：按百分比给档位，不写死。后端返回的是 "62%" 这种带单位串。
+  String _humidityNote(AppLocalizations l10n) {
+    final percent = int.tryParse(
+      weather.humidity.replaceAll(RegExp(r'[^0-9]'), ''),
+    );
+    if (percent == null) {
+      return '';
+    }
+    if (percent >= 70) {
+      return l10n.weatherHumidityHumid;
+    }
+    if (percent <= 30) {
+      return l10n.weatherHumidityDry;
+    }
+    return l10n.weatherHumidityComfortable;
+  }
+
+  String _sunsetDelta(BuildContext context) {
+    final parsed = DateTime.tryParse(
+      '${DateTime.now().toString().substring(0, 10)}T${weather.sunset}',
+    );
+    if (parsed == null) {
+      return '';
+    }
+    final delta = parsed.difference(DateTime.now());
+    if (delta.isNegative || delta.inMinutes < 1) {
+      return '';
+    }
+    return AppLocalizations.of(context).weatherSunsetIn(delta.inMinutes);
+  }
+}
+
+class _MetricCell extends StatelessWidget {
+  const _MetricCell({
+    required this.label,
+    required this.value,
+    required this.detail,
+    required this.highlight,
+  });
+
+  final String label;
+  final String value;
+  final String detail;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    // 样例 weather-metrics 单元格：标签置顶，数值紧随（margin 5 0 1），
+    // 明细沉在数值下，全部顶部打包而非撑满沉底。
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            color: context.env.microLabelInk,
+            fontSize: AppTypography.labelMicro,
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          value,
+          style: TextStyle(
+            color: context.env.ink,
+            fontFamily: AppTypography.serifFamily,
+            fontFamilyFallback: AppTypography.serifFamilyFallback,
+            fontSize: AppTypography.headlineSection,
+            height: 1,
+          ),
+        ),
+        const SizedBox(height: 1),
+        if (detail.isNotEmpty)
+          Text(
+            detail,
+            style: TextStyle(
+              color:
+                  highlight ? context.env.accentInk : context.env.microLabelInk,
+              fontSize: AppTypography.labelMicro,
+            ),
+          ),
+      ],
+    );
+  }
 }

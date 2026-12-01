@@ -1,4 +1,5 @@
 import 'package:omninest/features/files/data/file_api.dart';
+import 'package:omninest/features/files/domain/file_duplicate_models.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/domain/file_repository.dart';
@@ -12,7 +13,8 @@ class FileRepositoryImpl
     implements
         FileRepository,
         FileReprocessRepository,
-        FileShareTransferRepository {
+        FileShareTransferRepository,
+        FileDuplicateCleanupRepository {
   const FileRepositoryImpl(this.fileApi);
 
   final FileApi fileApi;
@@ -351,6 +353,21 @@ class FileRepositoryImpl
   @override
   Future<FileDuplicateSummary> scanDuplicates() {
     return fileApi.scanDuplicates();
+  }
+
+  @override
+  Future<FileDuplicateGroupPage> listDuplicateGroups({
+    int page = 0,
+    int size = 20,
+  }) {
+    return fileApi.listDuplicateGroups(page: page, size: size);
+  }
+
+  @override
+  Future<List<FileDuplicateTrashItemResult>> trashDuplicateFiles(
+    List<String> fileIds,
+  ) {
+    return fileApi.trashDuplicateFiles(fileIds);
   }
 
   @override

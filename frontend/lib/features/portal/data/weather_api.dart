@@ -7,9 +7,17 @@ class WeatherCitySuggestion {
     required this.name,
     required this.latitude,
     required this.longitude,
+    this.id,
+    this.adm2,
+    this.adm1,
+    this.country,
   });
 
+  final String? id;
   final String name;
+  final String? adm2;
+  final String? adm1;
+  final String? country;
   final double latitude;
   final double longitude;
 }
@@ -33,8 +41,103 @@ class WeatherApi {
     _geocodingClient.close();
   }
 
-  /// 通过无凭据地理编码接口搜索城市，不向外部服务发送 OmniNest 会话令牌。
+  /// 优先请求后端代理 `/api/v1/weather/cities?q=&limit=10` 解析 `WeatherCityDto`，
+  /// 避免纯内网环境直连 Open-Meteo 失败；仅当旧服务端不支持该接口（404/405/501）时回退。
   Future<List<WeatherCitySuggestion>> searchCities(
+    String query, {
+    required String language,
+    int limit = 10,
+    CancelToken? cancelToken,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return const <WeatherCitySuggestion>[];
+    }
+    try {
+      final response = await _client.dio.get<Map<String, dynamic>>(
+        '/weather/cities',
+        queryParameters: {'q': trimmed, 'limit': limit},
+        cancelToken: cancelToken,
+      );
+      final status = response.statusCode;
+      if (status == 404 || status == 405 || status == 501) {
+        return await _searchCitiesOpenMeteo(
+          trimmed,
+          language: language,
+          cancelToken: cancelToken,
+        );
+      }
+      final envelope = response.data;
+      ensureEnvelopeSuccess(envelope, fallbackMessage: '城市搜索失败');
+      final data = envelope!['data'];
+      if (data is List) {
+        return _parseProxyCities(data);
+      }
+    } on DioException catch (error) {
+      if (CancelToken.isCancel(error)) {
+        rethrow;
+      }
+      final status = error.response?.statusCode;
+      if (status != 404 && status != 405 && status != 501) {
+        rethrow;
+      }
+      return _searchCitiesOpenMeteo(
+        trimmed,
+        language: language,
+        cancelToken: cancelToken,
+      );
+    }
+    return const <WeatherCitySuggestion>[];
+  }
+
+  List<WeatherCitySuggestion> _parseProxyCities(List<dynamic> rows) {
+    return rows
+        .whereType<Map>()
+        .map((row) {
+          final rawName = row['name']?.toString().trim() ?? '';
+          final adm2 = row['adm2']?.toString().trim();
+          final adm1 = row['adm1']?.toString().trim();
+          final country = row['country']?.toString().trim();
+          final id = row['id']?.toString().trim();
+          final lat = _parseCoordinate(row['lat']);
+          final lon = _parseCoordinate(row['lon']);
+          if (rawName.isEmpty || lat == null || lon == null) {
+            return null;
+          }
+          final parts = <String>[rawName];
+          if (adm2 != null && adm2.isNotEmpty && !parts.contains(adm2)) {
+            parts.add(adm2);
+          }
+          if (adm1 != null && adm1.isNotEmpty && !parts.contains(adm1)) {
+            parts.add(adm1);
+          }
+          if (country != null &&
+              country.isNotEmpty &&
+              !parts.contains(country)) {
+            parts.add(country);
+          }
+          return WeatherCitySuggestion(
+            id: id?.isEmpty == true ? null : id,
+            name: parts.join(', '),
+            adm2: adm2?.isEmpty == true ? null : adm2,
+            adm1: adm1?.isEmpty == true ? null : adm1,
+            country: country?.isEmpty == true ? null : country,
+            latitude: lat,
+            longitude: lon,
+          );
+        })
+        .whereType<WeatherCitySuggestion>()
+        .toList(growable: false);
+  }
+
+  double? _parseCoordinate(Object? raw) {
+    if (raw is num) return raw.toDouble();
+    if (raw is String) return double.tryParse(raw.trim());
+    return null;
+  }
+
+  /// 旧版服务端无 `/weather/cities` 代理时的 Open-Meteo 兜底。
+  Future<List<WeatherCitySuggestion>> _searchCitiesOpenMeteo(
     String query, {
     required String language,
     CancelToken? cancelToken,
@@ -68,6 +171,8 @@ class WeatherApi {
               if (region != null && region.isNotEmpty && region != name) region,
               if (country != null && country.isNotEmpty) country,
             ].join(', '),
+            adm1: region,
+            country: country,
             latitude: latitude.toDouble(),
             longitude: longitude.toDouble(),
           );

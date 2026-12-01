@@ -11,8 +11,6 @@ const _allowedViolations = <String>{
   'CROSS_FEATURE_INTERNAL lib/features/files/application/media_import_service.dart -> package:omninest/features/tasks/data/task_api.dart',
   'CROSS_FEATURE_INTERNAL lib/features/music/presentation/deck/music_deck_content.dart -> package:omninest/features/files/presentation/widgets/media_import_button.dart',
   'CROSS_FEATURE_INTERNAL lib/features/portal/presentation/widgets/portal_mobile_shell.dart -> package:omninest/features/reader/presentation/widgets/reader_cover_image.dart',
-  // Portal 阅读进度卡与 hosted 内容复用阅读模块认证封面组件。
-  'CROSS_FEATURE_INTERNAL lib/features/portal/presentation/widgets/reading_progress_widget.dart -> package:omninest/features/reader/presentation/widgets/reader_cover_image.dart',
 };
 const _maxProductionSourceLines = 1200;
 

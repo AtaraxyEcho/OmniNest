@@ -261,9 +261,43 @@ class _SpatialEnvironmentHeaderState
           const SizedBox(height: 8),
           weather.when(
             data: (value) {
-              // 后端未配置天气或请求失败时返回占位对象；不能渲染成 "0° 加载中"。
+              // 后端未配置天气时展示轻引导胶囊，点击直达天气设置而非静默消失。
               if (value.updateTime.isEmpty) {
-                return const SizedBox.shrink();
+                final l10n = AppLocalizations.of(context);
+                return _WeatherLinePill(
+                  key: const ValueKey<String>('portal-weather-setup-pill'),
+                  onTap:
+                      () => unawaited(context.push('/profile?section=weather')),
+                  semanticLabel: l10n.weatherSettingsTitle,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      OmniIcon(
+                        icon: OmniIcons.cloud,
+                        size: 18,
+                        color: context.env.white78,
+                      ),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          l10n.weatherSettingsLocation,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.env.white78,
+                            fontSize: AppTypography.bodyMedium,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      OmniIcon(
+                        icon: OmniIcons.chevron,
+                        size: 15,
+                        color: context.env.white78,
+                      ),
+                    ],
+                  ),
+                );
               }
               final location =
                   value.locationName.isNotEmpty ? ' ${value.locationName}' : '';
@@ -370,70 +404,6 @@ class _SpatialEnvironmentHeaderState
   }
 }
 
-/// 天气胶囊（原型 weather-line）：常态透明，悬停浮现白 7% 玻璃底 +
-/// blur(10)；几何取原型（min-height 42 / radius 21 / 横向 10 内边距）。
-class _WeatherLinePill extends StatefulWidget {
-  const _WeatherLinePill({
-    required this.child,
-    required this.onTap,
-    required this.semanticLabel,
-  });
-
-  final Widget child;
-  final VoidCallback onTap;
-  final String semanticLabel;
-
-  @override
-  State<_WeatherLinePill> createState() => _WeatherLinePillState();
-}
-
-class _WeatherLinePillState extends State<_WeatherLinePill> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    // blur 层常驻（sigma 随悬停切换）：BackdropFilter 取样区取决于子树
-    // 边界，若按悬停插拔会只模糊到内容行而非整颗胶囊。
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: MobilePressable(
-        semanticLabel: widget.semanticLabel,
-        onTap: widget.onTap,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(21),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: _hovered ? 10 : 0,
-              sigmaY: _hovered ? 10 : 0,
-            ),
-            child: AnimatedContainer(
-              duration:
-                  reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 150),
-              curve: Curves.easeOut,
-              // 样例 `.weather-line` 是块级 flex：胶囊铺满舞台宽度，内容组
-              // 靠 justify-content:center 聚到中间，所以底色与点击区都是整条。
-              // 只有 width 不够——DecoratedBox 的子项默认贴左上，必须显式居中。
-              width: double.infinity,
-              alignment: Alignment.center,
-              constraints: const BoxConstraints(minHeight: 42),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: _hovered ? context.env.line07 : Colors.transparent,
-                borderRadius: BorderRadius.circular(21),
-              ),
-              child: widget.child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 焦点续接卡：当前最重要的一个「继续」内容。
 ///
 /// 优先级：正在播放 → 继续阅读 → 继续观看 → 推荐曲目（跳音乐模块）。
@@ -453,9 +423,18 @@ class _SpatialFocusCard extends ConsumerWidget {
     final continueWatching = movie?.continueWatching.firstOrNull;
 
     Widget? card;
+    final isWatchingFocused =
+        activeTrack == null &&
+        continueReading == null &&
+        continueWatching != null;
+    final isMusicFocused =
+        activeTrack != null ||
+        (continueReading == null &&
+            continueWatching == null &&
+            music?.featuredTrack != null);
+
     if (activeTrack != null) {
       card = _SpatialFocusTile(
-        eyebrow: _dayPartEyebrow(l10n),
         contextLine:
             activeTrack.albumTitle.isNotEmpty
                 ? l10n.spatialPlayingFrom(activeTrack.albumTitle)
@@ -478,7 +457,6 @@ class _SpatialFocusCard extends ConsumerWidget {
     } else if (continueReading != null) {
       final fraction = continueReading.progressPercent ?? 0;
       card = _SpatialFocusTile(
-        eyebrow: _dayPartEyebrow(l10n),
         contextLine: l10n.readerSpaceContinueEyebrow,
         title: continueReading.title,
         subtitle:
@@ -493,7 +471,6 @@ class _SpatialFocusCard extends ConsumerWidget {
       );
     } else if (continueWatching != null) {
       card = _SpatialFocusTile(
-        eyebrow: _dayPartEyebrow(l10n),
         contextLine: l10n.libraryContinueWatchingTitle,
         title: continueWatching.title,
         subtitle: l10n.spatialFocusWatchingSub(
@@ -508,7 +485,6 @@ class _SpatialFocusCard extends ConsumerWidget {
     } else if (music?.featuredTrack != null) {
       final featured = music!.featuredTrack!;
       card = _SpatialFocusTile(
-        eyebrow: _dayPartEyebrow(l10n),
         contextLine: l10n.spatialNowPlaying,
         title: featured.title,
         subtitle: featured.artistName,
@@ -521,7 +497,6 @@ class _SpatialFocusCard extends ConsumerWidget {
     } else {
       // 空库兜底：焦点栏目常驻（样例恒有 CONTINUE YOUR EVENING + 卡片）。
       card = _SpatialFocusTile(
-        eyebrow: _dayPartEyebrow(l10n),
         contextLine: l10n.spatialStartListening,
         title: l10n.spatialStartTitle,
         subtitle: l10n.spatialStartSubtitle,
@@ -531,6 +506,36 @@ class _SpatialFocusCard extends ConsumerWidget {
         onTap: () => context.push('/music'),
       );
     }
+
+    final recentTrack = music?.recentTracks.firstOrNull;
+    final secondaryEntries = <_SecondaryResumeEntry>[
+      if (continueWatching != null && !isWatchingFocused)
+        _SecondaryResumeEntry(
+          key: const ValueKey<String>('portal-home-resume-video'),
+          icon: OmniIcons.film,
+          eyebrow: l10n.libraryContinueWatchingTitle,
+          title: continueWatching.title,
+          trailing: '${continueWatching.progressPercent.round()}%',
+          onTap:
+              () =>
+                  unawaited(context.push(moviePlayRoute(continueWatching.id))),
+        ),
+      if (recentTrack != null && !isMusicFocused)
+        _SecondaryResumeEntry(
+          key: const ValueKey<String>('portal-home-resume-music'),
+          icon: OmniIcons.music,
+          eyebrow: l10n.spatialNowPlaying,
+          title: recentTrack.title,
+          trailing: recentTrack.artistName,
+          onTap:
+              () => unawaited(
+                ref
+                    .read(portalMusicActionsProvider)
+                    .playRecentTrack(recentTrack.id),
+              ),
+        ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -546,6 +551,10 @@ class _SpatialFocusCard extends ConsumerWidget {
         ),
         const SizedBox(height: 10),
         card,
+        if (secondaryEntries.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _SpatialSecondaryResumeRow(entries: secondaryEntries),
+        ],
       ],
     );
   }
@@ -564,7 +573,6 @@ class _SpatialFocusCard extends ConsumerWidget {
 
 class _SpatialFocusTile extends StatelessWidget {
   const _SpatialFocusTile({
-    required this.eyebrow,
     required this.contextLine,
     required this.title,
     required this.subtitle,
@@ -577,8 +585,6 @@ class _SpatialFocusTile extends StatelessWidget {
     this.progress,
     this.onAction,
   });
-
-  final String eyebrow;
 
   /// 标题上方的语境行（如「正在播放 Evening Drift」）。
   final String contextLine;

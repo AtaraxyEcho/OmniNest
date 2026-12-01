@@ -110,6 +110,7 @@ Future<void> _pumpHome(
     ),
   );
   await tester.pump(const Duration(seconds: 1));
+  await tester.pump(const Duration(milliseconds: 300));
 }
 
 /// 首页大时钟：页内唯一带 -4 字距的文本（衬线 hero 口径）。

@@ -137,6 +137,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('下线'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('下线').last);
+    await tester.pumpAndSettle();
 
     expect(commands.revokedIds, ['session-other']);
     await tester.pump(const Duration(seconds: 3));

@@ -22,6 +22,34 @@ class MobileDuplicateScan {
   final FileRepository _repository;
 
   Future<FileDuplicateSummary> scan() => _repository.scanDuplicates();
+
+  Future<FileDuplicateGroupPage> listGroups({int page = 0, int size = 20}) {
+    final repo = _repository;
+    if (repo case final FileDuplicateCleanupRepository cleanup) {
+      return cleanup.listDuplicateGroups(page: page, size: size);
+    }
+    return Future<FileDuplicateGroupPage>.value(
+      const FileDuplicateGroupPage(
+        items: <FileDuplicateGroup>[],
+        page: 0,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0,
+      ),
+    );
+  }
+
+  Future<List<FileDuplicateTrashItemResult>> trashDuplicates(
+    List<String> fileIds,
+  ) {
+    final repo = _repository;
+    if (repo case final FileDuplicateCleanupRepository cleanup) {
+      return cleanup.trashDuplicateFiles(fileIds);
+    }
+    return Future<List<FileDuplicateTrashItemResult>>.value(
+      const <FileDuplicateTrashItemResult>[],
+    );
+  }
 }
 
 final mobileWeatherSearchProvider = AsyncNotifierProvider<
@@ -44,6 +72,14 @@ class MobileWeatherSearchController
       _generation++;
     });
     return const [];
+  }
+
+  /// 取消在途搜索并清空候选项（选定城市或失焦收起面板时使用）。
+  void clear() {
+    _timer?.cancel();
+    _token?.cancel();
+    _generation++;
+    state = const AsyncData([]);
   }
 
   void search(String query, String language) {

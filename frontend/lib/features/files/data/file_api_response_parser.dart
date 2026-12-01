@@ -2,6 +2,7 @@ import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/errors/error_codes.dart';
 import 'package:omninest/features/files/data/dtos/file_node_dto.dart';
 import 'package:omninest/features/files/data/dtos/file_upload_session_dto.dart';
+import 'package:omninest/features/files/domain/file_duplicate_models.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/domain/file_upload_session.dart';
@@ -89,6 +90,89 @@ class FileApiResponseParser {
       duplicateGroupCount: asInt(data['duplicateGroupCount']),
       reclaimableBytes: asInt(data['reclaimableBytes']),
       filesWithoutVerifiedHash: asInt(data['filesWithoutVerifiedHash']),
+    );
+  }
+
+  FileDuplicateGroupPage parseDuplicateGroupPageResponse(
+    Map<String, dynamic>? body,
+  ) {
+    final data = parseData(body);
+    final rawItems = data['items'];
+    if (rawItems is! List) {
+      throw const AppException(
+        code: AppErrorCodes.invalidResponse,
+        message: AppErrorCodes.invalidResponse,
+      );
+    }
+    final groups = rawItems
+        .whereType<Map>()
+        .map((row) => _parseDuplicateGroup(row.cast<String, dynamic>()))
+        .toList(growable: false);
+    return FileDuplicateGroupPage(
+      items: groups,
+      page: asInt(data['page']),
+      size: asInt(data['size']),
+      totalElements: asInt(data['totalElements']),
+      totalPages: asInt(data['totalPages']),
+    );
+  }
+
+  List<FileDuplicateTrashItemResult> parseDuplicateTrashResponse(
+    Map<String, dynamic>? body,
+  ) {
+    final envelope = parseEnvelope(body);
+    final data = envelope['data'];
+    if (data is! List) {
+      throw const AppException(
+        code: AppErrorCodes.invalidResponse,
+        message: AppErrorCodes.invalidResponse,
+      );
+    }
+    return data
+        .whereType<Map>()
+        .map((row) {
+          final json = row.cast<String, dynamic>();
+          return FileDuplicateTrashItemResult(
+            id: json['id']?.toString() ?? '',
+            status: json['status']?.toString() ?? '',
+            errorCode: json['errorCode']?.toString(),
+            message: json['message']?.toString(),
+          );
+        })
+        .toList(growable: false);
+  }
+
+  FileDuplicateGroup _parseDuplicateGroup(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    final items =
+        rawItems is List
+            ? rawItems
+                .whereType<Map>()
+                .map((row) => _parseDuplicateItem(row.cast<String, dynamic>()))
+                .toList(growable: false)
+            : const <FileDuplicateItem>[];
+    return FileDuplicateGroup(
+      sha256: json['sha256']?.toString() ?? '',
+      fileCount: asInt(json['fileCount']),
+      singleFileBytes: asInt(json['singleFileBytes']),
+      reclaimableBytes: asInt(json['reclaimableBytes']),
+      items: items,
+    );
+  }
+
+  FileDuplicateItem _parseDuplicateItem(Map<String, dynamic> json) {
+    return FileDuplicateItem(
+      id: json['id']?.toString() ?? '',
+      parentId: json['parentId']?.toString(),
+      name: json['name']?.toString() ?? '',
+      path: json['path']?.toString() ?? '',
+      mimeType: json['mimeType']?.toString(),
+      sizeBytes: asInt(json['sizeBytes']),
+      createdAt:
+          DateTime.tryParse(json['createdAt']?.toString() ?? '')?.toLocal(),
+      updatedAt:
+          DateTime.tryParse(json['updatedAt']?.toString() ?? '')?.toLocal(),
+      recommendedKeep: json['recommendedKeep'] == true,
     );
   }
 
