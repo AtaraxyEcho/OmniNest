@@ -34,12 +34,6 @@ class _MovieMobileShell extends ConsumerStatefulWidget {
 }
 
 class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
-  /// 当前生效分段（不在四段内的管理分区按首段计）。
-  MovieSection get effectiveSection =>
-      _MovieMobileShell.hostedSections.contains(widget.section)
-          ? widget.section
-          : _MovieMobileShell.hostedSections.first;
-
   bool get _isMainSection =>
       _MovieMobileShell.hostedSections.contains(widget.section);
 
@@ -153,19 +147,7 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
                             pageBuilder:
                                 (context, section) => pageContentFor(section),
                           )
-                          : MobileSectionSwipe(
-                            onSwipe: (toNext) {
-                              final target = adjacentSection(
-                                _MovieMobileShell.hostedSections,
-                                effectiveSection,
-                                toNext,
-                              );
-                              if (target != null) {
-                                widget.onSectionSelected?.call(target);
-                              }
-                            },
-                            child: pageContentFor(widget.section),
-                          ),
+                          : pageContentFor(widget.section),
                 ),
               ],
             );

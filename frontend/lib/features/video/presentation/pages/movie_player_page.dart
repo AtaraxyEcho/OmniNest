@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/platform/android/pip_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -48,6 +52,7 @@ part 'movie_player_page_progress.dart';
 part 'movie_player_page_tracks.dart';
 part 'movie_player_page_subtitles.dart';
 part 'movie_player_page_chrome.dart';
+part 'movie_player_mobile_gestures.dart';
 
 class MoviePlayerPage extends ConsumerStatefulWidget {
   const MoviePlayerPage({
@@ -120,6 +125,16 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   double _volumeBeforeMute = 100;
   final ValueNotifier<double> _volumeListenable = ValueNotifier<double>(100);
   final ValueNotifier<double> _seekListenable = ValueNotifier<double>(0);
+  // 移动端软件暗膜亮度（0~0.8，退出自动归零）与防误触锁屏/触屏手势态
+  final ValueNotifier<double> _brightnessDim = ValueNotifier<double>(0.0);
+  bool _screenLocked = false;
+  bool _longPressSpeedActive = false;
+  double _speedBeforeLongPress = 1.0;
+  _MobileGestureMode _gestureMode = _MobileGestureMode.none;
+  double _gestureStartValue = 0.0;
+  double _gestureStartX = 0.0;
+  double _gestureStartY = 0.0;
+  Duration? _gestureSeekTarget;
 
   // 缓冲、播放态与流错误状态
   bool _isBuffering = false;
@@ -222,6 +237,14 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   }
 
   @override
+  void didUpdateWidget(covariant MoviePlayerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.videoItemId != widget.videoItemId) {
+      _onLongPressSpeedEnd();
+    }
+  }
+
+  @override
   void dispose() {
     _openGeneration++;
     _seekGeneration++;
@@ -244,6 +267,8 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     _polledPosition.dispose();
     _volumeListenable.dispose();
     _seekListenable.dispose();
+    _brightnessDim.value = 0.0;
+    _brightnessDim.dispose();
     if (!_finalProgressSynced) {
       unawaited(_syncCurrentProgress());
     }
@@ -332,6 +357,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   }
 
   Future<void> _exitPlayer() async {
+    _brightnessDim.value = 0.0;
     await _syncAndRefreshHistory();
     if (!mounted) {
       return;
@@ -373,6 +399,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                   subtitle: _topBarSubtitle(item, plan: value),
                   previousEpisode: navigation.previous,
                   nextEpisode: navigation.next,
+                  currentItem: item,
                 );
               },
               error: (error, stackTrace) {
@@ -406,6 +433,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     String? subtitle,
     MovieVideoItem? previousEpisode,
     MovieVideoItem? nextEpisode,
+    MovieVideoItem? currentItem,
   }) {
     // 使用 Focus 替代 KeyboardListener：
     // KeyboardListener 会抢占焦点，鼠标移出播放器区域时焦点丢失导致视频暂停。
@@ -480,17 +508,8 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                 },
               ),
             ),
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _handleSurfaceTap,
-                onDoubleTapDown:
-                    (details) => _handleSurfaceDoubleTap(
-                      details,
-                      MediaQuery.sizeOf(context).width,
-                    ),
-              ),
-            ),
+            _buildBrightnessDimOverlay(),
+            _buildSurfaceGestureLayer(context, plan),
             // 字幕覆盖层（Web 端自定义渲染）
             if (_subtitleCues.isNotEmpty)
               SubtitleOverlay(
@@ -510,14 +529,11 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
               ),
             Positioned.fill(
               child: IgnorePointer(
-                ignoring: !_showControls || _isInPipMode,
+                ignoring: !_showControls || _isInPipMode || _screenLocked,
                 child: AnimatedOpacity(
-                  opacity: _showControls ? 1 : 0,
-                  duration:
-                      MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
+                  opacity: (_showControls && !_screenLocked) ? 1 : 0,
+                  duration: MotionToken.reduced(context, MotionToken.fast),
+                  curve: MotionToken.curve,
                   // 透明度归零会整棵摘掉控制条语义，再显示时整棵加回：
                   // Windows 辅助功能桥会在仍持有旧节点 id 时更新失败。
                   // 交互由外层 IgnorePointer 屏蔽。
@@ -543,6 +559,11 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                             subtitle: subtitle,
                             isMobile: isMobilePlatform,
                             onBack: _exitPlayer,
+                            onEpisodesTap:
+                                currentItem?.seriesId != null &&
+                                        currentItem?.seasonNumber != null
+                                    ? () => _showEpisodesPanel(currentItem!)
+                                    : null,
                             onInfoTap:
                                 isMobilePlatform
                                     ? () => _showSettingsPanel(plan)
@@ -755,6 +776,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                 onPlayNow: _playNextEpisodeNow,
                 onCancel: _cancelEpisodeAutoplay,
               ),
+            _buildScreenLockOverlay(context),
             // 短时反馈层（快进/快退条 + 中央动作闪现）见 interactions part。
             ..._actionOverlays(),
           ],

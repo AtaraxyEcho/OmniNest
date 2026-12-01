@@ -282,7 +282,7 @@ class _ContinueSection extends ConsumerWidget {
               child: _hostedContinueRail(context, state),
             ),
           ),
-          if (state.continueWatching.isEmpty)
+          if (heroId == null && state.continueWatching.isEmpty)
             SliverPadding(
               padding: EdgeInsets.zero,
               sliver: SliverToBoxAdapter(

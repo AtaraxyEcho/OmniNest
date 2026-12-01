@@ -42,7 +42,12 @@ import 'package:omninest/features/music/presentation/widgets/music_platform_logi
 import 'package:omninest/features/music/presentation/player/music_immersive_overlay.dart';
 import 'package:omninest/features/music/presentation/player/music_playback_settings_dialog.dart';
 
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/features/files/media_import_ui.dart'
+    show MediaImportButton;
+import 'package:omninest/features/music/application/music_scan_job_controller.dart';
 
 part 'music_deck_mobile_chrome.dart';
 
@@ -387,6 +392,11 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                   vector: OmniIcons.queue,
                   onPressed: _openImmersivePlayer,
                 ),
+                MobileGlassIconButton(
+                  tooltip: l10n.musicDeckMore,
+                  vector: OmniIcons.more,
+                  onPressed: () => unawaited(_openHostedMoreSheet(context)),
+                ),
               ],
             ),
           ],
@@ -616,6 +626,31 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
     // 未走 QR 确认路径的账号变更。
     final musicController = ref.read(musicCenterControllerProvider.notifier);
     unawaited(musicController.refreshAfterPlatformChange());
+  }
+
+  Future<void> _openHostedMoreSheet(BuildContext context) {
+    final env = context.env;
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: env.modalScrim,
+      builder: (sheetContext) {
+        return MobileSheetSemantics(
+          child: _HostedMusicMoreSheet(
+            onToggleSource: _toggleSource,
+            onOpenScan: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(context.push('/music/scan'));
+            },
+            onOpenAccounts: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(_openAccounts());
+            },
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _openBackdropSettings() {

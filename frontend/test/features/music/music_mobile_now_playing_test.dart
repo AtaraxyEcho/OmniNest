@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/router.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
@@ -136,9 +137,84 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(MusicDeckArtwork), findsAtLeastNWidgets(1));
 
+    // 封面右上角展示真实格式/采样率/码率规格，不再硬编码 LOSSLESS。
+    expect(find.text('FLAC · 96kHz · 2400kbps'), findsOneWidget);
+    expect(find.text('LOSSLESS'), findsNothing);
+
     tester.view.physicalSize = const Size(700, 400);
     await tester.pump();
     expect(find.text('Mobile Track'), findsAtLeastNWidgets(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('全屏播控支持跟手下拉收起（驱动路由动画控制器）', (tester) async {
+    final player = _FakeMusicAudioPlayback();
+    addTearDown(player.dispose);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+
+    final routeController = AnimationController(
+      vsync: tester,
+      duration: const Duration(milliseconds: 300),
+      value: 1.0,
+    );
+    addTearDown(routeController.dispose);
+    var closed = 0;
+
+    final item = MusicPlayableItem.local(_track);
+    final center = MusicCenterState(
+      dashboard: MusicDashboard.empty(),
+      tracks: const [_track],
+      albums: const [],
+      artists: const [],
+      playlists: const [],
+      currentItem: item,
+      isPlaying: true,
+      playbackItems: [item],
+      playbackIndex: 0,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          musicCenterControllerProvider.overrideWith(
+            () => _FakeMusicCenterController(center),
+          ),
+          musicPlaybackSessionProvider.overrideWith(
+            () => _FakeMusicPlaybackSessionController(player),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData.dark().copyWith(
+            splashFactory: NoSplash.splashFactory,
+          ),
+          locale: const Locale('zh'),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MobileNowPlayingTransitionScope(
+            controller: routeController,
+            child: MusicImmersiveOverlay(onClose: () => closed++),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    // 小幅下拉后松手应弹回 1.0，不触发关闭。
+    await tester.drag(find.text('Mobile Track'), const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(closed, 0);
+    expect(routeController.value, closeTo(1.0, 0.01));
+
+    // 下拉超过阈值（value < 0.78）松手应触发 onClose。
+    await tester.drag(find.text('Mobile Track'), const Offset(0, 260));
+    await tester.pumpAndSettle();
+    expect(closed, 1);
     expect(tester.takeException(), isNull);
   });
 }
@@ -182,6 +258,9 @@ const MusicTrack _track = MusicTrack(
   artistName: 'Mobile Artist',
   albumTitle: 'Mobile Album',
   format: 'FLAC',
+  sampleRate: 96000,
+  bitrate: 2400,
+  hue: 180,
   favorite: false,
   lyricsRaw: '[00:00.00]Opening lyric\n[00:10.00]Current lyric',
 );

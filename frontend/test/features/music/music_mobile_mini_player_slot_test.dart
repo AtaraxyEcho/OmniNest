@@ -116,6 +116,38 @@ void main() {
     await tester.pump();
     expect(find.text('Track B'), findsOneWidget);
   });
+
+  testWidgets('上滑迷你播放条触发打开全屏播控', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var opened = 0;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: MusicMobileMiniPlayerSlot(onOpenPlayer: () => opened++),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.fling(find.text('Track A'), const Offset(0, -160), 800);
+    await tester.pumpAndSettle();
+    expect(opened, 1, reason: '上滑速度低于 -240 应触发打开全屏播控');
+    expect(tester.takeException(), isNull);
+  });
 }
 
 void _openPlayerStub() {}

@@ -28,12 +28,16 @@ import 'package:omninest/features/music/application/music_platform_library_contr
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_add_to_playlist_sheet.dart';
+import 'package:omninest/features/music/presentation/deck/music_deck_hosted_track_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_cover_grid.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_create_playlist_dialog.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_models.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_track_list.dart';
+import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/music/presentation/widgets/music_metadata_edit_dialog.dart';
+import 'package:omninest/features/music/presentation/widgets/music_metadata_edit_mobile_sheet.dart';
 import 'package:omninest/features/music/presentation/widgets/music_playback_controls.dart';
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
@@ -83,60 +87,83 @@ class MusicDeckContent extends ConsumerWidget {
       return const AppLoading();
     }
     final selectedCollection = collection;
-    if (selectedCollection != null) {
-      return _CollectionDetail(
-        selection: selectedCollection,
-        center: center,
-        platform: platform,
-        onBack: onCloseCollection,
-        onOpenCollection: onOpenCollection,
-      );
-    }
-    return switch (section) {
-      MusicDeckSection.home => _HomeContent(
-        center: center,
-        platform: platform,
-        sources: sources,
-        onSectionChanged: onSectionChanged,
-        onOpenCollection: onOpenCollection,
-      ),
-      MusicDeckSection.library => _LibraryContent(
-        center: center,
-        platform: platform,
-        sources: sources,
-        view: libraryView,
-        onViewChanged: onLibraryViewChanged,
-        onOpenCollection: onOpenCollection,
-      ),
-      MusicDeckSection.playlists => _PlaylistsContent(
-        center: center,
-        platform: platform,
-        sources: sources,
-        onOpenCollection: onOpenCollection,
-      ),
-      MusicDeckSection.favorites => _TrackSection(
-        title: AppLocalizations.of(context).musicDeckFavorites,
-        subtitle: AppLocalizations.of(context).musicDeckFavoritesSubtitle,
-        // 收藏取服务端完整列表；按分区订阅，其他分区不为它多打一次请求。
-        items: _favoriteItems(
-          platform,
-          sources,
-          ref.watch(musicFavoriteTracksProvider).asData?.value ??
-              const <MusicTrack>[],
-        ),
-        center: center,
-      ),
-      MusicDeckSection.recent => _TrackSection(
-        title: AppLocalizations.of(context).musicDeckRecent,
-        subtitle: AppLocalizations.of(context).musicDeckRecentSubtitle,
-        items: _recentItems(center, sources),
-        center: center,
-        isRecentSection: true,
-      ),
-      MusicDeckSection.localManagement => _LocalManagementContent(
-        center: center,
-      ),
-    };
+    final Widget body =
+        selectedCollection != null
+            ? _CollectionDetail(
+              key: ValueKey<String>(
+                _collectionSelectionKey(selectedCollection),
+              ),
+              selection: selectedCollection,
+              center: center,
+              platform: platform,
+              onBack: onCloseCollection,
+              onOpenCollection: onOpenCollection,
+            )
+            : switch (section) {
+              MusicDeckSection.home => _HomeContent(
+                key: const ValueKey<String>('section-home'),
+                center: center,
+                platform: platform,
+                sources: sources,
+                onSectionChanged: onSectionChanged,
+                onOpenCollection: onOpenCollection,
+              ),
+              MusicDeckSection.library => _LibraryContent(
+                key: const ValueKey<String>('section-library'),
+                center: center,
+                platform: platform,
+                sources: sources,
+                view: libraryView,
+                onViewChanged: onLibraryViewChanged,
+                onOpenCollection: onOpenCollection,
+              ),
+              MusicDeckSection.playlists => _PlaylistsContent(
+                key: const ValueKey<String>('section-playlists'),
+                center: center,
+                platform: platform,
+                sources: sources,
+                onOpenCollection: onOpenCollection,
+              ),
+              MusicDeckSection.favorites => _TrackSection(
+                key: const ValueKey<String>('section-favorites'),
+                title: AppLocalizations.of(context).musicDeckFavorites,
+                subtitle:
+                    AppLocalizations.of(context).musicDeckFavoritesSubtitle,
+                // 收藏取服务端完整列表；按分区订阅，其他分区不为它多打一次请求。
+                items: _favoriteItems(
+                  platform,
+                  sources,
+                  ref.watch(musicFavoriteTracksProvider).asData?.value ??
+                      const <MusicTrack>[],
+                ),
+                center: center,
+              ),
+              MusicDeckSection.recent => _TrackSection(
+                key: const ValueKey<String>('section-recent'),
+                title: AppLocalizations.of(context).musicDeckRecent,
+                subtitle: AppLocalizations.of(context).musicDeckRecentSubtitle,
+                items: _recentItems(center, sources),
+                center: center,
+                isRecentSection: true,
+              ),
+              MusicDeckSection.localManagement => _LocalManagementContent(
+                key: const ValueKey<String>('section-localManagement'),
+                center: center,
+              ),
+            };
+    return AnimatedSwitcher(
+      duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+      switchInCurve: MotionToken.curve,
+      switchOutCurve: MotionToken.curveIn,
+      layoutBuilder:
+          (currentChild, previousChildren) => excludeExitingSemanticsStack(
+            currentChild,
+            previousChildren,
+            fit: StackFit.expand,
+          ),
+      transitionBuilder: semanticsSafeFadeTransition,
+      child: body,
+    );
   }
 }
 
@@ -147,6 +174,7 @@ class _HomeContent extends ConsumerWidget {
     required this.sources,
     required this.onSectionChanged,
     required this.onOpenCollection,
+    super.key,
   });
 
   final MusicCenterState center;
@@ -482,6 +510,7 @@ class _LibraryContent extends ConsumerWidget {
     required this.view,
     required this.onViewChanged,
     required this.onOpenCollection,
+    super.key,
   });
 
   final MusicCenterState center;
@@ -611,6 +640,7 @@ class _PlaylistsContent extends ConsumerWidget {
     required this.platform,
     required this.sources,
     required this.onOpenCollection,
+    super.key,
   });
 
   final MusicCenterState center;
@@ -661,4 +691,20 @@ class _PlaylistsContent extends ConsumerWidget {
       ],
     );
   }
+}
+
+String _collectionSelectionKey(MusicDeckCollectionSelection selection) {
+  return switch (selection) {
+    LocalMusicDeckCollection(:final playlist) => 'local-pl-${playlist.id}',
+    OnlineMusicDeckCollection(:final playlist) =>
+      'online-pl-${playlist.platform}-${playlist.playlistId}',
+    DailyRecommendationMusicDeckCollection(:final recommendation) =>
+      'daily-${recommendation.platform}-${recommendation.recommendationDate.toIso8601String()}',
+    AlbumMusicDeckCollection(:final album) => 'album-${album.id}',
+    ArtistMusicDeckCollection(:final artist) => 'artist-${artist.id}',
+    OnlineAlbumMusicDeckCollection(:final platform, :final title) =>
+      'online-album-${platform.apiValue}-$title',
+    OnlineArtistMusicDeckCollection(:final platform, :final name) =>
+      'online-artist-${platform.apiValue}-$name',
+  };
 }

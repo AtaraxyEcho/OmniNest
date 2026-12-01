@@ -4,11 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_status_kit.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
-import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_scan_job_controller.dart';
 
@@ -117,38 +118,35 @@ class MusicScanPage extends ConsumerWidget {
     );
   }
 
-  /// 扫描与重刮都要二次确认：两者都会整库回写，误触代价高。
+  /// 扫描与重刮都要二次确认：托管移动端统一走 `showMobileConfirmSheet`。
   Future<void> _confirmStartScan(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showWorkstationDialog<bool>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: Text(l10n.musicStartScan),
-            content: Text(l10n.musicScanStartConfirmMessage),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.musicCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.musicStartScan),
-              ),
-            ],
-          ),
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.musicStartScan,
+      message: l10n.musicScanStartConfirmMessage,
+      confirmLabel: l10n.musicStartScan,
+      cancelLabel: l10n.musicCancel,
     );
-    if (confirmed != true) {
+    if (!confirmed || !context.mounted) {
       return;
     }
-    if (!context.mounted) {
-      return;
+    try {
+      await ref.read(musicScanJobControllerProvider.notifier).startScan();
+      if (!context.mounted) {
+        return;
+      }
+      await ref.read(musicCenterControllerProvider.notifier).refresh();
+    } on Exception catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      showOmniFeedback(
+        context,
+        failureToast(l10n, l10n.musicStartScan, error),
+        severity: OmniFeedbackSeverity.error,
+      );
     }
-    await ref.read(musicScanJobControllerProvider.notifier).startScan();
-    if (!context.mounted) {
-      return;
-    }
-    await ref.read(musicCenterControllerProvider.notifier).refresh();
   }
 
   Future<void> _confirmScrapeLibrary(
@@ -156,33 +154,29 @@ class MusicScanPage extends ConsumerWidget {
     WidgetRef ref,
   ) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showWorkstationDialog<bool>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: Text(l10n.musicScrapeLibraryConfirmTitle),
-            content: Text(l10n.musicScrapeLibraryConfirmMessage),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.musicCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.musicScrapeLibrary),
-              ),
-            ],
-          ),
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.musicScrapeLibraryConfirmTitle,
+      message: l10n.musicScrapeLibraryConfirmMessage,
+      confirmLabel: l10n.musicScrapeLibrary,
+      cancelLabel: l10n.musicCancel,
     );
-    if (confirmed != true) {
+    if (!confirmed || !context.mounted) {
       return;
     }
-    if (!context.mounted) {
-      return;
+    try {
+      await ref
+          .read(musicCenterControllerProvider.notifier)
+          .scrapeLibrary(force: true);
+    } on Exception catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      showOmniFeedback(
+        context,
+        failureToast(l10n, l10n.musicScrapeLibrary, error),
+        severity: OmniFeedbackSeverity.error,
+      );
     }
-    // 失败由命令层写进中心 errorMessage，这里不重复提示。
-    await ref
-        .read(musicCenterControllerProvider.notifier)
-        .scrapeLibrary(force: true);
   }
 }

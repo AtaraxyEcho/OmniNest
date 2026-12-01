@@ -2,7 +2,7 @@ part of 'music_deck_content.dart';
 
 /// 本地资源分区：导入、刮削、扫描入口与曲目行的编辑/删除动作。
 class _LocalManagementContent extends ConsumerWidget {
-  const _LocalManagementContent({required this.center});
+  const _LocalManagementContent({required this.center, super.key});
 
   final MusicCenterState center;
 
@@ -198,10 +198,17 @@ class _LocalManagementContent extends ConsumerWidget {
 
   /// 打开元数据编辑弹窗；保存成功后给一次全局瞬时成功反馈。
   Future<void> _editMetadata(BuildContext context, MusicTrack track) async {
-    final saved = await showMusicMetadataEditDialog(
-      context: context,
-      trackId: track.id,
-    );
+    final saved =
+        MobileShellScope.isHosted(context)
+            ? await showMusicMetadataEditMobileSheet(
+              context: context,
+              trackId: track.id,
+              initialTrack: track,
+            )
+            : await showMusicMetadataEditDialog(
+              context: context,
+              trackId: track.id,
+            );
     if (saved != true || !context.mounted) {
       return;
     }

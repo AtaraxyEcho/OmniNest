@@ -19,6 +19,7 @@ class MoviePlayerTopBar extends StatelessWidget {
     required this.onInfoTap,
     required this.isMobile,
     this.subtitle,
+    this.onEpisodesTap,
     super.key,
   });
 
@@ -27,10 +28,12 @@ class MoviePlayerTopBar extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onInfoTap;
   final bool isMobile;
+  final VoidCallback? onEpisodesTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.videoColors;
+    final l10n = AppLocalizations.of(context);
     final horizontalPadding = isMobile ? 18.0 : 28.0;
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -63,7 +66,7 @@ class MoviePlayerTopBar extends StatelessWidget {
                       MoviePlayerIconButton(
                         glyph: MoviePlayerGlyphKind.back,
                         iconSize: 22,
-                        tooltip: AppLocalizations.of(context).videoBackToDetail,
+                        tooltip: l10n.videoBackToDetail,
                         onPressed: onBack,
                       ),
                       const SizedBox(width: 8),
@@ -105,19 +108,24 @@ class MoviePlayerTopBar extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      if (onEpisodesTap != null) ...[
+                        const SizedBox(width: 4),
+                        MoviePlayerIconButton(
+                          icon: Icons.playlist_play_rounded,
+                          iconSize: 24,
+                          tooltip: l10n.videoEpisodeList,
+                          onPressed: onEpisodesTap,
+                        ),
+                      ],
+                      const SizedBox(width: 4),
                       MoviePlayerIconButton(
                         glyph: isMobile ? null : MoviePlayerGlyphKind.info,
                         icon: isMobile ? Icons.more_vert_rounded : null,
                         iconSize: isMobile ? 24 : 21,
                         tooltip:
                             isMobile
-                                ? AppLocalizations.of(
-                                  context,
-                                ).videoPlaybackSettings
-                                : AppLocalizations.of(
-                                  context,
-                                ).videoPlaybackInfo,
+                                ? l10n.videoPlaybackSettings
+                                : l10n.videoPlaybackInfo,
                         onPressed: onInfoTap,
                       ),
                     ],

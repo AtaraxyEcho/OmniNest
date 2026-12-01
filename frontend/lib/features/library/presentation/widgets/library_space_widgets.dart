@@ -16,6 +16,8 @@ import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/portal/portal_ui.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 
+part 'library_photo_mosaic.dart';
+
 /// Library 分段（All/Photos/Movies/Music）。
 enum LibrarySegment { all, photos, movies, music }
 
@@ -285,32 +287,47 @@ class LibraryFeatureBanner extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: context.env.inkMuted,
+                          // polarity-stable：压在影像暗底上，与主标题同属浅色系，浅色模式不翻暗字
+                          color: Colors.white.withValues(alpha: 0.78),
                           fontSize: AppTypography.bodySmall,
                         ),
                       ),
                       const SizedBox(height: 15),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: FilledButton.icon(
-                          onPressed: onTap,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: context.env.buttonInk,
-                            foregroundColor: context.env.onButtonInk,
-                            minimumSize: const Size(64, 43),
+                      // 视觉行动胶囊：点击由外层 MobilePressable 统一承接，
+                      // 避免再嵌一层 FilledButton.icon 造成语义树按钮重复。
+                      ExcludeSemantics(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            constraints: const BoxConstraints(
+                              minWidth: 64,
+                              minHeight: 43,
+                            ),
                             padding: const EdgeInsets.symmetric(horizontal: 17),
-                            shape: const StadiumBorder(),
-                            textStyle: const TextStyle(
-                              fontSize: AppTypography.bodySmall,
-                              fontWeight: FontWeight.w700,
+                            decoration: ShapeDecoration(
+                              color: context.env.buttonInk,
+                              shape: const StadiumBorder(),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                OmniIcon(
+                                  icon: OmniIcons.play,
+                                  size: 16,
+                                  color: context.env.onButtonInk,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  actionLabel,
+                                  style: TextStyle(
+                                    color: context.env.onButtonInk,
+                                    fontSize: AppTypography.bodySmall,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          icon: OmniIcon(
-                            icon: OmniIcons.play,
-                            size: 16,
-                            color: context.env.onButtonInk,
-                          ),
-                          label: Text(actionLabel),
                         ),
                       ),
                     ],
@@ -332,153 +349,6 @@ class LibraryFeatureBanner extends StatelessWidget {
           icon: OmniIcons.image,
           size: 40,
           color: context.env.ink40,
-        ),
-      ),
-    );
-  }
-}
-
-// 照片马赛克：1 大 + 2 小 + 计数条。
-class LibraryPhotoMosaic extends ConsumerWidget {
-  const LibraryPhotoMosaic({
-    required this.photos,
-    required this.onOpenModule,
-    super.key,
-  });
-
-  final List<PhotoItem> photos;
-
-  /// 点击计数瓦片进入照片模块。
-  final VoidCallback onOpenModule;
-
-  static const int _maxTiles = 4;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    final total = photos.length;
-    if (total == 0) {
-      return EnvEmptyState(
-        icon: OmniIcons.image,
-        title: l10n.libraryEmptyPhotosTitle,
-        message: l10n.libraryEmptyPhotosMessage,
-        compact: true,
-      );
-    }
-    final tier = LibrarySpaceTier.resolve(context);
-    final remaining = total > _maxTiles ? total - _maxTiles : 0;
-    Widget tile(PhotoItem photo, {BoxFit fit = BoxFit.cover}) {
-      return MobilePressable(
-        semanticLabel: photo.title,
-        onTap: () {
-          ref
-              .read(photoBrowseScopeProvider.notifier)
-              .set(photos, PhotoBrowseSource.library);
-          context.push('/photos/${photo.id}');
-        },
-        child: PortalMediaThumbnail(
-          imageUrl: photo.coverUrl ?? '',
-          cacheKey: photo.coverCacheKey,
-          cacheHeight: 560,
-          fit: fit,
-          borderRadius: BorderRadius.zero,
-          fallback: ColoredBox(
-            color: scheme.surfaceContainerHigh,
-            child: Icon(Icons.image_outlined, color: scheme.onSurfaceVariant),
-          ),
-        ),
-      );
-    }
-
-    if (total == 1) {
-      // 单张铺满两行（原型 button:first-child 为 grid-row: span 2）。
-      return SizedBox(height: tier.mosaicHeight, child: tile(photos.first));
-    }
-    return SizedBox(
-      height: tier.mosaicHeight,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(flex: 145, child: tile(photos.first)),
-          const SizedBox(width: 5),
-          Expanded(
-            flex: 100,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (total > 1)
-                        Expanded(child: ClipRRect(child: tile(photos[1]))),
-                      if (total > 2) ...[
-                        const SizedBox(width: 5),
-                        Expanded(child: tile(photos[2])),
-                      ],
-                      if (total == 2)
-                        Expanded(
-                          child: _MoreTile(
-                            count: remaining,
-                            onTap: onOpenModule,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Expanded(
-                  child:
-                      total > 3
-                          ? Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              tile(photos[3]),
-                              Positioned.fill(
-                                child: _MoreTile(
-                                  count: remaining,
-                                  onTap: onOpenModule,
-                                ),
-                              ),
-                            ],
-                          )
-                          : _MoreTile(count: total - 2, onTap: onOpenModule),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 「+N」计数瓦片：提示库内还有更多照片。
-/// 「+N」计数瓦片：深色遮罩铺满所在瓦（圆角由外层裁切承担）。
-class _MoreTile extends StatelessWidget {
-  const _MoreTile({required this.count, required this.onTap});
-
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return MobilePressable(
-      semanticLabel: '+$count',
-      onTap: onTap,
-      child: ColoredBox(
-        color: LibrarySpaceColors.panelScrim,
-        child: Center(
-          child: Text(
-            '+$count',
-            style: const TextStyle(
-              // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-              color: Colors.white,
-              fontSize: AppTypography.titleMedium,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
         ),
       ),
     );
@@ -508,9 +378,8 @@ class LibraryRail extends StatelessWidget {
                 width: constraints.maxWidth + bleed,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
+                  // 边缘释放横向滑动手势给外层 MobileSegmentPager。
+                  physics: const ClampingScrollPhysics(),
                   clipBehavior: Clip.none,
                   itemCount: children.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 13),
@@ -530,8 +399,10 @@ class LibraryPosterCard extends StatelessWidget {
     required this.title,
     required this.detail,
     this.progress,
+    this.heroId,
     this.showPlayButton = true,
     required this.onTap,
+    this.onPlay,
     super.key,
   });
 
@@ -541,12 +412,37 @@ class LibraryPosterCard extends StatelessWidget {
 
   /// 0-1 播放进度；null 不显示进度条。
   final double? progress;
+
+  /// 非空时包裹 `Hero(tag: 'movie-poster-$heroId')` 对接详情页转场。
+  final String? heroId;
   final bool showPlayButton;
   final VoidCallback onTap;
+
+  /// 角标小播放钮回调；非空时点击角标直接起播，不触发外层详情跳转。
+  final VoidCallback? onPlay;
 
   @override
   Widget build(BuildContext context) {
     final tier = LibrarySpaceTier.resolve(context);
+    final posterImage = ClipRRect(
+      borderRadius: BorderRadius.circular(17),
+      child: PortalMediaThumbnail(
+        imageUrl: imageUrl ?? '',
+        cacheHeight: 420,
+        fit: BoxFit.cover,
+        borderRadius: BorderRadius.zero,
+        fallback: ColoredBox(
+          color: context.env.surfaceTint,
+          child: Center(
+            child: OmniIcon(
+              icon: OmniIcons.film,
+              size: 26,
+              color: context.env.white46,
+            ),
+          ),
+        ),
+      ),
+    );
     return MobilePressable(
       semanticLabel: title,
       onTap: onTap,
@@ -560,25 +456,9 @@ class LibraryPosterCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(17),
-                    child: PortalMediaThumbnail(
-                      imageUrl: imageUrl ?? '',
-                      cacheHeight: 420,
-                      fit: BoxFit.cover,
-                      borderRadius: BorderRadius.zero,
-                      fallback: ColoredBox(
-                        color: context.env.surfaceTint,
-                        child: Center(
-                          child: OmniIcon(
-                            icon: OmniIcons.film,
-                            size: 26,
-                            color: context.env.white46,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  heroId != null
+                      ? Hero(tag: 'movie-poster-$heroId', child: posterImage)
+                      : posterImage,
                   const Positioned.fill(
                     child: IgnorePointer(
                       child: DecoratedBox(
@@ -597,10 +477,14 @@ class LibraryPosterCard extends StatelessWidget {
                     ),
                   ),
                   if (showPlayButton)
-                    const Positioned(
+                    Positioned(
                       left: 10,
                       bottom: 13,
-                      child: _PosterPlayBadge(),
+                      child: _PosterPlayBadge(
+                        onTap: onPlay,
+                        semanticLabel:
+                            '${AppLocalizations.of(context).corePlay} $title',
+                      ),
                     ),
                   if (progress != null)
                     Positioned(
@@ -651,11 +535,14 @@ class LibraryPosterCard extends StatelessWidget {
 
 /// 海报左下角的白色播放浮钮（原型 poster-play）。
 class _PosterPlayBadge extends StatelessWidget {
-  const _PosterPlayBadge();
+  const _PosterPlayBadge({this.onTap, required this.semanticLabel});
+
+  final VoidCallback? onTap;
+  final String semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final badge = Container(
       width: 35,
       height: 35,
       decoration: BoxDecoration(
@@ -670,6 +557,18 @@ class _PosterPlayBadge extends StatelessWidget {
         ),
       ),
     );
+    if (onTap == null) {
+      return badge;
+    }
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: badge,
+      ),
+    );
   }
 }
 
@@ -680,6 +579,7 @@ class LibraryAlbumCard extends StatelessWidget {
     required this.title,
     required this.detail,
     required this.onTap,
+    this.onPlay,
     super.key,
   });
 
@@ -688,9 +588,33 @@ class LibraryAlbumCard extends StatelessWidget {
   final String? detail;
   final VoidCallback onTap;
 
+  /// 角标小播放钮回调；非空时点击角标直接起播，不触发外层详情跳转。
+  final VoidCallback? onPlay;
+
   @override
   Widget build(BuildContext context) {
     final size = LibrarySpaceTier.resolve(context).albumSize;
+    final playBadge = Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: context.env.accent,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: context.env.accent.withValues(alpha: 0.35),
+            blurRadius: 12,
+          ),
+        ],
+      ),
+      child: Center(
+        child: OmniIcon(
+          icon: OmniIcons.play,
+          size: 18,
+          color: context.env.onAccent,
+        ),
+      ),
+    );
     return MobilePressable(
       semanticLabel: title,
       onTap: onTap,
@@ -738,27 +662,19 @@ class LibraryAlbumCard extends StatelessWidget {
                   Positioned(
                     right: 10,
                     bottom: 10,
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: context.env.accent,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: context.env.accent.withValues(alpha: 0.35),
-                            blurRadius: 12,
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: OmniIcon(
-                          icon: OmniIcons.play,
-                          size: 18,
-                          color: context.env.onAccent,
-                        ),
-                      ),
-                    ),
+                    child:
+                        onPlay != null
+                            ? Semantics(
+                              button: true,
+                              label:
+                                  '${AppLocalizations.of(context).corePlay} $title',
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onPlay,
+                                child: playBadge,
+                              ),
+                            )
+                            : playBadge,
                   ),
                 ],
               ),
@@ -788,54 +704,6 @@ class LibraryAlbumCard extends StatelessWidget {
                 ),
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// 收藏照片横轨瓦片。
-class LibraryFavoritePhotoTile extends ConsumerWidget {
-  const LibraryFavoritePhotoTile({
-    required this.photos,
-    required this.index,
-    super.key,
-  });
-
-  final List<PhotoItem> photos;
-  final int index;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final photo = photos[index];
-    return MobilePressable(
-      semanticLabel: photo.title,
-      onTap: () {
-        ref
-            .read(photoBrowseScopeProvider.notifier)
-            .set(photos, PhotoBrowseSource.favorites);
-        context.push('/photos/${photo.id}');
-      },
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: SizedBox(
-          width: 118,
-          height: 118,
-          child: PortalMediaThumbnail(
-            imageUrl: photo.coverUrl ?? '',
-            cacheKey: photo.coverCacheKey,
-            cacheHeight: 280,
-            fit: BoxFit.cover,
-            borderRadius: BorderRadius.zero,
-            fallback: ColoredBox(
-              color: scheme.surfaceContainerHigh,
-              child: Icon(
-                Icons.favorite_outline,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
         ),
       ),
     );

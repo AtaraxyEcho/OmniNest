@@ -12,6 +12,8 @@ import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/theme/track_hue_color.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
@@ -23,7 +25,10 @@ import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/domain/music_visualizer_preset.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
+import 'package:omninest/features/music/presentation/deck/music_deck_add_to_playlist_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_queue_sheet.dart';
+import 'package:omninest/features/music/presentation/player/music_mobile_now_playing_gesture.dart';
+import 'package:omninest/features/music/presentation/widgets/music_metadata_edit_mobile_sheet.dart';
 import 'package:omninest/features/music/presentation/player/music_immersive_lyrics.dart';
 import 'package:omninest/features/music/presentation/player/music_immersive_preset_editor.dart';
 import 'package:omninest/features/music/presentation/player/music_immersive_style.dart';
@@ -62,6 +67,13 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
 
   /// 歌词样式面板的即时预览（未保存前只作用于当前播放页）。
   PortalMusicVisualizerSettings? _previewVisual;
+
+  /// 跟手下拉收起控制器：实时驱动 `MobileNowPlayingTransitionScope` 路由动画。
+  late final MusicMobileNowPlayingPullController _pullController =
+      MusicMobileNowPlayingPullController(onClose: widget.onClose);
+
+  /// 歌词列表是否位于顶部：仅在顶部允许列表区域跟手下拉收起，避免抢占歌词滚动。
+  bool _lyricsAtTop = true;
 
   @override
   void initState() {
@@ -104,26 +116,21 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                 ref.watch(userCapabilitiesProvider).canManageOwnActivity
             ? track
             : null;
-    // 下滑关闭与 mini player 收起手势同阈值；横向翻页由 PageView 承担，
-    // 歌词页自身的纵向滚动与关闭手势按主速度方向各自赢下手势竞技场。
-    return GestureDetector(
-      behavior: HitTestBehavior.deferToChild,
-      onVerticalDragEnd: (details) {
-        if ((details.primaryVelocity ?? 0) > 240) {
-          widget.onClose();
-        }
-      },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const _MobileCoverBackdrop(),
-          const _MobileAuroraLayer(),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-              child: Column(
-                children: [
-                  SizedBox(
+    final allowBodyPull = _selectedView != _musicLyricPage || _lyricsAtTop;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _MobileCoverBackdrop(hue: track?.hue),
+        const _MobileAuroraLayer(),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            child: Column(
+              children: [
+                MusicMobileNowPlayingPullDetector(
+                  pullController: _pullController,
+                  allowDrag: true,
+                  child: SizedBox(
                     height: 48,
                     child: Row(
                       children: [
@@ -143,8 +150,7 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                                 l10n.musicImmersiveEyebrow.toUpperCase(),
                                 style: TextStyle(
                                   color: context.env.inkFaint,
-                                  // ignore: font_size_whitelist
-                                  fontSize: 8,
+                                  fontSize: AppTypography.labelNano,
                                   letterSpacing: 1.2,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -174,16 +180,29 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                               () => _openActionsSheet(
                                 visual: visual,
                                 lyricScrollMode: lyricScrollMode,
+                                item: item,
+                                track: track,
+                                center: center,
                               ),
                         ),
                       ],
                     ),
                   ),
-                  Expanded(
+                ),
+                Expanded(
+                  child: MusicMobileNowPlayingPullDetector(
+                    pullController: _pullController,
+                    allowDrag: allowBodyPull,
                     child: PageView(
                       controller: _pageController,
-                      onPageChanged:
-                          (index) => setState(() => _selectedView = index),
+                      onPageChanged: (index) {
+                        setState(() {
+                          _selectedView = index;
+                          if (index != _musicLyricPage) {
+                            _lyricsAtTop = true;
+                          }
+                        });
+                      },
                       children: [
                         _MobileCoverPage(
                           item: item,
@@ -244,6 +263,14 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                             context.env,
                           ),
                           scrollMode: lyricScrollMode,
+                          translationEnabled: visual.lyrics.translationEnabled,
+                          onToggleTranslation:
+                              () => unawaited(_toggleLyricTranslation(visual)),
+                          onScrollAtTopChanged: (atTop) {
+                            if (_lyricsAtTop != atTop && mounted) {
+                              setState(() => _lyricsAtTop = atTop);
+                            }
+                          },
                           trackOffsetMs: trackOffsetMs,
                           onAdjustLyricOffset: _adjustTrackLyricOffset,
                           onTogglePlayback:
@@ -275,78 +302,228 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  /// 头部 ⋯ 动作面板：歌词样式与播放设置的收纳入口（队列在底部工具行）。
+  /// 头部 ⋯ 动作面板：双语翻译开关、歌词样式、播放设置、歌单/专辑/歌手与元数据编辑。
   Future<void> _openActionsSheet({
     required PortalMusicVisualizerSettings visual,
     required bool lyricScrollMode,
+    required MusicPlayableItem? item,
+    required MusicTrack? track,
+    required MusicCenterState? center,
   }) async {
     final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final isLocal = item?.ref is LocalMusicRef;
+    var translationEnabled = visual.lyrics.translationEnabled;
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      barrierColor: context.env.modalScrim,
+      barrierColor: env.modalScrim,
       builder: (sheetContext) {
+        final maxH = MediaQuery.sizeOf(sheetContext).height * 0.78;
         return MobileSheetSemantics(
           child: SafeArea(
             top: false,
             child: Align(
               alignment: Alignment.bottomCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
+                constraints: BoxConstraints(maxWidth: 520, maxHeight: maxH),
                 child: ClipRRect(
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(24),
                   ),
                   child: Material(
-                    color: MusicChromeColors.panelBackground,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: 10),
-                        Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: context.env.line25,
-                              borderRadius: BorderRadius.circular(3),
-                            ),
+                    color: env.sheetSolid,
+                    child: StatefulBuilder(
+                      builder: (innerContext, setSheetState) {
+                        return SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(height: 10),
+                              Center(
+                                child: Container(
+                                  width: 36,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: env.line25,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                              ),
+                              ListTile(
+                                leading: Icon(
+                                  Icons.translate_rounded,
+                                  size: 20,
+                                  color: env.ink,
+                                ),
+                                title: Text(
+                                  l10n.musicVisualizerLyricTranslation,
+                                  style: TextStyle(
+                                    color: env.ink,
+                                    fontSize: AppTypography.bodyMedium,
+                                  ),
+                                ),
+                                trailing: Switch.adaptive(
+                                  value: translationEnabled,
+                                  activeThumbColor: env.accent,
+                                  onChanged: (next) {
+                                    setSheetState(
+                                      () => translationEnabled = next,
+                                    );
+                                    unawaited(
+                                      _setLyricTranslation(visual, next),
+                                    );
+                                  },
+                                ),
+                                onTap: () {
+                                  final next = !translationEnabled;
+                                  setSheetState(
+                                    () => translationEnabled = next,
+                                  );
+                                  unawaited(_setLyricTranslation(visual, next));
+                                },
+                              ),
+                              ListTile(
+                                leading: Icon(
+                                  Icons.tune_rounded,
+                                  size: 20,
+                                  color: env.ink,
+                                ),
+                                title: Text(
+                                  l10n.musicVisualizerLyricStyle,
+                                  style: TextStyle(
+                                    color: env.ink,
+                                    fontSize: AppTypography.bodyMedium,
+                                  ),
+                                ),
+                                onTap: () {
+                                  Navigator.of(sheetContext).pop();
+                                  _openLyricStyle(
+                                    visual: visual,
+                                    lyricScrollMode: lyricScrollMode,
+                                  );
+                                },
+                              ),
+                              ListTile(
+                                leading: Icon(
+                                  Icons.equalizer_rounded,
+                                  size: 20,
+                                  color: env.ink,
+                                ),
+                                title: Text(
+                                  l10n.musicPlaybackSettings,
+                                  style: TextStyle(
+                                    color: env.ink,
+                                    fontSize: AppTypography.bodyMedium,
+                                  ),
+                                ),
+                                onTap: () {
+                                  Navigator.of(sheetContext).pop();
+                                  showMusicPlaybackSettingsDialog(context, ref);
+                                },
+                              ),
+                              if (item != null && isLocal)
+                                ListTile(
+                                  leading: Icon(
+                                    Icons.playlist_add_rounded,
+                                    size: 20,
+                                    color: env.ink,
+                                  ),
+                                  title: Text(
+                                    l10n.musicAddToPlaylist,
+                                    style: TextStyle(
+                                      color: env.ink,
+                                      fontSize: AppTypography.bodyMedium,
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    Navigator.of(sheetContext).pop();
+                                    showMusicAddToPlaylistSheet(
+                                      context,
+                                      ref,
+                                      item,
+                                    );
+                                  },
+                                ),
+                              if (track != null &&
+                                  track.albumTitle.trim().isNotEmpty)
+                                ListTile(
+                                  leading: Icon(
+                                    Icons.album_rounded,
+                                    size: 20,
+                                    color: env.ink,
+                                  ),
+                                  title: Text(
+                                    '${l10n.musicNavAlbums} · ${track.albumTitle}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: env.ink,
+                                      fontSize: AppTypography.bodyMedium,
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    Navigator.of(sheetContext).pop();
+                                    _openCurrentAlbum(center, track);
+                                  },
+                                ),
+                              if (track != null &&
+                                  track.artistName.trim().isNotEmpty)
+                                ListTile(
+                                  leading: Icon(
+                                    Icons.person_rounded,
+                                    size: 20,
+                                    color: env.ink,
+                                  ),
+                                  title: Text(
+                                    '${l10n.musicNavArtists} · ${track.artistName}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: env.ink,
+                                      fontSize: AppTypography.bodyMedium,
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    Navigator.of(sheetContext).pop();
+                                    _openCurrentArtist(center, track);
+                                  },
+                                ),
+                              if (track != null && isLocal)
+                                ListTile(
+                                  leading: Icon(
+                                    Icons.edit_note_rounded,
+                                    size: 20,
+                                    color: env.ink,
+                                  ),
+                                  title: Text(
+                                    l10n.musicEditMetadata,
+                                    style: TextStyle(
+                                      color: env.ink,
+                                      fontSize: AppTypography.bodyMedium,
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    Navigator.of(sheetContext).pop();
+                                    unawaited(_openMetadataSheet(track.id));
+                                  },
+                                ),
+                              const SizedBox(height: 8),
+                            ],
                           ),
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.tune_rounded, size: 20),
-                          title: Text(l10n.musicVisualizerLyricStyle),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            _openLyricStyle(
-                              visual: visual,
-                              lyricScrollMode: lyricScrollMode,
-                            );
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(
-                            Icons.equalizer_rounded,
-                            size: 20,
-                          ),
-                          title: Text(l10n.musicPlaybackSettings),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            showMusicPlaybackSettingsDialog(context, ref);
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -356,6 +533,71 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
         );
       },
     );
+  }
+
+  Future<void> _toggleLyricTranslation(PortalMusicVisualizerSettings visual) {
+    return _setLyricTranslation(visual, !visual.lyrics.translationEnabled);
+  }
+
+  Future<void> _setLyricTranslation(
+    PortalMusicVisualizerSettings visual,
+    bool enabled,
+  ) async {
+    final next = visual.copyWith(
+      lyrics: visual.lyrics.copyWith(translationEnabled: enabled),
+    );
+    try {
+      await ref
+          .read(musicVisualizerPreferencesProvider.notifier)
+          .saveVisual(next);
+    } on Exception catch (error) {
+      if (!mounted) {
+        return;
+      }
+      final l10n = AppLocalizations.of(context);
+      showOmniFeedback(
+        context,
+        failureToast(l10n, l10n.musicVisualizerLyricTranslation, error),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+
+  void _openCurrentAlbum(MusicCenterState? center, MusicTrack track) {
+    final album =
+        center?.albums.where((a) => a.title == track.albumTitle).firstOrNull;
+    if (album != null) {
+      unawaited(
+        ref.read(musicCenterControllerProvider.notifier).openAlbum(album),
+      );
+    }
+    widget.onClose();
+  }
+
+  void _openCurrentArtist(MusicCenterState? center, MusicTrack track) {
+    final artist =
+        center?.artists.where((a) => a.name == track.artistName).firstOrNull;
+    if (artist != null) {
+      unawaited(
+        ref.read(musicCenterControllerProvider.notifier).openArtist(artist),
+      );
+    }
+    widget.onClose();
+  }
+
+  Future<void> _openMetadataSheet(String trackId) async {
+    final l10n = AppLocalizations.of(context);
+    final saved = await showMusicMetadataEditMobileSheet(
+      context: context,
+      trackId: trackId,
+    );
+    if (saved == true && mounted) {
+      showOmniFeedback(
+        context,
+        l10n.musicMetadataSaved,
+        severity: OmniFeedbackSeverity.success,
+      );
+    }
   }
 
   /// 打开歌词样式面板：移动端只展示歌词分区，形态开关写回设备级偏好，
@@ -414,11 +656,16 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
       return;
     }
     setState(() => _selectedView = index);
+    final duration = MotionToken.reduced(context, MotionToken.pageSwitch);
+    if (duration == Duration.zero) {
+      _pageController.jumpToPage(index);
+      return;
+    }
     unawaited(
       _pageController.animateToPage(
         index,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
+        duration: duration,
+        curve: MotionToken.curve,
       ),
     );
   }
@@ -470,20 +717,30 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
 }
 
 class _MobileCoverBackdrop extends StatelessWidget {
-  const _MobileCoverBackdrop();
+  const _MobileCoverBackdrop({required this.hue});
+
+  final int? hue;
 
   @override
   Widget build(BuildContext context) {
-    // 桌面同语言：动态壁纸由应用背景宿主透出，播放页不再叠专辑图模糊
-    // 底图与重遮罩，只保留纵向可读性渐变——回切 Music 页时两侧同底，
-    // 过渡快照淡出不再产生亮度跳变（黑闪）。
-    return const DecoratedBox(
+    // 消费曲目色相 `track.hue` 做零依赖平滑色彩过渡；未提取时回落主题强调色，
+    // 叠在纵向可读性渐变之上，不引入额外离屏模糊层。
+    final hueColor = trackHueColor(hue, context.env.accent);
+    return AnimatedContainer(
+      duration: MotionToken.reduced(context, MotionToken.normal),
+      curve: MotionToken.curve,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [MusicChromeColors.scrimStart, MusicChromeColors.scrimEnd],
-          stops: [0.35, 1],
+          colors: [
+            Color.alphaBlend(
+              hueColor.withValues(alpha: 0.18),
+              MusicChromeColors.scrimStart,
+            ),
+            MusicChromeColors.scrimEnd,
+          ],
+          stops: const [0.35, 1],
         ),
       ),
     );

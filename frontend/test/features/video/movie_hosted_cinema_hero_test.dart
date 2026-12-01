@@ -18,6 +18,7 @@ import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
 import 'package:omninest/core/network/api_client.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/data/movie_api.dart';
 import 'package:omninest/features/video/presentation/pages/movie_center_page.dart';
@@ -295,8 +296,9 @@ void main() {
       expect(_heroText('精选 · 电影'), findsOneWidget);
       expect(_heroText('立即播放'), findsOneWidget);
       expect(_heroText('2020 · 120 min · ★ 7.2'), findsOneWidget);
-      // 精选位不编造进度：进度眉标与剩余时长都不应出现。
+      // 精选位不编造进度：进度眉标与剩余时长都不应出现，且不同时渲染空态。
       expect(find.textContaining('%'), findsNothing);
+      expect(find.byType(EnvEmptyState), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

@@ -145,6 +145,9 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   void _handleSurfaceDoubleTap(TapDownDetails details, double width) {
+    if (_screenLocked) {
+      return;
+    }
     if (!isMobilePlatform) {
       _toggleFullscreen();
       return;
@@ -204,16 +207,17 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     });
   }
 
-  /// 桌面端顶部中央毛玻璃 OSD（样例 `.v-osd`）：音量、倍速、音轨、字幕、比例变化时反馈。
-  void _showTopOsd({required IconData icon, required String label}) {
-    if (isMobilePlatform) {
-      return;
-    }
+  /// 顶部中央毛玻璃 OSD（样例 `.v-osd`）：全端音量、亮度、倍速、拖进度、锁屏与音轨/字幕变化反馈。
+  void _showTopOsd({
+    required IconData icon,
+    required String label,
+    Duration holdFor = const Duration(milliseconds: 1200),
+  }) {
     _showActionFeedback(
       icon: icon,
       label: label,
       placement: MoviePlayerFeedbackPlacement.top,
-      holdFor: const Duration(milliseconds: 1200),
+      holdFor: holdFor,
     );
   }
 
@@ -491,6 +495,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   Future<void> _playEpisode(MovieVideoItem episode) async {
+    _onLongPressSpeedEnd();
     await _syncAndRefreshHistory();
     if (mounted) {
       // 只换掉播放器这一层：go 会连带换掉整条栈，看完一集后系统返回

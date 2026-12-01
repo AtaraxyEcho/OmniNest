@@ -62,10 +62,12 @@ void main() {
     expect(find.text('编辑'), findsOneWidget);
 
     await tester.tap(find.text('编辑'));
-    await tester.pump();
-    expect(find.byType(TextField), findsNWidgets(2));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    final titleField = find.widgetWithText(TextField, 'Old Title');
+    expect(titleField, findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).first, '新标题');
+    await tester.enterText(titleField, '新标题');
     await tester.tap(find.text('保存'));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
@@ -74,6 +76,9 @@ void main() {
     expect(adapter.metadataCalls, 1);
     // 初始 build 一次 + updateSeriesMetadata 内 refresh 一次。
     expect(adapter.dashboardRequests, 2);
+    // 冲刷保存成功提示计时器，避免残留 pending timer。
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('剧集文件与字幕通过详情内 BottomSheet 展开', (tester) async {

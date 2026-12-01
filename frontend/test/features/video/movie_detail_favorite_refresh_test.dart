@@ -10,6 +10,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/network/api_client.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/data/movie_api.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
@@ -46,9 +47,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.star_outline_rounded));
+    final heartFinder = find.byWidgetPredicate(
+      (widget) => widget is OmniIcon && widget.icon == OmniIcons.heart,
+    );
+    expect(heartFinder, findsOneWidget);
+    expect(tester.widget<OmniIcon>(heartFinder).strokeWidth, 1.8);
+
+    await tester.tap(heartFinder);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
@@ -56,8 +62,8 @@ void main() {
     expect(adapter.favoriteCalls, 1);
     // 初始 build 一次 + toggleFavorite 内 refresh 一次：回调刷新确实发生。
     expect(adapter.dashboardRequests, 2);
-    // 收藏状态提供器被失效重取，星星变为点亮态。
-    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+    // 收藏状态提供器被失效重取，心形图标切为点亮加粗态。
+    expect(tester.widget<OmniIcon>(heartFinder).strokeWidth, 2.4);
     // 收藏成功提示的计时器需要冲刷，避免用例结束残留 pending timer。
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();

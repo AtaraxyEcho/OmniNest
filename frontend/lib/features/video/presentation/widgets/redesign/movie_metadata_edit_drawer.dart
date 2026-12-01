@@ -1,18 +1,20 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:omninest/features/video/application/movie_metadata_commands.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
+import 'package:omninest/features/video/application/movie_metadata_commands.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
-import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
 
-/// 从右侧滑出的元数据编辑抽屉（暗色金调，替代旧元数据编辑路由页）。
+/// 从右侧滑出的元数据编辑抽屉（Living Glass 环境色系与圆角控件）。
 ///
 /// 保存走元数据 API 并保留 poster/backdrop/状态等未编辑字段；
 /// 保存成功后失效详情缓存并静默刷新中心数据。
@@ -21,11 +23,12 @@ Future<void> showMovieMetadataEditor(
   MovieVideoItem item,
 ) async {
   final l10n = AppLocalizations.of(context);
+  final env = context.env;
   await showWorkstationGeneralDialog<void>(
     context: context,
     barrierLabel: l10n.videoDetailEdit,
-    barrierColor: Colors.black54,
-    transitionDuration: const Duration(milliseconds: 220),
+    barrierColor: env.modalScrim,
+    transitionDuration: MotionToken.resolve(context, MotionToken.pageSwitch),
     pageBuilder:
         (dialogContext, animation, secondaryAnimation) => Align(
           alignment: Alignment.centerRight,
@@ -34,7 +37,7 @@ Future<void> showMovieMetadataEditor(
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(
         parent: animation,
-        curve: Curves.easeOutCubic,
+        curve: MotionToken.curve,
       );
       return SlideTransition(
         position: Tween<Offset>(
@@ -60,6 +63,13 @@ class MovieMetadataEditPanel extends ConsumerStatefulWidget {
 
 class _MovieMetadataEditPanelState
     extends ConsumerState<MovieMetadataEditPanel> {
+  static const BorderRadius _fieldRadius = BorderRadius.all(
+    Radius.circular(12),
+  );
+  static const BorderRadius _buttonRadius = BorderRadius.all(
+    Radius.circular(12),
+  );
+
   late final TextEditingController _titleController;
   late final TextEditingController _originalTitleController;
   late final TextEditingController _yearController;
@@ -243,7 +253,7 @@ class _MovieMetadataEditPanelState
       }
       showMovieFeedback(
         context,
-        movieErrorMessage(error, AppLocalizations.of(context)),
+        failureToast(l10n, l10n.videoDetailSave, error),
         isError: true,
       );
     } finally {
@@ -284,7 +294,11 @@ class _MovieMetadataEditPanelState
       if (!mounted) {
         return;
       }
-      showMovieFeedback(context, movieErrorMessage(error, l10n), isError: true);
+      showMovieFeedback(
+        context,
+        failureToast(l10n, l10n.readerRestoreOriginalMetadata, error),
+        isError: true,
+      );
     } finally {
       if (mounted) {
         setState(() => _saving = false);
@@ -329,11 +343,10 @@ class _MovieMetadataEditPanelState
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.movieDetailPalette;
-    final text = context.movieDetailText;
+    final env = context.env;
     final l10n = AppLocalizations.of(context);
     final panelWidth =
-        MediaQuery.of(context).size.width.clamp(0, 520).toDouble();
+        MediaQuery.sizeOf(context).width.clamp(0, 520).toDouble();
     final parsedYear = int.tryParse(_yearController.text.trim());
     final parsedRating = double.tryParse(_ratingController.text.trim());
     final runtimeValid =
@@ -350,7 +363,12 @@ class _MovieMetadataEditPanelState
                 parsedRating <= 10 &&
                 runtimeValid));
     return Material(
-      color: MovieDetailTheme.background,
+      color: env.sheetSolid,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.horizontal(left: Radius.circular(20)),
+        side: BorderSide(color: env.line12),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: SafeArea(
         left: false,
         child: SizedBox(
@@ -368,20 +386,26 @@ class _MovieMetadataEditPanelState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            l10n.videoMetaEyebrow,
-                            style: text
-                                .mono(
-                                  size: AppTypography.labelSmall,
-                                  color: palette.mutedForeground,
-                                )
-                                .copyWith(letterSpacing: 1.5),
+                            l10n.videoMetaEyebrow.toUpperCase(),
+                            style: TextStyle(
+                              fontFamily: AppTypography.monoFamily,
+                              fontFamilyFallback:
+                                  AppTypography.monoFamilyFallback,
+                              fontSize: AppTypography.labelSmall,
+                              fontWeight: FontWeight.w700,
+                              color: env.groupLabelInk,
+                              letterSpacing: 1.5,
+                            ),
                           ),
                           const SizedBox(height: 3),
                           Text(
                             l10n.videoMetaEditDetails,
-                            style: text.body(
-                              size: AppTypography.titleMedium,
-                              color: palette.foreground,
+                            style: TextStyle(
+                              fontFamily: AppTypography.serifFamily,
+                              fontFamilyFallback:
+                                  AppTypography.serifFamilyFallback,
+                              fontSize: AppTypography.titleLarge,
+                              color: env.ink,
                             ),
                           ),
                         ],
@@ -393,13 +417,13 @@ class _MovieMetadataEditPanelState
                       icon: Icon(
                         Icons.close_rounded,
                         size: 18,
-                        color: palette.mutedForeground,
+                        color: env.inkMuted,
                       ),
                     ),
                   ],
                 ),
               ),
-              Divider(height: 1, thickness: 1, color: palette.border),
+              Divider(height: 1, thickness: 1, color: env.line09),
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
@@ -410,25 +434,30 @@ class _MovieMetadataEditPanelState
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(
-                              width: 92,
-                              height: 132,
-                              child: MoviePosterImage(
-                                imageUrl:
-                                    _posterUrlController.text.trim().isNotEmpty
-                                        ? _posterUrlController.text.trim()
-                                        : widget.item.posterImageUrl,
-                                cacheKey: 'movie-poster:${widget.item.id}',
-                                cacheWidth: MoviePosterImage.decodeWidth(
-                                  context,
-                                  92,
-                                  cap: 276,
-                                ),
-                                fallback: ColoredBox(
-                                  color: MovieDetailTheme.surface,
-                                  child: Icon(
-                                    Icons.movie_outlined,
-                                    color: palette.mutedForeground,
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(
+                                width: 92,
+                                height: 132,
+                                child: MoviePosterImage(
+                                  imageUrl:
+                                      _posterUrlController.text
+                                              .trim()
+                                              .isNotEmpty
+                                          ? _posterUrlController.text.trim()
+                                          : widget.item.posterImageUrl,
+                                  cacheKey: 'movie-poster:${widget.item.id}',
+                                  cacheWidth: MoviePosterImage.decodeWidth(
+                                    context,
+                                    92,
+                                    cap: 276,
+                                  ),
+                                  fallback: ColoredBox(
+                                    color: env.surfaceRaised,
+                                    child: Icon(
+                                      Icons.movie_outlined,
+                                      color: env.inkMuted,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -438,18 +467,18 @@ class _MovieMetadataEditPanelState
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _fieldLabel(text, l10n.videoMetaFieldTitle),
+                                  _fieldLabel(env, l10n.videoMetaFieldTitle),
                                   const SizedBox(height: 4),
                                   _drawerTextField(
-                                    text,
+                                    env,
                                     controller: _titleController,
                                     onChanged: (_) => _markEdited(),
                                   ),
                                   const SizedBox(height: 12),
-                                  _fieldLabel(text, l10n.videoMetaFieldGenre),
+                                  _fieldLabel(env, l10n.videoMetaFieldGenre),
                                   const SizedBox(height: 4),
                                   _drawerTextField(
-                                    text,
+                                    env,
                                     controller: _genreController,
                                     onChanged: (_) => _markEdited(),
                                   ),
@@ -464,7 +493,7 @@ class _MovieMetadataEditPanelState
                           children: [
                             Expanded(
                               child: _labeledField(
-                                text,
+                                env,
                                 l10n.videoMetaFieldYear,
                                 _yearController,
                                 onChanged: (_) => _markEdited(),
@@ -473,7 +502,7 @@ class _MovieMetadataEditPanelState
                             const SizedBox(width: 10),
                             Expanded(
                               child: _labeledField(
-                                text,
+                                env,
                                 l10n.videoMetaFieldRuntime,
                                 _runtimeController,
                                 onChanged: (_) => _markEdited(),
@@ -482,7 +511,7 @@ class _MovieMetadataEditPanelState
                             const SizedBox(width: 10),
                             Expanded(
                               child: _labeledField(
-                                text,
+                                env,
                                 l10n.videoMetaFieldRating,
                                 _ratingController,
                                 onChanged: (_) => _markEdited(),
@@ -492,39 +521,40 @@ class _MovieMetadataEditPanelState
                         ),
                         const SizedBox(height: 14),
                         _labeledField(
-                          text,
+                          env,
                           l10n.videoMetaFieldCast,
                           _castController,
                           onChanged: (_) => _markEdited(),
                         ),
                         const SizedBox(height: 14),
                         _labeledField(
-                          text,
+                          env,
                           l10n.videoMetaFieldPosterUrl,
                           _posterUrlController,
                           onChanged: (_) => _markEdited(),
                         ),
                       ] else ...[
-                        _fieldLabel(text, l10n.videoSourceName),
+                        _fieldLabel(env, l10n.videoSourceName),
                         const SizedBox(height: 4),
                         _drawerTextField(
-                          text,
+                          env,
                           controller: _titleController,
                           onChanged: (_) => _markEdited(),
                         ),
                         const SizedBox(height: 14),
-                        _fieldLabel(text, l10n.videoMetaFieldOriginalTitle),
+                        _fieldLabel(env, l10n.videoMetaFieldOriginalTitle),
                         const SizedBox(height: 4),
                         _drawerTextField(
-                          text,
+                          env,
                           controller: _originalTitleController,
+                          onChanged: (_) => _markEdited(),
                         ),
                         const SizedBox(height: 14),
                         Row(
                           children: [
                             Expanded(
                               child: _labeledField(
-                                text,
+                                env,
                                 l10n.videoMetaFieldYear,
                                 _yearController,
                                 onChanged: (_) => _markEdited(),
@@ -533,7 +563,7 @@ class _MovieMetadataEditPanelState
                             const SizedBox(width: 12),
                             Expanded(
                               child: _labeledField(
-                                text,
+                                env,
                                 l10n.videoMetaFieldRuntimeMinutes,
                                 _runtimeController,
                                 onChanged: (_) => _markEdited(),
@@ -543,27 +573,28 @@ class _MovieMetadataEditPanelState
                         ),
                       ],
                       const SizedBox(height: 14),
-                      _fieldLabel(text, l10n.videoMetaFieldOverview),
+                      _fieldLabel(env, l10n.videoMetaFieldOverview),
                       const SizedBox(height: 4),
                       TextField(
                         controller: _overviewController,
                         maxLines: 5,
+                        cursorColor: env.accentInk,
                         onChanged: (_) => _markEdited(),
-                        style: text.body(
-                          size: 14,
-                          color: palette.foreground,
+                        style: TextStyle(
+                          fontSize: AppTypography.bodyLarge,
+                          color: env.ink,
                           height: 1.6,
                         ),
                         decoration: InputDecoration(
                           filled: true,
-                          fillColor: MovieDetailTheme.surface,
+                          fillColor: env.surfaceRaised,
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: palette.border),
+                            borderRadius: _fieldRadius,
+                            borderSide: BorderSide(color: env.line12),
                           ),
                           focusedBorder: OutlineInputBorder(
-                            borderSide: BorderSide(
-                              color: MovieDetailTheme.accent,
-                            ),
+                            borderRadius: _fieldRadius,
+                            borderSide: BorderSide(color: env.accentInk),
                           ),
                           contentPadding: const EdgeInsets.all(12),
                         ),
@@ -572,7 +603,7 @@ class _MovieMetadataEditPanelState
                   ),
                 ),
               ),
-              Divider(height: 1, thickness: 1, color: palette.border),
+              Divider(height: 1, thickness: 1, color: env.line09),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                 child: Row(
@@ -586,13 +617,20 @@ class _MovieMetadataEditPanelState
                         icon: const Icon(Icons.undo_rounded, size: 16),
                         label: Text(l10n.readerRestoreOriginalMetadata),
                         style: TextButton.styleFrom(
-                          foregroundColor: palette.mutedForeground,
+                          foregroundColor: env.accentInk,
                         ),
                       ),
                     const Spacer(),
-                    TextButton(
+                    OutlinedButton(
                       onPressed:
                           _saving ? null : () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: env.ink,
+                        side: BorderSide(color: env.line15),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: _buttonRadius,
+                        ),
+                      ),
                       child: Text(l10n.videoCancel),
                     ),
                     const SizedBox(width: 8),
@@ -600,20 +638,13 @@ class _MovieMetadataEditPanelState
                       onPressed:
                           _saving || !canSave ? null : () => unawaited(_save()),
                       style: FilledButton.styleFrom(
-                        backgroundColor: palette.primary,
-                        foregroundColor: palette.onPrimary,
-                        shape: const RoundedRectangleBorder(),
+                        backgroundColor: env.actionFill,
+                        foregroundColor: env.actionFillInk,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: _buttonRadius,
+                        ),
                       ),
-                      child:
-                          _saving
-                              ? const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                              : Text(l10n.videoDetailSave),
+                      child: Text(_saving ? '…' : l10n.videoDetailSave),
                     ),
                   ],
                 ),
@@ -626,7 +657,7 @@ class _MovieMetadataEditPanelState
   }
 
   Widget _labeledField(
-    MovieRedesignText text,
+    MobileEnvPalette env,
     String label,
     TextEditingController controller, {
     ValueChanged<String>? onChanged,
@@ -634,51 +665,51 @@ class _MovieMetadataEditPanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _fieldLabel(text, label),
+        _fieldLabel(env, label),
         const SizedBox(height: 4),
-        _drawerTextField(text, controller: controller, onChanged: onChanged),
+        _drawerTextField(env, controller: controller, onChanged: onChanged),
       ],
     );
   }
 
-  Widget _fieldLabel(MovieRedesignText text, String label) {
+  Widget _fieldLabel(MobileEnvPalette env, String label) {
     return Text(
-      label,
-      style: text
-          // ignore: font_size_whitelist
-          .mono(size: 10, color: MovieDetailTheme.mutedText)
-          .copyWith(letterSpacing: 1),
+      label.toUpperCase(),
+      style: TextStyle(
+        fontFamily: AppTypography.monoFamily,
+        fontFamilyFallback: AppTypography.monoFamilyFallback,
+        fontSize: AppTypography.labelNano,
+        fontWeight: FontWeight.w700,
+        color: env.groupLabelInk,
+        letterSpacing: 1,
+      ),
     );
   }
 
   Widget _drawerTextField(
-    MovieRedesignText text, {
+    MobileEnvPalette env, {
     required TextEditingController controller,
     ValueChanged<String>? onChanged,
   }) {
-    final palette = context.movieDetailPalette;
     return TextField(
       controller: controller,
-      cursorColor: MovieDetailTheme.accent,
+      cursorColor: env.accentInk,
       onChanged: onChanged,
-      style: text.body(
-        size: AppTypography.bodyLarge,
-        color: palette.foreground,
-      ),
+      style: TextStyle(fontSize: AppTypography.bodyLarge, color: env.ink),
       decoration: InputDecoration(
         filled: true,
-        fillColor: MovieDetailTheme.surface,
+        fillColor: env.surfaceRaised,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 12,
           vertical: 10,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: MovieRedesignPalette.borderRadius,
-          borderSide: BorderSide(color: palette.border),
+          borderRadius: _fieldRadius,
+          borderSide: BorderSide(color: env.line12),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: MovieRedesignPalette.borderRadius,
-          borderSide: BorderSide(color: MovieDetailTheme.accent),
+          borderRadius: _fieldRadius,
+          borderSide: BorderSide(color: env.accentInk),
         ),
       ),
     );

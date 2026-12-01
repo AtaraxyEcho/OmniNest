@@ -4,9 +4,7 @@ part of 'series_detail_page.dart';
 class _SeriesOverviewTab extends StatefulWidget {
   const _SeriesOverviewTab({
     required this.detail,
-    required this.editMode,
     required this.scraped,
-    required this.overviewController,
     required this.probing,
     required this.exporting,
     required this.onSelectSeason,
@@ -14,12 +12,11 @@ class _SeriesOverviewTab extends StatefulWidget {
     required this.onMatch,
     required this.onReprobe,
     required this.onExportNfo,
+    super.key,
   });
 
   final MovieSeriesDetail detail;
-  final bool editMode;
   final bool scraped;
-  final TextEditingController overviewController;
   final bool probing;
   final bool exporting;
   final ValueChanged<int> onSelectSeason;
@@ -54,89 +51,63 @@ class _SeriesOverviewTabState extends State<_SeriesOverviewTab> {
       children: [
         MobileEnvSectionHeader(title: l10n.videoOverviewLabel),
         const SizedBox(height: 10),
-        if (widget.editMode)
-          TextField(
-            controller: widget.overviewController,
-            minLines: 2,
-            maxLines: 5,
-            cursorColor: env.accentInk,
-            style: TextStyle(
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final style = TextStyle(
               fontSize: AppTypography.bodyLarge,
               height: 1.6,
-              color: env.ink,
-            ),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: env.surfaceRaised,
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: env.accentInk),
+              color: env.inkMuted,
+            );
+            final painter = TextPainter(
+              text: TextSpan(text: synopsis, style: style),
+              maxLines: 4,
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout(maxWidth: constraints.maxWidth);
+            final canExpand = widget.scraped && painter.didExceedMaxLines;
+            return Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: env.surfaceGlass,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: env.line10),
               ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: env.accentInk),
-              ),
-              contentPadding: const EdgeInsets.all(12),
-            ),
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final style = TextStyle(
-                fontSize: AppTypography.bodyLarge,
-                height: 1.6,
-                color: env.inkMuted,
-              );
-              final painter = TextPainter(
-                text: TextSpan(text: synopsis, style: style),
-                maxLines: 4,
-                textDirection: Directionality.of(context),
-                textScaler: MediaQuery.textScalerOf(context),
-              )..layout(maxWidth: constraints.maxWidth);
-              final canExpand = widget.scraped && painter.didExceedMaxLines;
-              return Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: env.surfaceGlass,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: env.line10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      synopsis,
-                      maxLines: _expanded ? null : 4,
-                      overflow:
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    synopsis,
+                    maxLines: _expanded ? null : 4,
+                    overflow:
+                        _expanded
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                  if (canExpand) ...[
+                    const SizedBox(height: 6),
+                    InkWell(
+                      onTap: () => setState(() => _expanded = !_expanded),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
                           _expanded
-                              ? TextOverflow.visible
-                              : TextOverflow.ellipsis,
-                      style: style,
-                    ),
-                    if (canExpand) ...[
-                      const SizedBox(height: 6),
-                      InkWell(
-                        onTap: () => setState(() => _expanded = !_expanded),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Text(
-                            _expanded
-                                ? l10n.desktopMoviesShowLess
-                                : l10n.desktopMoviesReadMore,
-                            style: TextStyle(
-                              fontSize: AppTypography.bodySmall,
-                              fontWeight: FontWeight.w600,
-                              color: env.accentInk,
-                            ),
+                              ? l10n.desktopMoviesShowLess
+                              : l10n.desktopMoviesReadMore,
+                          style: TextStyle(
+                            fontSize: AppTypography.bodySmall,
+                            fontWeight: FontWeight.w600,
+                            color: env.accentInk,
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ],
-                ),
-              );
-            },
-          ),
+                ],
+              ),
+            );
+          },
+        ),
         if (detail.seasons.isNotEmpty) ...[
           const SizedBox(height: 20),
           MobileEnvSectionHeader(title: l10n.desktopSeriesSeasonCountLabel),

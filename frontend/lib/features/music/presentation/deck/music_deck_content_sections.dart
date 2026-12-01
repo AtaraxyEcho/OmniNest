@@ -7,6 +7,7 @@ class _TrackSection extends ConsumerWidget {
     required this.items,
     required this.center,
     this.isRecentSection = false,
+    super.key,
   });
 
   final String title;
@@ -78,14 +79,17 @@ class _CollectionDetailHeader extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 520;
+        final hosted = MobileShellScope.isHosted(context);
         final identity = Row(
           children: [
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onPressed: onBack,
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-            SizedBox(width: compact ? 4 : 8),
+            if (!hosted) ...[
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+              SizedBox(width: compact ? 4 : 8),
+            ],
             SizedBox.square(
               dimension: compact ? 56 : 72,
               child: MusicDeckArtwork(title: title, imageUrl: imageUrl),
@@ -187,6 +191,7 @@ class _CollectionDetail extends ConsumerWidget {
     required this.platform,
     required this.onBack,
     required this.onOpenCollection,
+    super.key,
   });
 
   final MusicDeckCollectionSelection selection;
@@ -480,24 +485,33 @@ class _CollectionDetail extends ConsumerWidget {
 
 Future<void> _confirmStartScan(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
-  final confirmed = await showWorkstationDialog<bool>(
-    context: context,
-    builder:
-        (dialogContext) => AlertDialog(
-          title: Text(l10n.musicStartScan),
-          content: Text(l10n.musicScanConfirmMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.musicCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.musicStartScan),
-            ),
-          ],
-        ),
-  );
+  final confirmed =
+      MobileShellScope.isHosted(context)
+          ? await showMobileConfirmSheet(
+            context,
+            title: l10n.musicStartScan,
+            message: l10n.musicScanConfirmMessage,
+            confirmLabel: l10n.musicStartScan,
+            cancelLabel: l10n.musicCancel,
+          )
+          : await showWorkstationDialog<bool>(
+            context: context,
+            builder:
+                (dialogContext) => AlertDialog(
+                  title: Text(l10n.musicStartScan),
+                  content: Text(l10n.musicScanConfirmMessage),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: Text(l10n.musicCancel),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(true),
+                      child: Text(l10n.musicStartScan),
+                    ),
+                  ],
+                ),
+          );
   if (confirmed != true || !context.mounted) {
     return;
   }
@@ -506,24 +520,33 @@ Future<void> _confirmStartScan(BuildContext context, WidgetRef ref) async {
 
 Future<void> _confirmScrapeLibrary(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
-  final confirmed = await showWorkstationDialog<bool>(
-    context: context,
-    builder:
-        (dialogContext) => AlertDialog(
-          title: Text(l10n.musicScrapeLibraryConfirmTitle),
-          content: Text(l10n.musicScrapeLibraryConfirmMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.musicCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.musicScrapeLibrary),
-            ),
-          ],
-        ),
-  );
+  final confirmed =
+      MobileShellScope.isHosted(context)
+          ? await showMobileConfirmSheet(
+            context,
+            title: l10n.musicScrapeLibraryConfirmTitle,
+            message: l10n.musicScrapeLibraryConfirmMessage,
+            confirmLabel: l10n.musicScrapeLibrary,
+            cancelLabel: l10n.musicCancel,
+          )
+          : await showWorkstationDialog<bool>(
+            context: context,
+            builder:
+                (dialogContext) => AlertDialog(
+                  title: Text(l10n.musicScrapeLibraryConfirmTitle),
+                  content: Text(l10n.musicScrapeLibraryConfirmMessage),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: Text(l10n.musicCancel),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(true),
+                      child: Text(l10n.musicScrapeLibrary),
+                    ),
+                  ],
+                ),
+          );
   if (confirmed != true || !context.mounted) {
     return;
   }
@@ -627,10 +650,25 @@ Widget _hostedHomeBody(
             subtitle:
                 '${item.track.artistName} · ${_formatShortDuration(Duration(seconds: item.track.durationSeconds ?? 0))}',
             onTap: () => controller.playItems(recent, startIndex: index),
-            trailing: Icon(
-              Icons.more_horiz_rounded,
-              size: 19,
-              color: context.env.inkFaint,
+            trailing: IconButton(
+              tooltip: l10n.coreMore,
+              visualDensity: VisualDensity.compact,
+              onPressed:
+                  () => unawaited(
+                    showMusicHostedTrackActionsSheet(
+                      context,
+                      ref,
+                      item: item,
+                      center: center,
+                      onSectionChanged: onSectionChanged,
+                      onOpenCollection: onOpenCollection,
+                    ),
+                  ),
+              icon: Icon(
+                Icons.more_horiz_rounded,
+                size: 19,
+                color: context.env.inkFaint,
+              ),
             ),
           ),
       ],

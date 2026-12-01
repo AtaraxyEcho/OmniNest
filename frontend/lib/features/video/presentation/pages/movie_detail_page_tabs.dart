@@ -442,3 +442,98 @@ class _TechSpecCard extends ConsumerWidget {
     return '${local.year}-${two(local.month)}-${two(local.day)}';
   }
 }
+
+/// 影片详情加载态静态结构化骨架屏（无转圈指示器）。
+class _MovieDetailSkeleton extends StatelessWidget {
+  const _MovieDetailSkeleton({required this.onBack});
+
+  final VoidCallback onBack;
+
+  Widget _box(
+    MobileEnvPalette env, {
+    double? width,
+    required double height,
+    double radius = 12,
+  }) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: env.surfaceRaised,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 36),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 210,
+              color: env.surfaceRaised,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              alignment: Alignment.topLeft,
+              child: MobileGlassIconButton(
+                tooltip: l10n.videoDetailBack,
+                vector: OmniIcons.chevronLeft,
+                onPressed: onBack,
+              ),
+            ),
+            MobileConstrainedContent(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _box(env, width: 108, height: 154, radius: 16),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _box(env, width: 96, height: 18, radius: 8),
+                              const SizedBox(height: 10),
+                              _box(env, height: 26, radius: 10),
+                              const SizedBox(height: 8),
+                              _box(env, width: 160, height: 16, radius: 8),
+                              const SizedBox(height: 12),
+                              _box(env, width: 120, height: 16, radius: 8),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    _box(env, height: 48, radius: 14),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(child: _box(env, height: 44, radius: 13)),
+                        const SizedBox(width: 10),
+                        Expanded(child: _box(env, height: 44, radius: 13)),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    _box(env, height: 72, radius: 18),
+                    const SizedBox(height: 18),
+                    _box(env, height: 112, radius: 18),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

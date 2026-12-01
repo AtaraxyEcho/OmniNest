@@ -5,6 +5,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/config/file_size_thresholds.dart';
+import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
@@ -361,7 +362,7 @@ class _SeriesMetadataSheetBodyState
       if (mounted) {
         showMovieFeedback(
           context,
-          movieErrorMessage(error, l10n),
+          failureToast(l10n, l10n.videoDetailSave, error),
           isError: true,
         );
       }
@@ -399,7 +400,7 @@ class _SeriesMetadataSheetBodyState
       if (mounted) {
         showMovieFeedback(
           context,
-          movieErrorMessage(error, l10n),
+          failureToast(l10n, l10n.videoDetailSave, error),
           isError: true,
         );
       }
@@ -417,250 +418,259 @@ class _SeriesMetadataSheetBodyState
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.90;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 620, maxHeight: maxHeight),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: env.sheetSolid,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-                border: Border(top: BorderSide(color: env.line13)),
+    return PopScope(
+      canPop: !_saving,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 620, maxHeight: maxHeight),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
               ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        margin: const EdgeInsets.only(top: 10, bottom: 8),
-                        decoration: BoxDecoration(
-                          color: env.line25,
-                          borderRadius: BorderRadius.circular(99),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: env.sheetSolid,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                  border: Border(top: BorderSide(color: env.line13)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          margin: const EdgeInsets.only(top: 10, bottom: 8),
+                          decoration: BoxDecoration(
+                            color: env.line25,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l10n.videoMetaEyebrow.toUpperCase(),
-                                  style: TextStyle(
-                                    fontFamily: AppTypography.monoFamily,
-                                    fontFamilyFallback:
-                                        AppTypography.monoFamilyFallback,
-                                    fontSize: AppTypography.labelNano,
-                                    letterSpacing: 1.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: env.groupLabelInk,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.videoMetaEyebrow.toUpperCase(),
+                                    style: TextStyle(
+                                      fontFamily: AppTypography.monoFamily,
+                                      fontFamilyFallback:
+                                          AppTypography.monoFamilyFallback,
+                                      fontSize: AppTypography.labelNano,
+                                      letterSpacing: 1.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: env.groupLabelInk,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  l10n.videoMetaEditDetails,
-                                  style: TextStyle(
-                                    fontFamily: AppTypography.serifFamily,
-                                    fontFamilyFallback:
-                                        AppTypography.serifFamilyFallback,
-                                    fontSize: AppTypography.titleLarge,
-                                    color: env.ink,
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    l10n.videoMetaEditDetails,
+                                    style: TextStyle(
+                                      fontFamily: AppTypography.serifFamily,
+                                      fontFamilyFallback:
+                                          AppTypography.serifFamilyFallback,
+                                      fontSize: AppTypography.titleLarge,
+                                      color: env.ink,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_canRestoreOriginal)
-                            TextButton.icon(
-                              onPressed: _saving ? null : _restoreOriginal,
-                              icon: Icon(
-                                Icons.restore_rounded,
-                                size: 16,
-                                color: env.accentInk,
+                                ],
                               ),
-                              label: Text(
-                                l10n.readerRestoreOriginalMetadata,
+                            ),
+                            if (_canRestoreOriginal)
+                              TextButton.icon(
+                                onPressed: _saving ? null : _restoreOriginal,
+                                icon: Icon(
+                                  Icons.restore_rounded,
+                                  size: 16,
+                                  color: env.accentInk,
+                                ),
+                                label: Text(
+                                  l10n.readerRestoreOriginalMetadata,
+                                  style: TextStyle(
+                                    fontSize: AppTypography.bodySmall,
+                                    color: env.accentInk,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: env.line09),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              VideoPosterPickerSection(
+                                previewUrl: widget.series.posterImageUrl,
+                                cacheKey:
+                                    'movie-series-poster:${widget.series.id}',
+                                pickedPoster: _pickedPoster,
+                                cleared: _clearPoster,
+                                picking: _pickingPoster,
+                                enabled: !_saving,
+                                urlController: _posterUrl,
+                                posterError: _posterError,
+                                onPick: _pickPoster,
+                                onClear: () {
+                                  setState(() {
+                                    _pickedPoster = null;
+                                    _clearPoster = true;
+                                    _posterError = null;
+                                  });
+                                },
+                                onUrlChanged: (_) {
+                                  setState(() {
+                                    _pickedPoster = null;
+                                    _clearPoster = false;
+                                    _posterError = null;
+                                  });
+                                },
+                              ),
+                              const SizedBox(height: 16),
+                              VideoMetadataSheetField(
+                                controller: _title,
+                                label: l10n.videoMetaFieldTitle,
+                                errorText:
+                                    _title.text.trim().isEmpty
+                                        ? l10n.videoTitleRequired
+                                        : null,
+                                onChanged: (_) => setState(() {}),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: VideoMetadataSheetField(
+                                      controller: _year,
+                                      label: l10n.videoMetaFieldYear,
+                                      hintText: '2024',
+                                      keyboardType: TextInputType.number,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.digitsOnly,
+                                      ],
+                                      maxLength: 4,
+                                      errorText: _yearValid ? null : 'YYYY',
+                                      onChanged: (_) => setState(() {}),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: VideoMetadataSheetField(
+                                      controller: _runtime,
+                                      label: l10n.videoMetaFieldRuntime,
+                                      hintText: '48m',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: VideoMetadataSheetField(
+                                      controller: _rating,
+                                      label: l10n.videoMetaFieldRating,
+                                      hintText: '8.0',
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      errorText:
+                                          _ratingValid ? null : '0.0 - 10.0',
+                                      onChanged: (_) => setState(() {}),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              VideoMetadataSheetField(
+                                controller: _genre,
+                                label: l10n.videoMetaFieldGenre,
+                                hintText: l10n.videoMetaCommaSeparated,
+                              ),
+                              const SizedBox(height: 12),
+                              VideoMetadataSheetField(
+                                controller: _cast,
+                                label: l10n.videoMetaFieldCast,
+                                hintText: l10n.videoMetaCommaSeparated,
+                              ),
+                              const SizedBox(height: 12),
+                              VideoMetadataSheetField(
+                                controller: _overview,
+                                label: l10n.videoMetaFieldSynopsis,
+                                maxLines: 4,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                l10n.videoMetadataScopeNote,
                                 style: TextStyle(
                                   fontSize: AppTypography.bodySmall,
-                                  color: env.accentInk,
-                                  fontWeight: FontWeight.w600,
+                                  color: env.inkMuted,
                                 ),
                               ),
-                            ),
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                    Divider(height: 1, color: env.line09),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                      Divider(height: 1, color: env.line09),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                        child: Row(
                           children: [
-                            VideoPosterPickerSection(
-                              previewUrl: widget.series.posterImageUrl,
-                              cacheKey:
-                                  'movie-series-poster:${widget.series.id}',
-                              pickedPoster: _pickedPoster,
-                              cleared: _clearPoster,
-                              picking: _pickingPoster,
-                              enabled: !_saving,
-                              urlController: _posterUrl,
-                              posterError: _posterError,
-                              onPick: _pickPoster,
-                              onClear: () {
-                                setState(() {
-                                  _pickedPoster = null;
-                                  _clearPoster = true;
-                                  _posterError = null;
-                                });
-                              },
-                              onUrlChanged: (_) {
-                                setState(() {
-                                  _pickedPoster = null;
-                                  _clearPoster = false;
-                                  _posterError = null;
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            VideoMetadataSheetField(
-                              controller: _title,
-                              label: l10n.videoMetaFieldTitle,
-                              errorText:
-                                  _title.text.trim().isEmpty
-                                      ? l10n.videoTitleRequired
-                                      : null,
-                              onChanged: (_) => setState(() {}),
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: VideoMetadataSheetField(
-                                    controller: _year,
-                                    label: l10n.videoMetaFieldYear,
-                                    hintText: '2024',
-                                    keyboardType: TextInputType.number,
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.digitsOnly,
-                                    ],
-                                    maxLength: 4,
-                                    errorText: _yearValid ? null : 'YYYY',
-                                    onChanged: (_) => setState(() {}),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed:
+                                    _saving
+                                        ? null
+                                        : () =>
+                                            Navigator.of(context).pop(false),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: env.ink,
+                                  side: BorderSide(color: env.line15),
+                                  minimumSize: const Size.fromHeight(46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: VideoMetadataSheetField(
-                                    controller: _runtime,
-                                    label: l10n.videoMetaFieldRuntime,
-                                    hintText: '48m',
+                                child: Text(l10n.coreCancel),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 2,
+                              child: FilledButton(
+                                onPressed:
+                                    (_saving || !_canSave) ? null : _save,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: env.actionFill,
+                                  foregroundColor: env.actionFillInk,
+                                  minimumSize: const Size.fromHeight(46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: VideoMetadataSheetField(
-                                    controller: _rating,
-                                    label: l10n.videoMetaFieldRating,
-                                    hintText: '8.0',
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                        ),
-                                    errorText:
-                                        _ratingValid ? null : '0.0 - 10.0',
-                                    onChanged: (_) => setState(() {}),
-                                  ),
+                                child: Text(
+                                  _saving ? '…' : l10n.videoDetailSave,
                                 ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            VideoMetadataSheetField(
-                              controller: _genre,
-                              label: l10n.videoMetaFieldGenre,
-                              hintText: l10n.videoMetaCommaSeparated,
-                            ),
-                            const SizedBox(height: 12),
-                            VideoMetadataSheetField(
-                              controller: _cast,
-                              label: l10n.videoMetaFieldCast,
-                              hintText: l10n.videoMetaCommaSeparated,
-                            ),
-                            const SizedBox(height: 12),
-                            VideoMetadataSheetField(
-                              controller: _overview,
-                              label: l10n.videoMetaFieldSynopsis,
-                              maxLines: 4,
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              l10n.videoMetadataScopeNote,
-                              style: TextStyle(
-                                fontSize: AppTypography.bodySmall,
-                                color: env.inkMuted,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    Divider(height: 1, color: env.line09),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed:
-                                  _saving
-                                      ? null
-                                      : () => Navigator.of(context).pop(false),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: env.ink,
-                                side: BorderSide(color: env.line15),
-                                minimumSize: const Size.fromHeight(46),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: Text(l10n.coreCancel),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: FilledButton(
-                              onPressed: (_saving || !_canSave) ? null : _save,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: env.actionFill,
-                                foregroundColor: env.actionFillInk,
-                                minimumSize: const Size.fromHeight(46),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: Text(_saving ? '…' : l10n.videoDetailSave),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

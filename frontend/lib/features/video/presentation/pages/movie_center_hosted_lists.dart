@@ -71,8 +71,11 @@ class _HostedFavoritesSectionState
     final state = widget.state;
     final controller = ref.read(movieCenterControllerProvider.notifier);
     final movies = _sortedMovies(state.filteredFavoriteItems);
-    final series = _sortedSeries(state.filteredFavoriteSeries(anime: false))
-      ..addAll(state.filteredFavoriteSeries(anime: true));
+    // 剧集与动漫先合并再统一排序，避免动漫条目漏排始终坠尾。
+    final series = _sortedSeries(<MovieSeries>[
+      ...state.filteredFavoriteSeries(anime: false),
+      ...state.filteredFavoriteSeries(anime: true),
+    ]);
     final totalCount = movies.length + series.length;
     final favoritesPaging = state.favoritesPaging;
     final seriesPaging = state.favoriteSeriesPaging;
@@ -210,7 +213,11 @@ class _HostedWatchlistSectionState
       if (!mounted) {
         return;
       }
-      showMovieFeedback(context, movieErrorMessage(error, l10n), isError: true);
+      showMovieFeedback(
+        context,
+        failureToast(l10n, l10n.desktopMoviesRemoveWatchlist, error),
+        isError: true,
+      );
     }
   }
 
@@ -265,7 +272,7 @@ class _HostedWatchlistSectionState
   }
 }
 
-/// 与桌面对齐的 3 档排序胶囊条（最近 / 评分 / 年份）。
+/// 与桌面对齐的 4 档排序胶囊条（最近 / 评分 / 年份 / 标题）。
 class _HostedSortStrip extends StatelessWidget {
   const _HostedSortStrip({required this.sortBy, required this.onChanged});
 
@@ -279,6 +286,7 @@ class _HostedSortStrip extends StatelessWidget {
       (MovieSortBy.dateAdded, l10n.videoMobileSortRecent),
       (MovieSortBy.rating, l10n.videoRating),
       (MovieSortBy.releaseDate, l10n.videoYear),
+      (MovieSortBy.title, l10n.videoSortTitle),
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,

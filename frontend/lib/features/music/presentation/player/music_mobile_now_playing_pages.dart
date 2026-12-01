@@ -126,6 +126,9 @@ class _MobileLyricsPage extends StatelessWidget {
     required this.lyricsLoadFailed,
     required this.lyricSettings,
     required this.scrollMode,
+    required this.translationEnabled,
+    required this.onToggleTranslation,
+    required this.onScrollAtTopChanged,
     required this.trackOffsetMs,
     required this.onAdjustLyricOffset,
     required this.onTogglePlayback,
@@ -140,6 +143,9 @@ class _MobileLyricsPage extends StatelessWidget {
   final bool lyricsLoadFailed;
   final PortalLyricVisualSettings lyricSettings;
   final bool scrollMode;
+  final bool translationEnabled;
+  final VoidCallback onToggleTranslation;
+  final ValueChanged<bool> onScrollAtTopChanged;
   final int? trackOffsetMs;
   final void Function(int deltaMs)? onAdjustLyricOffset;
   final VoidCallback onTogglePlayback;
@@ -180,29 +186,94 @@ class _MobileLyricsPage extends StatelessWidget {
                 fontSize: 11,
               ),
             ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.center,
+            child: Semantics(
+              button: true,
+              toggled: translationEnabled,
+              label: l10n.musicVisualizerLyricTranslation,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: onToggleTranslation,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color:
+                        translationEnabled
+                            ? context.env.accent.withValues(alpha: 0.16)
+                            : context.env.iconButtonGlass,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color:
+                          translationEnabled
+                              ? context.env.accentInk
+                              : context.env.line10,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.translate_rounded,
+                        size: 13,
+                        color:
+                            translationEnabled
+                                ? context.env.accentInk
+                                : context.env.inkMuted,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        l10n.musicVisualizerLyricTranslation,
+                        style: TextStyle(
+                          color:
+                              translationEnabled
+                                  ? context.env.accentInk
+                                  : context.env.inkMuted,
+                          fontSize: AppTypography.labelMicro,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           Expanded(
-            child: MusicImmersiveLyrics(
-              palette: MusicImmersivePalette.digital,
-              player: player,
-              track: track,
-              lyrics: lyrics,
-              lyricsLoadFailed: lyricsLoadFailed,
-              scale: MediaQuery.sizeOf(context).width < 390 ? 0.86 : 0.94,
-              // 移动端整屏歌词居中排布：窄屏长句折行后居中才贴近样例排版。
-              textAlign: TextAlign.center,
-              blockAnchor: Alignment.center,
-              lyricSettings: lyricSettings,
-              scrollMode: scrollMode,
-              // 样例歌词页是衬线体，与封面页的衬线曲名同一身份。
-              fontFamily: AppTypography.serifFamily,
-              fontFamilyFallback: AppTypography.serifFamilyFallback,
-              trackOffsetMs: trackOffsetMs,
-              onAdjustLyricOffset: onAdjustLyricOffset,
-              onTogglePlayback: onTogglePlayback,
-              onPrevious: onPrevious,
-              onNext: onNext,
-              onSeek: onSeek,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.axis == Axis.vertical) {
+                  onScrollAtTopChanged(notification.metrics.pixels <= 0.5);
+                }
+                return false;
+              },
+              child: MusicImmersiveLyrics(
+                palette: MusicImmersivePalette.digital,
+                player: player,
+                track: track,
+                lyrics: lyrics,
+                lyricsLoadFailed: lyricsLoadFailed,
+                scale: MediaQuery.sizeOf(context).width < 390 ? 0.86 : 0.94,
+                // 移动端整屏歌词居中排布：窄屏长句折行后居中才贴近样例排版。
+                textAlign: TextAlign.center,
+                blockAnchor: Alignment.center,
+                lyricSettings: lyricSettings,
+                scrollMode: scrollMode,
+                // 样例歌词页是衬线体，与封面页的衬线曲名同一身份。
+                fontFamily: AppTypography.serifFamily,
+                fontFamilyFallback: AppTypography.serifFamilyFallback,
+                trackOffsetMs: trackOffsetMs,
+                onAdjustLyricOffset: onAdjustLyricOffset,
+                onTogglePlayback: onTogglePlayback,
+                onPrevious: onPrevious,
+                onNext: onNext,
+                onSeek: onSeek,
+              ),
             ),
           ),
         ],
@@ -256,8 +327,8 @@ class _MobileArtwork extends StatelessWidget {
         child: GestureDetector(
           onTap: onShowLyrics,
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
-            switchInCurve: Curves.easeOutCubic,
+            duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+            switchInCurve: MotionToken.curve,
             // 退场子树排除语义，避免与入场子树同批更新触发桥失败。
             layoutBuilder: excludeExitingSemanticsStack,
             transitionBuilder: semanticsSafeFadeTransition,
@@ -272,11 +343,11 @@ class _MobileArtwork extends StatelessWidget {
                     imageUrl: track?.coverUrl,
                     borderRadius: 26,
                   ),
-                  if (_isLossless(track?.format))
-                    const Positioned(
+                  if (_audioQualitySpec(track) case final spec?)
+                    Positioned(
                       top: 13,
                       right: 13,
-                      child: _LosslessBadge(),
+                      child: _AudioQualityBadge(label: spec),
                     ),
                 ],
               ),
@@ -668,23 +739,44 @@ class _MobileHeaderButton extends StatelessWidget {
   }
 }
 
-/// 无损格式判定（大小写不敏感的常见无损容器）。
-bool _isLossless(String? format) {
-  if (format == null || format.isEmpty) {
-    return false;
+/// 音质规格文本：按曲目真实格式、采样率与码率拼接（替代硬编码 `'LOSSLESS'`）。
+String? _audioQualitySpec(MusicTrack? track) {
+  if (track == null) {
+    return null;
   }
-  const lossless = {'FLAC', 'ALAC', 'WAV', 'APE', 'WV', 'DSF', 'AIFF'};
-  return lossless.contains(format.toUpperCase());
+  final format = track.format.trim().toUpperCase();
+  final parts = <String>[];
+  if (format.isNotEmpty && format != 'AUDIO') {
+    parts.add(format);
+  }
+  final sampleRate = track.sampleRate;
+  if (sampleRate != null && sampleRate > 0) {
+    final khz = sampleRate / 1000;
+    final formatted = khz.toStringAsFixed(
+      khz.truncateToDouble() == khz ? 0 : 1,
+    );
+    parts.add('${formatted}kHz');
+  }
+  final bitrate = track.bitrate;
+  if (bitrate != null && bitrate > 0) {
+    parts.add('${bitrate}kbps');
+  }
+  if (parts.isEmpty) {
+    return null;
+  }
+  return parts.join(' · ');
 }
 
-/// LOSSLESS 徽标（原型 player-art > b：玻璃底白字 7px）。
-class _LosslessBadge extends StatelessWidget {
-  const _LosslessBadge();
+/// 音质规格徽标（压在封面图右上角，展示真实格式 / 采样率 / 码率）。
+class _AudioQualityBadge extends StatelessWidget {
+  const _AudioQualityBadge({required this.label});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       // 徽标压在封面图上，见下方 polarity-stable 标注。
       decoration: BoxDecoration(
         color: MusicChromeColors.onArtworkBadgeFill,
@@ -692,14 +784,13 @@ class _LosslessBadge extends StatelessWidget {
         // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
         border: Border.all(color: MusicChromeColors.onArtworkHairline),
       ),
-      child: const Text(
-        'LOSSLESS',
-        style: TextStyle(
+      child: Text(
+        label,
+        style: const TextStyle(
           // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
           color: Colors.white,
-          // ignore: font_size_whitelist
-          fontSize: 7,
-          letterSpacing: 1,
+          fontSize: AppTypography.labelNano,
+          letterSpacing: 0.6,
           fontWeight: FontWeight.w700,
         ),
       ),

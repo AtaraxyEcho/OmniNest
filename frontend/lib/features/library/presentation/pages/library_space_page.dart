@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +26,8 @@ import 'package:omninest/features/photos/domain/photo_album.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/domain/movie_detail_routes.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
+
+part 'library_space_now_playing.dart';
 
 /// 分段条吸顶层几何：胶囊 48 + 容器内衬 4×2，顶距 8。
 const double _librarySegmentTopInset = 8;
@@ -61,20 +62,34 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
     setState(() => _segment = segment);
   }
 
-  /// 回到 Library 分支时节流刷新各媒体仪表盘。
+  /// 回到 Library 分支时按当前分段定向节流刷新对应媒体仪表盘。
   void _refreshOnEntry() {
-    unawaited(_refreshDashboardSections());
+    unawaited(_refreshDashboardSections(_segment));
   }
 
-  Future<void> _refreshDashboardSections() async {
-    final center = ref.read(musicCenterControllerProvider.notifier);
+  Future<void> _refreshDashboardSections([
+    LibrarySegment segment = LibrarySegment.all,
+  ]) async {
     try {
-      await Future.wait(<Future<void>>[
-        ref.read(photoDashboardProvider.notifier).reload(),
-        ref.refresh(photoAlbumsProvider.future),
-        ref.refresh(movieDashboardProvider.future),
-        center.refresh(),
-      ]);
+      switch (segment) {
+        case LibrarySegment.all:
+          final center = ref.read(musicCenterControllerProvider.notifier);
+          await Future.wait(<Future<void>>[
+            ref.read(photoDashboardProvider.notifier).reload(),
+            ref.refresh(photoAlbumsProvider.future),
+            ref.refresh(movieDashboardProvider.future),
+            center.refresh(),
+          ]);
+        case LibrarySegment.photos:
+          await Future.wait(<Future<void>>[
+            ref.read(photoDashboardProvider.notifier).reload(),
+            ref.refresh(photoAlbumsProvider.future),
+          ]);
+        case LibrarySegment.movies:
+          final _ = await ref.refresh(movieDashboardProvider.future);
+        case LibrarySegment.music:
+          await ref.read(musicCenterControllerProvider.notifier).refresh();
+      }
     } on Object {
       // 各仪表盘的失败已由自身 AsyncValue 呈现；后台刷新不能把异常
       // 抛进 zone（断网时进页即产生未捕获异步错误）。
@@ -88,20 +103,26 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
     final albums = ref.watch(photoAlbumsProvider);
     final movies = ref.watch(movieDashboardProvider);
     final musicCenter = ref.watch(musicCenterControllerProvider);
-    // 整屏唯一动画：各轨的加载占位是静态块，不再各自画转圈。
-    final anySectionLoading =
-        photos.isLoading ||
-        albums.isLoading ||
-        movies.isLoading ||
-        musicCenter.isLoading;
     final tier = LibrarySpaceTier.resolve(context);
     final padding = tier.horizontalPadding;
 
-    Widget page(List<Widget> children) {
+    // 整屏唯一动画：各轨加载占位是静态块，顶部加载线仅反映当前分段加载态。
+    bool isLoadingFor(LibrarySegment segment) => switch (segment) {
+      LibrarySegment.all =>
+        photos.isLoading ||
+            albums.isLoading ||
+            movies.isLoading ||
+            musicCenter.isLoading,
+      LibrarySegment.photos => photos.isLoading || albums.isLoading,
+      LibrarySegment.movies => movies.isLoading,
+      LibrarySegment.music => musicCenter.isLoading,
+    };
+
+    Widget page(LibrarySegment segment, List<Widget> children) {
       return MobileEnvironmentScope(
         child: RefreshIndicator(
           color: context.env.accent,
-          onRefresh: _refreshDashboardSections,
+          onRefresh: () => _refreshDashboardSections(segment),
           // 原型 `.module-overlay > main` 限宽居中，平板与桌面宽窗下内容不摊
           // 满整幅；650 基线在 ≥980 档抬到 760（见 LibrarySpaceTier）。
           child: Align(
@@ -121,7 +142,7 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
                   28,
                 ),
                 children: [
-                  if (anySectionLoading) const MobileLoadingLine(top: true),
+                  if (isLoadingFor(segment)) const MobileLoadingLine(top: true),
                   ...children,
                 ],
               ),
@@ -132,32 +153,33 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
     }
 
     // 四段内容：顺序必须与 LibrarySegment 声明次序一致，分页器按该次序排页。
+    // 将 segment 显式透传给各区块构建器，根除横滑中途读全局 _segment 导致的跳变。
     Widget pageFor(LibrarySegment segment) => switch (segment) {
-      LibrarySegment.all => page([
+      LibrarySegment.all => page(segment, [
         _buildBanner(l10n, albums, photos),
         const SizedBox(height: 20),
-        _buildPhotosSection(l10n, photos),
+        _buildPhotosSection(l10n, photos, segment),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesSection(l10n, movies),
+        _buildMoviesSection(l10n, movies, segment),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMusicSection(l10n, musicCenter),
+        _buildMusicSection(l10n, musicCenter, segment),
       ]),
-      LibrarySegment.photos => page([
+      LibrarySegment.photos => page(segment, [
         _buildBanner(l10n, albums, photos),
         const SizedBox(height: 20),
-        _buildPhotosSection(l10n, photos),
+        _buildPhotosSection(l10n, photos, segment),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildAlbumsRail(l10n, albums),
       ]),
-      LibrarySegment.movies => page([
-        _buildMoviesSection(l10n, movies),
+      LibrarySegment.movies => page(segment, [
+        _buildMoviesSection(l10n, movies, segment),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildRecentlyAddedRail(l10n, movies),
       ]),
-      LibrarySegment.music => page([
+      LibrarySegment.music => page(segment, [
         _buildNowPlayingCard(l10n, musicCenter),
         const SizedBox(height: 20),
-        _buildMusicSection(l10n, musicCenter),
+        _buildMusicSection(l10n, musicCenter, segment),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildRecentTrackRows(l10n, musicCenter),
       ]),
@@ -194,42 +216,43 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
                   pageBuilder: (context, segment) => pageFor(segment),
                 ),
               ),
-              // 分段条吸顶浮在内容之上：原型 .segmented 为 position: sticky +
-              // blur(22)，列表滚动时从条下方穿过而不是被推走。吸顶层与内容盒
-              // 共用同一限宽，平板宽窗下不会出现条比内容更宽的两套边界。
+              // 分段条吸顶浮在内容之上：外层与内容列同宽居中，内层左对齐，
+              // 确保平板宽窗下吸顶分段条与下方内容列左边缘严格对齐。
               Positioned(
                 left: 0,
                 right: 0,
                 top: 0,
                 child: Align(
-                  // 样例 `.segmented` 是 width:max-content 靠左，不居中。
-                  alignment: Alignment.topLeft,
+                  alignment: Alignment.topCenter,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: tier.contentMaxWidth),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        padding,
-                        _librarySegmentTopInset,
-                        padding,
-                        0,
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                          child: ListenableBuilder(
-                            // 滑块跟手：PageView 每帧通知，页码是连续值，段标签
-                            // 仍在 onPageChanged 落定时才换，避免中途双高亮。
-                            listenable: _pageController,
-                            builder:
-                                (context, _) => LibrarySegmentBar(
-                                  segment: _segment,
-                                  page:
-                                      _pageController.hasClients
-                                          ? _pageController.page
-                                          : null,
-                                  onChanged: _selectSegment,
-                                ),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          padding,
+                          _librarySegmentTopInset,
+                          padding,
+                          0,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: MobileEnvBlur(
+                            sigma: 22,
+                            child: ListenableBuilder(
+                              // 滑块跟手：PageView 每帧通知，页码是连续值，段标签
+                              // 仍在 onPageChanged 落定时才换，避免中途双高亮。
+                              listenable: _pageController,
+                              builder:
+                                  (context, _) => LibrarySegmentBar(
+                                    segment: _segment,
+                                    page:
+                                        _pageController.hasClients
+                                            ? _pageController.page
+                                            : null,
+                                    onChanged: _selectSegment,
+                                  ),
+                            ),
                           ),
                         ),
                       ),
@@ -293,6 +316,10 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
         if (recent.isEmpty) {
           return const SizedBox.shrink();
         }
+        final usedHeroIds = _moviesSectionHeroIds(
+          dashboard,
+          isMoviesSegment: true,
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -312,7 +339,12 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
                     title: item.title,
                     detail: item.year,
                     progress: null,
+                    heroId: _claimHeroId(
+                      usedHeroIds,
+                      _heroIdForVideo(id: item.id, seriesId: item.seriesId),
+                    ),
                     onTap: () => context.push(movieDetailRoute(item)),
+                    onPlay: () => context.push(moviePlayRoute(item.id)),
                   ),
               ],
             ),
@@ -426,18 +458,19 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
   Widget _buildPhotosSection(
     AppLocalizations l10n,
     AsyncValue<PhotoDashboard> photos,
+    LibrarySegment segment,
   ) {
-    final showFavorites = _segment == LibrarySegment.photos;
+    final showFavorites = segment == LibrarySegment.photos;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         LibrarySectionHeader(
           eyebrow:
-              _segment == LibrarySegment.all
+              segment == LibrarySegment.all
                   ? l10n.libraryJustInEyebrow
                   : l10n.libraryCollectionEyebrow,
           title:
-              _segment == LibrarySegment.all
+              segment == LibrarySegment.all
                   ? l10n.libraryRecentPhotosTitle
                   : l10n.portalDockPhotos,
           actionLabel: l10n.portalMobileViewAll,
@@ -509,8 +542,9 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
   Widget _buildMoviesSection(
     AppLocalizations l10n,
     AsyncValue<MovieDashboard> movies,
+    LibrarySegment segment,
   ) {
-    final isMoviesSegment = _segment == LibrarySegment.movies;
+    final isMoviesSegment = segment == LibrarySegment.movies;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -541,6 +575,7 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
                     () => unawaited(ref.refresh(movieDashboardProvider.future)),
               ),
           data: (dashboard) {
+            final usedHeroIds = <String>{};
             final continueItems =
                 dashboard.continueWatching
                     .take(isMoviesSegment ? 10 : 6)
@@ -552,7 +587,18 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
                   title: item.title,
                   detail: libraryContinueDetail(l10n, item),
                   progress: item.progressPercent / 100,
-                  onTap: () => context.push(moviePlayRoute(item.id)),
+                  heroId: _claimHeroId(
+                    usedHeroIds,
+                    _heroIdForVideo(id: item.id, seriesId: item.seriesId),
+                  ),
+                  onTap:
+                      () => context.push(
+                        movieDetailRouteFromIds(
+                          videoItemId: item.id,
+                          seriesId: item.seriesId,
+                        ),
+                      ),
+                  onPlay: () => context.push(moviePlayRoute(item.id)),
                 ),
             ];
             if (children.isNotEmpty) {
@@ -580,7 +626,12 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
                     title: item.title,
                     detail: item.year,
                     progress: null,
+                    heroId: _claimHeroId(
+                      usedHeroIds,
+                      _heroIdForVideo(id: item.id, seriesId: item.seriesId),
+                    ),
                     onTap: () => context.push(movieDetailRoute(item)),
+                    onPlay: () => context.push(moviePlayRoute(item.id)),
                   ),
               ],
             );
@@ -593,17 +644,18 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
   Widget _buildMusicSection(
     AppLocalizations l10n,
     AsyncValue<MusicCenterState> musicCenter,
+    LibrarySegment segment,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         LibrarySectionHeader(
           eyebrow:
-              _segment == LibrarySegment.music
+              segment == LibrarySegment.music
                   ? l10n.libraryCollectionEyebrow
                   : l10n.libraryMadeForNowEyebrow,
           title:
-              _segment == LibrarySegment.music
+              segment == LibrarySegment.music
                   ? l10n.mobileNavMusic
                   : l10n.libraryRecentListeningTitle,
           actionLabel: l10n.portalMobileViewAll,
@@ -649,6 +701,14 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
                     detail: album.artistName,
                     onTap: () {
                       unawaited(
+                        ref
+                            .read(musicCenterControllerProvider.notifier)
+                            .openAlbum(album),
+                      );
+                      context.push('/music');
+                    },
+                    onPlay: () {
+                      unawaited(
                         ref.read(musicPortalActionsProvider).playAlbum(album),
                       );
                     },
@@ -662,127 +722,33 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
   }
 }
 
-/// 曲目时钟文案：`分:秒`，秒位补零。
-String _formatTrackDuration(Duration duration) {
-  final minutes = duration.inMinutes;
-  final seconds = duration.inSeconds % 60;
-  return '$minutes:${seconds.toString().padLeft(2, '0')}';
+String _heroIdForVideo({required String id, String? seriesId}) {
+  if (seriesId != null && seriesId.isNotEmpty) {
+    return seriesId;
+  }
+  return id;
 }
 
-/// 正在播放卡：真实播放位置的唯一持有者。
-///
-/// 播放位置按流自持节流刷新，只重建本卡片。不得把逐 tick 变化的位置写进
-/// 页面状态或整页监听的 Provider，否则每次 tick 都会重排整个媒体库列表。
-class _LibraryNowPlayingCard extends ConsumerStatefulWidget {
-  const _LibraryNowPlayingCard({
-    required this.eyebrow,
-    required this.title,
-    required this.subtitle,
-    required this.imageUrl,
-    required this.trackId,
-    required this.metadataDuration,
-    required this.onTap,
-  });
-
-  final String eyebrow;
-  final String title;
-  final String subtitle;
-  final String? imageUrl;
-
-  /// 当前曲目标识：切曲时用于归零并重新绑定播放器。
-  final String trackId;
-
-  /// 元数据时长：播放器尚未报出时长时的兜底总长。
-  final Duration metadataDuration;
-
-  final VoidCallback onTap;
-
-  @override
-  ConsumerState<_LibraryNowPlayingCard> createState() =>
-      _LibraryNowPlayingCardState();
+String? _claimHeroId(Set<String> usedHeroIds, String candidate) {
+  if (candidate.isEmpty || !usedHeroIds.add(candidate)) {
+    return null;
+  }
+  return candidate;
 }
 
-class _LibraryNowPlayingCardState
-    extends ConsumerState<_LibraryNowPlayingCard> {
-  /// 重绘节流：位置流按帧推送，卡片只需秒级观感。
-  static const Duration _repaintInterval = Duration(milliseconds: 500);
-
-  StreamSubscription<Duration>? _positionSubscription;
-  StreamSubscription<Duration>? _durationSubscription;
-  Duration _position = Duration.zero;
-  Duration? _playerDuration;
-  DateTime _lastPaint = DateTime.fromMillisecondsSinceEpoch(0);
-
-  @override
-  void initState() {
-    super.initState();
-    _bindPlayer();
+Set<String> _moviesSectionHeroIds(
+  MovieDashboard dashboard, {
+  required bool isMoviesSegment,
+}) {
+  final limit = isMoviesSegment ? 10 : 6;
+  if (dashboard.continueWatching.isNotEmpty) {
+    return {
+      for (final item in dashboard.continueWatching.take(limit))
+        _heroIdForVideo(id: item.id, seriesId: item.seriesId),
+    };
   }
-
-  @override
-  void didUpdateWidget(covariant _LibraryNowPlayingCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.trackId == widget.trackId) {
-      return;
-    }
-    _bindPlayer();
-  }
-
-  @override
-  void dispose() {
-    unawaited(_positionSubscription?.cancel());
-    unawaited(_durationSubscription?.cancel());
-    super.dispose();
-  }
-
-  void _bindPlayer() {
-    final player = ref.read(musicPlaybackSessionProvider).player;
-    unawaited(_positionSubscription?.cancel());
-    unawaited(_durationSubscription?.cancel());
-    _position = player.state.position;
-    _playerDuration = player.state.duration;
-    _lastPaint = DateTime.fromMillisecondsSinceEpoch(0);
-    _positionSubscription = player.stream.position.listen((position) {
-      final now = DateTime.now();
-      if (now.difference(_lastPaint) < _repaintInterval) {
-        return;
-      }
-      _lastPaint = now;
-      if (!mounted) {
-        return;
-      }
-      setState(() => _position = position);
-    });
-    _durationSubscription = player.stream.duration.listen((duration) {
-      if (!mounted) {
-        return;
-      }
-      setState(() => _playerDuration = duration);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reported = _playerDuration;
-    final total =
-        (reported != null && reported > Duration.zero)
-            ? reported
-            : widget.metadataDuration;
-    final position =
-        total > Duration.zero && _position > total ? total : _position;
-    final progress =
-        total.inMilliseconds <= 0
-            ? 0.0
-            : (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
-    return SampleNowPlayingCard(
-      eyebrow: widget.eyebrow,
-      title: widget.title,
-      subtitle: widget.subtitle,
-      imageUrl: widget.imageUrl,
-      progress: progress,
-      progressText:
-          '${_formatTrackDuration(position)} / ${_formatTrackDuration(total)}',
-      onTap: widget.onTap,
-    );
-  }
+  return {
+    for (final item in dashboard.recentlyAdded.take(limit))
+      _heroIdForVideo(id: item.id, seriesId: item.seriesId),
+  };
 }

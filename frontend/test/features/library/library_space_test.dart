@@ -12,6 +12,7 @@ import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 import 'package:omninest/features/library/presentation/pages/library_space_page.dart';
@@ -71,6 +72,7 @@ void main() {
     expect(find.byType(LibrarySegmentBar), findsOneWidget);
     expect(find.byType(LibraryFeatureBanner), findsOneWidget);
     expect(find.byType(LibraryPhotoMosaic), findsOneWidget);
+    expect(find.text('+0'), findsNothing);
     expect(find.byType(LibraryPosterCard), findsNWidgets(2));
     expect(find.byType(LibraryAlbumCard), findsNWidgets(2));
 
@@ -148,7 +150,7 @@ void main() {
     expect(find.text('曲库还没有内容'), findsOneWidget);
   });
 
-  testWidgets('分段胶囊达 48 且吸顶带模糊，宽视口内容限宽 650', (tester) async {
+  testWidgets('分段胶囊达 48 且吸顶带环境模糊，宽视口限宽 650 且与内容列左对齐', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(900, 1600);
     addTearDown(tester.view.resetPhysicalSize);
@@ -206,7 +208,14 @@ void main() {
       ),
       findsOneWidget,
     );
-    // 吸顶层带真实模糊，内容从其下方穿过。
+    // 吸顶层经 MobileEnvBlur 承载真实模糊，内容从其下方穿过。
+    expect(
+      find.ancestor(
+        of: find.byType(LibrarySegmentBar),
+        matching: find.byType(MobileEnvBlur),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.ancestor(
         of: find.byType(LibrarySegmentBar),
@@ -215,10 +224,14 @@ void main() {
       findsOneWidget,
     );
     // 900 宽视口下内容仍限宽 650 居中（650 为含页边距的内容盒，
-    // 平板页边距 24，故可视内容宽 602）。
+    // 平板页边距 24，故可视内容宽 602），吸顶分段条左边缘与内容列严格对齐。
     expect(
       tester.getSize(find.byType(LibraryPhotoMosaic)).width,
       650 - 2 * MobileLayoutTokens.tabletHorizontalPadding,
+    );
+    expect(
+      tester.getTopLeft(find.byType(LibrarySegmentBar)).dx,
+      closeTo(tester.getTopLeft(find.byType(LibraryPhotoMosaic)).dx, 0.5),
     );
   });
 

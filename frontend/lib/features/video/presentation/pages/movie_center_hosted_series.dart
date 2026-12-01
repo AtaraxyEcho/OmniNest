@@ -1,8 +1,8 @@
 part of 'movie_center_page.dart';
 
-/// 剧集/动漫分区的托管形态（样例 Series 段）：chip 行 + 收藏覆盖 +
-/// 海报轨；收藏为本地展示态，分页触发仅对非收藏列表生效。
-/// 段内不渲染标题栏，计数与分区名由壳层模块头与上方分段条承担。
+/// 剧集/动漫分区的托管形态（自适应多列竖向海报网格）：
+/// chip 行 + 收藏覆盖 + SliverGrid（手机 3 列、平板 4~5 列）；
+/// 纵向滚到底触发 InfiniteScrollTrigger 无限分页，且不再与横滑切分段冲突。
 class _HostedSeriesBody extends ConsumerStatefulWidget {
   const _HostedSeriesBody({required this.series, required this.anime});
 
@@ -15,6 +15,16 @@ class _HostedSeriesBody extends ConsumerStatefulWidget {
 
 class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
   bool _favoritesOnly = false;
+
+  int _gridColumnsForWidth(double width) {
+    if (width >= 700) {
+      return 5;
+    }
+    if (width >= 500) {
+      return 4;
+    }
+    return 3;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,9 +54,6 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
           parent: BouncingScrollPhysics(),
         ),
         slivers: [
-          // 样例 `.chip-row` 外边距 2px 0 14px，同样坐在 main 的 20px 页边距里。
-          // 样例只给 Films/Series 两档画了这行，动漫档是稿子的空洞：
-          // 排序与状态筛选在动漫档同样可用，保留而不按空洞删。
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(20, 2, 20, 14),
             sliver: SliverToBoxAdapter(
@@ -82,31 +89,35 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
               ),
             )
           else
-            SliverPadding(
-              padding: const EdgeInsets.only(top: 6),
-              sliver: SliverToBoxAdapter(
-                child: SampleRail(
-                  children: [
-                    for (final item in effective)
-                      SamplePosterCard(
-                        imageUrl: item.posterUrl,
-                        title: item.title,
-                        subtitle: item.firstAirDate?.year.toString() ?? '',
-                        badge: SampleSeriesBadge(
-                          label:
-                              widget.anime
-                                  ? l10n.videoSectionAnime
-                                  : l10n.videoSectionSeries,
-                        ),
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final columns = _gridColumnsForWidth(
+                  constraints.crossAxisExtent,
+                );
+                return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      mainAxisSpacing: 14,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.54,
+                    ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final item = effective[index];
+                      return _HostedSeriesPosterTile(
+                        series: item,
+                        anime: widget.anime,
                         onTap:
                             () => context.push(movieSeriesDetailRoute(item.id)),
-                      ),
-                  ],
-                ),
-              ),
+                      );
+                    }, childCount: effective.length),
+                  ),
+                );
+              },
             ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             sliver: SliverToBoxAdapter(
               child: Center(
                 child: Text(
@@ -115,9 +126,7 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
                     paging.total > 0 ? paging.total : effective.length,
                   ),
                   style: TextStyle(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                    color: context.env.inkMuted,
                     fontSize: AppTypography.bodySmall,
                   ),
                 ),
@@ -142,6 +151,108 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
               ),
             ),
           const SliverPadding(padding: EdgeInsets.only(bottom: 48)),
+        ],
+      ),
+    );
+  }
+}
+
+class _HostedSeriesPosterTile extends StatelessWidget {
+  const _HostedSeriesPosterTile({
+    required this.series,
+    required this.anime,
+    required this.onTap,
+  });
+
+  final MovieSeries series;
+  final bool anime;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    final subtitle = series.firstAirDate?.year.toString() ?? series.year;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Hero(
+                    tag: 'movie-poster-${series.id}',
+                    child: MoviePosterImage(
+                      imageUrl: series.posterUrl,
+                      cacheKey: 'movie-series-poster:${series.id}',
+                      cacheWidth: MoviePosterImage.decodeWidth(
+                        context,
+                        160,
+                        cap: 420,
+                      ),
+                      fallback: ColoredBox(
+                        color: env.surfaceRaised,
+                        child: Icon(
+                          Icons.tv_outlined,
+                          size: 26,
+                          color: env.inkMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.42),
+                        ],
+                        stops: const [0.45, 1.0],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    child: SampleSeriesBadge(
+                      label:
+                          anime
+                              ? l10n.videoSectionAnime
+                              : l10n.videoSectionSeries,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            series.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppTypography.bodySmall,
+              fontWeight: FontWeight.w600,
+              color: env.ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppTypography.labelNano,
+              color: env.inkMuted,
+            ),
+          ),
         ],
       ),
     );

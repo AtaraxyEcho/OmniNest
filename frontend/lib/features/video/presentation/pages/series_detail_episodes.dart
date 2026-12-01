@@ -7,6 +7,7 @@ class _SeriesEpisodesTab extends ConsumerStatefulWidget {
     required this.selectedSeasonNumber,
     required this.focusEpisodeId,
     required this.onSelectSeason,
+    super.key,
   });
 
   final MovieSeriesDetail detail;

@@ -20,6 +20,7 @@ import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_history_controller.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
+import 'package:omninest/features/music/presentation/deck/music_deck_hosted_track_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 
 /// 音乐播放历史页面，按日期分组展示并支持触底加载。
@@ -279,6 +280,16 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
               title: entry.title,
               subtitle: entry.artistName,
               onTap: () => _playEntry(context, ref, entry),
+              trailing: IconButton(
+                tooltip: l10n.coreMore,
+                visualDensity: VisualDensity.compact,
+                onPressed: () => unawaited(_openHostedEntryActions(entry)),
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  size: 19,
+                  color: context.env.inkFaint,
+                ),
+              ),
             )
           else
             _HistoryRow(
@@ -353,6 +364,64 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
     final label =
         '${group.dayKey.year}-${group.dayKey.month.toString().padLeft(2, '0')}-${group.dayKey.day.toString().padLeft(2, '0')}';
     return label;
+  }
+
+  Future<void> _openHostedEntryActions(MusicPlayHistoryEntry entry) async {
+    final l10n = AppLocalizations.of(context);
+    final key = entry.playableKey;
+    MusicPlayableItem? item;
+    if (key.startsWith('local:')) {
+      final trackId = key.substring('local:'.length);
+      final center = ref.read(musicCenterControllerProvider).asData?.value;
+      var track = center?.tracks.where((t) => t.id == trackId).firstOrNull;
+      if (track == null) {
+        try {
+          track = await ref
+              .read(musicHistoryControllerProvider.notifier)
+              .trackDetail(trackId);
+        } on Exception catch (error) {
+          if (!mounted) {
+            return;
+          }
+          showOmniFeedback(
+            context,
+            failureToast(l10n, l10n.musicHistoryTitle, error),
+            severity: OmniFeedbackSeverity.error,
+          );
+          return;
+        }
+      }
+      if (track != null) {
+        item = MusicPlayableItem.local(track);
+      }
+    } else {
+      final segments = key.split(':');
+      if (segments.length == 3) {
+        item = MusicPlayableItem.online(
+          OnlineTrack(
+            platform: segments[1],
+            songId: segments[2],
+            title: entry.title,
+            artistName: entry.artistName,
+            albumTitle: entry.albumTitle ?? '',
+            coverUrl: entry.coverUrl ?? '',
+          ),
+        );
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    if (item == null) {
+      showOmniFeedback(context, l10n.musicHistoryTrackUnavailable);
+      return;
+    }
+    await showMusicHostedTrackActionsSheet(
+      context,
+      ref,
+      item: item,
+      center: ref.read(musicCenterControllerProvider).asData?.value,
+    );
   }
 
   Future<void> _playTrackById(String trackId) async {

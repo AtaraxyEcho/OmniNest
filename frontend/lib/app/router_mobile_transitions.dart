@@ -205,7 +205,7 @@ class MobileNowPlayingTransitionScope extends InheritedWidget {
 
   static AnimationController? maybeControllerOf(BuildContext context) {
     return context
-        .dependOnInheritedWidgetOfExactType<MobileNowPlayingTransitionScope>()
+        .getInheritedWidgetOfExactType<MobileNowPlayingTransitionScope>()
         ?.controller;
   }
 
