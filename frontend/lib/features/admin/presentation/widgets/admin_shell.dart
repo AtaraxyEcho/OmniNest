@@ -22,7 +22,6 @@ import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/realtime/realtime_models.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
-import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/core/widgets/top_bar_search_focus.dart';
@@ -87,8 +86,7 @@ class AdminShell extends ConsumerWidget {
           }
           final isTablet =
               constraints.maxWidth >= ResponsiveBreakpoints.mobile &&
-              (constraints.maxWidth < ResponsiveBreakpoints.workbenchRail ||
-                  isMobilePlatform);
+              constraints.maxWidth < ResponsiveBreakpoints.workbenchRail;
           // 根路由没有桌面壳作用域，平板不能直接继承固定轨或六格底栏：
           // 独立触控轨保留全部分区，同时给内容留出连续工作区。
           if (isTablet) {
@@ -138,54 +136,61 @@ class AdminShell extends ConsumerWidget {
               ),
             ],
           );
-          final mobileNavBar = NavigationBar(
-            height: 64,
-            elevation: 0,
-            backgroundColor: context.env.navGlass,
-            indicatorColor:
-                hasSelectedDock ? context.env.surfaceTint : Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            selectedIndex: hasSelectedDock ? selectedDockIndex : 0,
-            onDestinationSelected: (i) {
-              final target = dockSections[i];
-              if (target != section) {
-                onSectionChanged(target);
-              }
-            },
-            destinations: [
-              for (final item in dockSections)
-                NavigationDestination(
-                  icon: Icon(_iconFor(item)),
-                  selectedIcon: Icon(_iconFor(item)),
-                  label: _sectionGroupLabel(l10n, item.group),
+          Widget? buildBottomNav() {
+            if (isWide || dockSections.length < 2) {
+              return null;
+            }
+            final navBar = NavigationBar(
+              height: 64,
+              elevation: 0,
+              backgroundColor: context.env.navGlass,
+              indicatorColor:
+                  hasSelectedDock
+                      ? context.env.surfaceTint
+                      : Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              selectedIndex: hasSelectedDock ? selectedDockIndex : 0,
+              onDestinationSelected: (i) {
+                final target = dockSections[i];
+                if (target != section) {
+                  onSectionChanged(target);
+                }
+              },
+              destinations: [
+                for (final item in dockSections)
+                  NavigationDestination(
+                    icon: Icon(_iconFor(item)),
+                    selectedIcon: Icon(_iconFor(item)),
+                    label: _sectionGroupLabel(l10n, item.group),
+                  ),
+              ],
+            );
+            if (hasSelectedDock) {
+              return navBar;
+            }
+            return NavigationBarTheme(
+              data: NavigationBarThemeData(
+                iconTheme: WidgetStatePropertyAll(
+                  IconThemeData(color: context.env.inkMuted),
                 ),
-            ],
-          );
+                labelTextStyle: WidgetStatePropertyAll(
+                  TextStyle(
+                    color: context.env.inkMuted,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              child: navBar,
+            );
+          }
+
           return PopScope(
             canPop: true,
             child: Scaffold(
               backgroundColor: isWide ? Colors.transparent : scheme.surface,
               extendBody: true,
-              bottomNavigationBar:
-                  isWide || dockSections.length < 2
-                      ? null
-                      : hasSelectedDock
-                      ? mobileNavBar
-                      : NavigationBarTheme(
-                        data: NavigationBarThemeData(
-                          iconTheme: WidgetStatePropertyAll(
-                            IconThemeData(color: context.env.inkMuted),
-                          ),
-                          labelTextStyle: WidgetStatePropertyAll(
-                            TextStyle(
-                              color: context.env.inkMuted,
-                              fontSize: AppTypography.labelSmall,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        child: mobileNavBar,
-                      ),
+              bottomNavigationBar: buildBottomNav(),
               body:
                   isWide
                       ? Stack(children: [const _AdminBackdrop(), content])

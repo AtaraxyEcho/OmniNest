@@ -9,7 +9,6 @@ import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/server/server_setup_controller.dart';
-import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 
@@ -61,8 +60,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
     final state = ref.watch(serverSetupControllerProvider);
     final l10n = AppLocalizations.of(context);
     final rootTheme = Theme.of(context);
-    final useMobileCard =
-        MediaQuery.sizeOf(context).width < 920 || isMobilePlatform;
+    final useMobileCard = MediaQuery.sizeOf(context).width < 920;
     final addressError =
         state.error == ServerSetupError.invalidAddress ||
                 state.error == ServerSetupError.httpsOnly

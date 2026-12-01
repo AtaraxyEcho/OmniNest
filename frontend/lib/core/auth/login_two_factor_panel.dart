@@ -6,7 +6,6 @@ import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/auth/login_page_controller.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/workbench_panel.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -58,8 +57,7 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final mobileForm =
-        MediaQuery.sizeOf(context).width < 920 || isMobilePlatform;
+    final mobileForm = MediaQuery.sizeOf(context).width < 920;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,

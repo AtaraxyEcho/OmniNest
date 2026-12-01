@@ -27,7 +27,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
-import 'package:omninest/core/utils/platform_helper.dart';
 part 'initial_setup_page_widgets.dart';
 part 'initial_setup_page_two_factor.dart';
 
@@ -234,7 +233,7 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
   @override
   Widget build(BuildContext context) {
     final setup = ref.watch(initialSetupProvider);
-    final compact = MediaQuery.sizeOf(context).width < 920 || isMobilePlatform;
+    final compact = MediaQuery.sizeOf(context).width < 920;
     final rootTheme = Theme.of(context);
     final accent = ref.watch(
       desktopAppearanceProvider.select((value) => value.accent),
@@ -320,7 +319,7 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                           const SizedBox(width: 48),
                           SizedBox(
                             width: 480,
-                            child: _formPanel(l10n, compact: isMobilePlatform),
+                            child: _formPanel(l10n, compact: false),
                           ),
                         ],
                       )

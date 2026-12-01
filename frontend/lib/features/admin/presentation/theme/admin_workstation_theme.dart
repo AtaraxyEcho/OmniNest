@@ -4,7 +4,6 @@ import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/feature/admin_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/workstation_skin.dart';
-import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
@@ -120,9 +119,7 @@ class AdminWorkstationScope extends StatelessWidget {
     }
     final width = MediaQuery.maybeSizeOf(context)?.width;
     final isMobileOrTablet =
-        isMobilePlatform ||
-        (width != null && width < ResponsiveBreakpoints.workbenchRail) ||
-        base.extension<MobileEnvPalette>() != null;
+        width != null && width < ResponsiveBreakpoints.workbenchRail;
     if (isMobileOrTablet) {
       return MobileEnvironmentScope(
         child: Builder(

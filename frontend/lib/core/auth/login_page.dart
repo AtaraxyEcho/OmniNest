@@ -77,8 +77,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 920;
-        // 移动端与平板统一使用移动玻璃皮肤；宽屏桌面保留原双栏与工位面板。
-        final mobileForm = !isWide || isMobilePlatform;
+        // 窄幅统一使用移动玻璃皮肤；宽屏继续保留原桌面双栏与工位面板。
+        final mobileForm = !isWide;
         // 登录页挂在根 Navigator 上，取不到壳层的极性注册：不自己按外观设置
         // 解析一档，浅态下整页会停在暗底，样例的登录卡在浅态是纸面玻璃。
         final rootTheme = Theme.of(context);
@@ -124,20 +124,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
           ],
         );
-        if (!mobileForm) {
-          return Scaffold(
-            backgroundColor: rootTheme.scaffoldBackgroundColor,
-            body: content,
-          );
-        }
-        return Theme(
-          data: shellTheme,
-          child: MobileEnvironmentScope(
-            child: Scaffold(
-              backgroundColor: palette.stage,
-              body: _LoginPhotoBackdrop(child: content),
-            ),
-          ),
+        return Scaffold(
+          backgroundColor:
+              mobileForm ? palette.stage : rootTheme.scaffoldBackgroundColor,
+          body:
+              mobileForm
+                  ? _LoginPhotoBackdrop(
+                    child: Theme(data: shellTheme, child: content),
+                  )
+                  : content,
         );
       },
     );
@@ -311,8 +306,7 @@ class _LoginFormCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     // 窄幅换样例玻璃卡：圆角 26 + 环境实底 + 发丝描边；
     // 宽屏保持原工位面板。
-    final mobileForm =
-        MediaQuery.sizeOf(context).width < 920 || isMobilePlatform;
+    final mobileForm = MediaQuery.sizeOf(context).width < 920;
     final usernameField = TextFormField(
       controller: usernameController,
       keyboardType: TextInputType.text,
