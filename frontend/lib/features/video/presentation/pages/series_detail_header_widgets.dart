@@ -6,39 +6,24 @@ class _SeriesSliverBackdropBar extends StatelessWidget {
     required this.title,
     required this.backdropUrl,
     required this.backdropCacheKey,
-    required this.favorited,
     required this.canEdit,
     required this.onBack,
     required this.onEdit,
-    this.onToggleFavorite,
-    this.onMore,
   });
 
   final String title;
   final String? backdropUrl;
   final String backdropCacheKey;
-  final bool favorited;
   final bool canEdit;
   final VoidCallback onBack;
   final VoidCallback onEdit;
-  final VoidCallback? onToggleFavorite;
-  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
-    return SliverAppBar(
-      pinned: true,
-      stretch: true,
-      expandedHeight: 248,
-      toolbarHeight: 60,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      automaticallyImplyLeading: false,
-      backgroundColor: env.stage,
-      surfaceTintColor: Colors.transparent,
-      leadingWidth: 68,
+    return MovieDetailSliverHeader(
+      title: title,
       leading: Center(
         child: Padding(
           padding: const EdgeInsets.only(left: 12),
@@ -52,93 +37,25 @@ class _SeriesSliverBackdropBar extends StatelessWidget {
       actions: [
         if (canEdit)
           Center(
-            child: Material(
-              color: env.iconButtonGlass,
-              borderRadius: BorderRadius.circular(24),
-              child: InkWell(
-                onTap: onEdit,
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: env.line10),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    l10n.videoDetailEdit,
-                    style: TextStyle(
-                      fontSize: AppTypography.bodySmall,
-                      fontWeight: FontWeight.w600,
-                      color: env.ink,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (onToggleFavorite != null) ...[
-          const SizedBox(width: 8),
-          Center(
-            child: Semantics(
-              button: true,
-              toggled: favorited,
-              label: l10n.videoFavorite,
-              child: Material(
-                color:
-                    favorited
-                        ? env.accentInk.withValues(alpha: 0.18)
-                        : env.iconButtonGlass,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  onTap: onToggleFavorite,
-                  customBorder: const CircleBorder(),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color:
-                            favorited
-                                ? env.accentInk.withValues(alpha: 0.45)
-                                : env.line10,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: OmniIcon(
-                      icon: OmniIcons.heart,
-                      size: 20,
-                      color: favorited ? env.accentInk : env.ink,
-                      strokeWidth: favorited ? 2.4 : 1.8,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-        if (canEdit && onMore != null) ...[
-          const SizedBox(width: 8),
-          Center(
             child: MobileGlassIconButton(
-              tooltip: l10n.desktopMoviesEditDetails,
-              icon: Icons.more_horiz_rounded,
-              onPressed: onMore!,
+              tooltip: l10n.videoDetailEdit,
+              vector: OmniIcons.edit,
+              iconSize: 18,
+              onPressed: onEdit,
             ),
           ),
-        ],
-        const SizedBox(width: 16),
+        SizedBox(width: MediaQuery.sizeOf(context).width >= 700 ? 28 : 16),
       ],
-      flexibleSpace: FlexibleSpaceBar(
-        collapseMode: CollapseMode.parallax,
-        stretchModes: const <StretchMode>[StretchMode.zoomBackground],
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (backdropUrl != null && backdropUrl!.isNotEmpty)
-              MoviePosterImage(
+      background: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (backdropUrl != null && backdropUrl!.isNotEmpty)
+            Hero(
+              tag: backdropCacheKey.replaceFirst(
+                'movie-series-backdrop:',
+                'movie-poster-',
+              ),
+              child: MoviePosterImage(
                 imageUrl: backdropUrl,
                 cacheKey: backdropCacheKey,
                 cacheWidth: MoviePosterImage.decodeWidth(
@@ -148,26 +65,26 @@ class _SeriesSliverBackdropBar extends StatelessWidget {
                 ),
                 alignment: Alignment.topCenter,
                 fallback: ColoredBox(color: env.surfaceRaised),
-              )
-            else
-              ColoredBox(color: env.surfaceRaised),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.45, 0.85, 1.0],
-                  colors: [
-                    env.stage.withValues(alpha: 0.25),
-                    env.stage.withValues(alpha: 0.10),
-                    env.stage.withValues(alpha: 0.72),
-                    env.stage,
-                  ],
-                ),
+              ),
+            )
+          else
+            ColoredBox(color: env.surfaceRaised),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0.0, 0.25, 0.62, 1.0],
+                colors: [
+                  Colors.black.withValues(alpha: 0.40),
+                  Colors.transparent,
+                  env.stage.withValues(alpha: 0.60),
+                  env.stage,
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -262,136 +179,91 @@ class _SeriesDetailSkeleton extends StatelessWidget {
   }
 }
 
-class _SeriesPosterIdentityBlock extends StatelessWidget {
+class _SeriesPosterIdentityBlock extends ConsumerWidget {
   const _SeriesPosterIdentityBlock({
     required this.series,
-    required this.seasonCount,
-    required this.scraped,
+    required this.hasEpisodes,
   });
 
   final MovieSeries series;
-  final int seasonCount;
-  final bool scraped;
+  final bool hasEpisodes;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
-    return Row(
+    final episodes =
+        hasEpisodes
+            ? ref.watch(movieSeriesEpisodesProvider(series.id)).asData?.value ??
+                const <MovieVideoItem>[]
+            : const <MovieVideoItem>[];
+    final resolutionHeight = episodes
+        .map((episode) => episode.resolutionHeight ?? 0)
+        .fold<int>(0, (highest, height) => height > highest ? height : highest);
+    final qualityLabel =
+        resolutionHeight >= 2000
+            ? '4K'
+            : resolutionHeight > 0
+            ? '${resolutionHeight}P'
+            : null;
+    final kindLabel =
+        series.seriesType.toUpperCase() == 'ANIME'
+            ? l10n.videoSectionAnime
+            : l10n.videoSectionSeries;
+    final eyebrowParts = <String>[
+      kindLabel,
+      if (series.genres.isNotEmpty) series.genres.take(2).join(' · '),
+    ];
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 108,
-          height: 154,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: env.surfaceRaised,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: env.line12),
-            boxShadow: [
-              BoxShadow(
-                color: env.cardGlow,
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Hero(
-            tag: 'movie-poster-${series.id}',
-            child: MoviePosterImage(
-              imageUrl: series.posterImageUrl,
-              cacheKey: 'movie-series-poster:${series.id}',
-              cacheWidth: MoviePosterImage.decodeWidth(context, 160, cap: 480),
-              alignment: Alignment.topCenter,
-              fallback: ColoredBox(
-                color: env.surfaceRaised,
-                child: Icon(Icons.tv_outlined, size: 32, color: env.inkMuted),
-              ),
-            ),
+        Text(
+          eyebrowParts.join(' · ').toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: AppTypography.monoFamily,
+            fontFamilyFallback: AppTypography.monoFamilyFallback,
+            fontSize: AppTypography.labelMicro,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.5,
+            color: env.accentInk,
           ),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (!scraped)
-                    _SeriesBadge(
-                      label: l10n.desktopMoviesNotScraped,
-                      foreground: env.statusWarning,
-                      background: StatusTintColors.warningFill,
-                    ),
-                  if ((series.contentRating ?? '').trim().isNotEmpty)
-                    _SeriesBadge(label: series.contentRating!.trim()),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                series.title,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppTypography.serifFamily,
-                  fontFamilyFallback: AppTypography.serifFamilyFallback,
-                  fontSize: AppTypography.headlineSection,
-                  height: 1.15,
-                  color: env.ink,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (series.rating != null)
-                    Text(
-                      '★ ${series.rating!.toStringAsFixed(1)}',
-                      style: TextStyle(
-                        fontFamily: AppTypography.monoFamily,
-                        fontFamilyFallback: AppTypography.monoFamilyFallback,
-                        fontSize: AppTypography.bodySmall,
-                        fontWeight: FontWeight.w700,
-                        color: env.accentInk,
-                      ),
-                    ),
-                  Text(
-                    series.year,
-                    style: TextStyle(
-                      fontFamily: AppTypography.monoFamily,
-                      fontFamilyFallback: AppTypography.monoFamilyFallback,
-                      fontSize: AppTypography.bodySmall,
-                      color: env.inkMuted,
-                    ),
-                  ),
-                  Text(
-                    l10n.videoDetailSeasonCount(seasonCount),
-                    style: TextStyle(
-                      fontFamily: AppTypography.monoFamily,
-                      fontFamilyFallback: AppTypography.monoFamilyFallback,
-                      fontSize: AppTypography.bodySmall,
-                      color: env.inkMuted,
-                    ),
-                  ),
-                ],
-              ),
-              if (series.genres.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final genre in series.genres.take(3))
-                      _SeriesBadge(label: genre),
-                  ],
-                ),
-              ],
-            ],
+        const SizedBox(height: 8),
+        Text(
+          series.title,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: AppTypography.serifFamily,
+            fontFamilyFallback: AppTypography.serifFamilyFallback,
+            // ignore: font_size_whitelist
+            fontSize: 42,
+            height: 0.98,
+            letterSpacing: -0.5,
+            color: env.ink,
           ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 7,
+          runSpacing: 7,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (series.rating != null && series.rating! > 0)
+              _SeriesBadge(
+                label: '★ ${series.rating!.toStringAsFixed(1)}',
+                foreground:
+                    env.brightness == Brightness.light
+                        ? env.accentInk
+                        : MovieOverlayColors.ratingGold,
+              ),
+            if (series.year.isNotEmpty) _SeriesBadge(label: series.year),
+            if (series.genres.isNotEmpty)
+              _SeriesBadge(label: series.genres.first),
+            if (qualityLabel != null) _SeriesBadge(label: qualityLabel),
+          ],
         ),
       ],
     );
@@ -409,16 +281,16 @@ class _SeriesBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: background ?? env.surfaceTint,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(13),
         border: Border.all(color: env.line10),
       ),
       child: Text(
         label,
         style: TextStyle(
-          fontSize: AppTypography.labelMicro,
+          fontSize: AppTypography.labelSmall,
           fontWeight: FontWeight.w600,
           color: foreground ?? env.inkMuted,
         ),
@@ -429,285 +301,480 @@ class _SeriesBadge extends StatelessWidget {
 
 class _SeriesPlayAndMetricsStrip extends StatelessWidget {
   const _SeriesPlayAndMetricsStrip({
-    required this.series,
-    required this.seasonCount,
-    required this.intent,
-    required this.activeResume,
     required this.busyPlay,
+    required this.primaryLabel,
+    required this.watchlisted,
+    required this.favorited,
     required this.onPlay,
-    this.onFromStart,
-    this.onOpenEpisodes,
+    required this.onMore,
+    this.engagingWatchlist = false,
+    this.onToggleWatchlist,
+    this.onToggleFavorite,
   });
 
-  final MovieSeries series;
-  final int seasonCount;
-  final SeriesPlayIntent? intent;
-  final MovieContinueWatching? activeResume;
   final bool busyPlay;
+  final String primaryLabel;
+  final bool watchlisted;
+  final bool favorited;
+  final bool engagingWatchlist;
   final VoidCallback onPlay;
-  final VoidCallback? onFromStart;
-  final VoidCallback? onOpenEpisodes;
-
-  String _playLabel(AppLocalizations l10n) => switch (intent?.kind) {
-    SeriesPlayIntentKind.resume => l10n.videoDetailContinueWatching,
-    SeriesPlayIntentKind.nextEpisode => l10n.videoDetailPlayNextEpisode,
-    _ => l10n.videoDetailPlay,
-  };
+  final VoidCallback onMore;
+  final VoidCallback? onToggleWatchlist;
+  final VoidCallback? onToggleFavorite;
 
   @override
   Widget build(BuildContext context) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
-    final resumeFraction =
-        activeResume != null
-            ? (activeResume!.progressPercent / 100).clamp(0.0, 1.0)
-            : 0.0;
-
-    final cells = <(String, String)>[
-      (
-        l10n.videoRating,
-        series.rating != null ? series.rating!.toStringAsFixed(1) : '—',
-      ),
-      (l10n.videoYear, series.firstAirDate?.year.toString() ?? series.year),
-      (l10n.desktopSeriesSeasonCountLabel, '$seasonCount'),
-      (l10n.videoGenre, series.genres.isEmpty ? '—' : series.genres.first),
-    ];
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (activeResume != null && resumeFraction > 0.02) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: env.surfaceGlass,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: env.line10),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      l10n.desktopMoviesWatched((resumeFraction * 100).round()),
-                      style: TextStyle(
-                        fontSize: AppTypography.bodySmall,
-                        fontWeight: FontWeight.w600,
-                        color: env.accentInk,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      activeResume!.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppTypography.bodySmall,
-                        color: env.inkMuted,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: resumeFraction,
-                    minHeight: 4,
-                    backgroundColor: env.line12,
-                    valueColor: AlwaysStoppedAnimation<Color>(env.accentInk),
-                  ),
-                ),
-              ],
+        FilledButton.icon(
+          onPressed: busyPlay ? null : onPlay,
+          icon: OmniIcon(
+            icon: OmniIcons.play,
+            size: 17,
+            color: env.actionFillInk,
+            filled: true,
+          ),
+          label: Text(
+            primaryLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppTypography.bodyMedium,
+              fontWeight: FontWeight.w700,
+              color: env.actionFillInk,
             ),
           ),
-        ],
+          style: FilledButton.styleFrom(
+            backgroundColor: env.actionFill,
+            foregroundColor: env.actionFillInk,
+            minimumSize: const Size.fromHeight(52),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
-              child: FilledButton.icon(
-                onPressed: busyPlay ? null : onPlay,
-                icon: Icon(
-                  Icons.play_arrow_rounded,
-                  size: 22,
-                  color: env.actionFillInk,
-                ),
-                label: Text(
-                  _playLabel(l10n),
-                  style: TextStyle(
-                    fontSize: AppTypography.bodyLarge,
-                    fontWeight: FontWeight.w700,
-                    color: env.actionFillInk,
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: env.actionFill,
-                  foregroundColor: env.actionFillInk,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
+              child: Semantics(
+                button: true,
+                toggled: watchlisted,
+                label:
+                    watchlisted
+                        ? l10n.desktopMoviesInWatchlist
+                        : l10n.desktopMoviesAddWatchlist,
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    onTap: engagingWatchlist ? null : onToggleWatchlist,
                     borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ),
-            if (onFromStart != null) ...[
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: onFromStart,
-                icon: Icon(Icons.replay_rounded, size: 18, color: env.ink),
-                label: Text(
-                  l10n.desktopMoviesFromStart,
-                  style: TextStyle(
-                    fontSize: AppTypography.bodyMedium,
-                    fontWeight: FontWeight.w600,
-                    color: env.ink,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: env.surfaceGlass,
-                  foregroundColor: env.ink,
-                  side: BorderSide(color: env.line12),
-                  minimumSize: const Size(0, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 16),
-        MobilePressable(
-          onTap: onOpenEpisodes,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            decoration: BoxDecoration(
-              color: env.surfaceGlass,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: env.line10),
-            ),
-            child: Row(
-              children: [
-                for (var i = 0; i < cells.length; i++)
-                  Expanded(
                     child: Container(
-                      decoration:
-                          i == 0
-                              ? null
-                              : BoxDecoration(
-                                border: Border(
-                                  left: BorderSide(color: env.line09),
-                                ),
-                              ),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Column(
+                      height: 46,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color:
+                              watchlisted
+                                  ? env.accentInk.withValues(alpha: 0.55)
+                                  : env.ink.withValues(alpha: 0.14),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            cells[i].$1,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppTypography.labelNano,
-                              fontWeight: FontWeight.w700,
-                              color: env.groupLabelInk,
-                            ),
+                          OmniIcon(
+                            icon:
+                                watchlisted ? OmniIcons.check : OmniIcons.plus,
+                            size: 17,
+                            color: watchlisted ? env.accentInk : env.ink,
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            cells[i].$2,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppTypography.serifFamily,
-                              fontFamilyFallback:
-                                  AppTypography.serifFamilyFallback,
-                              fontSize: AppTypography.titleMedium,
-                              color: env.ink,
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              watchlisted
+                                  ? l10n.desktopMoviesInWatchlist
+                                  : l10n.desktopMoviesAddWatchlist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppTypography.bodySmall,
+                                fontWeight: FontWeight.w600,
+                                color: watchlisted ? env.accentInk : env.ink,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-              ],
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            _SeriesSquareAction(
+              tooltip: l10n.videoFavorite,
+              toggled: favorited,
+              onTap: onToggleFavorite,
+              icon: OmniIcon(
+                icon: OmniIcons.heart,
+                size: 18,
+                color: favorited ? MovieOverlayColors.coralHeart : env.ink,
+                strokeWidth: favorited ? 2.4 : 1.8,
+                filled: favorited,
+              ),
+            ),
+            const SizedBox(width: 8),
+            _SeriesSquareAction(
+              tooltip: l10n.coreMore,
+              onTap: onMore,
+              icon: OmniIcon(icon: OmniIcons.more, size: 22, color: env.ink),
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _SeriesTabBar extends StatelessWidget {
-  const _SeriesTabBar({required this.active, required this.onSelect});
+class _SeriesSquareAction extends StatelessWidget {
+  const _SeriesSquareAction({
+    required this.tooltip,
+    required this.onTap,
+    required this.icon,
+    this.toggled = false,
+  });
 
-  final _SeriesTab active;
-  final ValueChanged<_SeriesTab> onSelect;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Widget icon;
+  final bool toggled;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: MobileSegmentedControl<_SeriesTab>(
-        values: _SeriesTab.values,
-        selected: active,
-        shrinkToFit: true,
-        onSelected: onSelect,
-        labelBuilder:
-            (tab) => switch (tab) {
-              _SeriesTab.overview => l10n.videoDetailTabOverview,
-              _SeriesTab.episodes => l10n.desktopSeriesEpisodes,
-            },
+    final env = context.env;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        toggled: toggled,
+        label: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color:
+                      toggled
+                          ? MovieOverlayColors.coralHeart.withValues(alpha: 0.5)
+                          : env.ink.withValues(alpha: 0.14),
+                ),
+              ),
+              child: icon,
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _SeriesToolsRow extends StatelessWidget {
-  const _SeriesToolsRow({required this.onFiles, required this.onSubtitles});
+class _SeriesResumeStrip extends StatelessWidget {
+  const _SeriesResumeStrip({
+    required this.watched,
+    required this.total,
+    this.activeResume,
+    this.onFromStart,
+  });
 
-  final VoidCallback onFiles;
-  final VoidCallback onSubtitles;
+  final int watched;
+  final int total;
+  final MovieContinueWatching? activeResume;
+  final VoidCallback? onFromStart;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    if (total <= 0) {
+      return const SizedBox.shrink();
+    }
     final env = context.env;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+    final l10n = AppLocalizations.of(context);
+    final progress = (watched / total).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          OutlinedButton.icon(
-            onPressed: onFiles,
-            icon: const Icon(Icons.folder_open_rounded, size: 18),
-            label: Text(l10n.desktopSeriesFiles),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: env.accentInk,
-              side: BorderSide(color: env.line10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 4,
+              backgroundColor: env.line12,
+              valueColor: AlwaysStoppedAnimation<Color>(env.accentInk),
             ),
           ),
-          OutlinedButton.icon(
-            onPressed: onSubtitles,
-            icon: const Icon(Icons.subtitles_rounded, size: 18),
-            label: Text(l10n.desktopSeriesSubtitles),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: env.accentInk,
-              side: BorderSide(color: env.line10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.seriesEpisodesWatchedProgress(watched, total),
+                  style: TextStyle(
+                    fontSize: AppTypography.labelSmall,
+                    color: env.inkMuted,
+                  ),
+                ),
               ),
-            ),
+              if (activeResume != null && onFromStart != null)
+                TextButton(
+                  onPressed: onFromStart,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 0),
+                    minimumSize: const Size(0, 28),
+                  ),
+                  child: Text(
+                    l10n.desktopMoviesFromStart,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      color: env.accentInk,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SeriesIssueBanner extends ConsumerWidget {
+  const _SeriesIssueBanner({
+    required this.series,
+    required this.hasEpisodes,
+    required this.canManage,
+    required this.canMatch,
+    required this.onMatch,
+    required this.onEdit,
+    required this.onAddSubtitle,
+  });
+
+  final MovieSeries series;
+  final bool hasEpisodes;
+  final bool canManage;
+  final bool canMatch;
+  final VoidCallback onMatch;
+  final VoidCallback onEdit;
+  final VoidCallback onAddSubtitle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!canManage) {
+      return const SizedBox.shrink();
+    }
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    final scraped =
+        series.metadataStatus.toUpperCase() == 'MATCHED' ||
+        series.metadataStatus.toUpperCase() == 'MANUAL';
+    if (scraped && !hasEpisodes) {
+      return const SizedBox.shrink();
+    }
+    final episodes =
+        scraped && hasEpisodes
+            ? ref.watch(movieSeriesEpisodesProvider(series.id)).asData?.value ??
+                const <MovieVideoItem>[]
+            : const <MovieVideoItem>[];
+    var allSubtitleListsLoaded = scraped && episodes.isNotEmpty;
+    var hasSubtitle = false;
+    for (final episode in episodes) {
+      final tracks = ref.watch(movieSubtitlesProvider(episode.id));
+      if (tracks.asData == null) {
+        allSubtitleListsLoaded = false;
+      } else if (tracks.asData!.value.isNotEmpty) {
+        hasSubtitle = true;
+      }
+    }
+
+    final String title;
+    final String hint;
+    final String action;
+    final OmniIconsData icon;
+    final VoidCallback onPressed;
+    if (!scraped) {
+      title = l10n.desktopMoviesIssueNoMetadata;
+      hint = l10n.desktopMoviesNoMetadataHint;
+      action =
+          canMatch ? l10n.desktopMoviesIssueMatchAction : l10n.videoDetailEdit;
+      icon = canMatch ? OmniIcons.sparkle : OmniIcons.edit;
+      onPressed = canMatch ? onMatch : onEdit;
+    } else if (allSubtitleListsLoaded && !hasSubtitle) {
+      title = l10n.desktopMoviesIssueNoSubtitles;
+      hint = l10n.desktopMoviesIssueNoSubtitlesHint;
+      action = l10n.desktopMoviesIssueAddAction;
+      icon = OmniIcons.captions;
+      onPressed = onAddSubtitle;
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const EdgeInsets.only(top: 4, bottom: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: env.accentInk.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: env.accentInk.withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          children: [
+            OmniIcon(icon: icon, size: 18, color: env.accentInk),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodyLarge,
+                      fontWeight: FontWeight.w700,
+                      color: env.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hint,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodySmall,
+                      height: 1.35,
+                      color: env.inkMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: onPressed,
+              style: FilledButton.styleFrom(
+                backgroundColor: env.actionFill,
+                foregroundColor: env.actionFillInk,
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              child: Text(
+                action,
+                style: TextStyle(
+                  fontSize: AppTypography.labelMedium,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SeriesFacts extends StatelessWidget {
+  const _SeriesFacts({required this.series, required this.seasonCount});
+
+  final MovieSeries series;
+  final int seasonCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    final cells = <(String, String)>[
+      (l10n.videoYear, series.firstAirDate?.year.toString() ?? series.year),
+      (l10n.desktopSeriesSeasonCountLabel, '$seasonCount'),
+      (l10n.videoGenre, series.genres.isEmpty ? '—' : series.genres.first),
+      (
+        l10n.videoRating,
+        series.rating != null ? '★ ${series.rating!.toStringAsFixed(1)}' : '—',
+      ),
+    ];
+    Widget cell((String, String) entry) => Expanded(
+      child: Container(
+        color: env.surfaceGlass,
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              entry.$1.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppTypography.labelSmall,
+                letterSpacing: 1.2,
+                color: env.inkMuted,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              entry.$2,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppTypography.bodyLarge,
+                fontWeight: FontWeight.w600,
+                color: env.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: env.line09),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                cell(cells[0]),
+                Container(width: 1, height: 64, color: env.line07),
+                cell(cells[1]),
+              ],
+            ),
+            Divider(height: 1, thickness: 1, color: env.line07),
+            Row(
+              children: [
+                cell(cells[2]),
+                Container(width: 1, height: 64, color: env.line07),
+                cell(cells[3]),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

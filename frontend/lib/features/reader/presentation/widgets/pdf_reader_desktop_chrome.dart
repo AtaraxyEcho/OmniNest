@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
@@ -658,7 +659,7 @@ void showPdfMobileComfortSheet({
   required ValueChanged<ReaderViewSettings> onChanged,
 }) {
   final l10n = AppLocalizations.of(context);
-  showModalBottomSheet<void>(
+  showMobileModalSheet<void>(
     context: context,
     builder: (sheetContext) {
       var current = initialSettings;

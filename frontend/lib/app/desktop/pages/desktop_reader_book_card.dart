@@ -203,11 +203,13 @@ void _openBookContextMenu({
 class _BookCard extends ConsumerWidget {
   const _BookCard({
     required this.item,
+    required this.volumeCount,
     required this.onTap,
     required this.onRead,
   });
 
   final ReaderItem item;
+  final int volumeCount;
   final VoidCallback onTap;
   final VoidCallback onRead;
 
@@ -255,7 +257,35 @@ class _BookCard extends ConsumerWidget {
                       ),
                   child: AspectRatio(
                     aspectRatio: 168 / 240,
-                    child: _BookCover(item: item, hoveredOverride: hovered),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _BookCover(item: item, hoveredOverride: hovered),
+                        if (volumeCount > 1)
+                          Positioned(
+                            left: 8,
+                            bottom: 8,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  AppLocalizations.of(
+                                    context,
+                                  ).readerSeriesVolumeCount(volumeCount),
+                                  style: DesktopType.caption(Colors.white),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

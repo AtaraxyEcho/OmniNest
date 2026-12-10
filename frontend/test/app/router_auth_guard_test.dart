@@ -1,3 +1,4 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/router.dart';
@@ -262,6 +263,38 @@ void main() {
       router.routeInformationProvider.value.uri.path,
       '/reader/items/book-1',
     );
+  });
+
+  testWidgets('Library 图片详情匹配 Library 下的沉浸路由，不匹配 Photos 模块页', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        authSessionProvider.overrideWith(_MutableAuthSessionNotifier.new),
+        initialSetupProvider.overrideWith(_CompletedSetupNotifier.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(authSessionProvider.future);
+    final router = container.read(appRouterProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+
+    router.go('/library');
+    await tester.pump();
+    router.push('/library/photo/photo-1');
+    await tester.pump();
+    await tester.pump();
+
+    final configuration = router.routerDelegate.currentConfiguration;
+    final matches = configuration.matches;
+    final locations = matches.map((match) => match.matchedLocation).toList();
+    expect(configuration.uri.path, '/library');
+    expect(locations.last, '/library/photo/photo-1');
+    expect(locations, isNot(contains('/photos')));
   });
 }
 

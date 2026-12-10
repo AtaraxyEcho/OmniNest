@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// 托管态触屏内容画布：窄屏无感铺满，宽画布下按给定上限封顶**靠左**。
@@ -34,14 +36,16 @@ class HostedTouchCanvas extends StatelessWidget {
       return child;
     }
     // 分支只随 hosted 变化，不随宽度增删节点，避免旋转或缩放时子树重挂载。
+    // 仅向下封顶，绝不把窄屏手机的 MediaQuery 宽度反向撑大到 maxContentWidth（否则会误判为平板）。
     final mediaQuery = MediaQuery.of(context);
+    final effectiveWidth = math.min(mediaQuery.size.width, maxContentWidth);
     return Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
-        constraints: BoxConstraints.tightFor(width: maxContentWidth),
+        constraints: BoxConstraints.tightFor(width: effectiveWidth),
         child: MediaQuery(
           data: mediaQuery.copyWith(
-            size: Size(maxContentWidth, mediaQuery.size.height),
+            size: Size(effectiveWidth, mediaQuery.size.height),
           ),
           child: child,
         ),

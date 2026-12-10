@@ -164,11 +164,12 @@ Future<void> _pump(
       GoRoute(
         path: '/photos',
         builder:
-            (context, state) => const MobileShellScope(
+            (context, state) => MobileShellScope(
               hosted: true,
               child: Scaffold(
-                backgroundColor: Color(0xFF0B1110),
-                body: PhotosPage(),
+                backgroundColor: const Color(0xFF0B1110),
+                // 与 app/router.dart 的移动分支同口径：深链分栏由路由参数传入页面。
+                body: photosPageFromRoute(state),
               ),
             ),
       ),
@@ -214,11 +215,10 @@ void main() {
   testWidgets('托管时间线只为仍有剩余的月份给整月跳转', (tester) async {
     await _pump(
       tester,
-      initialLocation: '/photos',
+      initialLocation: '/photos?tab=timeline',
       surface: const Size(390, 844),
     );
 
-    expect(find.text('时间线'), findsWidgets);
     expect(find.text('查看全部 42 张'), findsOneWidget);
     expect(find.text('查看全部 2 张'), findsNothing, reason: '预览即全量时不给空跳转');
     expect(tester.takeException(), isNull);
@@ -227,7 +227,8 @@ void main() {
   testWidgets('整月页在托管态落壳层玻璃皮肤并保留分页位', (tester) async {
     await _pump(
       tester,
-      initialLocation: '/photos',
+      // 时间线只能由深链进入：无 `?tab=` 时模块页按「全部」落栏。
+      initialLocation: '/photos?tab=timeline',
       surface: const Size(390, 844),
       periodState: _seedState(hasMore: true),
     );

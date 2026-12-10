@@ -1,8 +1,4 @@
-// 托管照片页选择模式下的横滑换视图回归。
-//
-// 页签行在选择模式下会被隐藏，但横滑曾照常生效，于是多选进行中一次误划就
-// 悄悄换掉视图（用户看不到页签，无从察觉换到了哪）。现在选择模式关闭分页
-// 横滑本身，退出选择模式后跟手换视图照常工作。
+// 托管照片页通过标签切换视图，选择模式与普通浏览均不响应横向分页手势。
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,7 +70,7 @@ const _caps = UserCapabilities(
 );
 
 void main() {
-  testWidgets('选择模式关掉横滑，退出后换视图照常生效', (tester) async {
+  testWidgets('照片视图通过标签切换且任何状态都不响应横滑', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -136,12 +132,17 @@ void main() {
     await settle();
     expect(find.byType(PhotosPage), findsOneWidget);
     expect(frameView(), FrameView.grid);
-    expect(pager().interactionEnabled, isTrue, reason: '普通浏览态应保留跟手换视图');
+    expect(pager().interactionEnabled, isTrue, reason: '旧标志仅为调用兼容');
 
-    // 浏览态：一次跟手左滑确实换到下一段（否则这条闸门测不到任何行为）。
+    // 普通浏览态也不能通过手势横向切段。
     await tester.dragFrom(const Offset(300, 500), const Offset(-260, 0));
     await settle();
-    expect(frameView(), FrameView.albums);
+    expect(frameView(), FrameView.grid);
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(PhotosPage)));
+    await tester.tap(find.text(l10n.photosAlbums).first);
+    await settle();
+    expect(frameView(), FrameView.albums, reason: '点选标签切换到影集');
 
     notifier().toggleSelectionMode();
     await settle();
@@ -152,24 +153,22 @@ void main() {
           .isSelectionMode,
       isTrue,
     );
-    expect(
-      pager().interactionEnabled,
-      isFalse,
-      reason: '选择模式下横滑会误换视图，分页手势必须关掉',
-    );
+    expect(pager().interactionEnabled, isTrue, reason: '旧标志不再控制分页手势');
 
-    // 行为断言：关掉之后同样的划法不再换段。
+    // 选择模式下同样不能通过横滑换段。
     await tester.dragFrom(const Offset(300, 500), const Offset(-260, 0));
     await settle();
     expect(frameView(), FrameView.albums);
 
     notifier().toggleSelectionMode();
     await settle();
-    expect(pager().interactionEnabled, isTrue);
+    await tester.tap(find.text(l10n.photosFrameNavLocations).first);
+    await settle();
+    expect(frameView(), FrameView.locations, reason: '退出选择后仍通过标签切换');
 
     await tester.dragFrom(const Offset(300, 500), const Offset(-260, 0));
     await settle();
-    expect(frameView(), FrameView.favorites, reason: '退出选择模式后横滑要回来');
+    expect(frameView(), FrameView.locations);
     expect(tester.takeException(), isNull);
   });
 }

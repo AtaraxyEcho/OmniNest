@@ -593,6 +593,12 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
                       .deleteBookmark(bm.id);
                   await checkBookmarkState();
                 },
+                // 原型页脚无操作条，书签入口迁到本书签页签。
+                onAddBookmark:
+                    _bookmarkBusy
+                        ? null
+                        : () => unawaited(toggleBookmark(detail, content)),
+                isBookmarked: _isBookmarked,
               ) ??
               const SizedBox.shrink(),
         ReaderPanelType.shortcuts => ReaderShortcutPanel(
@@ -617,6 +623,16 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
           eyebrow: title,
           onDismissOutside: _closeReaderPanel,
           child: KeyedSubtree(key: ValueKey(active), child: child),
+        );
+      } else if (sampleChrome && MediaQuery.sizeOf(context).width >= 700) {
+        // 平板端（>=700dp）按原型 `.mr-aside` 呈现右侧 360dp 悬浮毛玻璃抽屉，不重排正文。
+        overlay = _MobileTabletAsideDrawer(
+          key: ValueKey('mobile-aside-$active'),
+          title: title,
+          eyebrow: detail.item.title,
+          settings: _settings,
+          onClose: _closeReaderPanel,
+          child: child,
         );
       } else {
         overlay = ReaderAdaptivePanelOverlay(
@@ -678,5 +694,131 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
         ),
       ),
     ];
+  }
+}
+
+/// 平板端（>=700dp）悬浮毛玻璃右侧抽屉，对齐原型 `.mr-aside` 规范：
+/// 宽 `min(360, 44vw)`，圆角 20，26px 高斯模糊，点击左侧渐变遮罩收起，不重排正文。
+class _MobileTabletAsideDrawer extends StatelessWidget {
+  const _MobileTabletAsideDrawer({
+    required this.title,
+    required this.eyebrow,
+    required this.settings,
+    required this.onClose,
+    required this.child,
+    super.key,
+  });
+
+  final String title;
+  final String eyebrow;
+  final ReaderViewSettings settings;
+  final VoidCallback onClose;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final drawerWidth = math.min(360.0, media.size.width * 0.44);
+    final pad = media.padding;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onClose,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.08),
+                    Colors.black.withValues(alpha: 0.34),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 10 + pad.top,
+          right: 10 + pad.right,
+          bottom: 10 + pad.bottom,
+          width: drawerWidth,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: MobileEnvBlur(
+              sigma: 26,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: settings.surfaceColor.withValues(alpha: 0.84),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: settings.onSurfaceColor.withValues(alpha: 0.14),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 12, 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (eyebrow.isNotEmpty)
+                                  Text(
+                                    eyebrow,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: settings.onSurfaceVariantColor,
+                                      fontSize: AppTypography.labelMicro,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: settings.onSurfaceColor,
+                                    fontSize: AppTypography.titleMedium,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: onClose,
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 20,
+                              color: settings.onSurfaceVariantColor,
+                            ),
+                            tooltip:
+                                MaterialLocalizations.of(
+                                  context,
+                                ).closeButtonTooltip,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      color: settings.onSurfaceColor.withValues(alpha: 0.1),
+                    ),
+                    Expanded(child: child),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }

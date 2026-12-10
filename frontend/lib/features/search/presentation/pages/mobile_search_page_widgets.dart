@@ -12,8 +12,7 @@ class _Eyebrow extends StatelessWidget {
       text,
       style: TextStyle(
         color: context.env.eyebrowInk,
-        // ignore: font_size_whitelist
-        fontSize: 10,
+        fontSize: AppTypography.labelFloor,
         letterSpacing: 1.65,
         height: 1.45,
         fontWeight: FontWeight.w700,
@@ -118,94 +117,152 @@ class _SearchHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final shortLandscape = size.height <= 480 && size.width > size.height;
     return SizedBox(
-      height: 90,
+      height: shortLandscape ? 60 : 90,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 18, 14, 7),
+        padding: EdgeInsets.fromLTRB(
+          14,
+          shortLandscape ? 6 : 18,
+          14,
+          shortLandscape ? 6 : 7,
+        ),
         child: Center(
           child: Row(
             children: [
-              IconButton(
+              MobileGlassIconButton(
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                vector: OmniIcons.arrow,
+                iconSize: 21,
                 onPressed: onClose,
-                icon: OmniIcon(
-                  icon: OmniIcons.arrow,
-                  size: 21,
-                  color: context.env.ink,
-                ),
-                style: IconButton.styleFrom(
-                  foregroundColor: context.env.ink,
-                  minimumSize: const Size.square(48),
-                ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Container(
-                  height: 48,
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
-                  decoration: BoxDecoration(
-                    color: context.env.line07,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: context.env.line10),
-                  ),
-                  child: Row(
-                    children: [
-                      OmniIcon(
-                        icon: OmniIcons.search,
-                        size: 19,
-                        color: context.env.inkMuted,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          keyboardType: TextInputType.webSearch,
-                          textInputAction: TextInputAction.search,
-                          inputFormatters: <TextInputFormatter>[
-                            LengthLimitingTextInputFormatter(
-                              ScopedSearchLimits.maxQueryLength,
-                            ),
-                          ],
-                          style: TextStyle(
-                            color: context.env.ink,
-                            // ignore: font_size_whitelist
-                            fontSize: 14,
-                          ),
-                          onChanged: onChanged,
-                          onSubmitted: onSubmitted,
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            isCollapsed: true,
-                            hintStyle: TextStyle(
-                              color: context.env.ink40,
-                              // ignore: font_size_whitelist
-                              fontSize: 14,
-                            ),
-                            hintText: l10n.searchMobilePlaceholder,
-                          ),
+                child: AnimatedBuilder(
+                  animation: Listenable.merge(<Listenable>[
+                    focusNode,
+                    controller,
+                  ]),
+                  builder: (context, child) {
+                    final focused = focusNode.hasFocus;
+                    final isLight = context.env.brightness == Brightness.light;
+                    final hideShortcutHint =
+                        defaultTargetPlatform == TargetPlatform.android ||
+                        defaultTargetPlatform == TargetPlatform.iOS ||
+                        MediaQuery.sizeOf(context).width < 720;
+                    final focusHaloColor =
+                        isLight ? context.env.accentInk : context.env.accent;
+                    return AnimatedContainer(
+                      duration: MotionToken.reduced(context, MotionToken.fast),
+                      curve: MotionToken.curve,
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      decoration: BoxDecoration(
+                        color:
+                            isLight
+                                ? (focused
+                                    ? Colors.white
+                                    : Colors.white.withValues(alpha: 0.90))
+                                : context.env.line07,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color:
+                              focused
+                                  ? focusHaloColor.withValues(
+                                    alpha: isLight ? 1.0 : 0.80,
+                                  )
+                                  : context.env.line10,
                         ),
+                        boxShadow:
+                            focused
+                                ? [
+                                  BoxShadow(
+                                    color: focusHaloColor.withValues(
+                                      alpha: isLight ? 0.16 : 0.32,
+                                    ),
+                                    spreadRadius: 3,
+                                  ),
+                                ]
+                                : null,
                       ),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: controller,
-                        builder: (context, value, _) {
-                          if (value.text.isEmpty) {
-                            return const SizedBox.shrink();
-                          }
-                          return IconButton(
-                            tooltip: l10n.coreClear,
-                            onPressed: onCleared,
-                            icon: OmniIcon(
-                              icon: OmniIcons.close,
-                              size: 18,
-                              color: context.env.inkMuted,
+                      child: Row(
+                        children: [
+                          OmniIcon(
+                            icon: OmniIcons.search,
+                            size: 19,
+                            color:
+                                focused
+                                    ? context.env.accentInk
+                                    : context.env.inkMuted,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(child: child!),
+                          if (controller.text.isEmpty && !hideShortcutHint)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: context.env.surfaceTint,
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(color: context.env.line09),
+                              ),
+                              child: Text(
+                                '⌘K',
+                                style: TextStyle(
+                                  color: context.env.inkMuted,
+                                  fontSize: AppTypography.labelMicro,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            )
+                          else if (controller.text.isNotEmpty)
+                            IconButton(
+                              tooltip: l10n.coreClear,
+                              onPressed: onCleared,
+                              icon: OmniIcon(
+                                icon: OmniIcons.close,
+                                size: 18,
+                                color: context.env.inkMuted,
+                              ),
                             ),
-                          );
-                        },
+                        ],
+                      ),
+                    );
+                  },
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    keyboardType: TextInputType.webSearch,
+                    textInputAction: TextInputAction.search,
+                    inputFormatters: <TextInputFormatter>[
+                      LengthLimitingTextInputFormatter(
+                        ScopedSearchLimits.maxQueryLength,
                       ),
                     ],
+                    style: TextStyle(
+                      color: context.env.ink,
+                      // 移动端输入框保持 16px，避免 iOS 自动缩放且匹配原型聚焦交互。
+                      fontSize: AppTypography.titleMedium,
+                    ),
+                    onChanged: onChanged,
+                    onSubmitted: onSubmitted,
+                    decoration: InputDecoration(
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      hoverColor: Colors.transparent,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      isCollapsed: true,
+                      hintStyle: TextStyle(
+                        color: context.env.ink40,
+                        fontSize: AppTypography.titleMedium,
+                      ),
+                      hintText: l10n.searchMobilePlaceholder,
+                    ),
                   ),
                 ),
               ),
@@ -338,12 +395,12 @@ class _SearchResultRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final IconData icon = switch (result.scope) {
-      ScopedSearchId.video => Icons.movie_outlined,
-      ScopedSearchId.music => Icons.music_note_outlined,
-      ScopedSearchId.book => Icons.menu_book_outlined,
-      ScopedSearchId.photo => Icons.image_outlined,
-      ScopedSearchId.file => Icons.folder_outlined,
+    final OmniIconsData icon = switch (result.scope) {
+      ScopedSearchId.video => OmniIcons.film,
+      ScopedSearchId.music => OmniIcons.music,
+      ScopedSearchId.book => OmniIcons.book,
+      ScopedSearchId.photo => OmniIcons.image,
+      ScopedSearchId.file => OmniIcons.folder,
     };
     return InkWell(
       onTap: onTap,
@@ -361,7 +418,13 @@ class _SearchResultRow extends StatelessWidget {
                 color: context.env.accentInk.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, size: 19, color: context.env.accentInk),
+              child: Center(
+                child: OmniIcon(
+                  icon: icon,
+                  size: 19,
+                  color: context.env.accentInk,
+                ),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -375,8 +438,9 @@ class _SearchResultRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: context.env.ink,
+                      // 样例结果标题固定 15px 半粗（与 14px 正文区分层次）。
                       // ignore: font_size_whitelist
-                      fontSize: 12,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -387,8 +451,7 @@ class _SearchResultRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: context.env.inkMuted,
-                        // ignore: font_size_whitelist
-                        fontSize: 11,
+                        fontSize: AppTypography.bodySmall,
                       ),
                     ),
                 ],
@@ -452,85 +515,185 @@ class _UnavailableScopeRow extends StatelessWidget {
   }
 }
 
-/// 范围九宫格（3 列 / 84 高 / 17 圆角）；点击切档并保留已输入的查询词。
-class _ScopeGrid extends StatelessWidget {
-  const _ScopeGrid({required this.selected, required this.onScopeSelected});
+/// 范围九宫格（3 列 / 84 高 / 17 圆角）；第 6 格为「命令」，带交错入场动画。
+class _ScopeGrid extends StatefulWidget {
+  const _ScopeGrid({
+    required this.selected,
+    required this.commandsSelected,
+    required this.onScopeSelected,
+    required this.onCommandsTap,
+  });
 
   final ScopedSearchId? selected;
+  final bool commandsSelected;
   final ValueChanged<ScopedSearchId?> onScopeSelected;
+  final VoidCallback onCommandsTap;
+
+  @override
+  State<_ScopeGrid> createState() => _ScopeGridState();
+}
+
+class _ScopeGridState extends State<_ScopeGrid>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entrance;
+
+  @override
+  void initState() {
+    super.initState();
+    _entrance = AnimationController(
+      vsync: this,
+      duration: MotionToken.pageSwitch,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MotionToken.prefersReduced(context)) {
+      _entrance.value = 1;
+    } else if (_entrance.status == AnimationStatus.dismissed) {
+      _entrance.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _entrance.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final cells = <(ScopedSearchId?, String, OmniIconsData)>[
+    final cells = <(ScopedSearchId?, String, OmniIconsData, bool)>[
       for (final entry in <(ScopedSearchId, String, OmniIconsData)>[
-        (ScopedSearchId.video, l10n.portalDockMovies, OmniIcons.film),
         (ScopedSearchId.photo, l10n.portalDockPhotos, OmniIcons.image),
+        (ScopedSearchId.video, l10n.portalDockMovies, OmniIcons.film),
         (ScopedSearchId.music, l10n.mobileNavMusic, OmniIcons.music),
         (ScopedSearchId.book, l10n.searchGroupBook, OmniIcons.book),
         (ScopedSearchId.file, l10n.searchGroupFile, OmniIcons.folder),
       ])
-        if (ScopedSearchRegistry.lookup(entry.$1) != null) entry,
-      (null, l10n.videoRedesignFilterAll, OmniIcons.sparkle),
+        if (ScopedSearchRegistry.lookup(entry.$1) != null)
+          (entry.$1, entry.$2, entry.$3, false),
+      (null, l10n.searchGroupCommand, OmniIcons.sparkle, true),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 560 ? 6 : 3;
+        // 原型 index.css:275：分类格恒定 3 列 × 2 行，不在宽屏压成扁平 6 列。
+        const columns = 3;
+        final tileHeight =
+            MediaQuery.sizeOf(context).width >= 720 ? 78.0 : 84.0;
         final rows = (cells.length / columns).ceil();
-        final height = rows * 84.0 + (rows - 1) * 9.0;
+        final height = rows * tileHeight + (rows - 1) * 9.0;
         return SizedBox(
           height: height,
-          child: GridView.count(
-            crossAxisCount: columns,
-            mainAxisSpacing: 9,
-            crossAxisSpacing: 9,
-            childAspectRatio: 1.55,
+          child: GridView.builder(
+            itemCount: cells.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 9,
+              crossAxisSpacing: 9,
+              mainAxisExtent: tileHeight,
+            ),
             physics: const NeverScrollableScrollPhysics(),
-            children: [
-              for (final (scope, label, icon) in cells)
-                InkWell(
-                  onTap: () => onScopeSelected(scope),
-                  borderRadius: BorderRadius.circular(17),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color:
-                          scope == selected
-                              ? context.env.accentInk.withValues(alpha: 0.10)
-                              : context.env.surfaceTint,
-                      borderRadius: BorderRadius.circular(17),
-                      border: Border.all(
-                        color:
-                            scope == selected
-                                ? context.env.accentInk.withValues(alpha: 0.38)
-                                : context.env.line09,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        OmniIcon(
-                          icon: icon,
-                          size: 22,
-                          color: context.env.accentInk,
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: context.env.inkMuted,
-                            // ignore: font_size_whitelist
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+            itemBuilder:
+                (context, i) => _buildTile(context, cells[i], i, cells.length),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildTile(
+    BuildContext context,
+    (ScopedSearchId?, String, OmniIconsData, bool) cell,
+    int index,
+    int total,
+  ) {
+    final (scope, label, icon, isCommand) = cell;
+    final active =
+        isCommand
+            ? widget.commandsSelected
+            : (!widget.commandsSelected && scope == widget.selected);
+    final isLight = context.env.brightness == Brightness.light;
+    final start = (index / math.max(1, total)) * 0.45;
+    final curved = CurvedAnimation(
+      parent: _entrance,
+      curve: Interval(
+        start,
+        math.min(1.0, start + 0.55),
+        curve: Curves.easeOut,
+      ),
+    );
+    return AnimatedBuilder(
+      animation: curved,
+      builder: (context, child) {
+        final t = curved.value;
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          alwaysIncludeSemantics: true,
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * 8),
+            child: child,
+          ),
+        );
+      },
+      child: MobilePressable(
+        semanticLabel: label,
+        pressedScale: 0.96,
+        onTap:
+            isCommand
+                ? widget.onCommandsTap
+                : () => widget.onScopeSelected(scope),
+        child: Container(
+          decoration: BoxDecoration(
+            color:
+                active
+                    ? context.env.accentInk.withValues(alpha: 0.12)
+                    : (isLight
+                        ? context.env.surfaceGlass
+                        : context.env.surfaceTint),
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(
+              color:
+                  active
+                      ? context.env.accentInk.withValues(alpha: 0.45)
+                      : (isLight ? context.env.line07 : context.env.line09),
+            ),
+            boxShadow:
+                isLight && !active
+                    ? [
+                      BoxShadow(
+                        color: context.env.cardGlow,
+                        blurRadius: 20,
+                        spreadRadius: -14,
+                        offset: const Offset(0, 8),
+                      ),
+                      BoxShadow(
+                        color: context.env.line07,
+                        blurRadius: 2,
+                        offset: const Offset(0, 1),
+                      ),
+                    ]
+                    : null,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              OmniIcon(icon: icon, size: 22, color: context.env.accentInk),
+              const SizedBox(height: 7),
+              Text(
+                label,
+                style: TextStyle(
+                  color: context.env.inkMuted,
+                  fontSize: AppTypography.labelMicro,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

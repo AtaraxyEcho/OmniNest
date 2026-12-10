@@ -22,6 +22,7 @@ import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
+import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
@@ -434,7 +435,8 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    // 原型 App.tsx:829-854：手机与平板（<1200dp）均套用 Living Glass 圆角卡片与环境色系。
+    final compact = MediaQuery.sizeOf(context).width < 1200;
     final scaffold = PopScope(
       canPop: _trail.isEmpty,
       onPopInvokedWithResult: (didPop, result) {

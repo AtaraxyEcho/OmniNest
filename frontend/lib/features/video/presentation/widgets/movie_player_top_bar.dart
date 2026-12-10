@@ -19,15 +19,21 @@ class MoviePlayerTopBar extends StatelessWidget {
     required this.onInfoTap,
     required this.isMobile,
     this.subtitle,
+    this.playbackSpeed = 1.0,
+    this.isMuted = false,
+    this.onToggleMute,
     this.onEpisodesTap,
     super.key,
   });
 
   final String title;
   final String? subtitle;
+  final double playbackSpeed;
+  final bool isMuted;
   final VoidCallback onBack;
   final VoidCallback onInfoTap;
   final bool isMobile;
+  final VoidCallback? onToggleMute;
   final VoidCallback? onEpisodesTap;
 
   @override
@@ -35,6 +41,14 @@ class MoviePlayerTopBar extends StatelessWidget {
     final colors = context.videoColors;
     final l10n = AppLocalizations.of(context);
     final horizontalPadding = isMobile ? 18.0 : 28.0;
+    final speedTag =
+        playbackSpeed != 1.0
+            ? '${playbackSpeed.toStringAsFixed(playbackSpeed == playbackSpeed.roundToDouble() ? 0 : 2)}x'
+            : null;
+    final effectiveSubtitle = [
+      if (subtitle != null && subtitle!.isNotEmpty) subtitle!,
+      if (speedTag != null) speedTag,
+    ].join(' · ');
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -75,12 +89,19 @@ class MoviePlayerTopBar extends StatelessWidget {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment:
+                                isMobile
+                                    ? CrossAxisAlignment.center
+                                    : CrossAxisAlignment.start,
                             children: [
                               Text(
                                 title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                textAlign:
+                                    isMobile
+                                        ? TextAlign.center
+                                        : TextAlign.start,
                                 style:
                                     isMobile
                                         ? TextStyle(
@@ -92,16 +113,25 @@ class MoviePlayerTopBar extends StatelessWidget {
                                           colors.playerControlForeground,
                                         ),
                               ),
-                              if (!isMobile &&
-                                  subtitle?.isNotEmpty == true) ...[
+                              if (effectiveSubtitle.isNotEmpty) ...[
                                 const SizedBox(height: 2),
                                 Text(
-                                  subtitle!,
+                                  effectiveSubtitle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: DesktopType.secondary(
-                                    colors.playerControlMuted,
-                                  ),
+                                  textAlign:
+                                      isMobile
+                                          ? TextAlign.center
+                                          : TextAlign.start,
+                                  style:
+                                      isMobile
+                                          ? TextStyle(
+                                            color: colors.playerControlMuted,
+                                            fontSize: AppTypography.labelMicro,
+                                          )
+                                          : DesktopType.secondary(
+                                            colors.playerControlMuted,
+                                          ),
                                 ),
                               ],
                             ],
@@ -117,11 +147,29 @@ class MoviePlayerTopBar extends StatelessWidget {
                           onPressed: onEpisodesTap,
                         ),
                       ],
+                      if (isMobile && onToggleMute != null) ...[
+                        const SizedBox(width: 4),
+                        MoviePlayerIconButton(
+                          glyph:
+                              isMuted
+                                  ? MoviePlayerGlyphKind.volumeMute
+                                  : MoviePlayerGlyphKind.volumeHigh,
+                          iconSize: 22,
+                          selected: isMuted,
+                          tooltip:
+                              isMuted
+                                  ? l10n.videoUnmuteToggle
+                                  : l10n.videoMuteToggle,
+                          onPressed: onToggleMute,
+                        ),
+                      ],
                       const SizedBox(width: 4),
                       MoviePlayerIconButton(
-                        glyph: isMobile ? null : MoviePlayerGlyphKind.info,
-                        icon: isMobile ? Icons.more_vert_rounded : null,
-                        iconSize: isMobile ? 24 : 21,
+                        glyph:
+                            isMobile
+                                ? MoviePlayerGlyphKind.settings
+                                : MoviePlayerGlyphKind.info,
+                        iconSize: isMobile ? 22 : 21,
                         tooltip:
                             isMobile
                                 ? l10n.videoPlaybackSettings

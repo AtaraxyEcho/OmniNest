@@ -94,7 +94,9 @@ class DesktopAdminOverview extends ConsumerWidget {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 960 ? 4 : 2;
+            // 对齐原型 extra.css:219：1280–1440px 桌面视口下内容区约 720–900px，
+            // 降为 680 即可让 4 张指标卡横向并排。
+            final columns = constraints.maxWidth >= 680 ? 4 : 2;
             final width = (constraints.maxWidth - (columns - 1) * 14) / columns;
             return Wrap(
               spacing: 14,

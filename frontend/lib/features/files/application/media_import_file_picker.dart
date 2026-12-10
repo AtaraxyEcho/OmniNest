@@ -2,6 +2,8 @@ import 'package:file_picker/file_picker.dart' as file_picker;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 
+export 'package:file_selector/file_selector.dart' show XFile;
+
 typedef MediaImportWindowsPicker =
     Future<List<XFile>> Function(List<String> extensions);
 

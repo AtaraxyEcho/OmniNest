@@ -1,8 +1,10 @@
 import 'package:omninest/features/reader/reader_debug_log.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
@@ -11,6 +13,11 @@ import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_info_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.dart';
@@ -38,6 +45,8 @@ import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_detail_filmstrip.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_detail_mobile_gestures.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_hosted_chrome.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_viewer_flight.dart';
+import 'package:omninest/app/navigation/photo_transition_registry.dart';
 
 part 'photo_detail_page_image.dart';
 part 'photo_detail_page_actions.dart';
@@ -82,14 +91,23 @@ class PhotoDetailPage extends ConsumerWidget {
     final seed = _resolveSeedPhoto(ref, photoId);
     final photo = photoAsync.asData?.value ?? seed;
     final hosted = photosHostedForm(context);
-    // 查看器为沉浸暗色场景（与幻灯片一致）：整页子树强制暗色主题，
-    // 顶栏/箭头/徽标/对话框/加载与错误态自动使用暗色变体。
-    return Theme(
-      data: OmniNestTheme.from(AppThemePalette.dark),
-      child: PhotoHostedScope(
+    final inTransitionScope =
+        PhotoViewerTransitionScope.maybeOf(context) != null;
+    // 查看器为沉浸暗色场景（与幻灯片一致）：整页子树强制暗色主题并保留用户选择的强调色。
+    final darkEnv =
+        context.env.brightness == Brightness.dark
+            ? context.env
+            : MobileEnvPalette.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Theme(
+        data: OmniNestTheme.from(AppThemePalette.dark).withEnvPalette(darkEnv),
+        child: PhotoHostedScope(
         child: Scaffold(
           backgroundColor:
-              hosted
+              inTransitionScope
+                  ? Colors.transparent
+                  : hosted
                   ? photoViewerHostedStageColor
                   : context.photosColors.surface,
           body:
@@ -145,6 +163,7 @@ class PhotoDetailPage extends ConsumerWidget {
                   ),
         ),
       ),
+      ),
     );
   }
 }
@@ -196,6 +215,19 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
 
   /// 当前照片的快捷 90° 预览旋转次数（切页自动复位）。
   int _quarterTurns = 0;
+
+  /// 防重入关闭锁：退出定位异步滚动期间屏蔽重复关闭。
+  bool _closing = false;
+
+  /// 各页手势舞台状态键，用于退出时读取当前下拉或缩放变换。
+  final Map<String, GlobalKey<PhotoDetailGestureStageState>> _stageKeys = {};
+
+  /// 从种子/位图解码拿到的真实宽高比，按 photoId 缓存。
+  final Map<String, double> _decodedAspects = {};
+
+  /// 进入飞行期间锁定的照片宽高比，避免详情接口晚到中途改写目标尺寸。
+  final Map<String, double> _lockedFlightAspects = {};
+
   final Set<String> _locationBackfillAttempted = {};
 
   /// 已触发过详情预取的相邻页，避免往复翻页时重复请求。
@@ -211,6 +243,7 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
     final entryIndex = _pages.indexWhere((p) => p.id == widget.photo.id);
     _currentPage = entryIndex < 0 ? 0 : entryIndex;
     _currentPhotoId = _pages[_currentPage].id;
+    PhotoTransitionRegistry.setCurrentViewerPhotoId(_currentPhotoId!);
     _pageController = PageController(initialPage: _currentPage);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -232,6 +265,50 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
   void _updateState(VoidCallback update) {
     if (mounted) {
       setState(update);
+    }
+  }
+
+  GlobalKey<PhotoDetailGestureStageState> _stageKeyFor(String photoId) {
+    return _stageKeys.putIfAbsent(
+      photoId,
+      () => GlobalKey<PhotoDetailGestureStageState>(
+        debugLabel: 'photo-stage-$photoId',
+      ),
+    );
+  }
+
+  double? _resolveStageAspect({
+    required PhotoItem photo,
+    required int quarterTurns,
+    required bool isInFlight,
+  }) {
+    if (isInFlight && quarterTurns == 0) {
+      final locked = _lockedFlightAspects[photo.id];
+      if (locked != null) return locked;
+    }
+    final computed = effectivePhotoAspectRatio(
+      width: photo.width,
+      height: photo.height,
+      orientation: photo.orientation,
+      quarterTurns: quarterTurns,
+      decodedAspect: _decodedAspects[photo.id],
+    );
+    if (isInFlight && quarterTurns == 0 && computed != null) {
+      _lockedFlightAspects[photo.id] = computed;
+    }
+    return computed;
+  }
+
+  void _recordDecodedAspect(
+    String photoId,
+    double aspect, {
+    required bool isInFlight,
+  }) {
+    final prev = _decodedAspects[photoId];
+    _decodedAspects[photoId] = aspect;
+    if (isInFlight) return;
+    if (prev == null || (prev - aspect).abs() >= 0.01) {
+      _updateState(() {});
     }
   }
 
@@ -532,17 +609,16 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
     // 托管态（样例 photo-viewer）：横幅常驻、底部动作行在信息面板展开时
     // 让位；工位态保持原有顶栏 + 紧凑档底部行的留白口径。
     final actionsVisible = !_showInfo && (hosted || compact);
+    // 对齐原型 photos.css:130-139：托管态舞台铺满全屏（零硬留白），顶底控栏以渐变浮在上方。
     final stagePadding =
         hosted
-            ? EdgeInsets.fromLTRB(
-              10,
-              96,
-              10,
-              (actionsVisible ? 62 : 24) + safeBottom,
-            )
+            ? EdgeInsets.zero
             : const EdgeInsets.fromLTRB(40, 56, 40, 24);
-    final badgeBottom = hosted ? stagePadding.bottom + 10 : 24 + safeBottom;
-    final stageImageRadius = hosted ? 10.0 : 0.0;
+    final badgeBottom =
+        hosted
+            ? (actionsVisible ? 126.0 : 24.0) + safeBottom
+            : 24 + safeBottom;
+    final stageImageRadius = hosted ? 4.0 : 0.0;
     final date = currentFresh.dateTaken ?? currentFresh.createdAt;
     final viewerTitle =
         currentFresh.locationDisplay(preferZh: _prefersZhLocation(context)) ??
@@ -556,20 +632,37 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
               viewerShortDate(date),
             );
 
+    final isInFlight = PhotoViewerTransitionScope.isInFlightOf(context);
+    final chromeAnim = PhotoViewerTransitionScope.chromeOpacityOf(context);
+
+    Widget wrapChromeTransition(Widget chromeChild) {
+      if (chromeAnim == null) return chromeChild;
+      return FadeTransition(
+        opacity: chromeAnim,
+        alwaysIncludeSemantics: true,
+        child: chromeChild,
+      );
+    }
+
     return Stack(
       children: [
         // 照片舞台：PageView 支持左右滑动切换（信息侧栏以覆盖层滑入，不挤压舞台）。
-        // 放大态（scale > 1.01）锁定外层滚动，避免缩放拖动与翻页手势冲突。
+        // 放大态（scale > 1.01）或转场飞行期间锁定外层滚动，避免与手势冲突。
         Positioned.fill(
           child: PageView.builder(
             controller: _pageController,
-            physics: _isZoomed ? const NeverScrollableScrollPhysics() : null,
+            physics:
+                (_isZoomed || isInFlight)
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
             itemCount: _pages.length,
             onPageChanged: (index) {
+              final nextId = _pages[index].id;
+              PhotoTransitionRegistry.setCurrentViewerPhotoId(nextId);
               setState(() {
                 _currentPage = index;
-                _currentPhotoId = _pages[index].id;
-                _lastPageAnchorId = _pages[index].id;
+                _currentPhotoId = nextId;
+                _lastPageAnchorId = nextId;
                 _motionHoldPlaying = false;
                 _motionPinnedPlaying = false;
                 _isZoomed = false;
@@ -633,46 +726,50 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
           top: 0,
           left: 0,
           right: 0,
-          child: IgnorePointer(
-            ignoring: !_chromeVisible,
-            child: AnimatedOpacity(
-              opacity: _chromeVisible ? 1 : 0,
-              duration: MotionToken.reduced(context, MotionToken.fast),
-              alwaysIncludeSemantics: true,
-              child:
-                  hosted
-                      ? PhotoViewerHostedHeader(
-                        title: viewerTitle,
-                        subtitle: viewerSubtitle,
-                        onBack: _closeViewer,
-                        onSlideshow: _launchSlideshow,
-                      )
-                      : PhotoViewerTopBar(
-                        photo: currentFresh,
-                        onClose: _closeViewer,
-                        onToggleFavorite:
-                            () =>
-                                unawaited(_toggleViewerFavorite(currentFresh)),
-                        onDelete: _confirmDelete,
-                        onToggleInfo:
-                            () =>
-                                ref
-                                    .read(
-                                      photoInfoPanelVisibleProvider.notifier,
-                                    )
-                                    .toggle(),
-                        onAddToAlbum: () => _showAddToAlbumDialog(context, ref),
-                        onEdit: () {
-                          context.push('/photos/${currentFresh.id}/edit');
-                        },
-                        onRotate: _rotateCurrentPhoto,
-                        onSlideshow: _launchSlideshow,
-                        onDownload: () => unawaited(_downloadPhoto()),
-                        onShare: _openSharePanel,
-                        showInfo: _showInfo,
-                        compact: compact,
-                        countText: '${_currentPage + 1} / ${_pages.length}',
-                      ),
+          child: wrapChromeTransition(
+            IgnorePointer(
+              ignoring: !_chromeVisible,
+              child: AnimatedOpacity(
+                opacity: _chromeVisible ? 1 : 0,
+                duration: MotionToken.reduced(context, MotionToken.fast),
+                alwaysIncludeSemantics: true,
+                child:
+                    hosted
+                        ? PhotoViewerHostedHeader(
+                          title: viewerTitle,
+                          subtitle: viewerSubtitle,
+                          onBack: () => unawaited(_closeViewer()),
+                          onSlideshow: _launchSlideshow,
+                        )
+                        : PhotoViewerTopBar(
+                          photo: currentFresh,
+                          onClose: () => unawaited(_closeViewer()),
+                          onToggleFavorite:
+                              () => unawaited(
+                                _toggleViewerFavorite(currentFresh),
+                              ),
+                          onDelete: _confirmDelete,
+                          onToggleInfo:
+                              () =>
+                                  ref
+                                      .read(
+                                        photoInfoPanelVisibleProvider.notifier,
+                                      )
+                                      .toggle(),
+                          onAddToAlbum:
+                              () => _showAddToAlbumDialog(context, ref),
+                          onEdit: () {
+                            context.push('/photos/${currentFresh.id}/edit');
+                          },
+                          onRotate: _rotateCurrentPhoto,
+                          onSlideshow: _launchSlideshow,
+                          onDownload: () => unawaited(_downloadPhoto()),
+                          onShare: _openSharePanel,
+                          showInfo: _showInfo,
+                          compact: compact,
+                          countText: '${_currentPage + 1} / ${_pages.length}',
+                        ),
+              ),
             ),
           ),
         ),
@@ -685,6 +782,7 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
             hosted: hosted,
             actionsVisible: actionsVisible,
             safeBottom: safeBottom,
+            chromeAnim: chromeAnim,
           ),
         // 分享侧栏：与幻灯片共用组件，scrim 在面板之下。
         // 面板必须常驻由 visible 驱动，条件挂载会让 AnimatedSlide 失去

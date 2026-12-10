@@ -427,6 +427,21 @@ class _AppearanceSection extends ConsumerWidget {
           child: Column(
             children: [
               _SettingsPreferenceRow(
+                title: l10n.mobileChromeSurfaceLabel,
+                hint: l10n.mobileChromeSurfaceHint,
+                child: DesktopSeg<bool>(
+                  options: const [false, true],
+                  value: appearance.mobileChromeSolid,
+                  small: true,
+                  labelOf:
+                      (solid) =>
+                          solid
+                              ? l10n.mobileChromeSurfaceSolid
+                              : l10n.mobileChromeSurfaceGlass,
+                  onChanged: controller.setMobileChromeSolid,
+                ),
+              ),
+              _SettingsPreferenceRow(
                 title: l10n.desktopReduceMotion,
                 hint: l10n.desktopReduceMotionHint,
                 child: DesktopToggle(

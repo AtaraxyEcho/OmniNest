@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/reader/presentation/widgets/scroll_restore.dart';
 import 'package:omninest/app/appearance/application/font_scale_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -589,6 +590,7 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
         setState(() {});
       }
     });
+    _startReadingHeartbeat(); // 15s 阅读心跳（原型 Reader.tsx:182）
     _chapterNavigationIntent =
         ReaderChapterNavigationIntent.intentForRouteEntry(
           widget.entry,
@@ -664,6 +666,8 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
     // 弹窗、失焦时也会触发，不计入会造成正常阅读被误伤。
     if (state == AppLifecycleState.paused) {
       if (_lifecycleReading) {
+        // 切后台前先结算已读时长并上报，避免这段时间只留在内存里。
+        _flushReadingHeartbeat();
         _accumulatedActive += DateTime.now().difference(_lastResumedAt);
         _lifecycleReading = false;
       }
@@ -671,6 +675,8 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
       if (!_lifecycleReading) {
         _lastResumedAt = DateTime.now();
         _lifecycleReading = true;
+        // 恢复前台后重新起跳，避免定时器在后台被系统暂停后失去节拍。
+        _startReadingHeartbeat();
       }
     }
   }
@@ -685,17 +691,13 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
   @override
   void dispose() {
     _autoNightTimer?.cancel();
+    // 先冲刷最后一片未上报的阅读时长再停心跳，否则不足 15s 的尾段会丢。
+    _flushReadingHeartbeat();
+    heartbeatTimer?.cancel();
     _contentLoader?.cancelAllFullPaginations();
-    // 退出阅读页即释放整章 blocks 与视觉行测量缓存，避免最后一章正文
-    // 随进程常驻；缓存重算成本只落在下次打开时。
     clearReaderPaginationCaches();
     _annotationHandler?.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    ReaderSessionRecorder.recordSession(
-      itemId: widget.itemId,
-      sessionStart: _sessionStart,
-      activeReading: _activeReadingDuration,
-    );
     // dispose 时用 localStorage 同步备份（不依赖 ref，不读 scroll controller 位置）。
     // _syncProgressSync 不能在此调用 — ref 已卸载，_bookProgress 会崩溃。
     // 判据用"是否仍在主动搬动落点"而不是"是否抑制写入"：监控期长达 5 秒，

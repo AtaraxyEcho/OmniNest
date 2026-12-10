@@ -15,6 +15,15 @@ final notificationApiProvider = Provider<NotificationApi>((ref) {
   return NotificationApi(ref.watch(apiClientProvider));
 });
 
+/// Home 活动预览使用的最近通知列表，由通知模块统一负责数据访问。
+final notificationRecentPreviewProvider = FutureProvider<List<NotificationDto>>(
+  (ref) async {
+    ref.watch(sessionEpochProvider);
+    final result = await ref.watch(notificationApiProvider).list(size: 3);
+    return result.items;
+  },
+);
+
 final notificationRealtimeSubscriptionProvider =
     Provider<StreamSubscription<Map<String, dynamic>>?>((ref) {
       final coordinator = ref.watch(realtimeCoordinatorProvider);

@@ -442,6 +442,7 @@ class _AlbumDetailBodyState extends ConsumerState<_AlbumDetailBody> {
                                   return PhotoGridTile(
                                     key: ValueKey(photo.id),
                                     photo: photo,
+                                    enableHero: true,
                                     onTap: () => _openPhotoViewer(photo),
                                     onLongPress:
                                         () => _confirmRemoveFromAlbum(

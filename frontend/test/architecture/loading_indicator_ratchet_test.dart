@@ -16,8 +16,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// 分档说明：整屏档 `AppLoading()`、区级档 `MobileLoadingLine` 与内联档
 /// `CircularProgressIndicator` 分开计数。2026-11-26 将 17 处整块加载收敛到
 /// `AppLoading` 后，内联构造器实测 118 处；注释中的名称不计入。
+/// 2026-12-09 抬到 119：认证屏新建的 `core/auth/auth_screen_chrome.dart` 在
+/// `AuthPrimaryButton` 与 `AuthGhostButton` 各加了一枚 18×18 提交态转圈。
+/// 两者都是按钮内联反馈（原型登录/连接按钮提交时的忙碌态），不是页面级加载，
+/// 同屏也不存在第二处，因此按本闸门自己的口径登记而非回退。
 void main() {
-  const inlineSpinnerCeiling = 118;
+  const inlineSpinnerCeiling = 119;
 
   List<File> dartFiles() {
     return Directory('lib')

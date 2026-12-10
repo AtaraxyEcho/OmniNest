@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/widgets/app_dropdown.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/core/widgets/app_switch.dart';
 import 'package:omninest/features/music/domain/music_visualizer_preset.dart';
@@ -11,12 +13,12 @@ import 'package:omninest/features/music/presentation/player/music_immersive_styl
 import 'package:omninest/features/music/presentation/player/music_visual_color_picker.dart';
 part 'music_immersive_preset_sections.dart';
 
-/// 编辑视觉面板的分区：桌面沉浸与移动端歌词样式各一组。
+/// 编辑视觉面板的分区：桌面沉浸、移动端背景与移动端歌词样式。
 ///
 /// 分区按"参数真实作用于哪个端"划分：桌面组只含桌面沉浸播放页消费的
-/// 参数，移动端组只含移动端播放页消费的通用歌词参数；宿主按需注入，
+/// 参数，移动端背景组与歌词组只含移动端播放页消费的参数；宿主按需注入，
 /// 面板上不允许出现当前端调了没有反应的控件。
-enum MusicVisualEditorSection { desktop, mobileLyrics }
+enum MusicVisualEditorSection { desktop, mobileBackground, mobileLyrics }
 
 /// 编辑视觉窗口的面板：桌面沉浸与移动端歌词样式两个分区。
 ///
@@ -443,6 +445,165 @@ class _MusicVisualEditorPanelState extends State<MusicVisualEditorPanel> {
                           ],
                         ),
                       if (widget.sections.contains(
+                        MusicVisualEditorSection.mobileBackground,
+                      ))
+                        _VisualEditorSection(
+                          palette: _editorPalette(context),
+                          title: l10n.musicVisualizerGroupMobileBackground,
+                          children: [
+                            _MobileBackdropLivePreview(
+                              style: _draft.mobileBackdropStyle,
+                              darkness: _draft.mobileBackdropDarkness,
+                              previewLine: l10n.desktopNpPreviewLine1,
+                              secondaryLine: l10n.desktopNpPreviewLine2,
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final entry
+                                    in <(PortalMobileBackdropStyle, String)>[
+                                      (
+                                        PortalMobileBackdropStyle.ambient,
+                                        l10n.musicBackdropAmbientGlow,
+                                      ),
+                                      (
+                                        PortalMobileBackdropStyle.gradient,
+                                        l10n.musicBackdropAlbumGradient,
+                                      ),
+                                      (
+                                        PortalMobileBackdropStyle.blurCover,
+                                        l10n.musicBackdropBlurCover,
+                                      ),
+                                      (
+                                        PortalMobileBackdropStyle.library,
+                                        l10n.musicBackdropWallpaperLibrary,
+                                      ),
+                                      (
+                                        PortalMobileBackdropStyle.plain,
+                                        l10n.musicBackdropPlain,
+                                      ),
+                                    ]) ...[
+                                  SizedBox(
+                                    width: 108,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 3,
+                                      ),
+                                      child: GestureDetector(
+                                        onTap:
+                                            () => _update(
+                                              _draft.copyWith(
+                                                mobileBackdropStyle: entry.$1,
+                                              ),
+                                            ),
+                                        child: AnimatedContainer(
+                                          duration: MotionToken.reduced(
+                                            context,
+                                            MotionToken.fast,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                _draft.mobileBackdropStyle ==
+                                                        entry.$1
+                                                    ? _editorPalette(context)
+                                                        .accent
+                                                        .withValues(alpha: 0.18)
+                                                    : _editorPalette(
+                                                      context,
+                                                    ).surface.withValues(
+                                                      alpha: 0.45,
+                                                    ),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            border: Border.all(
+                                              color:
+                                                  _draft.mobileBackdropStyle ==
+                                                          entry.$1
+                                                      ? _editorPalette(
+                                                        context,
+                                                      ).accent
+                                                      : MobileEnvPalette
+                                                          .dark
+                                                          .line12,
+                                            ),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            entry.$2,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color:
+                                                  _draft.mobileBackdropStyle ==
+                                                          entry.$1
+                                                      ? _editorPalette(
+                                                        context,
+                                                      ).accent
+                                                      : MobileEnvPalette
+                                                          .dark
+                                                          .ink,
+                                              fontSize:
+                                                  AppTypography.labelSmall,
+                                              fontWeight:
+                                                  _draft.mobileBackdropStyle ==
+                                                          entry.$1
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (_draft.mobileBackdropStyle ==
+                                PortalMobileBackdropStyle.blurCover)
+                              _VisualSlider(
+                                palette: _editorPalette(context),
+                                label: l10n.musicBackdropBlurRadius,
+                                value: _draft.mobileBackdropBlur,
+                                min: 0,
+                                max: 60,
+                                divisions: 60,
+                                displayAsInteger: true,
+                                valueSuffix: ' px',
+                                scopeLabel: l10n.musicVisualizerScopeMobile,
+                                onChanged:
+                                    (value) => _update(
+                                      _draft.copyWith(
+                                        mobileBackdropBlur: value,
+                                      ),
+                                    ),
+                              ),
+                            _VisualSlider(
+                              palette: _editorPalette(context),
+                              label: l10n.musicBackdropDarkness,
+                              value: _draft.mobileBackdropDarkness,
+                              min: 0.10,
+                              max: 0.85,
+                              divisions: 15,
+                              valuePercent: true,
+                              displayAsInteger: true,
+                              scopeLabel: l10n.musicVisualizerScopeMobile,
+                              onChanged:
+                                  (value) => _update(
+                                    _draft.copyWith(
+                                      mobileBackdropDarkness: value,
+                                    ),
+                                  ),
+                            ),
+                          ],
+                        ),
+                      if (widget.sections.contains(
                         MusicVisualEditorSection.mobileLyrics,
                       ))
                         _VisualEditorSection(
@@ -535,6 +696,21 @@ class _MusicVisualEditorPanelState extends State<MusicVisualEditorPanel> {
                                           ),
                                         ),
                                   ),
+                                // 原型 Lyrics 标签页的 Glow 开关：只作用于当前句发光。
+                                _VisualSwitch(
+                                  palette: _editorPalette(context),
+                                  label: l10n.musicVisualizerLyricGlow,
+                                  value: _draft.lyrics.glowEnabled,
+                                  scopeLabel: l10n.musicVisualizerScopeMobile,
+                                  onChanged:
+                                      (value) => _update(
+                                        _draft.copyWith(
+                                          lyrics: _draft.lyrics.copyWith(
+                                            glowEnabled: value,
+                                          ),
+                                        ),
+                                      ),
+                                ),
                                 _VisualSlider(
                                   palette: _editorPalette(context),
                                   label: l10n.musicVisualizerLyricFocusAnchor,
@@ -752,5 +928,108 @@ class _MusicVisualEditorPanelState extends State<MusicVisualEditorPanel> {
 
   void _resetToDefault() {
     _update(PortalMusicVisualizerSettings.defaults);
+  }
+}
+
+/// 原型 `.np-prev` 移动端外观实时预览卡：即时反馈背景模式、暗度与歌词对比效果。
+class _MobileBackdropLivePreview extends StatelessWidget {
+  const _MobileBackdropLivePreview({
+    required this.style,
+    required this.darkness,
+    required this.previewLine,
+    required this.secondaryLine,
+  });
+
+  final PortalMobileBackdropStyle style;
+  final double darkness;
+  final String previewLine;
+  final String secondaryLine;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = MobileEnvPalette.dark;
+    final gradientColors = switch (style) {
+      PortalMobileBackdropStyle.ambient => [
+        dark.accent.withValues(alpha: 0.28),
+        dark.stageSolid,
+      ],
+      PortalMobileBackdropStyle.gradient => [
+        dark.accentInk.withValues(alpha: 0.32),
+        dark.sheetSolid,
+        dark.stageSolid,
+      ],
+      PortalMobileBackdropStyle.blurCover => [
+        dark.accent.withValues(alpha: 0.22),
+        dark.sheetSolid,
+      ],
+      PortalMobileBackdropStyle.library => [
+        dark.accent.withValues(alpha: 0.16),
+        dark.sheetSolid,
+        dark.stageSolid,
+      ],
+      PortalMobileBackdropStyle.plain => [dark.stageSolid, dark.stageSolid],
+    };
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: SizedBox(
+        height: 104,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: gradientColors,
+                ),
+              ),
+            ),
+            ColoredBox(
+              color: Colors.black.withValues(
+                alpha: (darkness * 0.75).clamp(0.08, 0.72),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    previewLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      // polarity-stable
+                      color: Colors.white,
+                      fontFamily: AppTypography.serifFamily,
+                      fontFamilyFallback: AppTypography.serifFamilyFallback,
+                      fontSize: AppTypography.titleLarge,
+                      fontWeight: FontWeight.w500,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    secondaryLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      // polarity-stable
+                      color: Colors.white.withValues(alpha: 0.48),
+                      fontFamily: AppTypography.serifFamily,
+                      fontFamilyFallback: AppTypography.serifFamilyFallback,
+                      fontSize: AppTypography.titleSmall,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

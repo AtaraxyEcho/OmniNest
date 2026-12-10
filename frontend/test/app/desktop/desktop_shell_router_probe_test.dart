@@ -65,6 +65,13 @@ void main() {
     );
   });
 
+  test('Library 内的单张照片详情切换桌面壳层到沉浸状态', () {
+    expect(
+      desktopShellModeForPath('/library/photo/p-1'),
+      DesktopShellMode.immersive,
+    );
+  });
+
   testWidgets('真实 shell 路由下 push 照片详情后隐藏全部工作区 chrome', (tester) async {
     tester.view.physicalSize = kDesktopViewport;
     tester.view.devicePixelRatio = 1;

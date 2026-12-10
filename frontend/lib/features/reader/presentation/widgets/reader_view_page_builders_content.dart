@@ -330,7 +330,13 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
             onToggleControlsFn: toggleControls,
           ),
           surfaceColor: settings.surfaceColor,
-          turnMode: parsePageTurnMode(settings.pageTurnMode),
+          // 以短边识别手机，横屏手机也保持 Swipe 翻页。
+          turnMode:
+              viewportSize.shortestSide < 600 &&
+                      parsePageTurnMode(settings.pageTurnMode) ==
+                          PageTurnMode.cover
+                  ? PageTurnMode.slide
+                  : parsePageTurnMode(settings.pageTurnMode),
         );
         return Listener(
           behavior: HitTestBehavior.translucent,

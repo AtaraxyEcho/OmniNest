@@ -102,10 +102,10 @@ void main() {
       return container;
     }
 
-    test('管理员在手机形态不可达，平板形态可达', () async {
+    test('管理员在手机形态和平板形态均可达（手机进轻量管理台）', () async {
       final phone = await buildContainer(phoneFormFactor: true, role: 'ADMIN');
       addTearDown(phone.dispose);
-      expect(phone.read(canAccessAdminConsoleProvider), isFalse);
+      expect(phone.read(canAccessAdminConsoleProvider), isTrue);
 
       final tablet = await buildContainer(
         phoneFormFactor: false,

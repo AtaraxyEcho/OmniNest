@@ -479,6 +479,23 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
     state = AsyncData(current.copyWith(selectedPhotoIds: next));
   }
 
+  /// 批量设定指定照片集合的选中态（用于按日全选与长按拖选）。
+  void setPhotosSelected(Iterable<String> photoIds, {required bool selected}) {
+    final current = state.asData?.value;
+    if (current == null) return;
+    final ids = Set<String>.from(current.selectedPhotoIds);
+    var changed = false;
+    for (final id in photoIds) {
+      if (selected) {
+        changed = ids.add(id) || changed;
+      } else {
+        changed = ids.remove(id) || changed;
+      }
+    }
+    if (!changed) return;
+    state = AsyncData(current.copyWith(selectedPhotoIds: ids));
+  }
+
   /// 切换分组浏览的维度。
   void setGroupBy(GroupBy groupBy) {
     final current = state.asData?.value;

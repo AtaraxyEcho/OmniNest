@@ -1,10 +1,14 @@
 part of 'library_space_widgets.dart';
 
-// 照片马赛克：1 大 + 右侧小瓦片，仅在 total > 4 时于第 4 格叠加 +N 遮罩。
+// 照片马赛克：4 列网格（首格 2×2，第 4 格跨 2 列），外层圆角 20 裁剪；
+// 总数超出上限时在最后一格叠加 +N 遮罩。
 class LibraryPhotoMosaic extends ConsumerWidget {
   const LibraryPhotoMosaic({
     required this.photos,
     required this.onOpenModule,
+    this.totalCount,
+    this.maxTiles = _defaultMaxTiles,
+    this.source = PhotoBrowseSource.library,
     super.key,
   });
 
@@ -13,7 +17,16 @@ class LibraryPhotoMosaic extends ConsumerWidget {
   /// 点击计数瓦片进入照片模块。
   final VoidCallback onOpenModule;
 
-  static const int _maxTiles = 4;
+  /// 服务端权威照片总数；缺省时回退到 `photos.length`。
+  final int? totalCount;
+
+  /// 最大展示格数（All 5 格、Photos 7 格；单元测试默认 4 格）。
+  final int maxTiles;
+
+  /// 打开照片时沿用入口分段来源，详情的上一张/下一张才能留在对应集合。
+  final PhotoBrowseSource source;
+
+  static const int _defaultMaxTiles = 4;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -30,78 +43,128 @@ class LibraryPhotoMosaic extends ConsumerWidget {
     }
     final tier = LibrarySpaceTier.resolve(context);
     Widget tile(PhotoItem photo, {BoxFit fit = BoxFit.cover}) {
-      return MobilePressable(
-        semanticLabel: photo.title,
-        onTap: () {
-          ref
-              .read(photoBrowseScopeProvider.notifier)
-              .set(photos, PhotoBrowseSource.library);
-          context.push('/photos/${photo.id}');
-        },
-        child: PortalMediaThumbnail(
-          imageUrl: photo.coverUrl ?? '',
-          cacheKey: photo.coverCacheKey,
-          cacheHeight: 560,
-          fit: fit,
-          borderRadius: BorderRadius.zero,
-          fallback: ColoredBox(
-            color: scheme.surfaceContainerHigh,
-            child: Icon(Icons.image_outlined, color: scheme.onSurfaceVariant),
+      return LayoutBuilder(
+        builder:
+            (tileContext, _) => PhotoTransitionSourceVisibility(
+              photoId: photo.id,
+              sourceRadius: 10,
+              child: MobilePressable(
+                semanticLabel: photo.title,
+                onTap: () {
+                  ref
+                      .read(photoBrowseScopeProvider.notifier)
+                      .set(photos, source);
+                  final cover = photo.coverUrl;
+                  if (cover != null && cover.isNotEmpty && !photo.isVideo) {
+                    PhotoTransitionRegistry.capture(
+                      context: tileContext,
+                      photoId: photo.id,
+                      imageUrl: cover,
+                      cacheKey: photo.coverCacheKey,
+                      sourceRadius: 10,
+                      memCacheHeight: 560,
+                    );
+                  }
+                  context.push('/library/photo/${photo.id}');
+                },
+                child: PortalMediaThumbnail(
+                  imageUrl: photo.coverUrl ?? '',
+                  cacheKey: photo.coverCacheKey,
+                  cacheHeight: 560,
+                  fit: fit,
+                  borderRadius: BorderRadius.zero,
+                  fallback: ColoredBox(
+                    color: scheme.surfaceContainerHigh,
+                    child: Center(
+                      child: OmniIcon(
+                        icon: OmniIcons.image,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+      );
+    }
+
+    Widget wrapClip(Widget child) =>
+        ClipRRect(borderRadius: BorderRadius.circular(20), child: child);
+
+    if (total == 1) {
+      // 单张铺满两行（原型 button:first-child 为 grid-row: span 2）。
+      return wrapClip(
+        SizedBox(height: tier.mosaicHeight, child: tile(photos.first)),
+      );
+    }
+    if (total == 2) {
+      return wrapClip(
+        SizedBox(
+          height: tier.mosaicHeight,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 145, child: tile(photos[0])),
+              const SizedBox(width: 6),
+              Expanded(flex: 100, child: tile(photos[1])),
+            ],
           ),
         ),
       );
     }
-
-    if (total == 1) {
-      // 单张铺满两行（原型 button:first-child 为 grid-row: span 2）。
-      return SizedBox(height: tier.mosaicHeight, child: tile(photos.first));
-    }
-    if (total == 2) {
-      return SizedBox(
-        height: tier.mosaicHeight,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(flex: 145, child: tile(photos[0])),
-            const SizedBox(width: 5),
-            Expanded(flex: 100, child: tile(photos[1])),
-          ],
-        ),
-      );
-    }
     if (total == 3) {
-      return SizedBox(
-        height: tier.mosaicHeight,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(flex: 145, child: tile(photos[0])),
-            const SizedBox(width: 5),
-            Expanded(
-              flex: 100,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: tile(photos[1])),
-                  const SizedBox(height: 5),
-                  Expanded(child: tile(photos[2])),
-                ],
+      return wrapClip(
+        SizedBox(
+          height: tier.mosaicHeight,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 145, child: tile(photos[0])),
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 100,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: tile(photos[1])),
+                    const SizedBox(height: 6),
+                    Expanded(child: tile(photos[2])),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
-    final remaining = total - _maxTiles;
-    return SizedBox(
+    final shownCount = total < maxTiles ? total : maxTiles;
+    final remaining = (totalCount ?? total) - shownCount;
+    Widget tileWithMore(int index, {required bool isLastShown}) {
+      if (!isLastShown || remaining <= 0) {
+        return tile(photos[index]);
+      }
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          tile(photos[index]),
+          Positioned.fill(
+            child: _MoreTile(count: remaining, onTap: onOpenModule),
+          ),
+        ],
+      );
+    }
+
+    const gap = 6.0;
+    final topBento = SizedBox(
       height: tier.mosaicHeight,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(flex: 145, child: tile(photos.first)),
-          const SizedBox(width: 5),
+          Expanded(flex: 2, child: tile(photos.first)),
+          const SizedBox(width: gap),
           Expanded(
-            flex: 100,
+            flex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -110,29 +173,45 @@ class LibraryPhotoMosaic extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(child: tile(photos[1])),
-                      const SizedBox(width: 5),
+                      const SizedBox(width: gap),
                       Expanded(child: tile(photos[2])),
                     ],
                   ),
                 ),
-                const SizedBox(height: 5),
-                Expanded(
-                  child:
-                      remaining > 0
-                          ? Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              tile(photos[3]),
-                              Positioned.fill(
-                                child: _MoreTile(
-                                  count: remaining,
-                                  onTap: onOpenModule,
-                                ),
-                              ),
-                            ],
-                          )
-                          : tile(photos[3]),
-                ),
+                const SizedBox(height: gap),
+                Expanded(child: tileWithMore(3, isLastShown: shownCount == 4)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (shownCount <= 4) {
+      return wrapClip(topBento);
+    }
+    final extraCount = shownCount - 4;
+    return wrapClip(
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          topBento,
+          const SizedBox(height: gap),
+          SizedBox(
+            height: tier.mosaicRowHeight,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < extraCount; i++) ...[
+                  if (i > 0) const SizedBox(width: gap),
+                  Expanded(
+                    // 原型 library.css:15-24：7 格底行比例 1:1:2，最后一张承载 +N 或主景。
+                    flex: extraCount == 3 && i == 2 ? 2 : 1,
+                    child: tileWithMore(
+                      4 + i,
+                      isLastShown: i == extraCount - 1,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -193,24 +272,42 @@ class LibraryFavoritePhotoTile extends ConsumerWidget {
         ref
             .read(photoBrowseScopeProvider.notifier)
             .set(photos, PhotoBrowseSource.favorites);
-        context.push('/photos/${photo.id}');
+        final cover = photo.coverUrl;
+        if (cover != null && cover.isNotEmpty && !photo.isVideo) {
+          PhotoTransitionRegistry.capture(
+            context: context,
+            photoId: photo.id,
+            imageUrl: cover,
+            cacheKey: photo.coverCacheKey,
+            sourceRadius: 10,
+            memCacheHeight: 280,
+          );
+        }
+        context.push('/library/photo/${photo.id}');
       },
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: SizedBox(
           width: 118,
           height: 118,
-          child: PortalMediaThumbnail(
-            imageUrl: photo.coverUrl ?? '',
-            cacheKey: photo.coverCacheKey,
-            cacheHeight: 280,
-            fit: BoxFit.cover,
-            borderRadius: BorderRadius.zero,
-            fallback: ColoredBox(
-              color: scheme.surfaceContainerHigh,
-              child: Icon(
-                Icons.favorite_outline,
-                color: scheme.onSurfaceVariant,
+          child: PhotoTransitionSourceVisibility(
+            photoId: photo.id,
+            sourceRadius: 10,
+            child: PortalMediaThumbnail(
+              imageUrl: photo.coverUrl ?? '',
+              cacheKey: photo.coverCacheKey,
+              cacheHeight: 280,
+              fit: BoxFit.cover,
+              borderRadius: BorderRadius.zero,
+              fallback: ColoredBox(
+                color: scheme.surfaceContainerHigh,
+                child: Center(
+                  child: OmniIcon(
+                    icon: OmniIcons.heart,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
           ),

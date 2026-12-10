@@ -83,7 +83,9 @@ class MusicLyricSpec {
     required this.activeAuxIconSize,
     required this.activeAuxMinBlockWidth,
     this.activeLineBackgroundColor,
+    this.activeLineGlowColor,
     this.inactiveOpacityScale = 1,
+    this.depthBlurPerStep = kMusicLyricDepthBlurPerStep,
   });
 
   final double fontSize;
@@ -118,6 +120,7 @@ class MusicLyricSpec {
   /// 在读原文的外发光强度与模糊半径。
   final double activeLineGlowAlpha;
   final double activeLineGlowBlur;
+  final Color? activeLineGlowColor;
 
   /// 非在读行按距离取的不透明度档位（索引 0 为紧邻在读行的那一档）。
   final List<double> beforeOpacities;
@@ -126,6 +129,10 @@ class MusicLyricSpec {
   /// 用户「非当前句透明度」对样例阶梯的整体倍率：1 为样例观感，
   /// 由 [resolveMusicLyricSpec] 按设置值与默认值的比值算出。
   final double inactiveOpacityScale;
+
+  /// 景深模糊：每远离在读行一行增加的模糊半径（原型
+  /// `nowplaying.css:228` 的 `filter: blur(calc(var(--d) * .6px))`）。
+  final double depthBlurPerStep;
 
   /// 非在读译文的额外压暗系数（近端/远端），见 [translationAlpha]。
   final double translationBaseAlpha;
@@ -193,6 +200,21 @@ double musicLyricLineOpacity(MusicLyricSpec spec, int relative) {
   return (steps[index] * spec.inactiveOpacityScale).clamp(0.05, 1.0).toDouble();
 }
 
+/// 景深模糊的每档增量：原型 `--d * .6px`，距离取到 4 档封顶。
+const double kMusicLyricDepthBlurPerStep = 0.6;
+
+/// 某行相对在读行的景深模糊半径。
+///
+/// 原型用 `--d` 属性把距离限制在 0–3 档（`Math.min(3, |index - cur|)`），
+/// 再乘 `.6px`；在读行本身恒为 0（`filter: none`）。
+double musicLyricDepthBlur(MusicLyricSpec spec, int relative) {
+  if (relative == 0) {
+    return 0;
+  }
+  final depth = relative.abs().clamp(0, 3);
+  return depth * spec.depthBlurPerStep;
+}
+
 /// 解析某布局的歌词区复刻参数（按 [scale] 等比换算）。
 ///
 /// [activeFontSizePx] / [inactiveFontSizePx] 为用户在视觉编辑中设定的字号
@@ -210,6 +232,10 @@ MusicLyricSpec resolveMusicLyricSpec(
   double lineSpacing = 1,
   bool timeTagEnabled = false,
   bool deckEnabled = true,
+  bool mobilePrototypeStyle = false,
+  bool glowEnabled = true,
+  double lyricFade = 0.22,
+  Color? activeLineGlowColor,
 }) {
   final isCenter = layout == PortalMusicLayout.center;
   // 居中构图只有在堆叠卡片可见时使用固定三行窗口；关闭卡组后歌词改为滚动列，
@@ -261,29 +287,38 @@ MusicLyricSpec resolveMusicLyricSpec(
               : 18) *
           lineSpacing,
     ),
-    activeLinePaddingX: px(16),
+    activeLinePaddingX: mobilePrototypeStyle ? 0 : px(16),
     activeLinePaddingY:
-        centerFixedWindow
+        mobilePrototypeStyle
+            ? 0
+            : centerFixedWindow
             ? 0
             : px(
               layout == PortalMusicLayout.right
                   ? kMusicRightLyricActivePaddingY
                   : kMusicLeftLyricActivePaddingY,
             ),
-    activeLineRadius: px(12),
-    activeLineScale: centerFixedWindow ? 1.04 : 1,
+    activeLineRadius: mobilePrototypeStyle ? 0 : px(12),
+    activeLineScale:
+        mobilePrototypeStyle ? 1.06 : centerFixedWindow ? 1.04 : 1,
     activeLineGlowAlpha:
-        centerFixedWindow
+        mobilePrototypeStyle
+            ? (glowEnabled ? 0.45 : 0)
+            : centerFixedWindow
             ? kMusicCenterLyricGlowAlpha
             : kMusicSideLyricGlowAlpha,
     activeLineGlowBlur:
         centerFixedWindow ? kMusicCenterLyricGlowBlur : kMusicSideLyricGlowBlur,
     beforeOpacities:
-        isCenter
+        mobilePrototypeStyle
+            ? const <double>[0.68]
+            : isCenter
             ? kMusicCenterLyricBeforeOpacities
             : kMusicSideLyricBeforeOpacities,
     afterOpacities:
-        isCenter
+        mobilePrototypeStyle
+            ? const <double>[0.5]
+            : isCenter
             ? kMusicCenterLyricAfterOpacities
             : kMusicSideLyricAfterOpacities,
     translationBaseAlpha:
@@ -294,13 +329,20 @@ MusicLyricSpec resolveMusicLyricSpec(
         isCenter
             ? kMusicCenterLyricTranslationAlpha
             : kMusicLyricFarTranslationAlpha,
+    // 移动端歌词页是纯文字发光，不继承桌面在读行的近黑底衬。
     activeLineBackgroundColor:
-        centerFixedWindow ? null : const Color(0x660C0E11),
+        mobilePrototypeStyle || centerFixedWindow
+            ? null
+            : const Color(0x660C0E11),
+    activeLineGlowColor: activeLineGlowColor,
     fixedWindowLines: centerFixedWindow ? 3 : 0,
     // 关闭卡组的居中构图是通高滚动视口，沿用两侧已调校过的渐隐要带；
     // 小窗的 0.22/0.78 放进通高视口会把上半段整片压暗。
     mask:
-        isCenter
+        mobilePrototypeStyle
+            ? (lyricFade.clamp(0.0, 0.4).toDouble(),
+                (1 - lyricFade.clamp(0.0, 0.4)).toDouble())
+            : isCenter
             ? centerFixedWindow
                 ? kMusicCenterLyricMask
                 : kMusicLeftLyricMask

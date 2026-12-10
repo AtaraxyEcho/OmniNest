@@ -190,7 +190,7 @@ void main() {
 
   testWidgets('Phase 3 设置入口均可在移动分组中到达', (tester) async {
     await pumpProfile(tester);
-    for (final label in const ['背景库', '天气', '存储', '连接服务']) {
+    for (final label in const ['背景库', '存储', '连接服务']) {
       await tester.dragUntilVisible(
         find.text(label),
         find.byType(ListView),
@@ -307,9 +307,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // 通知分组三端同一真值：移动行也必须把横幅开关与免打扰起止摆出来，
-  // 否则用户在桌面改过的偏好只在桌面可见，手机上无从核对。
-  testWidgets('通知分组：横幅开关与免打扰起止行在场', (tester) async {
+  // 通知分组对齐原型：保留总开关、横幅与邮件开关，不暴露免打扰时段行。
+  testWidgets('通知分组：横幅开关与邮件通知在场且无免打扰时段', (tester) async {
     await pumpProfile(
       tester,
       initialSection: 'notifications',
@@ -325,9 +324,7 @@ void main() {
 
     expect(find.text('新通知前台提示'), findsOneWidget);
     expect(find.text('邮件通知'), findsOneWidget);
-    expect(find.text('免打扰时段'), findsOneWidget);
-    expect(find.text('22:00'), findsOneWidget);
-    expect(find.text('08:00'), findsOneWidget);
+    expect(find.text('免打扰时段'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

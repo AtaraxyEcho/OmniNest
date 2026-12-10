@@ -10,12 +10,16 @@ class ReaderShelfRow extends StatelessWidget {
     required this.index,
     required this.item,
     required this.onTap,
+    this.selectionMode = false,
+    this.selected = false,
     super.key,
   });
 
   final int index;
   final ReaderItem item;
   final VoidCallback onTap;
+  final bool selectionMode;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -31,16 +35,25 @@ class ReaderShelfRow extends StatelessWidget {
             children: [
               SizedBox(
                 width: 24,
-                child: Text(
-                  '${index + 1}'.padLeft(2, '0'),
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: rc.onSurfaceVariant,
-                    fontSize: AppTypography.labelSmall,
-                    height: 1.2,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+                child:
+                    selectionMode
+                        ? Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 20,
+                          color: selected ? rc.reading : rc.onSurfaceVariant,
+                        )
+                        : Text(
+                          '${index + 1}'.padLeft(2, '0'),
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            color: rc.onSurfaceVariant,
+                            fontSize: AppTypography.labelSmall,
+                            height: 1.2,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
               ),
               const SizedBox(width: 18),
               SizedBox(
@@ -85,11 +98,12 @@ class ReaderShelfRow extends StatelessWidget {
               const SizedBox(width: 12),
               _KindBadge(label: item.isComic ? 'COMIC' : 'TEXT'),
               const SizedBox(width: 6),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: rc.onSurfaceVariant,
-              ),
+              if (!selectionMode)
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 16,
+                  color: rc.onSurfaceVariant,
+                ),
             ],
           ),
         ),

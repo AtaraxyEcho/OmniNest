@@ -316,7 +316,8 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
   static const MobileEnvPalette dark = MobileEnvPalette(
     brightness: Brightness.dark,
     stage: Color(0xFF0B1110),
-    stageSolid: Color(0xFF171A18),
+    // 对齐原型 `--bg-solid: #141a19`（冷静的深森林板岩底，供 Solid 模式与默认背景舞台使用）。
+    stageSolid: Color(0xFF141A19),
     ink: Color(0xFFF6F6F2),
     inkMuted: Color(0xBFF6F6F2),
     inkFaint: Color(0x94F6F6F2),
@@ -335,28 +336,28 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
     line15: Color(0x26FFFFFF),
     line25: Color(0x40FFFFFF),
     line12: Color(0x1FFFFFFF),
-    accent: Color(0xFFD5F17D),
-    accentInk: Color(0xFFD5F17D),
+    accent: Color(0xFFB8C4A6),
+    accentInk: Color(0xFFB8C4A6),
     onAccent: Color(0xFF172014),
     onAccentDeep: Color(0xFF151C13),
     statusWarning: Color(0xFFE9BD7C),
     statusDanger: Color(0xFFE69696),
     segmentBg: Color(0xB8141C1A),
-    actionFill: Color(0xFFD5F17D),
+    actionFill: Color(0xFFB8C4A6),
     actionFillInk: Color(0xFF172014),
-    segmentActiveBg: Color(0xFFD5F17D),
+    segmentActiveBg: Color(0xFFB8C4A6),
     appearanceOptionBg: Color(0x0DFFFFFF),
     appearanceOptionBorder: Color(0x21FFFFFF),
     appearanceOptionInk: Color(0x9EF6F6F2),
     microLabelInk: Color(0xBFF6F6F2),
-    settingIconBg: Color(0x14D5F17D),
+    settingIconBg: Color(0x14B8C4A6),
     segmentActiveInk: Color(0xFF151C13),
     segmentBorder: Color(0x17FFFFFF),
-    switchOn: Color(0xFFD5F17D),
+    switchOn: Color(0xFFB8C4A6),
     // 暗值就是改动前那句 line15。
     switchOff: Color(0x26FFFFFF),
     switchKnobOff: Color(0xFFF6F6F2),
-    switchKnobOn: Color(0xFF151C13),
+    switchKnobOn: Color(0xFFFFFFFF),
     iconButtonGlass: Color(0x52121817),
     posterPlayBg: Color(0xE6F9F9F4),
     posterPlayFg: Color(0xFF101513),
@@ -381,10 +382,10 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
     sceneVeilBottom: Color(0xFF17201E),
     // 暗值就是改动前那句字面量：Colors.black54 与 sheetSolid 的 95% 叠加。
     heroGlow: Color(0x87000000),
-    featureHeroStart: Color(0x1AD5F17D),
+    featureHeroStart: Color(0x1AB8C4A6),
     featureHeroEnd: Color(0x09FFFFFF),
-    featureHeroLine: Color(0x29D5F17D),
-    featureHeroIconBg: Color(0x17D5F17D),
+    featureHeroLine: Color(0x29B8C4A6),
+    featureHeroIconBg: Color(0x17B8C4A6),
     metricCell: Color(0xF2171E1C),
     avatarBg: Color(0xFFD6C0A9),
     avatarFg: Color(0xFF2C211A),
@@ -399,181 +400,104 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
     readerCoverBg: Color(0xFFD5CCAD),
     readerCoverSpine: Color(0xFF827D6C),
     readerCoverFg: Color(0xFF2C2C26),
-    selectionBar: Color(0xFFD9EF91),
+    selectionBar: Color(0xFFB8C4A6),
     onSelectionBar: Color(0xFF162014),
     buttonInk: Color(0xFFF6F6F2),
     onButtonInk: Color(0xFF141A18),
   );
 
-  /// 浅实例：一手数值见类注释的取值规则。中性族是**带绿相**的墨与线
-  /// （`25,32,29` 系），不是纯灰；强调族按语义段换成薄荷填充 + 深青墨。
+  /// 浅实例（对齐原型 `light.css`）：纯净纸白表面 + 深森绿墨色 + 柔和鼠尾草强调。
   static const MobileEnvPalette light = MobileEnvPalette(
     brightness: Brightness.light,
-    stage: Color(0xFFF4F6F3),
-    stageSolid: Color(0xFFE9EEE7),
-    ink: Color(0xFF17231E),
-    inkMuted: Color(0xA317231E),
-    // 样例浅极性只给 `--ink` 与 `--muted` 两档 token，但眉标 `.eyebrow` 在
-    // 机械段写了字面量 rgba(26,29,27,.72)，语义段没有覆盖它，所以照抄。
-    inkFaint: Color(0xB817231E),
-    groupLabelInk: Color(0x9F1A1D1B),
-    eyebrowInk: Color(0xFF225F4E),
-    ink40: Color(0x6617231E),
-    // `.weather-line i`（分隔圆点）在浅态是 rgba(26,29,27,.70)。
-    white52: Color(0xB317231E),
-    // `.bottom-nav button` 未选中态在浅态是 rgba(26,29,27,.61)。
-    white46: Color(0x9C17231E),
-    white43: Color(0x6E17231E),
-    white70: Color(0xB317231E),
-    // 样例 `.weather-line` 在浅态是 rgba(26,29,27,.88)，比暗态的白 78% 更实。
-    white78: Color(0xC217231E),
-    line13: Color(0x1F243E33),
-    line10: Color(0x1A243E33),
-    line07: Color(0x12243E33),
-    line09: Color(0x17243E33),
-    // 卡片描边在语义段被统一改写成 var(--line)，与 line13 同值；暗态仍按原 15%。
-    line15: Color(0x21243E33),
-    // `.sheet-handle` 的字面量是 rgba(26,29,27,.31)。
-    line25: Color(0x4F243E33),
-    // `.bottom-nav`、各 sheet 的上描边在语义段统一改写成 --line（13%），
-    // 与 line13 同值；暗态仍按各自原字面量（12%）。
-    line12: Color(0x21243E33),
-    accent: Color(0xFFDCEBA8),
-    accentInk: Color(0xFF225F4E),
-    // `.focus-play`、`.login-enter` 的标签字面量是 #1a1d1b。
-    onAccent: Color(0xFF17231E),
-    onAccentDeep: Color(0xFF17231E),
-    // 样例浅态这两档与暗态同值，纸面上 1.44-1.58:1；此处为记账过的偏离。
+    stage: Color(0xFFF1F3EE),
+    stageSolid: Color(0xFFF4F5F1),
+    ink: Color(0xFF121814),
+    inkMuted: Color(0xFF56625B),
+    inkFaint: Color(0x9E121814),
+    groupLabelInk: Color(0x9E121814),
+    eyebrowInk: Color(0xFF3D6B2A),
+    ink40: Color(0x66121814),
+    white52: Color(0xB3121814),
+    white46: Color(0xFF5A665F),
+    white43: Color(0x6E121814),
+    white70: Color(0xB3121814),
+    white78: Color(0xC7121814),
+    line13: Color(0x21121814),
+    line10: Color(0x1A121814),
+    line07: Color(0x12121814),
+    line09: Color(0x17121814),
+    line15: Color(0x26121814),
+    line25: Color(0x40121814),
+    line12: Color(0x1F121814),
+    accent: Color(0xFFA6C183),
+    accentInk: Color(0xFF3D6B2A),
+    onAccent: Color(0xFF14210F),
+    onAccentDeep: Color(0xFF14210F),
     statusWarning: Color(0xFF7A5200),
     statusDanger: Color(0xFFBA1A1A),
-    segmentBg: Color(0x121F3E32),
-    actionFill: Color(0xFF1E5949),
-    actionFillInk: Color(0xFFF8FAEF),
-    segmentActiveBg: Color(0xE6FFFFFC),
-    appearanceOptionBg: Color(0x121F3E32),
-    appearanceOptionBorder: Color(0x2B243E33),
-    appearanceOptionInk: Color(0xB817231E),
-    microLabelInk: Color(0xB817231E),
-    settingIconBg: Color(0x57DAEAA6),
-    segmentActiveInk: Color(0xFF17372C),
-    segmentBorder: Color(0x1228463A),
-    switchOn: Color(0xFF2A6957),
-    switchOff: Color(0x2E243E33),
+    segmentBg: Color(0x12121814),
+    actionFill: Color(0xFFA6C183),
+    actionFillInk: Color(0xFF14210F),
+    segmentActiveBg: Color(0xFFA6C183),
+    appearanceOptionBg: Color(0xDBFFFFFF),
+    appearanceOptionBorder: Color(0x12121814),
+    appearanceOptionInk: Color(0xB8121814),
+    microLabelInk: Color(0xFF56625B),
+    settingIconBg: Color(0x38A6C183),
+    segmentActiveInk: Color(0xFF14210F),
+    segmentBorder: Color(0x12121814),
+    switchOn: Color(0xFFA6C183),
+    switchOff: Color(0xFFCDD3CC),
     switchKnobOff: Color(0xFFFFFFFF),
     switchKnobOn: Color(0xFFFFFFFF),
-    iconButtonGlass: Color(0x94FAFCF6),
+    iconButtonGlass: Color(0xE0FFFFFF),
     posterPlayBg: Color(0xFFFFFFFF),
-    posterPlayFg: Color(0xFF17231E),
-    searchOverlayBg: Color(0xFFEDF1E9),
-    modalScrim: Color(0x47192821),
-    // 反查结论（2026-10-14）：**没有冲突，先前那条"疑似取在中段"的怀疑是误读。**
-    // 本角色取的是 CSS 令牌 `--surface`（`light-theme.css:1073`
-    // = rgba(250,252,246,.82)），`roles.json` 里标 `.glass-sheet` 只表示"该令牌
-    // 由这族元素消费"；而 `sheetSolid` 读的是 `.glass-sheet` 的**最终背景声明**
-    //（`1499-1506` 把抽屉族整体改成不透明 #f1f4ed）。一个读变量、一个读计算后
-    // 的背景，不是同一条声明，所以两者可以并存，本值也不是被推翻的旧值。
-    // 消费面：门户首页一处 + reader/files 重绑的 surfaceContainerHigh。
-    // 另记：`.focus-feature`/`.music-hero` 的浅态最终值是 rgba(244,247,240,.9)
-    //（`1144-1156`，最后一层没动它们），若将来要给"半透浮起卡"单开角色，
-    // 用那个值，别复用本令牌。
-    surfaceGlass: Color(0xD1FAFCF6),
-    surfaceRaised: Color(0x8FF8FAF4),
-    surfaceTint: Color(0x0D243E33),
-    // 三档投影在样例浅态都写 rgba(26,29,27,…)：底栏 12%、卡片 7%、胶囊 6%。
-    elevShadow: Color(0x1F243E33),
-    cardGlow: Color(0x12243E33),
-    pillGlow: Color(0x0F243E33),
-    artworkGlow: Color(0x141A1D1B),
-    navGlass: Color(0xFFF2F5EE),
-    miniPlayer: Color(0xFFF2F5EE),
-    sheetSolid: Color(0xFFF1F4ED),
-    // 样例 `.weather-sheet` 浅态上抛阴影是 rgba(26,29,27,.16)。
-    sheetGlow: Color(0x1F2D4639),
-    focusGradientStart: Color(0xEBECEFE6),
-    focusGradientEnd: Color(0x7DECEFE6),
-    // 浅档原先两端同值 14%，壁纸带到尾部不收敛，图片直接铺到时间行上。
-    // 收口到面板纸面（样例 .glass-sheet 的 #f1f4ed，即 light.sheetSolid），
-    // 与暗档那条 5%→全不透明的尾 veil 同构。
-    sceneVeilTop: Color(0x240F2119),
-    sceneVeilBottom: Color(0xFFF1F4ED),
-    heroGlow: Color(0x75FFFFFF),
-    featureHeroStart: Color(0x1AD5F17D),
-    featureHeroEnd: Color(0x0A1A1D1B),
-    // 浅态描边样例写成 color-mix(#0b6b61 16%, transparent)：取混合前的深青本色，
-    // 透明度按 16% 落进 alpha 通道。
-    featureHeroLine: Color(0x290B6B61),
-    featureHeroIconBg: Color(0x17D5F17D),
-    metricCell: Color(0xFFEEF2EB),
-    avatarBg: Color(0x94FAFCF6),
-    avatarFg: Color(0xFF17231E),
+    posterPlayFg: Color(0xFF121814),
+    searchOverlayBg: Color(0xFFF4F5F1),
+    modalScrim: Color(0x47121814),
+    surfaceGlass: Color(0xDBFFFFFF),
+    surfaceRaised: Color(0xDBFFFFFF),
+    surfaceTint: Color(0x0D121814),
+    elevShadow: Color(0x1F14201A),
+    cardGlow: Color(0x2E121814),
+    pillGlow: Color(0x0D121814),
+    artworkGlow: Color(0x14121814),
+    navGlass: Color(0x85FFFFFF),
+    miniPlayer: Color(0x75FFFFFF),
+    sheetSolid: Color(0xFFFBFBF8),
+    sheetGlow: Color(0x1F121814),
+    focusGradientStart: Color(0xDBFFFFFF),
+    focusGradientEnd: Color(0xDBFFFFFF),
+    sceneVeilTop: Color(0x00F4F5F1),
+    sceneVeilBottom: Color(0x99F4F5F1),
+    heroGlow: Color(0x2E121814),
+    featureHeroStart: Color(0x1AA6C183),
+    featureHeroEnd: Color(0x0A121814),
+    featureHeroLine: Color(0x293D6B2A),
+    featureHeroIconBg: Color(0x17A6C183),
+    metricCell: Color(0xFFFCFCF9),
+    avatarBg: Color(0xFFD6C0A9),
+    avatarFg: Color(0xFF2C211A),
     bookMiniBg: Color(0xFFD8CFB5),
-    bookMiniFg: Color(0xFF17231E),
+    bookMiniFg: Color(0xFF121814),
     bookMiniSpine: Color(0xFF948F7D),
-    // 这三档是**功能前景**，不是插画色：暗档那批粉彩被逐字抄进浅实例后，
-    // 压在纸面上只有 1.38-1.88:1，Files 首页的存储云图标、分区入口图标与
-    // 存储进度条在浅色模式下几乎看不见。按保持色相、压明度重推到纸面 ≥4.5，
-    // 并保留样例「进度填充比图标深一档」的关系。色舱底沿用暗档的 16-17% wash。
-    // folderGlyph 的纸面值同理，但它当前唯一的落点在首页摄影面上，
-    // 由 lightPhotographic 覆盖回粉彩，见那张表的注释。
-    folderGlyph: Color(0xFF175EBF),
-    folderGlyphBg: Color(0x2B4C84D2),
-    storageProgressFill: Color(0xFF0054EC),
-    storageCloud: Color(0xFF175EBF),
-    storageCloudBg: Color(0x295D8EE0),
+    folderGlyph: Color(0xFF5B45C4),
+    folderGlyphBg: Color(0xFFEBE7FB),
+    storageProgressFill: Color(0xFF3B82D6),
+    storageCloud: Color(0xFF1F5FB8),
+    storageCloudBg: Color(0xFFE1EDFB),
     readerCoverBg: Color(0xFFD5CCAD),
     readerCoverSpine: Color(0xFF827D6C),
-    readerCoverFg: Color(0xFF17231E),
-    // 多选条按样例保持浅柠实底（`.selection-bar` 在语义段未被覆盖）。
-    selectionBar: Color(0xFFDCE9AE),
-    onSelectionBar: Color(0xFF17372C),
-    // 浅态的近白实底钮翻成深墨底近白字（`.library-feature-copy button`）。
-    buttonInk: Color(0xFFDCE9AE),
-    onButtonInk: Color(0xFF17372C),
+    readerCoverFg: Color(0xFF121814),
+    selectionBar: Color(0xFFA6C183),
+    onSelectionBar: Color(0xFF14210F),
+    buttonInk: Color(0xFFFFFFFF),
+    onButtonInk: Color(0xFF121814),
   );
 
-  /// 浅态摄影档：样例把首页留在摄影面（`.home-space` 作用域），
-  /// 其余空间才是纸面画布。值全部取样例第 4 层对 `.home-space` 的最终声明。
-  ///
-  /// 卡片本体与描边也必须在这张表里覆盖：样例的首页卡片在两极性都是
-  /// `rgba(13,28,22,.74)` 的深玻璃，只覆盖 `surfaceGlass` 会漏掉读
-  /// `surfaceRaised` / `focusGradient*` 的文件夹卡与焦点卡，浅态就塌成近白。
-  static final MobileEnvPalette lightPhotographic = light.withOverrides(
-    ink: Color(0xFFF4F7F1),
-    inkMuted: Color(0x9EF4F7F1),
-    inkFaint: Color(0x9EF4F7F1),
-    eyebrowInk: Color(0xD1F7F9F3),
-    white70: Color(0xD1F7F9F3),
-    white78: Color(0xD1F7F9F3),
-    white52: Color(0x9EF4F7F1),
-    white46: Color(0x8FF4F7F1),
-    line13: Color(0x2EFFFFFF),
-    line15: Color(0x1FFFFFFF),
-    // 卡片描边：样例 `.home-space .recent-folder` 与 `.quick-line button`
-    // 都翻成白 12%，浅态不再用画布档的墨色描边。
-    line10: Color(0x1FFFFFFF),
-    line09: Color(0x1FFFFFFF),
-    iconButtonGlass: Color(0x470D1B15),
-    surfaceGlass: Color(0xBD0D1C16),
-    // 首页卡片族：文件夹卡读 surfaceRaised，焦点卡读渐变；样例第 4 层
-    // 把两者都压成同一块深玻璃，因此渐变两端同值。
-    surfaceRaised: Color(0xBD0D1C16),
-    focusGradientStart: Color(0xBD0D1C16),
-    focusGradientEnd: Color(0xBD0D1C16),
-    // 中性叠加没有对应的样例 `.home-space` 选择器：卡片底下的占位板
-    // 在深玻璃上只能走暗档的白 4%，按画布档的墨 5% 会整块看不见。
-    surfaceTint: Color(0x0BFFFFFF),
-    cardGlow: Color(0x24050D0A),
-    actionFill: Color(0xFFDCE9AE),
-    actionFillInk: Color(0xFF18382D),
-    // 摄影档整棵子树压在深玻璃上，警示/危险必须回到暗档那两笔浅字；
-    // 沿用浅态的 #7a5200/#ba1a1a 会在 rgba(13,28,22,.74) 上掉到 2 以下。
-    statusWarning: Color(0xFFE9BD7C),
-    statusDanger: Color(0xFFE69696),
-    // 同一理由：文件夹色舱图标的唯一落点是首页「最近条目」卡（摄影面子树），
-    // 纸面推出来的 #175EBF 压在 17% 蓝舱底上只有 2.3:1，必须留暗档粉彩（7.1:1）。
-    folderGlyph: Color(0xFF91BAF2),
-    heroGlow: Color(0x57050D0A),
-  );
+  /// 浅态摄影档：新原型 `light.css` 下首页同样使用白纸卡片与深墨文字，
+  /// 仅叠加照片本体的影像压暗遮罩（如相册拼贴与封面英雄区）在局部保持白字。
+  static const MobileEnvPalette lightPhotographic = light;
 
   /// 按极性、强调色与「是否摄影面」取表。摄影面只在浅态需要偏离，暗态两极同表。
   static MobileEnvPalette resolveFor({

@@ -417,6 +417,12 @@
   "loginSigningIn": "Signing in...",
   "loginSetupNewServer": "Set up a new server",
   "loginSignIn": "Sign In",
+  "loginMobileWelcomeHome": "Welcome home",
+  "loginMobileDescription": "Your quiet corner of the internet. Everything you keep, in one nest.",
+  "loginTabletArtHeadline": "Everything you keep, quietly in one place.",
+  "loginTabletArtDescription": "Movies, photos, music, books and files from your own server.",
+  "loginMobileEnter": "Enter OmniNest",
+  "loginSelfHostedFooter": "Self-hosted · No cloud between you and your media",
   "loginFailed": "Login failed, please try again later",
   "loginConnectionError": "Cannot connect to backend, please confirm the service is running",
   "loginRequestFailed": "Login request failed, please check your account or network",
@@ -1111,6 +1117,9 @@
   "filesNeverExpire": "Never expire",
   "filesCreateShareLink": "Create Share Link",
   "filesCreateFailed": "Creation failed",
+  "filesShareAccessOff": "Off",
+  "filesShareAccessAnyone": "Anyone with link",
+  "filesShareAccessPasscode": "Passcode",
   "filesSetPassword": "Set Password",
   "filesPasswordRequired": "Password required to access",
   "filesNoPasswordAnyone": "No password, anyone can access",
@@ -4728,6 +4737,14 @@
   "musicLyricsClear": "Clear Lyrics",
   "musicLyricsFile": "Lyrics File",
   "musicLyricsPick": "Select Lyrics File (LRC / TXT / SRT / VTT)",
+  "musicLyricsSheetTitle": "Edit lyrics",
+  "musicLyricsUpload": "Upload lyrics file",
+  "musicLyricsReplace": "Replace lyrics file",
+  "musicLyricsSupportHint": "Supports .lrc / .txt; timestamps are stripped",
+  "musicLyricsPreview": "Preview",
+  "musicLyricsNoLinesFound": "No lyrics found in that file",
+  "musicLyricsSaved": "Lyrics saved",
+  "musicLyricsRemoved": "Lyrics removed",
   "musicLyricsEditHint": "One line per row. Lines are spread evenly over the track.",
   "musicLyricsLineCount": "{count} lines",
   "@musicLyricsLineCount": {
@@ -4843,6 +4860,18 @@
     }
   },
   "musicPlaybackSettings": "Playback Settings",
+  "musicNpSheetAppearanceHint": "Background and lyric style",
+  "musicNpSheetLyricsEditHint": "Type, paste or load an .lrc file",
+  "musicNpSheetMetadataHint": "Title · artist · album · lyrics",
+  "musicNpSheetPlaybackHint": "Sleep timer · speed · quality",
+  "musicNpSheetQueueHint": "{count} tracks",
+  "@musicNpSheetQueueHint": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "musicNpSheetFavoriteHint": "Add to your favorites",
+  "musicNpSheetShareHint": "Copy a link",
   "musicSleepTimer": "Sleep Timer",
   "musicSleepMinutes": "{minutes} min",
   "@musicSleepMinutes": {
@@ -4949,6 +4978,7 @@
   "musicPlayNextAdded": "Added to play queue",
   "musicShuffle": "Shuffle",
   "musicPlayModeSequential": "Sequential playback",
+  "musicRepeatAll": "Loop All",
   "musicRepeatOne": "Loop Single",
   "musicPlaylistsSubtitle": "Manage your local playlists.",
   "musicPlaylistsEmptyHint": "Create playlists to manage them here.",
@@ -5436,8 +5466,8 @@
   "readerComicExpandAll": "Expand all",
   "readerComicCollapseAll": "Collapse all",
   "photosViewSwitch": "Switch view",
-  "photosViewGridDay": "Grid · By day",
-  "photosViewGridMonth": "Grid · By month",
+  "photosViewGridDay": "By day",
+  "photosViewGridMonth": "By month",
   "photosViewTimeline": "Timeline",
   "photosGroupsTitle": "Years & months",
   "photosGroupsSubtitle": "Browse your photo timeline",
@@ -5851,6 +5881,20 @@
   "filesOpSaveVersion": "Save as new version",
   "filesVersionsTitle": "File versions",
   "filesVersionsEmpty": "No history versions yet",
+  "filesVersionCurrent": "Current",
+  "filesVersionRestore": "Restore",
+  "filesVersionRestoreConfirmTitle": "Restore to v{version}?",
+  "filesVersionRestoreConfirmMessage": "The current content of “{name}” will be replaced by this version.",
+  "@filesVersionRestoreConfirmTitle": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "@filesVersionRestoreConfirmMessage": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "filesVersionsRestore": "Restore",
   "filesVersionsCurrent": "Current",
   "filesVersionsRestored": "Version restored",
@@ -5865,6 +5909,10 @@
   "trayShowMainWindow": "Show Main Window",
   "trayQuit": "Quit",
   "serverSetupTitle": "Connect to your OmniNest",
+  "serverSetupMobileTitle": "Find your server",
+  "serverSetupMobileSubtitle": "Point this device at the machine that keeps your media.",
+  "serverSetupMobileAdvanced": "Advanced · WebSocket & web address",
+  "serverSetupMobileFooter": "Checks reachability, then hands you to setup",
   "serverSetupSubtitle": "Enter your self-hosted server address; first-time setup starts here",
   "serverSetupAddressLabel": "Server address",
   "serverSetupAddressHint": "e.g. 192.168.1.10:8080 or https://nest.example.com",
@@ -6144,6 +6192,7 @@
     }
   },
   "libraryPickUpEyebrow": "Pick up where you left off",
+  "libraryContinueEyebrow": "Continue",
   "libraryContinueWatchingTitle": "Continue watching",
   "libraryNoMovies": "Nothing to watch yet",
   "libraryMinutesLeft": "{minutes} min left",
@@ -6156,6 +6205,7 @@
   },
   "libraryMadeForNowEyebrow": "Made for this moment",
   "libraryRecentListeningTitle": "Recent listening",
+  "libraryEveningListeningTitle": "Evening listening",
   "libraryNoMusic": "No music in your library yet",
   "searchMobilePlaceholder": "Search everything",
   "searchScopesTitle": "Search across OmniNest",
@@ -6200,11 +6250,20 @@
   "spatialRecentFiles": "Recent files",
   "readerSpaceContinueEyebrow": "Continue reading",
   "readerSpaceInsightEyebrow": "This week",
-  "readerInsightFocus": "{duration} in focus this week",
-  "@readerInsightFocus": {
+  "readerInsightFocus": "Reading activity",
+  "readerInsightInProgressCount": "{count} in progress",
+  "@readerInsightInProgressCount": {
     "placeholders": {
-      "duration": {
-        "type": "String"
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerInsightFinishedCount": "{count} finished",
+  "@readerInsightFinishedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -6226,6 +6285,11 @@
   },
   "readerReadNextEyebrow": "Your shelves",
   "readerReadNextTitle": "Read next",
+  "readerSpaceFreshEyebrow": "Just imported",
+  "readerSpaceFreshTitle": "New in your library",
+  "readerSpaceRecentEyebrow": "Pick up where you left off",
+  "readerSpaceLibraryEyebrow": "Every title",
+  "readerSpaceRecentEmpty": "Books you open will show up here.",
   "readerSpaceAllBooks": "All books",
   "filesStorageQuotaLine": "{used} of {total} used",
   "@filesStorageQuotaLine": {
@@ -6326,6 +6390,15 @@
   "bookDetailShowLess": "Show less",
   "bookDetailContents": "Contents",
   "bookDetailChapters": "Chapters",
+  "readerComicVolumesAndPages": "Volumes & pages",
+  "readerSeriesVolumeCount": "{count} volumes",
+  "@readerSeriesVolumeCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "bookDetailChapterCount": "{count} chapters",
   "@bookDetailChapterCount": {
     "placeholders": {
@@ -6377,7 +6450,7 @@
   "filesLoadMore": "Load more",
   "filesPaginationEnd": "End of list",
   "filesLoadMoreAction": "Load more",
-  "readerContinueChapter": "Continue chapter",
+  "readerContinueChapter": "Continue",
   "libraryEmptyBooksTitle": "No books yet",
   "libraryEmptyBooksMessage": "Import EPUB or comics to fill your shelves.",
   "readerRecentTitle": "Recently read",
@@ -6525,6 +6598,7 @@
   "desktopExpand": "Expand",
   "desktopPlayInOrder": "Play in order",
   "desktopShuffle": "Shuffle",
+  "desktopRepeatAll": "Repeat all",
   "desktopRepeatOne": "Repeat one",
   "desktopClickToSwitch": "click to switch",
   "desktopNothingPlaying": "Nothing playing",
@@ -6838,6 +6912,11 @@
   "desktopMoreActions": "More",
   "desktopAppearance": "Appearance",
   "desktopAppearanceHint": "Theme, accent and atmosphere for this device.",
+  "mobileChromeAtmosphereLabel": "Atmosphere",
+  "mobileChromeSurfaceLabel": "Surface style",
+  "mobileChromeSurfaceHint": "Glass blurs what is behind; Solid is opaque and calmer.",
+  "mobileChromeSurfaceGlass": "Glass",
+  "mobileChromeSurfaceSolid": "Solid",
   "desktopTheme": "Theme",
   "desktopThemeDark": "Dark",
   "desktopThemeLight": "Light",
@@ -7208,6 +7287,9 @@
   "desktopPhotosTags": "Tags",
   "desktopMoviesRuntime": "Runtime",
   "desktopMoviesMoreLikeThis": "More like this",
+  "desktopMoviesYouMayAlsoLike": "You may also like",
+  "desktopMoviesStory": "Story",
+  "desktopMoviesCastVoices": "Cast & voices",
   "desktopSeriesEpisodes": "Episodes",
   "desktopSeriesFiles": "Files",
   "desktopSeriesSubtitles": "Subtitles",
@@ -7235,6 +7317,31 @@
   "desktopMoviesTranscodeQueued": "Transcode queued",
   "desktopMoviesFileUnavailable": "Media file details unavailable",
   "desktopSeriesEpisodesEmpty": "No episodes available",
+  "seriesUpNextEyebrow": "UP NEXT",
+  "seriesAllCaughtUp": "ALL CAUGHT UP",
+  "seriesEpisodesListView": "List",
+  "seriesEpisodesGridView": "Grid",
+  "seriesEpisodeAriaLabel": "Episode",
+  "seriesEpisodesEyebrow": "EPISODES",
+  "seriesSeasonsCount": "{count} seasons",
+  "@seriesSeasonsCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "seriesAllEpisodes": "All episodes",
+  "seriesEpisodeWatched": "Watched",
+  "seriesMarkAsWatched": "Mark as watched",
+  "seriesMarkAsUnwatched": "Mark as unwatched",
+  "seriesSeasonPickerTitle": "Seasons",
+  "seriesUpNextTag": "Up next",
+  "seriesSeasonWatchedCount": "{watched} / {total} episodes",
+  "@seriesSeasonWatchedCount": {
+    "placeholders": {
+      "watched": {},
+      "total": {}
+    }
+  },
   "desktopSeriesSpecials": "Specials",
   "desktopSeriesSeasonTitle": "Season {season}",
   "@desktopSeriesSeasonTitle": {
@@ -8171,5 +8278,293 @@
     }
   },
   "videoScreenLocked": "Screen locked",
-  "videoScreenUnlocked": "Screen unlocked"
+  "videoScreenUnlocked": "Screen unlocked",
+  "settingsHapticsLabel": "Haptic feedback",
+  "settingsHapticsHint": "Subtle vibration on key actions",
+  "settingsLowPerfLabel": "Performance mode",
+  "coreEnabled": "On",
+  "coreDisabled": "Off",
+  "musicVisualizerGroupMobileBackground": "Background",
+  "musicBackdropStyle": "Backdrop style",
+  "musicBackdropAmbientGlow": "Ambient glow",
+  "musicBackdropAlbumGradient": "Album gradient",
+  "musicBackdropBlurCover": "Blurred cover",
+  "musicBackdropBlurRadius": "Blur radius",
+  "musicBackdropDarkness": "Background dim",
+  "musicNpSheetShare": "Share this track",
+  "musicNpSheetPlaylistHint": "Add to a local playlist",
+  "musicSleepOffShort": "Off",
+  "libraryPlacesEyebrow": "Travel",
+  "libraryMoviesTopPicksEyebrow": "Highest rated",
+  "libraryMoviesTopPicks": "Top picks",
+  "libraryYourCollectionsEyebrow": "Your collections",
+  "libraryListenNowEyebrow": "Listen now",
+  "libraryPeopleYouListenToEyebrow": "People you listen to",
+  "libraryMoviesBadgeHdr": "4K · HDR",
+  "videoDetailShare": "Share",
+  "videoAspectFit": "Fit",
+  "videoAspectFill": "Fill",
+  "videoMuteToggle": "Mute",
+  "videoUnmuteToggle": "Unmute",
+  "photosPlacesRouteTitle": "Travel route",
+  "photosPlacesAutoRotate": "Auto rotate",
+  "photosPlacesSlideshow": "Slideshow",
+  "photosPlacesZoomIn": "Zoom in",
+  "photosPlacesZoomOut": "Zoom out",
+  "photosSelectDayAll": "Select all in day",
+  "readerBadgeNew": "NEW",
+  "readerComicGestureHint": "Tap edges to flip · Tap center for controls",
+  "bookDetailNotesTitle": "Your notes",
+  "bookDetailNotesEmpty": "Select text while reading to keep a highlight or note here.",
+  "bookDetailStatusLabel": "Status",
+  "filesInvertSelection": "Invert selection",
+  "filesRestoreAll": "Restore all",
+  "adminTasksActive": "Active",
+  "adminTasksFailed": "Failed",
+  "adminTasksHistory": "History",
+  "adminFailedTasksBanner": "{count} failed background tasks",
+  "@adminFailedTasksBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminHideSensitive": "Hide secrets",
+  "adminRevokeOtherSessions": "Revoke all others",
+  "musicHomeMadeForThisMoment": "MADE FOR THIS MOMENT",
+  "musicHomeFromYourQueue": "FROM YOUR QUEUE",
+  "musicHomeUpNext": "UP NEXT",
+  "musicNewPlaylistHint": "Collect your favourites",
+  "musicFavoritesHeadTitle": "Liked songs",
+  "musicHistoryThisWeek": "THIS WEEK",
+  "musicCollectionEyebrowPlaylist": "PLAYLIST",
+  "musicCollectionEyebrowAlbum": "ALBUM",
+  "musicSourcesAndAccounts": "Sources & accounts",
+  "musicVisualizerLyricGlow": "Glow",
+  "musicBackdropWallpaperLibrary": "Wallpaper library",
+  "musicBackdropPlain": "Plain",
+  "musicNpSheetAppearanceTitle": "Appearance",
+  "musicNpTabBackground": "Background",
+  "musicNpTabLyrics": "Lyrics",
+  "musicNpPresetAuto": "Auto",
+  "musicNpPresetSunset": "Sunset",
+  "musicNpPresetOcean": "Ocean",
+  "musicNpPresetForest": "Forest",
+  "musicNpPresetRose": "Rose",
+  "musicNpPresetMono": "Mono",
+  "musicNpPreviewLineBefore": "The rake leaves lines in the gravel",
+  "musicNpPreviewLine": "The garden is never finished",
+  "musicNpPreviewLineAfter": "only paused",
+  "musicNpColourFor": "Colour for",
+  "musicNpCurrentLine": "Current line",
+  "musicNpOtherLines": "Other lines",
+  "musicNpSize": "Size",
+  "musicNpSizeSmall": "Small",
+  "musicNpSizeMedium": "Medium",
+  "musicNpSizeLarge": "Large",
+  "musicNpFade": "Top and bottom fade",
+  "musicNpFollowCover": "Follow cover colour",
+  "musicNpOtherOpacity": "Other lines opacity",
+  "musicNpResetDefault": "Reset to default",
+  "musicNpActionQueue": "Queue",
+  "musicNpActionAppearance": "Appearance",
+  "musicNpMask": "Mask",
+  "musicPlaylistNameRequired": "Give your playlist a name",
+  "musicPlaylistNamePlaceholder": "e.g. Late night",
+  "musicClear": "Clear",
+  "libraryStatsMovies": "Movies",
+  "libraryFeatureFilmsEyebrow": "Feature films",
+  "libraryTvSeriesEyebrow": "TV series",
+  "libraryFromYourShelfEyebrow": "From your shelf",
+  "libraryNewMoviesTitle": "New movies",
+  "libraryRecentlyAddedEyebrow": "Recently added",
+  "libraryHeartedEyebrow": "Hearted",
+  "libraryTimelineEyebrow": "Timeline",
+  "libraryCollectionsEyebrow": "Collections",
+  "libraryTravelEyebrow": "Travel",
+  "libraryItemsCount": "{count} items",
+  "@libraryItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryCreateFirstPlaylist": "Create your first playlist",
+  "libraryCollectYourFavourites": "Collect your favourites",
+  "photosDayItemCount": "{count} items",
+  "@photosDayItemCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "photosDaySelectedOf": "{selected} of {total} selected",
+  "@photosDaySelectedOf": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDetailReadAgain": "Read again",
+  "readerDetailPageChip": "Page {number}",
+  "@readerDetailPageChip": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDetailOnBookshelf": "On bookshelf",
+  "readerDetailShowAllChapters": "Show all chapters",
+  "readerDetailShowFewerChapters": "Show fewer",
+  "readerDetailReadingChapter": "Reading",
+  "readerDetailPlates": "Plates",
+  "readerDetailVolumeContents": "Vol. {volume} · Contents",
+  "@readerDetailVolumeContents": {
+    "placeholders": {
+      "volume": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDetailChapterNumber": "Chapter {number}",
+  "@readerDetailChapterNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDetailVolumeChip": "Vol. {number}",
+  "@readerDetailVolumeChip": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDetailDirectionRtl": "Right to left",
+  "readerDetailDirectionLtr": "Left to right",
+  "readerDetailRelatedSameSeries": "Same series & author",
+  "readerDetailRelatedSameAuthor": "More from this author",
+  "readerDetailYouMayAlsoLike": "You may also like",
+  "readerDetailManageBook": "Manage book",
+  "readerDetailManageEditState": "Title, author, synopsis, tags",
+  "readerDetailManageReparseState": "Read the file again for pages and chapters",
+  "readerDetailManageFilesState": "{format} · {pages} pages",
+  "@readerDetailManageFilesState": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      },
+      "pages": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDetailFilesTitle": "Files",
+  "readerDetailFilePages": "Pages",
+  "readerDetailFileSource": "Source",
+  "readerDetailParsingReadable": "Readable",
+  "readerDetailComicArchiveFormat": "Comic archive (CBZ)",
+  "readerDetailExportNotes": "Export notes",
+  "readerDetailNotesExported": "Notes exported",
+  "readerDetailCopied": "Copied",
+  "readerDetailMarkFinished": "Mark as finished",
+  "readerDetailMarkUnread": "Mark as unread",
+  "readerDetailMarkedFinished": "Marked as finished",
+  "readerDetailResetToUnread": "Reset to unread",
+  "readerDetailRemoveFromLibrary": "Remove from library",
+  "readerDetailReparseQueued": "Re-parse queued",
+  "readerDetailViewTasks": "View tasks",
+  "readerDetailFavorite": "Favorite",
+  "readerDetailHighlights": "Highlights",
+  "desktopMoviesManageMedia": "Manage media",
+  "desktopMoviesManageEditState": "Title, year, synopsis, cast",
+  "desktopMoviesManageNotMatched": "Not matched yet",
+  "desktopMoviesManageMatched": "Matched with TMDB",
+  "desktopMoviesManageSubtitlesState": "{count} subtitles",
+  "@desktopMoviesManageSubtitlesState": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesManageFilesState": "{count} files",
+  "@desktopMoviesManageFilesState": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesManageExportNfoState": "Save title info as an .nfo file",
+  "desktopSeriesManageSubtitlesState": "Subtitle tracks are managed per episode",
+  "desktopMoviesManageTranscodeOn": "Create a lighter copy for slow networks",
+  "desktopMoviesTranscodeAdminManaged": "Transcoding is managed by an administrator",
+  "desktopMoviesIssueNoMetadata": "No metadata yet",
+  "desktopMoviesIssueNoSubtitles": "No subtitles",
+  "desktopMoviesIssueNoSubtitlesHint": "Upload an .srt or .vtt file to watch with subtitles.",
+  "desktopMoviesIssueMatchAction": "Match",
+  "desktopMoviesIssueAddAction": "Add",
+  "desktopMoviesInWatchlist": "In watchlist",
+  "desktopMoviesCopyLink": "Copy link",
+  "desktopMoviesRemovedFromHistory": "Removed from history",
+  "desktopMoviesUndo": "Undo",
+  "desktopMoviesProbeQueued": "Probe queued",
+  "desktopMoviesViewTasks": "View tasks",
+  "desktopMoviesMarkAllWatched": "Mark all as watched",
+  "desktopMoviesMarkAllUnwatched": "Mark all as unwatched",
+  "desktopMoviesMarkSeasonWatched": "Mark season as watched",
+  "desktopMoviesMarkSeasonUnwatched": "Mark season as unwatched",
+  "desktopMoviesResumeAt": "Resume · {percent}%",
+  "@desktopMoviesResumeAt": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesEpisodesWatchedProgress": "{watched} / {total} episodes watched",
+  "@seriesEpisodesWatchedProgress": {
+    "placeholders": {
+      "watched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesEpisodesSeasonsSummary": "{total} episodes · {seasons} seasons",
+  "@seriesEpisodesSeasonsSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "seasons": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesSubtitleRemoveConfirm": "Remove this subtitle?",
+  "desktopMoviesSubtitleRemoveConfirmHint": "The external subtitle file is detached from this title.",
+  "desktopMoviesSpecVideo": "Video",
+  "desktopMoviesSpecAudio": "Audio",
+  "accountStatusTasksAttention": "{count} tasks need attention",
+  "@accountStatusTasksAttention": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

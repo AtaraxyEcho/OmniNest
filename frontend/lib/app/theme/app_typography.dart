@@ -6,8 +6,11 @@ import 'package:material_ui/material_ui.dart';
 /// display），是业务字号与 Material `textTheme` 的唯一来源；内容语义
 /// （时间戳、eyebrow 等）由业务组件表达，不进入字号命名。
 abstract final class AppTypography {
-  /// 全局西文字体。中文字符经 [fontFamilyFallback] 回落至中文字体渲染。
+  /// 全局西文字体（桌面端默认）。中文字符经 [fontFamilyFallback] 回落至中文字体渲染。
   static const String fontFamily = 'Inter';
+
+  /// 移动端无衬线主字体（对齐移动端原型 DM Sans + Instrument Serif 排版体系）。
+  static const String mobileFontFamily = 'DMSans';
 
   /// 全局字形回落链，承接西文字体缺失的中文与 CJK 标点。
   ///
@@ -18,11 +21,12 @@ abstract final class AppTypography {
     'NotoSerifSC',
   ];
 
-  /// 等宽场景（代码、链接、路径）统一使用的字体。
-  static const String monoFamily = 'JetBrainsMono';
+  /// 等宽场景（代码、链接、路径）统一使用系统等宽字体链，不再随包分发原型未引入的 JetBrainsMono。
+  static const String monoFamily = 'Consolas';
 
-  /// 等宽字体回落链：代码中的中文回落中文字体，其余回落平台等宽字体。
+  /// 等宽字体回落链：先匹配平台等宽，中文回落中文字体，末位回落系统 monospace。
   static const List<String> monoFamilyFallback = <String>[
+    'SF Mono',
     'NotoSansSC',
     'NotoSerifSC',
     'monospace',
@@ -60,8 +64,47 @@ abstract final class AppTypography {
   /// 不替换桌面既有标题档。
   static const double headlineSection = 21;
 
+  /// 手机横屏登录卡标题，对齐原型紧凑态的 26px。
+  static const double loginCompactTitle = 26;
+
+  /// 平板竖屏登录卡标题，对齐原型宽卡片的 42px。
+  static const double loginTabletTitle = 42;
+
+  /// 平板横屏分栏登录标题，对齐原型右侧表单的 44px。
+  static const double loginTabletLandscapeTitle = 44;
+
+  /// 登录分栏左侧的环境标题缩放范围。
+  static const double loginArtTitleMin = 38;
+  static const double loginArtTitleMax = 56;
+
+  /// 验证码格中的衬线数字，对齐原型 22px。
+  static const double loginOtpDigit = 22;
+
+  /// 登录次操作链接字号，对齐原型 13px。
+  static const double loginSetupLabel = 13;
+
+  /// 平板登录输入框字号，对齐原型 15px。
+  static const double loginTabletInput = 15;
+
+  /// 平板登录主按钮字号，对齐原型 15px。
+  static const double loginTabletButton = 15;
+
+  /// 平板横屏艺术区说明字号，对齐原型 15px。
+  static const double loginArtDescription = 15;
+
+  /// 宽平板迷你播放器曲名，对齐原型 15px。
+  static const double miniPlayerTabletWideTitle = 15;
+
   /// 面板 / 弹窗标题。
   static const double titleLarge = 20;
+
+  /// Photos Places 手机 Hero 城市名（原型 clamp(38px, 12vw, 54px)）。
+  static double photosPlaceHeroPhoneTitle(double width) =>
+      (width * 0.12).clamp(38.0, 54.0).toDouble();
+
+  /// Photos Places 平板 Hero 城市名（原型 clamp(48px, 7vw, 68px)）。
+  static double photosPlaceHeroTabletTitle(double width) =>
+      (width * 0.07).clamp(48.0, 68.0).toDouble();
 
   /// 列表 / 卡片强调标题。
   static const double titleMedium = 16;
@@ -78,11 +121,20 @@ abstract final class AppTypography {
   /// 副标题 / 描述。
   static const double bodySmall = 12;
 
-  /// 沉浸舞台徽标等最小档辅助文字。
-  static const double labelMicro = 10;
+  /// 沉浸舞台徽标等最小档辅助文字（对齐原型 `--fs-floor: 11px`）。
+  static const double labelMicro = 11;
 
-  /// 样例最密档：眉标 `.eyebrow`、`.chip` 标签与 hero 等宽眉（9）。
-  static const double labelNano = 9;
+  /// 全局最小字号下限（对齐原型 `foundation.css --fs-floor: 11px`），禁止小于 11。
+  static const double labelFloor = 11;
+
+  /// 原最密档同步收拢至 11px 下限（对齐原型 `.eyebrow`/`.chip`/微标签）。
+  static const double labelNano = 11;
+
+  /// 顶栏滚出后显现的紧凑时钟（原型 `.home-compact strong` 34px）。
+  static const double compactClock = 34;
+
+  /// 设置与相册大分组标题（原型 `.m-head h2` / `.mph-day-head strong` 24px）。
+  static const double sectionHeadingLarge = 24;
 
   /// eyebrow / 时间戳等辅助文字。
   static const double labelSmall = 11;

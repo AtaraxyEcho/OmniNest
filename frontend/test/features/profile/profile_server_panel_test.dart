@@ -90,6 +90,17 @@ void main() {
     final store = MemoryServerConfigStore();
     await store.write(ServerConfig.tryParse('https://custom.example.com')!);
     await _openProfile(tester, store: store, preset: null);
+    await tester.scrollUntilVisible(
+      find.text('更换服务器'),
+      200,
+      scrollable:
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .last,
+    );
+    await tester.pumpAndSettle();
 
     expect(find.text('https://custom.example.com/api/v1'), findsOneWidget);
     expect(find.text('更换服务器'), findsOneWidget);
@@ -104,6 +115,17 @@ void main() {
         wsBaseUrl: 'wss://preset.example.com/ws',
       ),
     );
+    await tester.scrollUntilVisible(
+      find.text('https://preset.example.com/api/v1'),
+      200,
+      scrollable:
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .last,
+    );
+    await tester.pumpAndSettle();
 
     expect(find.text('https://preset.example.com/api/v1'), findsOneWidget);
   });
@@ -112,6 +134,17 @@ void main() {
     final store = MemoryServerConfigStore();
     await store.write(ServerConfig.tryParse('https://custom.example.com')!);
     final router = await _openProfile(tester, store: store, preset: null);
+    await tester.scrollUntilVisible(
+      find.text('更换服务器'),
+      200,
+      scrollable:
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .last,
+    );
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('更换服务器'));
     await tester.pumpAndSettle();
@@ -130,6 +163,17 @@ void main() {
     final config = ServerConfig.tryParse('https://custom.example.com')!;
     await store.write(config);
     final router = await _openProfile(tester, store: store, preset: null);
+    await tester.scrollUntilVisible(
+      find.text('更换服务器'),
+      200,
+      scrollable:
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .last,
+    );
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('更换服务器'));
     await tester.pumpAndSettle();

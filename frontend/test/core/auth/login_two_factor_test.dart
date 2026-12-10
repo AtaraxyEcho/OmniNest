@@ -9,6 +9,7 @@ import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
 import 'package:omninest/core/auth/login_page.dart';
+import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 /// 登录页两步验证流测试：
@@ -95,6 +96,31 @@ void main() {
     expect(fake.lastChallengeToken, isNull);
   });
 
+  testWidgets('手机两步验证使用新版品牌卡并且六格验证码等宽', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final fake = _FakeAuthClient();
+    await tester.pumpWidget(_host(fake));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'admin');
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret123');
+    await tester.tap(find.byType(FilledButton).first);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MobileLoginBrandMark), findsOneWidget);
+    final cellWidths = [
+      for (var i = 0; i < 6; i++)
+        tester
+            .getSize(find.byKey(ValueKey<String>('twoFactorCodeCell-$i')))
+            .width,
+    ];
+    expect(cellWidths.toSet(), hasLength(1));
+    expect(find.byKey(const Key('twoFactorCodeField')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('连接失败时登录页映射为连接错误文案', (tester) async {
     final fake = _ErrorAuthClient(
       DioException(
@@ -164,7 +190,6 @@ void main() {
       find.byKey(const Key('twoFactorCodeField')),
       '123456',
     );
-    await tester.tap(find.byKey(const Key('twoFactorVerifyButton')));
     await tester.pumpAndSettle();
 
     expect(fake.lastChallengeToken, 'challenge-token');

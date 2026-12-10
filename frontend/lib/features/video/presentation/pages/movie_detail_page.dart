@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/app/theme/status_tint_colors.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
@@ -24,9 +24,12 @@ import 'package:omninest/features/video/application/movie_engagement_actions.dar
 import 'package:omninest/features/video/application/movie_watchlist_controller.dart';
 import 'package:omninest/features/video/domain/movie_detail_routes.dart';
 import 'package:omninest/features/video/domain/movie_models.dart';
+import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_detail_match_sheet.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_detail_metadata_sheet.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_detail_sheet.dart';
+import 'package:omninest/features/video/presentation/widgets/video_detail_action_sheets.dart';
+import 'package:omninest/features/video/presentation/widgets/video_detail_tablet_layout.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
 import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
@@ -175,6 +178,19 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
   bool _probing = false;
   bool _exporting = false;
   String? _deletingSubtitleId;
+
+  /// 详情页固定从顶部进入。
+  ///
+  /// 不挂控制器时 `CustomScrollView` 走 PrimaryScrollController + PageStorage，
+  /// 同一路由再次进入会把上次的滚动偏移恢复回来——从海报轨点进详情时
+  /// 看到的是页面中段而不是封面。
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   Future<void> _toggleFavorite(bool current) async {
     final l10n = AppLocalizations.of(context);
@@ -357,19 +373,12 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
     final l10n = AppLocalizations.of(context);
     setState(() => _exporting = true);
     try {
-      final export = await ref
-          .read(movieDetailBackendActionsProvider)
-          .exportNfo(item.id);
+      await ref.read(movieDetailBackendActionsProvider).exportNfo(item.id);
       if (!mounted) {
         return;
       }
       ref.invalidate(movieDetailProvider(item.id));
-      showMovieFeedback(
-        context,
-        export.exportPath.isEmpty
-            ? l10n.desktopMoviesNfoExported
-            : '${l10n.desktopMoviesNfoExported} · ${export.exportPath}',
-      );
+      showMovieFeedback(context, l10n.desktopMoviesNfoExported);
     } on Object catch (error) {
       if (mounted) {
         showMovieFeedback(
@@ -383,6 +392,39 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
         setState(() => _exporting = false);
       }
     }
+  }
+
+  Future<void> _removeFromHistory(MovieWatchHistory history) async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      await ref
+          .read(movieCenterControllerProvider.notifier)
+          .deleteHistoryItem(history);
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(movieItemHistoryProvider(widget.item.id));
+      ref.invalidate(movieDashboardProvider);
+      showMovieFeedback(context, l10n.desktopMoviesRemovedFromHistory);
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          failureToast(l10n, l10n.videoRemoveHistoryEntry, error),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  String _detailLink(String path) {
+    final uri = Uri.base;
+    final origin =
+        uri.scheme == 'http' || uri.scheme == 'https' ? uri.origin : '';
+    final detailSegment = uri.path.indexOf('/video/');
+    final basePath =
+        detailSegment < 0 ? '' : uri.path.substring(0, detailSegment);
+    return '$origin$basePath$path';
   }
 
   Future<void> _pickAndUploadSubtitle() async {
@@ -475,9 +517,9 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
     final l10n = AppLocalizations.of(context);
     final confirmed = await showMobileConfirmSheet(
       context,
-      title: l10n.videoDeleteSubtitleTooltip,
-      message: track.label,
-      confirmLabel: l10n.videoDeleteSubtitleTooltip,
+      title: l10n.desktopMoviesSubtitleRemoveConfirm,
+      message: '${track.label}\n${l10n.desktopMoviesSubtitleRemoveConfirmHint}',
+      confirmLabel: l10n.desktopMoviesSubtitleRemoveConfirm,
       destructive: true,
     );
     if (!confirmed || !mounted) {
@@ -522,6 +564,10 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
         favoriteAsync.asData?.value ??
         false;
     final history = ref.watch(movieItemHistoryProvider(item.id)).asData?.value;
+    final subtitlesAsync = ref.watch(movieSubtitlesProvider(item.id));
+    final filesAsync = ref.watch(movieItemFilesProvider(item.id));
+    final files = filesAsync.asData?.value.files ?? const <MovieVideoFile>[];
+    final primaryFile = files.where((file) => file.primary).firstOrNull;
     final watchlisted = ref
         .watch(movieWatchlistProvider)
         .any((candidate) => candidate.id == item.id);
@@ -529,6 +575,23 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
     final scraped =
         item.metadataStatus.toUpperCase() == 'MATCHED' ||
         item.metadataStatus.toUpperCase() == 'MANUAL';
+    final mediaManager = capabilities.canManageMediaLibrary || item.writable;
+    final progressPercent =
+        (history?.progressPercent ?? 0).clamp(0, 100).toInt();
+    final resumable =
+        history != null &&
+        !history.completed &&
+        progressPercent > 0 &&
+        progressPercent < 100;
+    final hasHistoryProgress =
+        history != null && !history.completed && history.positionSeconds > 0;
+    final primaryVideoSpec = <String>[
+      if ((primaryFile?.videoCodec ?? item.videoCodec)?.trim().isNotEmpty ==
+          true)
+        (primaryFile?.videoCodec ?? item.videoCodec)!.trim(),
+      if ((primaryFile?.resolutionHeight ?? item.resolutionHeight) != null)
+        '${primaryFile?.resolutionHeight ?? item.resolutionHeight}p',
+    ].join(' · ');
     final dashboard =
         ref.watch(movieCenterControllerProvider).asData?.value.dashboard;
     final seenWorkKeys = <String>{};
@@ -548,46 +611,261 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
           candidate,
     ].take(6).toList(growable: false);
 
+    void openFiles() {
+      unawaited(
+        showMovieDetailManagementSheet(
+          context: context,
+          title: l10n.videoDetailTabFiles,
+          child: _FilesAndVersionsTab(
+            item: item,
+            transcoding: _transcoding,
+            onTranscode: () => unawaited(_queueTranscode(item)),
+          ),
+        ),
+      );
+    }
+
+    void openSubtitles() {
+      unawaited(
+        showMovieDetailManagementSheet(
+          context: context,
+          title: l10n.desktopSeriesSubtitles,
+          child: _SubtitlesTab(
+            item: item,
+            uploading: actionState.uploading,
+            deletingTrackId: _deletingSubtitleId,
+            onUpload: _pickAndUploadSubtitle,
+            onDelete: _deleteSubtitle,
+          ),
+        ),
+      );
+    }
+
+    void openManage() {
+      unawaited(
+        showVideoManageSheet(
+          context,
+          title: l10n.desktopMoviesManageMedia,
+          eyebrow: item.title,
+          rows: [
+            if (canEdit)
+              VideoManageSheetRow(
+                label: l10n.desktopMoviesEditDetails,
+                state: l10n.desktopMoviesManageEditState,
+                icon: OmniIcons.edit,
+                onPressed:
+                    () => unawaited(showMovieMetadataSheet(context, item)),
+              ),
+            if (capabilities.canManageMediaLibrary)
+              VideoManageSheetRow(
+                label:
+                    scraped
+                        ? l10n.desktopMoviesRematchMetadata
+                        : l10n.desktopMoviesMatchMetadata,
+                state:
+                    scraped
+                        ? l10n.desktopMoviesManageMatched
+                        : l10n.desktopMoviesManageNotMatched,
+                icon: OmniIcons.sparkle,
+                onPressed:
+                    () =>
+                        unawaited(showMovieMatchCandidatesSheet(context, item)),
+              ),
+            if (mediaManager)
+              VideoManageSheetRow(
+                label: l10n.desktopMoviesReprobe,
+                state:
+                    primaryVideoSpec.isEmpty
+                        ? l10n.desktopMoviesFileUnavailable
+                        : primaryVideoSpec,
+                icon: OmniIcons.refresh,
+                onPressed: () => unawaited(_reprobe(item)),
+              ),
+            if (mediaManager)
+              VideoManageSheetRow(
+                label: l10n.desktopSeriesSubtitles,
+                state:
+                    subtitlesAsync.asData == null
+                        ? '—'
+                        : l10n.desktopMoviesManageSubtitlesState(
+                          subtitlesAsync.asData!.value.length,
+                        ),
+                icon: OmniIcons.captions,
+                onPressed: openSubtitles,
+              ),
+            VideoManageSheetRow(
+              label: l10n.videoDetailTabFiles,
+              state:
+                  filesAsync.asData == null
+                      ? '—'
+                      : l10n.desktopMoviesManageFilesState(files.length),
+              icon: OmniIcons.folder,
+              onPressed: openFiles,
+            ),
+            if (canEdit)
+              VideoManageSheetRow(
+                label: l10n.desktopMoviesExportNfo,
+                state: l10n.desktopMoviesManageExportNfoState,
+                icon: OmniIcons.download,
+                onPressed: () => unawaited(_exportNfo(item)),
+              ),
+            if (capabilities.canManageMediaLibrary)
+              VideoManageSheetRow(
+                label: l10n.videoTranscode,
+                state:
+                    filesAsync.asData?.value.transcodingEnabled == true
+                        ? l10n.desktopMoviesManageTranscodeOn
+                        : l10n.desktopMoviesTranscodingDisabledDescription,
+                icon: OmniIcons.rotate,
+                onPressed: () {
+                  if (filesAsync.asData?.value.transcodingEnabled == true) {
+                    unawaited(_queueTranscode(item));
+                  } else {
+                    showMovieFeedback(
+                      context,
+                      l10n.desktopMoviesTranscodeAdminManaged,
+                    );
+                  }
+                },
+              ),
+          ],
+        ),
+      );
+    }
+
+    void openMore() {
+      final actions = <VideoDetailSheetAction>[
+        if (canWriteActivity)
+          VideoDetailSheetAction(
+            label:
+                watched
+                    ? l10n.desktopMoviesMarkUnwatched
+                    : l10n.desktopMoviesMarkWatched,
+            icon: watched ? OmniIcons.eye : OmniIcons.check,
+            onPressed: () => unawaited(_toggleWatched(item, history)),
+          ),
+        VideoDetailSheetAction(
+          label: l10n.desktopMoviesManageMedia,
+          icon: OmniIcons.sparkle,
+          onPressed: openManage,
+        ),
+        VideoDetailSheetAction(
+          label: l10n.desktopMoviesCopyLink,
+          icon: OmniIcons.link,
+          onPressed: () {
+            final url = _detailLink('/video/${Uri.encodeComponent(item.id)}');
+            unawaited(Clipboard.setData(ClipboardData(text: url)));
+            showMovieFeedback(context, l10n.filesCopiedClipboard);
+          },
+        ),
+        if (canWriteActivity && hasHistoryProgress)
+          VideoDetailSheetAction(
+            label: l10n.videoRemoveHistoryEntry,
+            icon: OmniIcons.trash,
+            danger: true,
+            onPressed: () => unawaited(_removeFromHistory(history)),
+          ),
+      ];
+      unawaited(
+        showVideoDetailMoreSheet(
+          context,
+          title: item.title,
+          eyebrow: item.mediaType,
+          actions: actions,
+        ),
+      );
+    }
+
+    final viewport = MediaQuery.sizeOf(context);
+    final isTablet = viewport.width >= 700 && viewport.height >= 540;
+    final topInfoColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _PosterIdentityBlock(item: item),
+        const SizedBox(height: 18),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isTablet ? 520 : double.infinity,
+          ),
+          child: _PlayAndEngagementStrip(
+            watchlisted: watchlisted,
+            favorited: favorited,
+            engaging: actionState.engaging,
+            primaryLabel:
+                resumable
+                    ? l10n.desktopMoviesResumeAt(progressPercent)
+                    : l10n.videoDetailPlay,
+            onPlay: () => context.push(moviePlayRoute(item.id)),
+            onMore: openMore,
+            onToggleWatchlist:
+                canWriteActivity ? () => unawaited(_toggleWatchlist(item)) : null,
+            onToggleFavorite:
+                canWriteActivity
+                    ? () => unawaited(_toggleFavorite(favorited))
+                    : null,
+          ),
+        ),
+        _MovieIssueBanner(
+          item: item,
+          onMatch:
+              () => unawaited(showMovieMatchCandidatesSheet(context, item)),
+          onAddSubtitle: openSubtitles,
+        ),
+        _MovieResumeStrip(
+          item: item,
+          history: history,
+          onFromStart:
+              () => context.push(moviePlayRoute(item.id, fromStart: true)),
+        ),
+      ],
+    );
+    // 对齐原型 Movies.tsx:224-228：剧情简介先于参数块展示。
+    final bodySections = <Widget>[
+      _OverviewTab(item: item),
+      const SizedBox(height: 20),
+      _DetailMetricsStrip(item: item),
+      if (related.isNotEmpty) ...[
+        const SizedBox(height: 28),
+        _RelatedMoviesRail(
+          title: l10n.desktopMoviesMoreLikeThis,
+          items: related,
+        ),
+      ],
+    ];
+
+    if (isTablet) {
+      return _DetailSurfaceScaffold(
+        child: VideoDetailTabletShell(
+          scrollController: _scrollController,
+          title: item.title,
+          backdropUrl: item.backdropImageUrl ?? item.posterImageUrl,
+          backdropCacheKey: 'movie-backdrop:${item.id}',
+          posterUrl: item.posterImageUrl ?? item.backdropImageUrl,
+          posterCacheKey: 'movie-poster:${item.id}',
+          canEdit: canEdit && !actionState.saving,
+          onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
+          onEdit: () => unawaited(showMovieMetadataSheet(context, item)),
+          rightColumn: topInfoColumn,
+          bodyChildren: bodySections,
+        ),
+      );
+    }
+
     return _DetailSurfaceScaffold(
       child: CustomScrollView(
+        controller: _scrollController,
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
         slivers: [
           _DetailSliverBackdropBar(
             title: item.title,
+            posterHeroTag: 'movie-poster-${item.id}',
             backdropUrl: item.backdropImageUrl ?? item.posterImageUrl,
             backdropCacheKey: 'movie-backdrop:${item.id}',
-            favorited: favorited,
             canEdit: canEdit && !actionState.saving,
-            canManageActions: canEdit,
             onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
             onEdit: () => unawaited(showMovieMetadataSheet(context, item)),
-            onToggleFavorite:
-                canWriteActivity
-                    ? () => unawaited(_toggleFavorite(favorited))
-                    : null,
-            onMore:
-                canEdit
-                    ? () => unawaited(
-                      showMovieDetailActionsSheet(
-                        context,
-                        item: item,
-                        canEdit: canEdit,
-                        scraped: scraped,
-                        onEdit:
-                            () => unawaited(
-                              showMovieMetadataSheet(context, item),
-                            ),
-                        onMatch:
-                            () => unawaited(
-                              showMovieMatchCandidatesSheet(context, item),
-                            ),
-                        onReprobe: () => unawaited(_reprobe(item)),
-                        onExportNfo: () => unawaited(_exportNfo(item)),
-                      ),
-                    )
-                    : null,
           ),
           SliverPadding(
             padding: EdgeInsets.only(
@@ -603,89 +881,9 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _PosterIdentityBlock(
-                        item: item,
-                        watched: watched,
-                        scraped: scraped,
-                      ),
-                      const SizedBox(height: 18),
-                      _PlayAndEngagementStrip(
-                        item: item,
-                        history: history,
-                        watched: watched,
-                        watchlisted: watchlisted,
-                        engaging: actionState.engaging,
-                        onPlay: () => context.push(moviePlayRoute(item.id)),
-                        onFromStart:
-                            () => context.push(
-                              moviePlayRoute(item.id, fromStart: true),
-                            ),
-                        onToggleWatchlist:
-                            canWriteActivity
-                                ? () => unawaited(_toggleWatchlist(item))
-                                : null,
-                        onToggleWatched:
-                            canWriteActivity
-                                ? () => unawaited(_toggleWatched(item, history))
-                                : null,
-                      ),
-                      const SizedBox(height: 18),
-                      _DetailMetricsStrip(item: item),
-                      const SizedBox(height: 20),
-                      _DetailToolsRow(
-                        onFiles:
-                            () => unawaited(
-                              showMovieDetailManagementSheet(
-                                context: context,
-                                title: l10n.videoDetailTabFiles,
-                                child: _FilesAndVersionsTab(
-                                  item: item,
-                                  transcoding: _transcoding,
-                                  onTranscode:
-                                      () => unawaited(_queueTranscode(item)),
-                                ),
-                              ),
-                            ),
-                        onSubtitles:
-                            () => unawaited(
-                              showMovieDetailManagementSheet(
-                                context: context,
-                                title: l10n.desktopSeriesSubtitles,
-                                child: _SubtitlesTab(
-                                  item: item,
-                                  uploading: actionState.uploading,
-                                  deletingTrackId: _deletingSubtitleId,
-                                  onUpload: _pickAndUploadSubtitle,
-                                  onDelete: _deleteSubtitle,
-                                ),
-                              ),
-                            ),
-                      ),
-                      const SizedBox(height: 18),
-                      _OverviewTab(
-                        item: item,
-                        canEdit: canEdit,
-                        scraped: scraped,
-                        probing: _probing,
-                        exporting: _exporting,
-                        onEdit:
-                            () => unawaited(
-                              showMovieMetadataSheet(context, item),
-                            ),
-                        onMatch:
-                            () => unawaited(
-                              showMovieMatchCandidatesSheet(context, item),
-                            ),
-                        onReprobe: () => unawaited(_reprobe(item)),
-                        onExportNfo: () => unawaited(_exportNfo(item)),
-                      ),
-                      if (related.isNotEmpty) ...[
-                        const SizedBox(height: 28),
-                        _RelatedMoviesRail(
-                          title: l10n.desktopMoviesMoreLikeThis,
-                          items: related,
-                        ),
-                      ],
+                      topInfoColumn,
+                      const SizedBox(height: 12),
+                      ...bodySections,
                     ],
                   ),
                 ),

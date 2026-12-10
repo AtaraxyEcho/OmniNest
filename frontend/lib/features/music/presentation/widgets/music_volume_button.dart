@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 
@@ -387,7 +388,7 @@ class _MusicVolumeColumn extends StatelessWidget {
                   volume.round().toString(),
                   style: TextStyle(
                     color: textColor.withValues(alpha: 0.80),
-                    fontSize: 10,
+                    fontSize: AppTypography.labelMicro,
                     height: 1.1,
                     fontWeight: FontWeight.w700,
                     fontFeatures: const [FontFeature.tabularFigures()],

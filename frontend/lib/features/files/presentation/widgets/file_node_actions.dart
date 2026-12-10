@@ -6,6 +6,7 @@ import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/app/theme/feature/files_colors.dart';
+import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 
 /// 文件节点操作回调集合。
@@ -22,6 +23,7 @@ class FileNodeActionCallbacks {
     this.onRestore,
     this.onCopy,
     this.onShowVersions,
+    this.onRestoreVersion,
     this.onMove,
     this.onMoveToSharedSpace,
     this.onMoveToPersonalSpace,
@@ -40,6 +42,9 @@ class FileNodeActionCallbacks {
   final ValueChanged<FileNode>? onRestore;
   final ValueChanged<FileNode>? onCopy;
   final ValueChanged<FileNode>? onShowVersions;
+
+  /// 从历史版本恢复：以版本内容覆盖当前文件。
+  final void Function(FileNode file, FileVersion version)? onRestoreVersion;
   final ValueChanged<FileNode>? onMove;
   final ValueChanged<FileNode>? onMoveToSharedSpace;
   final ValueChanged<FileNode>? onMoveToPersonalSpace;
@@ -83,7 +88,25 @@ enum FileNodeMenuAction {
 ///
 /// [favorited] 为该文件的实际收藏态：收藏菜单项的图标与文案随它切换；
 /// 未提供时回退分区语义（收藏分区=全部已收藏）。
-List<PopupMenuEntry<FileNodeMenuAction>> buildFileNodeMenuItems(
+/// 单个节点动作的描述符：菜单与移动端 ActionSheet 共用同一份可见性规则，
+/// 避免两套入口各写一份 `if` 后漂移出「桌面有、手机没有」这类差异。
+@immutable
+class FileNodeMenuDescriptor {
+  const FileNodeMenuDescriptor({
+    required this.action,
+    required this.icon,
+    required this.label,
+    this.destructive = false,
+  });
+
+  final FileNodeMenuAction action;
+  final IconData icon;
+  final String label;
+  final bool destructive;
+}
+
+/// 按当前分区与能力构建动作描述符列表（菜单/抽屉的唯一来源）。
+List<FileNodeMenuDescriptor> buildFileNodeMenuDescriptors(
   BuildContext context, {
   required FileNode file,
   required FileNodeActionCallbacks actions,
@@ -93,117 +116,128 @@ List<PopupMenuEntry<FileNodeMenuAction>> buildFileNodeMenuItems(
   bool? favorited,
 }) {
   final l10n = AppLocalizations.of(context);
-  final error = context.filesColors.error;
   if (showingRecycleBin) {
     return [
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.restore,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.restore,
         icon: Icons.restore_rounded,
         label: l10n.filesRestore,
       ),
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.purge,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.purge,
         icon: Icons.delete_forever_outlined,
         label: l10n.filesPurge,
-        color: error,
+        destructive: true,
       ),
     ];
   }
+  final removeFavorite = favorited ?? showingFavorites;
   return [
     if (file.isFolder && actions.onOpen != null)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.open,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.open,
         icon: Icons.folder_open_outlined,
         label: l10n.filesOpen,
       ),
     if (actions.onRename != null)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.rename,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.rename,
         icon: Icons.drive_file_rename_outline,
         label: l10n.filesRename,
       ),
     if (actions.onShowVersions != null && !file.isFolder)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.versions,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.versions,
         icon: Icons.history_rounded,
         label: l10n.filesVersionsTitle,
       ),
     if (actions.onCopy != null && !file.isFolder)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.copy,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.copy,
         icon: Icons.file_copy_outlined,
         label: l10n.filesCopyToEllipsis,
       ),
     if (actions.onMove != null)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.move,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.move,
         icon: Icons.drive_file_move_outlined,
         label: l10n.filesMoveToEllipsis,
       ),
     if (actions.onMoveToSharedSpace != null)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.moveToShared,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.moveToShared,
         icon: Icons.workspaces_outlined,
         label: l10n.filesMoveToShared,
       ),
     if (actions.onMoveToPersonalSpace != null)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.moveToPersonal,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.moveToPersonal,
         icon: Icons.person_outline,
         label: l10n.filesMoveToPersonal,
       ),
     if (includeQuickActions && actions.onDownload != null && !file.isFolder)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.download,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.download,
         icon: Icons.download_outlined,
         label: l10n.filesDownload,
       ),
     if (includeQuickActions && actions.onShare != null && !file.isFolder)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.share,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.share,
         icon: Icons.share_outlined,
         label: l10n.filesShare,
       ),
     if (includeQuickActions && actions.onPreview != null && !file.isFolder)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.preview,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.preview,
         icon: Icons.visibility_outlined,
         label: l10n.filesPreview,
       ),
     if (includeQuickActions &&
         actions.onToggleFavorite != null &&
         !file.isFolder)
-      _menuItem(
-        context,
-        value: FileNodeMenuAction.favorite,
-        icon:
-            (favorited ?? showingFavorites)
-                ? Icons.star_border_rounded
-                : Icons.star_rounded,
+      FileNodeMenuDescriptor(
+        action: FileNodeMenuAction.favorite,
+        icon: removeFavorite ? Icons.star_border_rounded : Icons.star_rounded,
         label:
-            (favorited ?? showingFavorites)
-                ? l10n.filesRemoveFavorite
-                : l10n.filesAddFavorite,
+            removeFavorite ? l10n.filesRemoveFavorite : l10n.filesAddFavorite,
       ),
-    _menuItem(
-      context,
-      value: FileNodeMenuAction.delete,
+    FileNodeMenuDescriptor(
+      action: FileNodeMenuAction.delete,
       icon: Icons.delete_outline_rounded,
       label: l10n.filesDelete,
-      color: error,
+      destructive: true,
     ),
+  ];
+}
+
+List<PopupMenuEntry<FileNodeMenuAction>> buildFileNodeMenuItems(
+  BuildContext context, {
+  required FileNode file,
+  required FileNodeActionCallbacks actions,
+  required bool showingRecycleBin,
+  required bool showingFavorites,
+  bool includeQuickActions = true,
+  bool? favorited,
+}) {
+  final error = context.filesColors.error;
+  return [
+    for (final descriptor in buildFileNodeMenuDescriptors(
+      context,
+      file: file,
+      actions: actions,
+      showingRecycleBin: showingRecycleBin,
+      showingFavorites: showingFavorites,
+      includeQuickActions: includeQuickActions,
+      favorited: favorited,
+    ))
+      _menuItem(
+        context,
+        value: descriptor.action,
+        icon: descriptor.icon,
+        label: descriptor.label,
+        color: descriptor.destructive ? error : null,
+      ),
   ];
 }
 

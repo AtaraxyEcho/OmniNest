@@ -125,18 +125,21 @@ class _StorageDistributionBody extends StatelessWidget {
     );
   }
 
-  String _categoryLabel(AppLocalizations l10n, String category) =>
-      switch (category.toUpperCase()) {
-        'FOLDER' => l10n.filesCategoryFolder,
-        'IMAGE' || 'PHOTO' => l10n.filesCategoryImage,
-        'VIDEO' => l10n.filesCategoryVideo,
-        'AUDIO' => l10n.filesCategoryAudio,
-        'DOCUMENT' || 'PDF' || 'TEXT' => l10n.filesCategoryDocument,
-        'NOVEL' => l10n.filesCategoryNovel,
-        'COMIC' => l10n.filesCategoryComic,
-        'ARCHIVE' => l10n.filesCategoryArchive,
-        _ => l10n.filesCategoryOther,
-      };
+  String _categoryLabel(AppLocalizations l10n, String category) {
+    final trimmed = category.trim();
+    return switch (trimmed.toUpperCase()) {
+      'FOLDER' || '文件夹' => l10n.filesCategoryFolder,
+      'IMAGE' || 'PHOTO' || '图片' => l10n.filesCategoryImage,
+      'VIDEO' || '视频' => l10n.filesCategoryVideo,
+      'AUDIO' || '音频' => l10n.filesCategoryAudio,
+      'DOCUMENT' || 'PDF' || 'TEXT' || '文档' => l10n.filesCategoryDocument,
+      'NOVEL' || '小说' => l10n.filesCategoryNovel,
+      'COMIC' || '漫画' => l10n.filesCategoryComic,
+      'ARCHIVE' || '压缩包' => l10n.filesCategoryArchive,
+      'OTHER' || '其他' || '' => l10n.filesCategoryOther,
+      _ => trimmed,
+    };
+  }
 }
 
 class _RailStorageCard extends StatelessWidget {

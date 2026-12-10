@@ -4,198 +4,179 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/features/reader/presentation/theme/reader_space_colors.dart';
 
-/// 动作排：主按钮（继续/开始阅读）+ 两个 50px 方钮 + 次级操作（从头阅读 / 标为已读未读）。
+/// 详情动作排（原型 `.rd-actions`）：整行主按钮 + 书架胶囊 + 收藏心形 + 更多。
+///
+/// 主按钮吃掉整行宽度，其余三枚控件按原型的 flex 比例排在第二行：
+/// 书架胶囊占满剩余宽度，心形与更多各占一枚 46 方钮。
 class BookDetailActionsBar extends StatelessWidget {
   const BookDetailActionsBar({
-    required this.hasProgress,
-    required this.isCompleted,
-    required this.busy,
-    required this.readStatusBusy,
-    required this.bookshelfAdded,
+    required this.primaryLabel,
     required this.onRead,
-    required this.onStartFromBeginning,
-    required this.onToggleReadStatus,
+    required this.bookshelfAdded,
+    required this.bookshelfBusy,
     required this.onToggleBookshelf,
-    required this.onMetadata,
-    this.hasProgressOverride,
+    required this.favorited,
+    required this.favoriteBusy,
+    required this.onToggleFavorite,
+    required this.onMore,
     super.key,
   });
 
-  final bool? hasProgressOverride;
-  final bool hasProgress;
-  final bool isCompleted;
-  final bool busy;
-  final bool readStatusBusy;
-  final bool bookshelfAdded;
+  final String primaryLabel;
 
   /// 清单未就绪（仍在解析或解析失败）时为 null：按钮转灰，不给按下去没反应的入口。
   final VoidCallback? onRead;
-  final VoidCallback? onStartFromBeginning;
-  final VoidCallback onToggleReadStatus;
+  final bool bookshelfAdded;
+  final bool bookshelfBusy;
   final VoidCallback onToggleBookshelf;
-  final VoidCallback onMetadata;
+  final bool favorited;
+  final bool favoriteBusy;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final readingStarted = hasProgressOverride ?? hasProgress;
-    final startFromBeginningLabel = isZh ? '从头阅读' : 'Read from start';
-    final readToggleLabel =
-        isCompleted ? l10n.desktopBookMarkUnread : l10n.desktopBookMarkRead;
-
-    return Container(
-      padding: const EdgeInsets.only(bottom: 24),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.env.line13)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: MobilePressable(
-                  semanticLabel:
-                      readingStarted
-                          ? l10n.bookDetailContinue
-                          : l10n.bookDetailStart,
-                  onTap: onRead,
-                  child: Container(
-                    height: 50,
-                    decoration: BoxDecoration(
-                      color: context.env.accent,
-                      borderRadius: BorderRadius.circular(15),
-                      boxShadow: [
-                        BoxShadow(
-                          color: context.env.accent.withValues(alpha: 0.32),
-                          blurRadius: 14,
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        OmniIcon(
-                          icon: OmniIcons.book,
-                          size: 18,
-                          color: context.env.onAccent,
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            readingStarted
-                                ? l10n.bookDetailContinue
-                                : l10n.bookDetailStart,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.env.onAccent,
-                              fontSize: AppTypography.labelSmall,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _SquareAction(
-                icon: OmniIcons.heart,
-                tooltip: l10n.readerNavBookshelf,
-                active: bookshelfAdded,
-                busy: busy,
-                onTap: onToggleBookshelf,
-              ),
-              const SizedBox(width: 8),
-              _SquareAction(
-                icon: OmniIcons.settings,
-                tooltip: l10n.bookDetailMetadata,
-                onTap: onMetadata,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              if (readingStarted && onStartFromBeginning != null) ...[
-                Expanded(
-                  child: _SecondaryActionChip(
-                    icon: Icons.replay_rounded,
-                    label: startFromBeginningLabel,
-                    onTap: onStartFromBeginning,
-                  ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MobilePressable(
+          semanticLabel: primaryLabel,
+          onTap: onRead,
+          child: Container(
+            height: 52,
+            decoration: BoxDecoration(
+              color:
+                  onRead == null
+                      ? context.env.accent.withValues(alpha: 0.45)
+                      : context.env.accent,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                OmniIcon(
+                  icon: OmniIcons.book,
+                  size: 18,
+                  color: context.env.onAccent,
                 ),
                 const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: _SecondaryActionChip(
-                  icon:
-                      isCompleted
-                          ? Icons.undo_rounded
-                          : Icons.check_circle_outline_rounded,
-                  label: readToggleLabel,
-                  busy: readStatusBusy,
-                  onTap: readStatusBusy ? null : onToggleReadStatus,
+                Flexible(
+                  child: Text(
+                    primaryLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.env.onAccent,
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _ShelfPill(
+                added: bookshelfAdded,
+                busy: bookshelfBusy,
+                onTap: onToggleBookshelf,
+              ),
+            ),
+            const SizedBox(width: 8),
+            _SquareAction(
+              icon: OmniIcons.heart,
+              tooltip: l10n.readerDetailFavorite,
+              active: favorited,
+              activeColor:
+                  context.env.brightness == Brightness.light
+                      ? context.env.statusDanger
+                      : ReaderSpaceColors.favoriteCoral,
+              filledWhenActive: true,
+              busy: favoriteBusy,
+              onTap: onToggleFavorite,
+            ),
+            const SizedBox(width: 8),
+            _SquareAction(
+              icon: OmniIcons.more,
+              iconSize: 22,
+              tooltip: l10n.coreMore,
+              onTap: onMore,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-class _SecondaryActionChip extends StatelessWidget {
-  const _SecondaryActionChip({
-    required this.icon,
-    required this.label,
+/// 书架胶囊（原型 `.rd-shelfrow`）：占满剩余宽度，激活态换成强调色描边与文字。
+class _ShelfPill extends StatelessWidget {
+  const _ShelfPill({
+    required this.added,
+    required this.busy,
     required this.onTap,
-    this.busy = false,
   });
 
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
+  final bool added;
   final bool busy;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final label =
+        added ? l10n.readerDetailOnBookshelf : l10n.readerAddToBookshelf;
+    final foreground = added ? context.env.accentInk : context.env.ink;
     return MobilePressable(
       semanticLabel: label,
-      onTap: onTap,
+      onTap: busy ? null : onTap,
       child: Container(
-        height: 40,
+        height: 46,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: context.env.line07,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: context.env.line09),
+          color:
+              added
+                  ? context.env.accent.withValues(alpha: 0.14)
+                  : context.env.surfaceTint,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color:
+                added
+                    ? context.env.accent.withValues(alpha: 0.55)
+                    : context.env.line13,
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (busy)
               const SizedBox(
-                width: 14,
-                height: 14,
+                width: 16,
+                height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             else
-              Icon(icon, size: 16, color: context.env.ink),
-            const SizedBox(width: 6),
+              OmniIcon(
+                icon: added ? OmniIcons.check : OmniIcons.plus,
+                size: 17,
+                color: foreground,
+              ),
+            const SizedBox(width: 8),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: context.env.ink,
-                  fontSize: AppTypography.labelSmall,
+                  color: foreground,
+                  fontSize: AppTypography.bodyMedium,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -212,30 +193,45 @@ class _SquareAction extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.iconSize = 18,
     this.active = false,
+    this.activeColor,
+    this.filledWhenActive = false,
     this.busy = false,
   });
 
   final OmniIconsData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final double iconSize;
   final bool active;
+  final Color? activeColor;
+  final bool filledWhenActive;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
+    final activeColor = this.activeColor ?? context.env.accentInk;
     return Tooltip(
       message: tooltip,
       child: MobilePressable(
         semanticLabel: tooltip,
         onTap: busy ? null : onTap,
         child: Container(
-          width: 50,
-          height: 50,
+          width: 46,
+          height: 46,
           decoration: BoxDecoration(
-            color: context.env.line07,
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: context.env.line09),
+            color:
+                active
+                    ? activeColor.withValues(alpha: 0.14)
+                    : context.env.surfaceTint,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color:
+                  active
+                      ? activeColor.withValues(alpha: 0.5)
+                      : context.env.line13,
+            ),
           ),
           child: Center(
             child:
@@ -247,8 +243,9 @@ class _SquareAction extends StatelessWidget {
                     )
                     : OmniIcon(
                       icon: icon,
-                      size: 19,
-                      color: active ? context.env.accentInk : context.env.ink,
+                      size: iconSize,
+                      filled: filledWhenActive && active,
+                      color: active ? activeColor : context.env.ink,
                     ),
           ),
         ),

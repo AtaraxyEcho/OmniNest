@@ -42,6 +42,7 @@ class AppEnvironmentPresentation {
     required this.wallpaperOpacity,
     required this.blurSigma,
     required this.lightWallpaperOpacity,
+    this.darkPhotoSaturate,
     this.lightPhotoSaturate,
     this.lightPhotoContrast,
     this.lightPhotoBrightness,
@@ -55,6 +56,9 @@ class AppEnvironmentPresentation {
 
   /// 非视频壁纸叠加的环境模糊 sigma；视频由宿主以遮罩降存在感。
   final double blurSigma;
+
+  /// 暗态照片/背景降饱和系数（原型 ambient 0.65 / focus 0.32 / utility 0.20）。
+  final double? darkPhotoSaturate;
 
   /// 浅态摄影面的照片处理，取样例 `filter: saturate() contrast() brightness()`；
   /// null 表示该档不做处理。
@@ -75,25 +79,35 @@ class AppEnvironmentPresentation {
         wallpaperOpacity: 1,
         lightWallpaperOpacity: 1,
         blurSigma: 0,
-        lightPhotoSaturate: 0.82,
-        lightPhotoContrast: 1.02,
-        lightPhotoBrightness: 0.84,
+        lightPhotoSaturate: 0.9,
       );
   static const AppEnvironmentPresentation _ambient = AppEnvironmentPresentation(
     wallpaperOpacity: 0.48,
-    lightWallpaperOpacity: 0,
+    lightWallpaperOpacity: 0.22,
     blurSigma: 12,
+    darkPhotoSaturate: 0.65,
+    lightPhotoSaturate: 1.1,
   );
   static const AppEnvironmentPresentation _focus = AppEnvironmentPresentation(
     wallpaperOpacity: 0.28,
-    lightWallpaperOpacity: 0,
+    lightWallpaperOpacity: 0.08,
     blurSigma: 28,
+    darkPhotoSaturate: 0.32,
   );
   static const AppEnvironmentPresentation _utility = AppEnvironmentPresentation(
     wallpaperOpacity: 0.14,
-    lightWallpaperOpacity: 0,
+    lightWallpaperOpacity: 0.08,
     blurSigma: 34,
+    darkPhotoSaturate: 0.20,
   );
+
+  /// 浅极性沉浸档对齐原型 `light.css:39` 与 `liquid.css:149-150`（0px 无模糊，仅降饱和 + 纸面渐层）；
+  /// 其余非沉浸档使用柔和模糊，让背景仅剩色彩呼吸感。
+  double blurSigmaFor({required bool light}) {
+    if (!light) return blurSigma;
+    if (blurSigma == 0) return 0;
+    return blurSigma <= 12 ? 20 : 30;
+  }
 
   static AppEnvironmentPresentation of(AppEnvironmentMode mode) {
     return switch (mode) {

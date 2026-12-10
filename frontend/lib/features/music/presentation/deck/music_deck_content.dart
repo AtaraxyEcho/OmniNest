@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show FontFeature, ImageFilter, PathMetric;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -14,13 +17,18 @@ import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/core/widgets/file_purge_confirmation.dart';
 import 'package:omninest/features/files/presentation/widgets/media_import_button.dart';
+import 'package:omninest/features/files/application/file_browser_controller.dart';
+import 'package:omninest/features/files/application/media_import_service.dart'
+    show MediaImportCompletionState;
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_daily_recommendation_controller.dart';
 import 'package:omninest/features/music/application/music_scan_job_controller.dart';
+import 'package:omninest/features/video/application/media_import_task_waiter.dart';
 import 'package:omninest/features/music/application/music_artist_albums_controller.dart';
 import 'package:omninest/features/music/application/music_selection_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
@@ -29,6 +37,7 @@ import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_add_to_playlist_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_hosted_track_sheet.dart';
+import 'package:omninest/features/music/presentation/deck/music_deck_hosted_tracks_view.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_cover_grid.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_create_playlist_dialog.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_models.dart';
@@ -39,6 +48,7 @@ import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/music/presentation/widgets/music_metadata_edit_dialog.dart';
 import 'package:omninest/features/music/presentation/widgets/music_metadata_edit_mobile_sheet.dart';
 import 'package:omninest/features/music/presentation/widgets/music_playback_controls.dart';
+import 'package:omninest/features/music/presentation/widgets/music_playing_bars.dart';
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 
@@ -48,6 +58,8 @@ part 'music_deck_content_support.dart';
 
 part 'music_deck_local_management.dart';
 part 'music_deck_content_sections.dart';
+
+part 'music_deck_content_mobile_widgets.dart';
 
 const int _homeContinueListeningLimit = 5;
 
@@ -107,6 +119,7 @@ class MusicDeckContent extends ConsumerWidget {
                 sources: sources,
                 onSectionChanged: onSectionChanged,
                 onOpenCollection: onOpenCollection,
+                onLibraryViewChanged: onLibraryViewChanged,
               ),
               MusicDeckSection.library => _LibraryContent(
                 key: const ValueKey<String>('section-library'),
@@ -129,6 +142,7 @@ class MusicDeckContent extends ConsumerWidget {
                 title: AppLocalizations.of(context).musicDeckFavorites,
                 subtitle:
                     AppLocalizations.of(context).musicDeckFavoritesSubtitle,
+                favoritesBanner: MobileShellScope.isHosted(context),
                 // 收藏取服务端完整列表；按分区订阅，其他分区不为它多打一次请求。
                 items: _favoriteItems(
                   platform,
@@ -174,6 +188,7 @@ class _HomeContent extends ConsumerWidget {
     required this.sources,
     required this.onSectionChanged,
     required this.onOpenCollection,
+    required this.onLibraryViewChanged,
     super.key,
   });
 
@@ -182,6 +197,7 @@ class _HomeContent extends ConsumerWidget {
   final Set<MusicPlatform> sources;
   final ValueChanged<MusicDeckSection> onSectionChanged;
   final ValueChanged<MusicDeckCollectionSelection> onOpenCollection;
+  final ValueChanged<MusicDeckLibraryView> onLibraryViewChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -215,6 +231,7 @@ class _HomeContent extends ConsumerWidget {
         dailyVisible: dailySectionVisible,
         onSectionChanged: onSectionChanged,
         onOpenCollection: onOpenCollection,
+        onLibraryViewChanged: onLibraryViewChanged,
       );
     }
     // 桌面态卡片已带播放条避让，仅留小余量；紧凑态播放条在布局流内，保留完整避让。
@@ -523,84 +540,117 @@ class _LibraryContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
     final selection = ref.watch(musicSelectionControllerProvider);
+    final header =
+        selection.selectionMode
+            ? _MusicBatchActionBar(center: center, selection: selection)
+            : _LibraryHeader(view: view, onViewChanged: onViewChanged);
+    final tracksList = MusicDeckTrackList(
+      items: _libraryItems(center, platform, sources),
+      scrollable: !hosted,
+      currentPlayableKey: center.currentItem?.playableKey,
+      isPlaying: center.isPlaying,
+      selectedIds: selection.selectionMode ? selection.selectedIds : null,
+      onLongPress:
+          selection.selectionMode
+              ? null
+              : (item) => ref
+                  .read(musicSelectionControllerProvider.notifier)
+                  .enterSelectionMode(item.track.id),
+      onPlay: (index) {
+        if (selection.selectionMode) {
+          final item = _libraryItems(center, platform, sources)[index];
+          ref
+              .read(musicSelectionControllerProvider.notifier)
+              .toggle(item.track.id);
+          return;
+        }
+        final items = _libraryItems(center, platform, sources);
+        ref
+            .read(musicCenterControllerProvider.notifier)
+            .playItems(
+              items,
+              startIndex: index,
+              source: MusicQueueSource(
+                kind: MusicQueueSourceKind.library,
+                platforms: sources.map((item) => item.apiValue).toList(),
+              ),
+            );
+      },
+      onToggleFavorite: _favoriteHandler(context, ref),
+      onDelete: _deleteTrackHandler(context, ref),
+      onEnqueue: _enqueueTrackHandler(context, ref),
+      onAddToPlaylist: _addToPlaylistHandler(context, ref),
+      onMore:
+          hosted
+              ? (item) => unawaited(
+                showMusicHostedTrackActionsSheet(
+                  context,
+                  ref,
+                  item: item,
+                  center: center,
+                  onOpenCollection: onOpenCollection,
+                  onDelete:
+                      item.ref is LocalMusicRef
+                          ? () => _deleteTrackHandler(context, ref)(item)
+                          : null,
+                ),
+              )
+              : null,
+      onReachEnd:
+          (center.hasMoreTracks ||
+                  platform.hasMoreLikedTracks(
+                    sources
+                        .where((item) => item != MusicPlatform.local)
+                        .map((item) => item.apiValue),
+                  ))
+              ? () {
+                if (center.hasMoreTracks) {
+                  ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .loadMoreTracks();
+                }
+                ref
+                    .read(musicPlatformLibraryProvider.notifier)
+                    .loadMoreLikedTracks(
+                      sources
+                          .where((item) => item != MusicPlatform.local)
+                          .map((item) => item.apiValue),
+                    );
+              }
+              : null,
+      footer:
+          (center.tracksLoadingMore || platform.loadingMoreLiked)
+              ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+              : null,
+    );
+    // 托管移动端曲库 → 歌曲视图（对齐原型 Music.tsx:135-144：搜索框 + 4 枚带计数来源/筛选芯片 + 计数排序条）。
+    if (hosted && view == MusicDeckLibraryView.tracks) {
+      return MusicHostedLibraryTracksView(
+        header: header,
+        allItems: _libraryItems(center, platform, sources),
+        center: center,
+        selection: selection,
+        onOpenCollection: onOpenCollection,
+        onToggleFavorite: _favoriteHandler(context, ref),
+        onDelete: _deleteTrackHandler(context, ref),
+        onEnqueue: _enqueueTrackHandler(context, ref),
+        onAddToPlaylist: _addToPlaylistHandler(context, ref),
+        sources: sources,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (selection.selectionMode)
-          _MusicBatchActionBar(center: center, selection: selection)
-        else
-          _LibraryHeader(view: view, onViewChanged: onViewChanged),
+        header,
         const SizedBox(height: 14),
         Expanded(
           child: switch (view) {
-            MusicDeckLibraryView.tracks => MusicDeckTrackList(
-              items: _libraryItems(center, platform, sources),
-              currentPlayableKey: center.currentItem?.playableKey,
-              selectedIds:
-                  selection.selectionMode ? selection.selectedIds : null,
-              onLongPress:
-                  selection.selectionMode
-                      ? null
-                      : (item) => ref
-                          .read(musicSelectionControllerProvider.notifier)
-                          .enterSelectionMode(item.track.id),
-              onPlay: (index) {
-                if (selection.selectionMode) {
-                  final item = _libraryItems(center, platform, sources)[index];
-                  ref
-                      .read(musicSelectionControllerProvider.notifier)
-                      .toggle(item.track.id);
-                  return;
-                }
-                final items = _libraryItems(center, platform, sources);
-                ref
-                    .read(musicCenterControllerProvider.notifier)
-                    .playItems(
-                      items,
-                      startIndex: index,
-                      source: MusicQueueSource(
-                        kind: MusicQueueSourceKind.library,
-                        platforms:
-                            sources.map((item) => item.apiValue).toList(),
-                      ),
-                    );
-              },
-              onToggleFavorite: _favoriteHandler(context, ref),
-              onDelete: _deleteTrackHandler(context, ref),
-              onEnqueue: _enqueueTrackHandler(context, ref),
-              onAddToPlaylist: _addToPlaylistHandler(context, ref),
-              onReachEnd:
-                  (center.hasMoreTracks ||
-                          platform.hasMoreLikedTracks(
-                            sources
-                                .where((item) => item != MusicPlatform.local)
-                                .map((item) => item.apiValue),
-                          ))
-                      ? () {
-                        // 曲库列表混排本地曲目与在线喜欢列表：两端各自续载。
-                        if (center.hasMoreTracks) {
-                          ref
-                              .read(musicCenterControllerProvider.notifier)
-                              .loadMoreTracks();
-                        }
-                        ref
-                            .read(musicPlatformLibraryProvider.notifier)
-                            .loadMoreLikedTracks(
-                              sources
-                                  .where((item) => item != MusicPlatform.local)
-                                  .map((item) => item.apiValue),
-                            );
-                      }
-                      : null,
-              footer:
-                  (center.tracksLoadingMore || platform.loadingMoreLiked)
-                      ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                      : null,
-            ),
+            MusicDeckLibraryView.tracks => tracksList,
             MusicDeckLibraryView.albums => MusicDeckCoverGrid(
               items: _albumCoverItems(
                 center,
@@ -651,6 +701,8 @@ class _PlaylistsContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
+    final canCreateLocal = sources.contains(MusicPlatform.local);
     final items = _playlistCoverItems(
       context,
       center,
@@ -663,33 +715,165 @@ class _PlaylistsContent extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _ContentHeader(
-          title: l10n.musicDeckPlaylists,
-          subtitle: l10n.musicDeckPlaylistsSubtitle,
-          trailing:
-              sources.contains(MusicPlatform.local)
-                  ? OutlinedButton.icon(
-                    onPressed: () => _showCreatePlaylistDialog(context, ref),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: context.musicColors.onSurface,
-                    ),
-                    icon: const Icon(
-                      Icons.add_rounded,
-                      size: AppControlTokens.buttonIconSize,
-                    ),
-                    label: Text(l10n.musicCreatePlaylist),
-                  )
-                  : null,
-        ),
-        const SizedBox(height: 16),
+        if (!hosted) ...[
+          _ContentHeader(
+            title: l10n.musicDeckPlaylists,
+            subtitle: l10n.musicDeckPlaylistsSubtitle,
+            trailing:
+                canCreateLocal
+                    ? OutlinedButton.icon(
+                      onPressed: () => _showCreatePlaylistDialog(context, ref),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.musicColors.onSurface,
+                      ),
+                      icon: const Icon(
+                        Icons.add_rounded,
+                        size: AppControlTokens.buttonIconSize,
+                      ),
+                      label: Text(l10n.musicCreatePlaylist),
+                    )
+                    : null,
+          ),
+          const SizedBox(height: 16),
+        ],
         Expanded(
           child:
-              items.isEmpty
+              (items.isEmpty && !(hosted && canCreateLocal))
                   ? _InlineEmpty(message: l10n.musicPlaylistsEmptyHint)
-                  : MusicDeckCoverGrid(items: items),
+                  : MusicDeckCoverGrid(
+                    items: items,
+                    leadingTile:
+                        (hosted && canCreateLocal)
+                            ? _HostedNewPlaylistTile(
+                              label: l10n.musicCreatePlaylist,
+                              subtitle: l10n.musicNewPlaylistHint,
+                              onTap:
+                                  () => _showCreatePlaylistDialog(context, ref),
+                            )
+                            : null,
+                  ),
         ),
       ],
     );
+  }
+}
+
+/// 托管歌单网格首格的虚线「新建歌单」卡（对齐原型 `.mu-new`：
+/// 正方形虚线框仅承载居中 `+` 图标，标题置于框下与相邻歌单封面标题齐平）。
+class _HostedNewPlaylistTile extends StatelessWidget {
+  const _HostedNewPlaylistTile({
+    required this.label,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final String label;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () {
+          OmniHaptic.tap();
+          onTap();
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: CustomPaint(
+                painter: _DashedRoundedBorderPainter(
+                  color: env.line25,
+                  radius: 18,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: env.surfaceTint,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Center(
+                    child: OmniIcon(
+                      icon: OmniIcons.plus,
+                      size: 24,
+                      color: env.inkMuted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 9),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: env.ink,
+                fontSize: AppTypography.bodySmall,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (subtitle != null && subtitle!.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                subtitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: env.inkMuted,
+                  fontSize: AppTypography.labelFloor,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedRoundedBorderPainter extends CustomPainter {
+  const _DashedRoundedBorderPainter({
+    required this.color,
+    required this.radius,
+  });
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    final paint =
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2;
+    const dash = 6.0;
+    const gap = 5.0;
+    for (final PathMetric metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = math.min(distance + dash, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedRoundedBorderPainter oldDelegate) {
+    return oldDelegate.color != color || oldDelegate.radius != radius;
   }
 }
 

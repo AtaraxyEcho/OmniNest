@@ -7,6 +7,7 @@ class _TrackSection extends ConsumerWidget {
     required this.items,
     required this.center,
     this.isRecentSection = false,
+    this.favoritesBanner = false,
     super.key,
   });
 
@@ -15,39 +16,63 @@ class _TrackSection extends ConsumerWidget {
   final List<MusicPlayableItem> items;
   final MusicCenterState center;
   final bool isRecentSection;
+  final bool favoritesBanner;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
+    final header =
+        (favoritesBanner && hosted)
+            ? _HostedFavoritesBanner(
+              // 原型 .mu-fav-head 固定「Liked songs」头卡，而非分区页签标题。
+              title: l10n.musicFavoritesHeadTitle,
+              countLabel: l10n.musicDeckTrackCount(items.length),
+              playLabel: l10n.musicPlay,
+              onPlay:
+                  items.isEmpty
+                      ? null
+                      : () => ref
+                          .read(musicCenterControllerProvider.notifier)
+                          .playItems(items, startIndex: 0),
+            )
+            : _ContentHeader(
+              title: title,
+              subtitle: subtitle,
+              trailing:
+                  isRecentSection
+                      ? TextButton(
+                        onPressed: () => context.push('/music/history'),
+                        child: Text(l10n.musicHistoryViewAll),
+                      )
+                      : null,
+            );
+    final trackList = MusicDeckTrackList(
+      items: items,
+      scrollable: !hosted,
+      currentPlayableKey: center.currentItem?.playableKey,
+      onPlay:
+          (index) => ref
+              .read(musicCenterControllerProvider.notifier)
+              .playItems(items, startIndex: index),
+      onToggleFavorite: _favoriteHandler(context, ref),
+      onDelete: _deleteTrackHandler(context, ref),
+      onEnqueue: _enqueueTrackHandler(context, ref),
+      onAddToPlaylist: _addToPlaylistHandler(context, ref),
+    );
+    // 托管移动端统一单层滚动，不固定顶部横幅/标题区，避免上下双区割裂。
+    if (hosted) {
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 96),
+        children: [header, const SizedBox(height: 12), trackList],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _ContentHeader(
-          title: title,
-          subtitle: subtitle,
-          trailing:
-              isRecentSection
-                  ? TextButton(
-                    onPressed: () => context.push('/music/history'),
-                    child: Text(l10n.musicHistoryViewAll),
-                  )
-                  : null,
-        ),
+        header,
         const SizedBox(height: 12),
-        Expanded(
-          child: MusicDeckTrackList(
-            items: items,
-            currentPlayableKey: center.currentItem?.playableKey,
-            onPlay:
-                (index) => ref
-                    .read(musicCenterControllerProvider.notifier)
-                    .playItems(items, startIndex: index),
-            onToggleFavorite: _favoriteHandler(context, ref),
-            onDelete: _deleteTrackHandler(context, ref),
-            onEnqueue: _enqueueTrackHandler(context, ref),
-            onAddToPlaylist: _addToPlaylistHandler(context, ref),
-          ),
-        ),
+        Expanded(child: trackList),
       ],
     );
   }
@@ -61,6 +86,8 @@ class _CollectionDetailHeader extends StatelessWidget {
     required this.source,
     required this.onBack,
     required this.onPlay,
+    this.eyebrow,
+    this.detailSubtitle,
     this.onShuffle,
     this.onEnqueue,
   });
@@ -74,8 +101,15 @@ class _CollectionDetailHeader extends StatelessWidget {
   final VoidCallback? onShuffle;
   final VoidCallback? onEnqueue;
 
+  /// 原型详情页的 PLAYLIST / ALBUM 眉标与「N tracks · 时长」副行。
+  final String? eyebrow;
+  final String? detailSubtitle;
+
   @override
   Widget build(BuildContext context) {
+    if (MobileShellScope.isHosted(context)) {
+      return _buildHostedHeader(context);
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 520;
@@ -135,14 +169,26 @@ class _CollectionDetailHeader extends StatelessWidget {
         final shuffleButton = IconButton(
           tooltip: AppLocalizations.of(context).musicShuffle,
           onPressed: onShuffle,
-          icon: const Icon(Icons.shuffle_rounded),
-          color: context.musicColors.onSurfaceVariant,
+          icon:
+              hosted
+                  ? const OmniIcon(icon: OmniIcons.shuffle, size: 20)
+                  : const Icon(Icons.shuffle_rounded),
+          color:
+              hosted
+                  ? context.env.inkMuted
+                  : context.musicColors.onSurfaceVariant,
         );
         final queueButton = IconButton(
           tooltip: AppLocalizations.of(context).musicAddToQueue,
           onPressed: onEnqueue,
-          icon: const Icon(Icons.queue_music_rounded),
-          color: context.musicColors.onSurfaceVariant,
+          icon:
+              hosted
+                  ? const OmniIcon(icon: OmniIcons.queue, size: 20)
+                  : const Icon(Icons.queue_music_rounded),
+          color:
+              hosted
+                  ? context.env.inkMuted
+                  : context.musicColors.onSurfaceVariant,
         );
         final playButton = MusicPlaybackButton(
           onPressed: onPlay,
@@ -180,6 +226,188 @@ class _CollectionDetailHeader extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildHostedHeader(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final artSize = isTablet ? 200.0 : 182.0;
+    final artwork = Container(
+      width: artSize,
+      height: artSize,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.4),
+            blurRadius: 36,
+            offset: const Offset(0, 16),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: MusicDeckArtwork(
+          title: title,
+          imageUrl: imageUrl,
+          borderRadius: 0,
+        ),
+      ),
+    );
+    final actions = Row(
+      mainAxisAlignment:
+          isTablet ? MainAxisAlignment.start : MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          enabled: onPlay != null,
+          child: Material(
+            color: onPlay != null ? env.accent : env.surfaceRaised,
+            borderRadius: BorderRadius.circular(22),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(22),
+              onTap: onPlay,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 11,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OmniIcon(
+                      icon: OmniIcons.play,
+                      size: 15,
+                      filled: true,
+                      color: env.onAccentDeep,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      l10n.musicPlay,
+                      style: TextStyle(
+                        color: env.onAccentDeep,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Semantics(
+          button: true,
+          enabled: onShuffle != null,
+          child: Material(
+            color: env.surfaceTint,
+            borderRadius: BorderRadius.circular(22),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(22),
+              onTap: onShuffle,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 11,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OmniIcon(
+                      icon: OmniIcons.shuffle,
+                      size: 16,
+                      color: env.ink,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      l10n.musicShuffle,
+                      style: TextStyle(
+                        color: env.ink,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    final metaColumn = Column(
+      crossAxisAlignment:
+          isTablet ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      children: [
+        Text(
+          (eyebrow ?? l10n.musicCollectionEyebrowPlaylist).toUpperCase(),
+          style: TextStyle(
+            color:
+                env.brightness == Brightness.light ? env.accentInk : env.accent,
+            fontSize: AppTypography.labelMicro,
+            letterSpacing: 1.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          title,
+          textAlign: isTablet ? TextAlign.start : TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: AppTypography.serifFamily,
+            fontFamilyFallback: AppTypography.serifFamilyFallback,
+            color: env.ink,
+            // ignore: font_size_whitelist
+            fontSize: isTablet ? 36 : 30,
+            height: 1.05,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          detailSubtitle ?? subtitle,
+          textAlign: isTablet ? TextAlign.start : TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: env.inkMuted,
+            fontSize: AppTypography.bodySmall,
+          ),
+        ),
+        const SizedBox(height: 16),
+        actions,
+      ],
+    );
+    // 原型 Music.tsx:67-73 & tablet.css:171-180：无重框包裹的无边框大封面 Hero；平板切为左右双栏。
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        isTablet ? 12 : 20,
+        isTablet ? 12 : 8,
+        isTablet ? 12 : 20,
+        isTablet ? 18 : 12,
+      ),
+      child:
+          isTablet
+              ? Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  artwork,
+                  const SizedBox(width: 24),
+                  Expanded(child: metaColumn),
+                ],
+              )
+              : Column(
+                children: [
+                  artwork,
+                  const SizedBox(height: 18),
+                  metaColumn,
+                ],
+              ),
     );
   }
 }
@@ -383,43 +611,178 @@ class _CollectionDetail extends ConsumerWidget {
       );
     }
 
-    return Column(
-      children: [
-        _CollectionDetailHeader(
-          title: title,
-          subtitle: subtitle,
-          imageUrl: imageUrl,
-          source: source,
-          onBack: onBack,
-          onPlay: items.isEmpty ? null : () => playAt(0),
-          onShuffle:
-              items.isEmpty
-                  ? null
-                  : () {
-                    final shuffled = List<MusicPlayableItem>.of(items)
-                      ..shuffle();
+    final hosted = MobileShellScope.isHosted(context);
+    final header = _CollectionDetailHeader(
+      title: title,
+      subtitle: subtitle,
+      eyebrow: switch (selection) {
+        AlbumMusicDeckCollection() || OnlineAlbumMusicDeckCollection() =>
+          AppLocalizations.of(context).musicCollectionEyebrowAlbum,
+        ArtistMusicDeckCollection() || OnlineArtistMusicDeckCollection() =>
+          AppLocalizations.of(context).musicNavArtists,
+        _ => AppLocalizations.of(context).musicCollectionEyebrowPlaylist,
+      },
+      detailSubtitle:
+          '${AppLocalizations.of(context).musicDeckTrackCount(items.length)}'
+          ' · ${_formatShortDuration(Duration(seconds: items.fold<int>(0, (sum, item) => sum + (item.track.durationSeconds ?? 0))))}',
+      imageUrl: imageUrl,
+      source: source,
+      onBack: onBack,
+      onPlay: items.isEmpty ? null : () => playAt(0),
+      onShuffle:
+          items.isEmpty
+              ? null
+              : () {
+                final shuffled = List<MusicPlayableItem>.of(items)..shuffle();
+                unawaited(
+                  ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .playItems(shuffled, startIndex: 0, source: queueSource),
+                );
+              },
+      onEnqueue:
+          items.isEmpty
+              ? null
+              : () {
+                final notifier = ref.read(
+                  musicCenterControllerProvider.notifier,
+                );
+                for (final item in items) {
+                  notifier.enqueue(item);
+                }
+              },
+    );
+    final trackList =
+        loading && items.isEmpty
+            ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+            : MusicDeckTrackList(
+              items: items,
+              scrollable: !hosted,
+              currentPlayableKey: center.currentItem?.playableKey,
+              onPlay: playAt,
+              onReachEnd: () {
+                if (platformPlaylist != null) {
+                  if (canLoadMorePlaylistTracks) {
                     unawaited(
                       ref
-                          .read(musicCenterControllerProvider.notifier)
-                          .playItems(
-                            shuffled,
-                            startIndex: 0,
-                            source: queueSource,
-                          ),
+                          .read(musicPlatformLibraryProvider.notifier)
+                          .loadMorePlaylistTracks(platformPlaylist),
                     );
-                  },
-          onEnqueue:
-              items.isEmpty
-                  ? null
-                  : () {
-                    final notifier = ref.read(
-                      musicCenterControllerProvider.notifier,
-                    );
-                    for (final item in items) {
-                      notifier.enqueue(item);
+                  }
+                  return;
+                }
+                if (center.detailPaging.hasMore &&
+                    !center.detailPaging.loadingMore) {
+                  final notifier = ref.read(
+                    musicCenterControllerProvider.notifier,
+                  );
+                  unawaited(switch (selection) {
+                    LocalMusicDeckCollection() =>
+                      notifier.loadMorePlaylistTracks(),
+                    AlbumMusicDeckCollection() =>
+                      notifier.loadMoreAlbumTracks(),
+                    ArtistMusicDeckCollection() =>
+                      notifier.loadMoreArtistTracks(),
+                    _ => Future.value(),
+                  });
+                }
+              },
+              footer:
+                  playlistTracksLoadingMore
+                      ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                      : null,
+              onToggleFavorite: _favoriteHandler(context, ref),
+              onDelete:
+                  selection is LocalMusicDeckCollection
+                      ? _removeFromPlaylistHandler(context, ref)
+                      : _deleteTrackHandler(context, ref),
+              onEnqueue: _enqueueTrackHandler(context, ref),
+              onAddToPlaylist: _addToPlaylistHandler(context, ref),
+            );
+    // 托管移动端（每日推荐/歌单/专辑详情）合并为单层滚动，消除内外双滚割裂感。
+    if (hosted) {
+      final l10n = AppLocalizations.of(context);
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 96),
+        children: [
+          header,
+          const SizedBox(height: 16),
+          if (selection case ArtistMusicDeckCollection(:final artist))
+            _ArtistAlbumsShelf(
+              artistId: artist.id,
+              onOpenAlbum:
+                  (album) => onOpenCollection(AlbumMusicDeckCollection(album)),
+            ),
+          trackList,
+          // 原型 Music.tsx:103, 166：自定义歌单详情页底部提供「删除歌单」破坏性按钮与确认弹窗。
+          if (selection case LocalMusicDeckCollection(:final playlist))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final confirmed = await showMobileConfirmSheet(
+                    context,
+                    title: isZh ? '删除歌单' : 'Delete playlist',
+                    message:
+                        isZh
+                            ? '确认删除歌单「${playlist.name}」？歌单内曲目文件不会被删除。'
+                            : 'Delete playlist "${playlist.name}"? Track files will remain in your library.',
+                    confirmLabel: l10n.coreDelete,
+                    destructive: true,
+                  );
+                  if (!confirmed || !context.mounted) return;
+                  try {
+                    await ref
+                        .read(musicCenterControllerProvider.notifier)
+                        .deletePlaylist(playlist);
+                    if (context.mounted) {
+                      onBack();
                     }
-                  },
-        ),
+                  } on Exception catch (error) {
+                    if (context.mounted) {
+                      showOmniFeedback(
+                        context,
+                        failureToast(
+                          l10n,
+                          isZh ? '删除歌单失败' : 'Failed to delete playlist',
+                          error,
+                        ),
+                        severity: OmniFeedbackSeverity.error,
+                      );
+                    }
+                  }
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.env.statusDanger,
+                  side: BorderSide(
+                    color: context.env.statusDanger.withValues(alpha: 0.35),
+                  ),
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: OmniIcon(
+                  icon: OmniIcons.trash,
+                  size: 16,
+                  color: context.env.statusDanger,
+                ),
+                label: Text(isZh ? '删除歌单' : 'Delete playlist'),
+              ),
+            ),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        header,
         const SizedBox(height: 18),
         if (selection case ArtistMusicDeckCollection(:final artist))
           _ArtistAlbumsShelf(
@@ -427,57 +790,7 @@ class _CollectionDetail extends ConsumerWidget {
             onOpenAlbum:
                 (album) => onOpenCollection(AlbumMusicDeckCollection(album)),
           ),
-        Expanded(
-          child:
-              loading && items.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
-                  : MusicDeckTrackList(
-                    items: items,
-                    currentPlayableKey: center.currentItem?.playableKey,
-                    onPlay: playAt,
-                    onReachEnd: () {
-                      if (platformPlaylist != null) {
-                        if (canLoadMorePlaylistTracks) {
-                          unawaited(
-                            ref
-                                .read(musicPlatformLibraryProvider.notifier)
-                                .loadMorePlaylistTracks(platformPlaylist),
-                          );
-                        }
-                        return;
-                      }
-                      if (center.detailPaging.hasMore &&
-                          !center.detailPaging.loadingMore) {
-                        final notifier = ref.read(
-                          musicCenterControllerProvider.notifier,
-                        );
-                        unawaited(switch (selection) {
-                          LocalMusicDeckCollection() =>
-                            notifier.loadMorePlaylistTracks(),
-                          AlbumMusicDeckCollection() =>
-                            notifier.loadMoreAlbumTracks(),
-                          ArtistMusicDeckCollection() =>
-                            notifier.loadMoreArtistTracks(),
-                          _ => Future.value(),
-                        });
-                      }
-                    },
-                    footer:
-                        playlistTracksLoadingMore
-                            ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                            : null,
-                    onToggleFavorite: _favoriteHandler(context, ref),
-                    onDelete:
-                        selection is LocalMusicDeckCollection
-                            ? _removeFromPlaylistHandler(context, ref)
-                            : _deleteTrackHandler(context, ref),
-                    onEnqueue: _enqueueTrackHandler(context, ref),
-                    onAddToPlaylist: _addToPlaylistHandler(context, ref),
-                  ),
-        ),
+        Expanded(child: trackList),
       ],
     );
   }
@@ -572,6 +885,7 @@ Widget _hostedHomeBody(
   required bool dailyVisible,
   required ValueChanged<MusicDeckSection> onSectionChanged,
   required ValueChanged<MusicDeckCollectionSelection> onOpenCollection,
+  required ValueChanged<MusicDeckLibraryView> onLibraryViewChanged,
 }) {
   final track = center.activeTrack;
   final player = ref.watch(musicAudioPlaybackProvider);
@@ -590,20 +904,33 @@ Widget _hostedHomeBody(
           MusicThrottledPositionBuilder(
             player: player,
             builder:
-                (context, position) => SampleNowPlayingCard(
-                  eyebrow: l10n.musicDeckNowPlaying,
+                (context, position) => _HostedMusicNowHero(
+                  eyebrow:
+                      center.isPlaying
+                          ? l10n.musicDeckNowPlaying
+                          : (Localizations.localeOf(context).languageCode ==
+                                  'zh'
+                              ? '已暂停'
+                              : 'PAUSED'),
                   title: track.title,
-                  subtitle: track.artistName,
+                  subtitle:
+                      track.albumTitle.trim().isEmpty
+                          ? track.artistName
+                          : '${track.artistName} · ${track.albumTitle}',
                   imageUrl: track.coverUrl,
+                  isPlaying: center.isPlaying,
                   progress:
                       duration.inMilliseconds > 0
                           ? (position.inMilliseconds / duration.inMilliseconds)
                               .clamp(0.0, 1.0)
                           : 0,
-                  progressText:
-                      '${_formatShortDuration(position)} / '
-                      '${_formatShortDuration(duration)}',
+                  playTooltip:
+                      center.isPlaying ? l10n.musicPause : l10n.musicPlay,
                   onTap: () => context.push('/music/now-playing'),
+                  onTogglePlay: () {
+                    OmniHaptic.tap();
+                    unawaited(controller.togglePlayback());
+                  },
                 ),
           ),
         if (dailyVisible) ...[
@@ -615,65 +942,398 @@ Widget _hostedHomeBody(
           ),
         ],
         const SizedBox(height: 24),
-        _SectionTitle(
-          title: l10n.musicDeckYourCollections,
-          actionLabel: l10n.musicViewAllSimple,
-          onAction: () => onSectionChanged(MusicDeckSection.playlists),
+        _MusicSectionHeader(
+          eyebrow: l10n.musicDeckYourCollections,
+          title: l10n.musicNavPlaylists,
+          action: _MusicSectionAction(
+            label: l10n.musicViewAllSimple,
+            onTap: () => onSectionChanged(MusicDeckSection.playlists),
+          ),
         ),
         const SizedBox(height: 12),
-        if (covers.isEmpty)
-          _InlineEmpty(message: l10n.musicPlaylistsEmptyHint)
+        SampleRail(
+          children: [
+            _MusicNewPlaylistCard(
+              onTap: () => _showCreatePlaylistDialog(context, ref),
+            ),
+            for (final cover in covers)
+              _MusicAlbumRailCard(
+                key: ValueKey<String>('home-playlist-${cover.id}'),
+                imageUrl: cover.imageUrl,
+                title: cover.title,
+                subtitle: cover.subtitle,
+                onTap: cover.onTap,
+              ),
+          ],
+        ),
+        const SizedBox(height: 24),
+        _MusicSectionHeader(
+          eyebrow: l10n.musicHomeMadeForThisMoment,
+          title: l10n.musicNavAlbums,
+          action: _MusicSectionAction(
+            label: l10n.musicViewAllSimple,
+            onTap: () {
+              onLibraryViewChanged(MusicDeckLibraryView.albums);
+              onSectionChanged(MusicDeckSection.library);
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (center.albums.isEmpty)
+          _InlineEmpty(message: l10n.musicNoAlbums)
         else
           SampleRail(
             children: [
-              for (final cover in covers)
-                SampleAlbumCard(
-                  imageUrl: cover.imageUrl,
-                  title: cover.title,
-                  subtitle: cover.subtitle,
-                  onTap: cover.onTap,
+              for (final album in center.albums.take(8))
+                _MusicAlbumRailCard(
+                  key: ValueKey<String>('home-album-${album.id}'),
+                  imageUrl: album.coverUrl,
+                  title: album.title,
+                  subtitle: '${album.artistName} · ${album.trackCount}',
+                  onTap:
+                      () => onOpenCollection(AlbumMusicDeckCollection(album)),
                 ),
             ],
           ),
-        const SizedBox(height: 24),
-        _SectionTitle(
-          title: l10n.musicDeckContinueListening,
-          actionLabel: l10n.musicViewAllSimple,
-          // 样例 Up next 行动即 History：托管态没有 recent 分段，落历史页。
-          onAction: () => unawaited(context.push('/music/history')),
-        ),
-        const SizedBox(height: 4),
-        for (final (index, item) in recent.take(6).indexed)
-          SampleSerifRow(
-            number: '${index + 1}',
-            title: item.track.title,
-            subtitle:
-                '${item.track.artistName} · ${_formatShortDuration(Duration(seconds: item.track.durationSeconds ?? 0))}',
-            onTap: () => controller.playItems(recent, startIndex: index),
-            trailing: IconButton(
-              tooltip: l10n.coreMore,
-              visualDensity: VisualDensity.compact,
-              onPressed:
-                  () => unawaited(
-                    showMusicHostedTrackActionsSheet(
-                      context,
-                      ref,
-                      item: item,
-                      center: center,
-                      onSectionChanged: onSectionChanged,
-                      onOpenCollection: onOpenCollection,
-                    ),
-                  ),
-              icon: Icon(
-                Icons.more_horiz_rounded,
-                size: 19,
-                color: context.env.inkFaint,
-              ),
-            ),
+        const SizedBox(height: 26),
+        _MusicSectionHeader(
+          eyebrow: l10n.musicHomeFromYourQueue,
+          title: l10n.musicHomeUpNext,
+          action: _MusicSectionAction(
+            label: l10n.musicHistoryTitle,
+            onTap: () => unawaited(context.push('/music/history')),
           ),
+        ),
+        const SizedBox(height: 8),
+        Builder(
+          builder: (context) {
+            // 对齐原型 Music.tsx:83-84：Up next 读取真实播放队列中当前曲之后的项目，无队列时才退回最近播放。
+            final queue = center.playbackItems;
+            final currentKey = center.currentItem?.playableKey;
+            final currentIdx =
+                currentKey == null
+                    ? -1
+                    : queue.indexWhere((e) => e.playableKey == currentKey);
+            final upcomingFromQueue =
+                currentIdx >= 0 && currentIdx + 1 < queue.length
+                    ? queue.sublist(currentIdx + 1)
+                    : (currentIdx < 0 ? queue : const <MusicPlayableItem>[]);
+            final useQueue = upcomingFromQueue.isNotEmpty;
+            final upNextList =
+                useQueue
+                    ? upcomingFromQueue.take(5).toList()
+                    : recent.take(5).toList();
+            if (upNextList.isEmpty) {
+              return _InlineEmpty(message: l10n.musicQueueEmpty);
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (index, item) in upNextList.indexed)
+                  _MusicUpNextRow(
+                    key: ValueKey<String>('up-next-${item.playableKey}'),
+                    title: item.track.title,
+                    subtitle: '${item.track.artistName} · ${item.track.albumTitle}',
+                    imageUrl: item.track.coverUrl,
+                    duration: _formatShortDuration(
+                      Duration(seconds: item.track.durationSeconds ?? 0),
+                    ),
+                    isCurrent: item.playableKey == center.currentItem?.playableKey,
+                    isPlaying: center.isPlaying,
+                    onTap: () {
+                      if (useQueue) {
+                        final targetQueueIndex = queue.indexWhere(
+                          (e) => e.playableKey == item.playableKey,
+                        );
+                        if (targetQueueIndex >= 0) {
+                          controller.playQueueIndex(targetQueueIndex);
+                          return;
+                        }
+                      }
+                      controller.playItems(upNextList, startIndex: index);
+                    },
+                    onMore:
+                        () => unawaited(
+                          showMusicHostedTrackActionsSheet(
+                            context,
+                            ref,
+                            item: item,
+                            center: center,
+                            onSectionChanged: onSectionChanged,
+                            onOpenCollection: onOpenCollection,
+                          ),
+                        ),
+                  ),
+              ],
+            );
+          },
+        ),
       ],
     ),
   );
+}
+
+/// 对齐原型 `music.css:20` `saturate(1.3)` 的 Rec.709 色彩饱和度矩阵。
+const List<double> _hostedNowHeroSaturateMatrix = <double>[
+  1.23622,
+  -0.21456,
+  -0.02166,
+  0,
+  0,
+  -0.06378,
+  1.08544,
+  -0.02166,
+  0,
+  0,
+  -0.06378,
+  -0.21456,
+  1.27834,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+];
+
+/// 托管音乐主页顶部「正在播放」模糊专辑 hero 卡（对齐原型 `.mu-now`）。
+class _HostedMusicNowHero extends StatelessWidget {
+  const _HostedMusicNowHero({
+    required this.eyebrow,
+    required this.title,
+    required this.subtitle,
+    required this.imageUrl,
+    required this.isPlaying,
+    required this.progress,
+    required this.playTooltip,
+    required this.onTap,
+    required this.onTogglePlay,
+  });
+
+  final String eyebrow;
+  final String title;
+  final String subtitle;
+  final String? imageUrl;
+  final bool isPlaying;
+  final double progress;
+  final String playTooltip;
+  final VoidCallback onTap;
+  final VoidCallback onTogglePlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final photo = MobileEnvPalette.dark;
+    final isLight = env.brightness == Brightness.light;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color:
+                isLight ? env.heroGlow : Colors.black.withValues(alpha: 0.30),
+            blurRadius: isLight ? 40 : 44,
+            spreadRadius: isLight ? -20 : 0,
+            offset: const Offset(0, 20),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Material(
+          color: photo.stage,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 176,
+              child: Stack(
+                children: [
+                  // 对齐原型 `music.css:20` `.mu-now-bg`：四边溢出 20dp 防止 blur 边角衰暗，
+                  // 叠加 1.3x 饱和度保留封面色温氛围。
+                  if (imageUrl != null && imageUrl!.isNotEmpty)
+                    Positioned(
+                      left: -20,
+                      right: -20,
+                      top: -20,
+                      bottom: -20,
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                        child: ColorFiltered(
+                          colorFilter: const ColorFilter.matrix(
+                            _hostedNowHeroSaturateMatrix,
+                          ),
+                          child: MusicDeckArtwork(
+                            title: title,
+                            imageUrl: imageUrl,
+                            borderRadius: 0,
+                          ),
+                        ),
+                      ),
+                    ),
+                  // 对齐原型 `media.css:5` / `light.css:63` `.mx-scrim.strong`：
+                  // 下重上透四段纵向压暗，保证上方模糊色彩透出、下方文字清晰。
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          stops:
+                              isLight
+                                  ? const [0.0, 0.45, 0.78, 1.0]
+                                  : const [0.0, 0.42, 0.78, 1.0],
+                          colors:
+                              isLight
+                                  ? [
+                                    photo.stage.withValues(alpha: 0.80),
+                                    photo.stage.withValues(alpha: 0.35),
+                                    photo.stage.withValues(alpha: 0.0),
+                                    photo.stage.withValues(alpha: 0.0),
+                                  ]
+                                  : [
+                                    photo.stage.withValues(alpha: 0.94),
+                                    photo.stage.withValues(alpha: 0.55),
+                                    photo.stage.withValues(alpha: 0.08),
+                                    photo.stage.withValues(alpha: 0.28),
+                                  ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // 对齐原型 `music.css:21-22,73`：`.mu-now-copy` 锚定底部 18dp，
+                  // 上方留出模糊封面氛围呼吸区，封面尺寸 84x84 / 圆角 18。
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 18,
+                    child: Row(
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.40),
+                                blurRadius: 24,
+                                offset: const Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                          child: SizedBox.square(
+                            dimension: 84,
+                            child: MusicDeckArtwork(
+                              title: title,
+                              imageUrl: imageUrl,
+                              borderRadius: 18,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                eyebrow.toUpperCase(),
+                                style: TextStyle(
+                                  color: photo.accent,
+                                  fontSize: AppTypography.labelMicro,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.4,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: photo.ink,
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  // ignore: font_size_whitelist
+                                  fontSize: 26,
+                                  height: 1.05,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: photo.inkMuted,
+                                  fontSize: AppTypography.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Tooltip(
+                          message: playTooltip,
+                          child: Semantics(
+                            button: true,
+                            label: playTooltip,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: onTogglePlay,
+                              child: Container(
+                                width: 52,
+                                height: 52,
+                                decoration: const BoxDecoration(
+                                  color: MusicChromeColors.nowHeroButtonFill,
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: OmniIcon(
+                                  icon:
+                                      isPlaying
+                                          ? OmniIcons.pause
+                                          : OmniIcons.play,
+                                  size: 22,
+                                  filled: true,
+                                  color: MusicChromeColors.nowHeroButtonInk,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 3,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        // polarity-stable
+                        color: Colors.white.withValues(alpha: 0.26),
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: progress.clamp(0.0, 1.0),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: photo.accent),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 String _formatShortDuration(Duration d) {

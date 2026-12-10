@@ -61,14 +61,9 @@ void main() {
           (
             '浅色摄影档',
             MobileEnvPalette.lightPhotographic,
-            // 摄影档的卡片压在壁纸上而不是纸面画布上：拿浅态 stageSolid 当底会
-            // 算出中灰，量出来的对比度既不代表真机也不代表样例。这里用暗档实底
-            // 作壁纸替身（沉浸档底部遮罩本身就近乎不透明）。
             <Color>[
-              Color.alphaBlend(
-                MobileEnvPalette.lightPhotographic.surfaceGlass,
-                MobileEnvPalette.dark.stageSolid,
-              ),
+              MobileEnvPalette.light.stageSolid,
+              MobileEnvPalette.light.sheetSolid,
             ],
           ),
           (
@@ -103,14 +98,14 @@ void main() {
       });
     }
 
-    test('浅色摄影档的这两档回到暗档取值', () {
+    test('浅色摄影档与浅色画布档保持同源高对比警示与危险色调', () {
       expect(
         MobileEnvPalette.lightPhotographic.statusWarning,
-        MobileEnvPalette.dark.statusWarning,
+        MobileEnvPalette.light.statusWarning,
       );
       expect(
         MobileEnvPalette.lightPhotographic.statusDanger,
-        MobileEnvPalette.dark.statusDanger,
+        MobileEnvPalette.light.statusDanger,
       );
     });
   });

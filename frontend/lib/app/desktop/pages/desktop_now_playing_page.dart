@@ -352,7 +352,19 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
                   else
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(32, 8, 32, 22),
+                        // 对齐原型 desktop.css:376：宽屏左右边距 clamp(30, 5vw, 90)。
+                        padding: EdgeInsets.fromLTRB(
+                          (MediaQuery.sizeOf(context).width * 0.05).clamp(
+                            30.0,
+                            90.0,
+                          ),
+                          8,
+                          (MediaQuery.sizeOf(context).width * 0.05).clamp(
+                            30.0,
+                            90.0,
+                          ),
+                          22,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

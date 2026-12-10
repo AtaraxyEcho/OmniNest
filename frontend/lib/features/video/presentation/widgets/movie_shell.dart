@@ -9,13 +9,15 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/widgets/mobile_segment_pager.dart';
-import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
+import 'package:omninest/features/files/application/file_browser_controller.dart';
+import 'package:omninest/features/files/media_import_ui.dart'
+    show ImportButtonStyle, MediaImportButton, MediaImportCompletionState;
+import 'package:omninest/features/video/application/media_import_task_waiter.dart';
 
 part 'movie_shell_mobile.dart';
-part 'movie_hosted_library_hub_sheet.dart';
 
 extension MovieSectionMeta on MovieSection {
   String labelOf(AppLocalizations l10n) {

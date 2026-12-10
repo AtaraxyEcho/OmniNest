@@ -14,7 +14,8 @@ import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 import 'package:omninest/features/music/presentation/player/music_immersive_overlay.dart';
-import 'package:omninest/features/music/presentation/player/music_immersive_preset_editor.dart';
+import 'package:omninest/features/music/presentation/player/music_mobile_now_playing.dart';
+import 'package:omninest/features/music/presentation/player/music_appearance_sheet.dart';
 import 'package:omninest/features/music/presentation/widgets/music_playing_bars.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -47,22 +48,26 @@ void main() {
       find.byKey(const ValueKey<String>('music-lyric-active')),
       findsNothing,
     );
-    expect(find.text('Current lyric'), findsNothing);
+    expect(find.text('Current lyric'), findsOneWidget);
 
-    // 五控制行：随机与循环各一枚开关钮，不再共用桌面 Dock 的轮换单钮。
-    // 字形已换成样例同源矢量（OmniIcons），断言随之改按矢量判定。
-    expect(omniIcon(OmniIcons.shuffle), findsOneWidget);
-    expect(omniIcon(OmniIcons.repeat), findsOneWidget);
+    // 原型 `App.tsx`: 模式 / 上一首 / 播放 / 下一首 / 队列。
+    // 左侧是单颗轮换钮（顺序档画 orderPlay 且未点亮），右端是队列入口。
+    expect(omniIcon(OmniIcons.orderPlay), findsOneWidget, reason: '单颗模式钮');
+    expect(omniIcon(OmniIcons.shuffle), findsNothing, reason: '随机不是独立钮');
     expect(omniIcon(OmniIcons.previous), findsOneWidget);
     expect(omniIcon(OmniIcons.next), findsOneWidget);
-    expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+    expect(omniIcon(OmniIcons.pause), findsOneWidget);
 
-    // 头部只剩 返回/标题/⋯：队列只在底部工具行出现一枚，歌词没有第二入口钮，
-    // 页码点与封面频谱条、歌词预览块都已删除。
-    expect(omniIcon(OmniIcons.chevronLeft), findsOneWidget);
+    // 头部只剩收起/⋯；队列在五键右端（原型同样只有这一枚），
+    // 播放设置改由 ⋯ 抽屉进入 —— 原型封面页没有底部工具行。
+    expect(omniIcon(OmniIcons.down), findsOneWidget);
     expect(omniIcon(OmniIcons.more), findsOneWidget);
     expect(omniIcon(OmniIcons.queue), findsOneWidget);
-    expect(omniIcon(OmniIcons.settings), findsOneWidget);
+    expect(
+      omniIcon(OmniIcons.settings),
+      findsNothing,
+      reason: '设置入口已收进 ⋯ 抽屉，不再常驻底部',
+    );
     expect(find.byType(MusicPlayingBars), findsNothing);
     expect(find.text('实时歌词'), findsNothing);
 
@@ -81,9 +86,8 @@ void main() {
       findsNothing,
     );
 
-    // 背景改为动态壁纸透出：不再有专辑图模糊底图与重遮罩色层
-    // （aurora 光晕层是唯一的 ImageFiltered，允许恰好一层）。
-    expect(find.byType(ImageFiltered), findsOneWidget);
+    // 原型默认背景：模糊风景底图（8px）+ aurora 光晕（45px）两层滤镜。
+    expect(find.byType(ImageFiltered), findsNWidgets(2));
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -109,27 +113,68 @@ void main() {
       find.byKey(const ValueKey<String>('music-lyric-active')),
       findsOneWidget,
     );
-    expect(find.text('Current lyric'), findsOneWidget);
-    expect(find.text('实时歌词'), findsOneWidget);
+    // 注入复刻 spec 后，在读行按"可视行"切片渲染（每片各带独立渐变与填充），
+    // 所以整句可能落在多个 Text 上。测试环境用的是方块等宽度假字（每字形
+    // 约等于字号），27.5px × 13 字 > 320 宽必然切成两片；真实衬线体下同宽
+    // 约 170px 不会折行。这里断言整句文本被完整渲染，而不是死守单片。
+    expect(
+      find.textContaining('Current', findRichText: true),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.text('Mobile Artist'), findsOneWidget);
 
-    // 歌词样式入口收敛进头部 ⋯ 动作面板：面板只含歌词分区，
-    // 不暴露封面/播放器视觉编辑。
+    // 样例 `.np-lyr-foot`：歌词页同样带完整进度条 + 剩余时间 + 五键控制，
+    // 不能只剩歌词与手势。
+    expect(find.text('0:12'), findsOneWidget, reason: '歌词页需渲染进度时间（双端时间之一）');
+    expect(find.text('-2:48'), findsOneWidget);
+    expect(
+      find.byTooltip(
+        AppLocalizations.of(
+          tester.element(find.byType(PageView)),
+        ).musicDeckPrevious,
+      ),
+      findsOneWidget,
+      reason: '歌词页需保留上一首控制键',
+    );
+
+    // 原型 `.np-acts`：2×3 卡片，每张带副标题（含分享与正确歌单副标题）。
     await tester.tap(omniIcon(OmniIcons.more));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.tune_rounded));
-    await tester.pumpAndSettle();
-    final panel = tester.widget<MusicVisualEditorPanel>(
-      find.byKey(const ValueKey('music-mobile-lyric-style')),
+    expect(
+      find.text('背景与歌词样式'),
+      findsOneWidget,
+      reason: '卡片需带副标题，对齐原型 .np-acts',
     );
-    expect(panel.sections, const <MusicVisualEditorSection>{
-      MusicVisualEditorSection.mobileLyrics,
-    });
-    expect(find.text('歌词显示模式'), findsOneWidget);
-    expect(find.text('原始封面'), findsNothing);
-    expect(find.text('显示底部播放器'), findsNothing);
-    await tester.tap(find.byIcon(Icons.close_rounded));
+    expect(find.text('播放设置'), findsOneWidget);
+    expect(find.text('队列'), findsOneWidget);
+    expect(find.text('收藏'), findsOneWidget);
+    expect(find.text('分享歌曲'), findsOneWidget);
+    // 六张磁贴按 2 列自然高度排布（原型 .np-acts）。
+    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('编辑歌词'), findsOneWidget);
+    // 点击抽屉外遮罩必须直接关闭（原型 .modal-layer 行为）。
+    await tester.tapAt(const Offset(8, 8));
     await tester.pumpAndSettle();
-    expect(find.text('歌词显示模式'), findsNothing);
+    expect(find.text('外观'), findsNothing);
+
+    // 背景与歌词样式入口收敛进头部 ⋯ 动作面板。
+    await tester.tap(omniIcon(OmniIcons.more));
+    await tester.pumpAndSettle();
+    await tester.tap(omniIcon(OmniIcons.sparkle));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicAppearanceSheet), findsOneWidget);
+    expect(find.text('背景'), findsOneWidget);
+    expect(find.text('歌词'), findsOneWidget);
+    expect(find.text('自动'), findsOneWidget);
+    expect(find.text('恢复默认'), findsOneWidget);
+    // 原型外观抽屉采用背景 / 歌词双下划线标签，切换到歌词标签后展示发光开关。
+    await tester.tap(find.text('歌词'));
+    await tester.pumpAndSettle();
+    expect(find.text('发光'), findsOneWidget);
+    expect(find.text('恢复默认'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicAppearanceSheet), findsNothing);
 
     // 滑回封面页（歌词页只有歌名艺人行，曲名标题在封面页）后切短横屏不抛异常。
     await tester.drag(find.byType(PageView), const Offset(320, 0));
@@ -137,8 +182,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(MusicDeckArtwork), findsAtLeastNWidgets(1));
 
-    // 封面右上角展示真实格式/采样率/码率规格，不再硬编码 LOSSLESS。
-    expect(find.text('FLAC · 96kHz · 2400kbps'), findsOneWidget);
+    // 原型封面是干净的双层柔阴影方图，不再叠加音质规格角标。
+    expect(find.text('FLAC · 96kHz · 2400kbps'), findsNothing);
     expect(find.text('LOSSLESS'), findsNothing);
 
     tester.view.physicalSize = const Size(700, 400);
@@ -187,6 +232,7 @@ void main() {
           musicPlaybackSessionProvider.overrideWith(
             () => _FakeMusicPlaybackSessionController(player),
           ),
+          musicAuroraDriftEnabledProvider.overrideWithValue(false),
         ],
         child: MaterialApp(
           theme: ThemeData.dark().copyWith(
@@ -240,6 +286,7 @@ Widget _testApp(MusicAudioPlayback player) {
       musicPlaybackSessionProvider.overrideWith(
         () => _FakeMusicPlaybackSessionController(player),
       ),
+      musicAuroraDriftEnabledProvider.overrideWithValue(false),
     ],
     child: MaterialApp(
       theme: ThemeData.dark().copyWith(splashFactory: NoSplash.splashFactory),

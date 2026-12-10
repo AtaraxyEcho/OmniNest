@@ -293,39 +293,43 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
     }
     final visible = _showControls;
     final l10n = AppLocalizations.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final isPortrait = size.height > size.width;
+    final lockButton = IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        curve: MotionToken.curve,
+        alwaysIncludeSemantics: true,
+        child: MoviePlayerIconButton(
+          icon:
+              _screenLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+          iconSize: 22,
+          size: 46,
+          filled: true,
+          selected: _screenLocked,
+          tooltip:
+              _screenLocked
+                  ? l10n.videoScreenLocked
+                  : l10n.videoScreenUnlocked,
+          onPressed: _toggleScreenLock,
+        ),
+      ),
+    );
+    // 竖屏将锁屏钮放在底部进度条上方左侧，避免与居中播放控制栏的「上一集」按钮重叠。
+    if (isPortrait) {
+      return Positioned(
+        left: 16,
+        bottom: 112 + MediaQuery.paddingOf(context).bottom,
+        child: lockButton,
+      );
+    }
     return Positioned(
       left: 16,
       top: 0,
       bottom: 0,
-      child: SafeArea(
-        right: false,
-        child: Center(
-          child: IgnorePointer(
-            ignoring: !visible,
-            child: AnimatedOpacity(
-              opacity: visible ? 1 : 0,
-              duration: MotionToken.reduced(context, MotionToken.fast),
-              curve: MotionToken.curve,
-              alwaysIncludeSemantics: true,
-              child: MoviePlayerIconButton(
-                icon:
-                    _screenLocked
-                        ? Icons.lock_rounded
-                        : Icons.lock_open_rounded,
-                iconSize: 22,
-                size: 46,
-                filled: true,
-                selected: _screenLocked,
-                tooltip:
-                    _screenLocked
-                        ? l10n.videoScreenLocked
-                        : l10n.videoScreenUnlocked,
-                onPressed: _toggleScreenLock,
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: SafeArea(right: false, child: Center(child: lockButton)),
     );
   }
 
@@ -338,7 +342,7 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
     }
     _onPanelOpening();
     final ambience = MobileSheetAmbience.capture(context);
-    showModalBottomSheet<void>(
+    showMobileModalSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

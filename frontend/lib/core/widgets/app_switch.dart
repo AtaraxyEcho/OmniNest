@@ -43,6 +43,9 @@ class AppSwitchTrack extends StatelessWidget {
     this.thumbShadow,
     this.width = AppSwitchGeometry.trackWidth,
     this.height = AppSwitchGeometry.trackHeight,
+    this.thumbDiameter,
+    this.duration,
+    this.curve,
     this.trackKey,
     super.key,
   });
@@ -62,6 +65,9 @@ class AppSwitchTrack extends StatelessWidget {
 
   final double width;
   final double height;
+  final double? thumbDiameter;
+  final Duration? duration;
+  final Curve? curve;
 
   /// 轨道容器自身的 key：测试与调用方据此取轨道几何与当前底色。
   ///
@@ -71,15 +77,20 @@ class AppSwitchTrack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = MotionToken.resolve(context, MotionToken.fast);
-    // 圆点直径随轨道高度等比推导，调用方改尺寸时几何不会散。
+    final resolvedDuration = MotionToken.resolve(
+      context,
+      duration ?? MotionToken.fast,
+    );
+    final resolvedCurve = curve ?? MotionToken.curve;
+    // 默认按 36×20 等比推导圆点直径；传入 explicit thumbDiameter 时按原型 52×32 -> 26 精确落位。
     final thumbSize =
+        thumbDiameter ??
         height * (AppSwitchGeometry.thumbSize / AppSwitchGeometry.trackHeight);
     final inset = (height - thumbSize) / 2;
     return AnimatedContainer(
       key: trackKey,
-      duration: duration,
-      curve: MotionToken.curve,
+      duration: resolvedDuration,
+      curve: resolvedCurve,
       width: width,
       height: height,
       decoration: BoxDecoration(
@@ -88,14 +99,14 @@ class AppSwitchTrack extends StatelessWidget {
         border: borderColor == null ? null : Border.all(color: borderColor!),
       ),
       child: AnimatedAlign(
-        duration: duration,
-        curve: MotionToken.curve,
+        duration: resolvedDuration,
+        curve: resolvedCurve,
         alignment: value ? Alignment.centerRight : Alignment.centerLeft,
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: inset),
           child: AnimatedContainer(
-            duration: duration,
-            curve: MotionToken.curve,
+            duration: resolvedDuration,
+            curve: resolvedCurve,
             width: thumbSize,
             height: thumbSize,
             decoration: BoxDecoration(

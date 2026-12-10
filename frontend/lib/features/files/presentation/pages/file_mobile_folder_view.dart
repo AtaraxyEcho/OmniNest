@@ -73,30 +73,53 @@ class _MobileFolderHeader extends ConsumerWidget {
     final canContribute =
         ref.read(userCapabilitiesProvider).canContributeContent;
     return switch (state.section) {
-      FileManagerSection.allFiles || FileManagerSection.sharedSpace =>
-        canContribute
-            ? <Widget>[
-              if (_canCreateFolder(ref, state))
-                MobileGlassIconButton(
-                  tooltip: l10n.filesNewFolder,
-                  icon: Icons.create_new_folder_outlined,
-                  onPressed:
-                      () => unawaited(
-                        showNewFolderNameDialog(context, controller, state),
-                      ),
-                ),
-              MobileGlassIconButton(
-                tooltip: l10n.portalQuickUpload,
-                icon: Icons.add_rounded,
-                onPressed:
-                    () => unawaited(_pickAndUploadFiles(context, controller)),
+      FileManagerSection.allFiles || FileManagerSection.sharedSpace => <Widget>[
+        MobileGlassIconButton(
+          tooltip: l10n.filesSwitchView,
+          icon:
+              state.viewMode == FileBrowserViewMode.grid
+                  ? Icons.view_list_rounded
+                  : Icons.grid_view_rounded,
+          onPressed:
+              () => controller.setViewMode(
+                state.viewMode == FileBrowserViewMode.grid
+                    ? FileBrowserViewMode.list
+                    : FileBrowserViewMode.grid,
               ),
-            ]
-            : const <Widget>[],
+        ),
+        if (canContribute && _canCreateFolder(ref, state))
+          MobileGlassIconButton(
+            tooltip: l10n.filesNewFolder,
+            icon: Icons.create_new_folder_outlined,
+            onPressed:
+                () => unawaited(
+                  showNewFolderNameDialog(context, controller, state),
+                ),
+          ),
+        if (canContribute)
+          MobileGlassIconButton(
+            tooltip: l10n.portalQuickUpload,
+            icon: Icons.add_rounded,
+            onPressed:
+                () => unawaited(_pickAndUploadFiles(context, controller)),
+          ),
+      ],
       FileManagerSection.recycleBin =>
         state.recycleBin.isEmpty || state.isBusy
             ? const <Widget>[]
             : <Widget>[
+              MobileGlassIconButton(
+                tooltip: l10n.filesRestoreAll,
+                icon: Icons.restore_from_trash_outlined,
+                onPressed:
+                    () => unawaited(
+                      controller.undoDelete(
+                        state.recycleBin
+                            .map((node) => node.id)
+                            .toList(growable: false),
+                      ),
+                    ),
+              ),
               MobileGlassIconButton(
                 tooltip: l10n.desktopFilesEmptyRecycle,
                 icon: Icons.delete_sweep_outlined,
@@ -259,59 +282,159 @@ bool _isMobileFolderSection(FileManagerSection section) {
   };
 }
 
-/// 固定「返回上一级」栏：子目录内钉在分段与列表之间，点击回到上级目录。
+/// 固定可点击面包屑 + 返回上一级栏：子目录内钉在分段与列表之间，支持直达任意祖先目录。
 class _MobileGoUpBar extends StatelessWidget {
-  const _MobileGoUpBar({required this.parentName, required this.onTap});
+  const _MobileGoUpBar({
+    required this.parentName,
+    required this.onTap,
+    this.rootLabel,
+    this.breadcrumbs = const <FileNode>[],
+    this.onTapRoot,
+    this.onTapBreadcrumb,
+  });
 
   final String parentName;
   final VoidCallback onTap;
+  final String? rootLabel;
+  final List<FileNode> breadcrumbs;
+  final VoidCallback? onTapRoot;
+  final ValueChanged<int>? onTapBreadcrumb;
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.env.line07)),
+        border: Border(bottom: BorderSide(color: env.line07)),
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.expand_less_rounded,
-                  size: 20,
-                  color: context.env.accentInk,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  AppLocalizations.of(context).videoBackToParentNode,
-                  style: TextStyle(
-                    fontSize: 11, // ignore: font_size_whitelist
-                    fontWeight: FontWeight.w600,
-                    color: context.env.ink,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    parentName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontSize: 10, // ignore: font_size_whitelist
-                      color: context.env.inkFaint,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.expand_less_rounded,
+                      size: 20,
+                      color: env.accentInk,
                     ),
-                  ),
+                    const SizedBox(width: 4),
+                    Text(
+                      AppLocalizations.of(context).videoBackToParentNode,
+                      style: TextStyle(
+                        fontSize: AppTypography.labelSmall,
+                        fontWeight: FontWeight.w600,
+                        color: env.ink,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child:
+                  breadcrumbs.isNotEmpty &&
+                          rootLabel != null &&
+                          onTapRoot != null &&
+                          onTapBreadcrumb != null
+                      ? SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        reverse: true,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _BreadcrumbChip(
+                              label: rootLabel!,
+                              isCurrent: false,
+                              onTap: onTapRoot,
+                            ),
+                            for (var i = 0; i < breadcrumbs.length; i++) ...[
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                child: Text(
+                                  '/',
+                                  style: TextStyle(
+                                    fontSize: AppTypography.labelSmall,
+                                    color: env.inkFaint,
+                                  ),
+                                ),
+                              ),
+                              _BreadcrumbChip(
+                                label: breadcrumbs[i].name,
+                                isCurrent: i == breadcrumbs.length - 1,
+                                onTap:
+                                    i == breadcrumbs.length - 1
+                                        ? null
+                                        : () => onTapBreadcrumb!(i),
+                              ),
+                            ],
+                          ],
+                        ),
+                      )
+                      : Text(
+                        parentName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: AppTypography.labelSmall,
+                          color: env.inkFaint,
+                        ),
+                      ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+class _BreadcrumbChip extends StatelessWidget {
+  const _BreadcrumbChip({
+    required this.label,
+    required this.isCurrent,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isCurrent;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: AppTypography.labelSmall,
+        fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
+        color: isCurrent ? env.ink : env.inkMuted,
+      ),
+    );
+    if (onTap == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: text,
+      );
+    }
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: text,
       ),
     );
   }

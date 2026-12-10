@@ -7,8 +7,8 @@ part of 'share_link_sheet.dart';
 /// 分享访问策略与有效期、口令一起提交到服务端，确保不同客户端读取同一设置。
 class _HostedCreateSection extends StatelessWidget {
   const _HostedCreateSection({
-    required this.enablePassword,
-    required this.onPasswordChanged,
+    required this.access,
+    required this.onAccessChanged,
     required this.passwordMode,
     required this.onPasswordModeChanged,
     required this.passwordController,
@@ -29,8 +29,8 @@ class _HostedCreateSection extends StatelessWidget {
     required this.errorMessage,
   });
 
-  final bool enablePassword;
-  final ValueChanged<bool> onPasswordChanged;
+  final _ShareAccess access;
+  final ValueChanged<_ShareAccess> onAccessChanged;
   final _PasswordMode passwordMode;
   final ValueChanged<_PasswordMode> onPasswordModeChanged;
   final TextEditingController passwordController;
@@ -58,17 +58,25 @@ class _HostedCreateSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _HostedToggleRow(
-          icon: Icons.key_outlined,
-          title: l10n.filesSetPassword,
-          subtitle:
-              enablePassword
-                  ? l10n.filesPasswordRequired
-                  : l10n.filesNoPasswordAnyone,
-          value: enablePassword,
-          onChanged: onPasswordChanged,
+        // 原型 `Files.tsx:272` 的 Access 三档：Off / Anyone with link /
+        // Passcode。「关掉分享」与「加不加口令」是同一个控件的三个答案，
+        // 不再用"先创建、再撤销"和独立的密码开关表达。
+        _HostedGroupLabel(label: l10n.filesShareAccess),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: MobileSegmentedControl<_ShareAccess>(
+            values: _ShareAccess.values,
+            selected: access,
+            labelBuilder:
+                (value) => switch (value) {
+                  _ShareAccess.off => l10n.filesShareAccessOff,
+                  _ShareAccess.anyone => l10n.filesShareAccessAnyone,
+                  _ShareAccess.passcode => l10n.filesShareAccessPasscode,
+                },
+            onSelected: onAccessChanged,
+          ),
         ),
-        if (enablePassword) ...[
+        if (access == _ShareAccess.passcode) ...[
           _HostedGroupLabel(label: l10n.filesShareExtract),
           Align(
             alignment: Alignment.centerLeft,
@@ -103,68 +111,129 @@ class _HostedCreateSection extends StatelessWidget {
             ),
           ],
         ],
-        _HostedGroupLabel(label: l10n.filesExpiryTime),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: MobileSegmentedControl<_ShareExpiryPreset>(
-            values: _ShareExpiryPreset.values,
-            selected: expiryPreset,
-            labelBuilder:
-                (preset) => switch (preset) {
-                  _ShareExpiryPreset.permanent => l10n.filesSharePermanent,
-                  _ShareExpiryPreset.days7 => l10n.filesShareExpiryDays(7),
-                  _ShareExpiryPreset.days30 => l10n.filesShareExpiryDays(30),
-                },
-            onSelected: onExpiryPresetChanged,
+        // Off 档只要"不分享"：有效期/上限/下载等策略在关闭态没有意义，
+        // 一并收起（原型 `Files.tsx:273` 同样用 `access !== "Off"` 门控整段）。
+        if (access != _ShareAccess.off) ...[
+          _HostedGroupLabel(label: l10n.filesExpiryTime),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: MobileSegmentedControl<_ShareExpiryPreset>(
+              values: _ShareExpiryPreset.values,
+              selected: expiryPreset,
+              labelBuilder:
+                  (preset) => switch (preset) {
+                    _ShareExpiryPreset.permanent => l10n.filesSharePermanent,
+                    _ShareExpiryPreset.days1 => l10n.filesShareExpiryDays(1),
+                    _ShareExpiryPreset.days7 => l10n.filesShareExpiryDays(7),
+                    _ShareExpiryPreset.days30 => l10n.filesShareExpiryDays(30),
+                  },
+              onSelected: onExpiryPresetChanged,
+            ),
           ),
-        ),
-        _HostedOptionsToggle(expanded: optionsExpanded, onTap: onToggleOptions),
-        if (optionsExpanded) ...[
+          _HostedOptionsToggle(
+            expanded: optionsExpanded,
+            onTap: onToggleOptions,
+          ),
+          if (optionsExpanded) ...[
+            const SizedBox(height: 10),
+            // 原型访问次数预设胶囊：不限 / 5 / 20 / 100。
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final preset in <(String, String)>[
+                  ('', l10n.filesNoLimit),
+                  ('5', '5'),
+                  ('20', '20'),
+                  ('100', '100'),
+                ])
+                  Builder(
+                    builder: (context) {
+                      final active =
+                          maxAccessController.text.trim() == preset.$1;
+                      final env = context.env;
+                      return InkWell(
+                        onTap: () {
+                          maxAccessController.text = preset.$1;
+                          maxAccessController.selection =
+                              TextSelection.collapsed(offset: preset.$1.length);
+                        },
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active ? env.accent : env.surfaceTint,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: active ? env.accent : env.line10,
+                            ),
+                          ),
+                          child: Text(
+                            preset.$2,
+                            style: TextStyle(
+                              fontSize: AppTypography.labelSmall,
+                              fontWeight:
+                                  active ? FontWeight.w700 : FontWeight.w500,
+                              color: active ? env.onAccent : env.ink,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: maxAccessController,
+              keyboardType: TextInputType.number,
+              style: TextStyle(
+                fontSize: 13, // ignore: font_size_whitelist
+                color: context.env.ink,
+              ),
+              decoration: _hostedFieldDecoration(
+                context: context,
+                label: l10n.filesMaxAccessCount,
+                hint: l10n.filesNoLimit,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
-          TextField(
-            controller: maxAccessController,
-            keyboardType: TextInputType.number,
-            style: TextStyle(
-              fontSize: 13, // ignore: font_size_whitelist
-              color: context.env.ink,
-            ),
-            decoration: _hostedFieldDecoration(
-              context: context,
-              label: l10n.filesMaxAccessCount,
-              hint: l10n.filesNoLimit,
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
-        _HostedToggleRow(
-          icon: Icons.download_outlined,
-          title: l10n.filesAllowDownloads,
-          subtitle: l10n.filesAllowDownloadsSubtitle,
-          value: allowDownloads,
-          onChanged: onAllowDownloadsChanged,
-        ),
-        if (showMediaOptions) ...[
           _HostedToggleRow(
-            icon: Icons.high_quality_outlined,
-            title: l10n.filesOriginalQuality,
-            subtitle: l10n.filesOriginalQualitySubtitle,
-            value: originalQuality,
-            onChanged: onOriginalQualityChanged,
+            icon: Icons.download_outlined,
+            title: l10n.filesAllowDownloads,
+            subtitle: l10n.filesAllowDownloadsSubtitle,
+            value: allowDownloads,
+            onChanged: onAllowDownloadsChanged,
           ),
-          _HostedToggleRow(
-            icon: Icons.location_on_outlined,
-            title: l10n.filesIncludeLocation,
-            subtitle: l10n.filesIncludeLocationSubtitle,
-            value: includeLocation,
-            onChanged: onIncludeLocationChanged,
-          ),
+          if (showMediaOptions) ...[
+            _HostedToggleRow(
+              icon: Icons.high_quality_outlined,
+              title: l10n.filesOriginalQuality,
+              subtitle: l10n.filesOriginalQualitySubtitle,
+              value: originalQuality,
+              onChanged: onOriginalQualityChanged,
+            ),
+            _HostedToggleRow(
+              icon: Icons.location_on_outlined,
+              title: l10n.filesIncludeLocation,
+              subtitle: l10n.filesIncludeLocationSubtitle,
+              value: includeLocation,
+              onChanged: onIncludeLocationChanged,
+            ),
+          ],
         ],
         const SizedBox(height: 16),
+        // Off 档没有可提交的内容：按钮置灰而不是隐藏，避免面板高度跳动，
+        // 也明确告诉用户"选了 Off 就不会产生链接"。
         _HostedAccentButton(
           icon: OmniIcons.plus,
           label: l10n.filesCreateShareLink,
           busy: busy,
-          onPressed: busy ? null : onSubmit,
+          onPressed: (busy || access == _ShareAccess.off) ? null : onSubmit,
         ),
         if (errorMessage != null) ...[
           const SizedBox(height: 8),
@@ -202,16 +271,16 @@ InputDecoration _hostedFieldDecoration({
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     labelStyle: TextStyle(
-      fontSize: 9, // ignore: font_size_whitelist
+      fontSize: AppTypography.labelMicro,
       color: context.env.inkMuted,
     ),
     hintStyle: TextStyle(
-      fontSize: 13, // ignore: font_size_whitelist
+      fontSize: AppTypography.bodySmall,
       color: context.env.white46,
     ),
     enabledBorder: border,
     focusedBorder: border.copyWith(
-      borderSide: BorderSide(color: context.env.line15),
+      borderSide: BorderSide(color: context.env.accentInk, width: 1.5),
     ),
     border: border,
   );
@@ -230,7 +299,7 @@ class _HostedGroupLabel extends StatelessWidget {
       child: Text(
         label.toUpperCase(),
         style: TextStyle(
-          fontSize: 9, // ignore: font_size_whitelist
+          fontSize: AppTypography.labelMicro,
           height: 1.45,
           letterSpacing: 1.4,
           fontWeight: FontWeight.w700,
@@ -286,7 +355,7 @@ class _HostedToggleRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11, // ignore: font_size_whitelist
+                    fontSize: AppTypography.labelSmall,
                     fontWeight: FontWeight.w600,
                     color: context.env.ink,
                   ),
@@ -297,7 +366,7 @@ class _HostedToggleRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 9, // ignore: font_size_whitelist
+                    fontSize: AppTypography.labelMicro,
                     height: 1.35,
                     color: context.env.inkMuted,
                   ),

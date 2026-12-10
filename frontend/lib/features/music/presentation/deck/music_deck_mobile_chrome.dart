@@ -1,116 +1,53 @@
 part of 'music_deck_shell.dart';
 
-/// 来源状态横幅（样例 source-banner）：平台同步异常时提示本地曲库可用
-/// 并给重试；有已连接平台时显示连接徽标；无平台数据时不渲染。
-class _MobileSourceBanner extends ConsumerWidget {
-  const _MobileSourceBanner();
+/// 样例 Music 页头右端的 + 导入钮：沿用统一媒体导入流程，导入完成后
+/// 先触发曲库扫描再刷新音乐中心，外观与其余 48px 玻璃圆钮一致。
+class _MusicImportGlassButton extends ConsumerWidget {
+  const _MusicImportGlassButton();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final async = ref.watch(musicPlatformLibraryProvider);
-    if (async.hasError) {
-      return MusicDeckGlass(
-        opacity: 0.14,
-        blur: 12,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.sync_problem_rounded,
-              size: 15,
-              color: MusicChromeColors.goldWarning,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                l10n.musicSourceSyncError,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: AppTypography.labelSmall),
+    return MediaImportButton(
+      subsystemDirectory: 'Music',
+      allowSharedSpace: true,
+      acceptedExtensions: const [
+        'mp3',
+        'flac',
+        'aac',
+        'm4a',
+        'ogg',
+        'opus',
+        'wav',
+        'wma',
+        'ape',
+        'aiff',
+        'aif',
+        'alac',
+      ],
+      onImportComplete: () async {
+        await ref.read(musicScanJobControllerProvider.notifier).startScan();
+        if (context.mounted) {
+          await ref.read(musicCenterControllerProvider.notifier).refresh();
+        }
+      },
+      onImportCompleteWithOptions:
+          (result, {required matchMetadata}) =>
+              _completeMobileMusicImport(context, ref, result),
+      onExistingFilesPicked:
+          ({
+            required fileNodeIds,
+            required spaceType,
+            required matchMetadata,
+          }) => _importExistingMusicFiles(context, ref, fileNodeIds),
+      buttonBuilder:
+          (buttonContext, {required onPressed, required busy}) =>
+              MobileGlassIconButton(
+                tooltip: l10n.filesImport,
+                vector: OmniIcons.plus,
+                iconSize: 20,
+                onPressed: busy ? () {} : () => onPressed?.call(),
               ),
-            ),
-            TextButton(
-              onPressed:
-                  () => unawaited(
-                    ref
-                        .read(musicCenterControllerProvider.notifier)
-                        .refreshAfterPlatformChange(),
-                  ),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(l10n.commonRetry),
-            ),
-          ],
-        ),
-      );
-    }
-    final connected =
-        async.asData?.value.connectedStatuses ?? const <MusicPlatformStatus>[];
-    if (connected.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return MusicDeckGlass(
-      opacity: 0.1,
-      blur: 12,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.cloud_done_outlined,
-            size: 14,
-            color: MusicChromeColors.tealSoft,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            l10n.musicDeckConnectedSources,
-            style: TextStyle(
-              fontSize: AppTypography.labelSmall,
-              color: context.musicColors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Wrap(
-              spacing: 6,
-              children: [
-                for (final status in connected)
-                  MusicDeckSourceBadge(
-                    platform: MusicPlatform.fromApiValue(status.platform),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 右下播放设置悬浮钮（样例 music-settings-fab）：打开睡眠定时/倍速/音质。
-class _MobileSettingsFab extends StatelessWidget {
-  const _MobileSettingsFab({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return SizedBox.square(
-      dimension: 48,
-      child: IconButton(
-        onPressed: onPressed,
-        tooltip: l10n.musicPlaybackSettings,
-        icon: const Icon(Icons.equalizer_rounded, size: 20),
-        style: IconButton.styleFrom(
-          backgroundColor: MusicChromeColors.panelBackground,
-          foregroundColor: MusicChromeColors.nearWhite,
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-        ),
-      ),
     );
   }
 }
@@ -227,31 +164,25 @@ class _HostedMusicMoreSheet extends ConsumerWidget {
         MusicPlatform.fromApiValue(status.platform),
     ];
     final selectedSources = ref.watch(musicDeckSourceSelectionProvider);
-    return SafeArea(
-      top: false,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: Material(
-              color: env.sheetSolid,
+    return Align(
+      alignment:
+          isMobileTabletModal(context)
+              ? Alignment.center
+              : Alignment.bottomCenter,
+      heightFactor: isMobileTabletModal(context) ? null : 1.0,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: ClipRRect(
+          borderRadius: mobileSheetBorderRadius(context),
+          child: Material(
+            color: env.sheetSolid,
+            child: SafeArea(
+              top: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 10),
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: env.line25,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
+                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 0),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
                     child: Text(
@@ -290,7 +221,7 @@ class _HostedMusicMoreSheet extends ConsumerWidget {
                   Divider(height: 1, color: env.line10),
                   MediaImportButton(
                     subsystemDirectory: 'Music',
-                    allowSharedSpace: false,
+                    allowSharedSpace: true,
                     acceptedExtensions: const [
                       'mp3',
                       'flac',
@@ -300,6 +231,10 @@ class _HostedMusicMoreSheet extends ConsumerWidget {
                       'opus',
                       'wav',
                       'wma',
+                      'ape',
+                      'aiff',
+                      'aif',
+                      'alac',
                     ],
                     onImportComplete: () async {
                       await ref
@@ -312,11 +247,24 @@ class _HostedMusicMoreSheet extends ConsumerWidget {
                           .read(musicCenterControllerProvider.notifier)
                           .refresh();
                     },
+                    onImportCompleteWithOptions:
+                        (result, {required matchMetadata}) =>
+                            _completeMobileMusicImport(context, ref, result),
+                    onExistingFilesPicked:
+                        ({
+                          required fileNodeIds,
+                          required spaceType,
+                          required matchMetadata,
+                        }) => _importExistingMusicFiles(
+                          context,
+                          ref,
+                          fileNodeIds,
+                        ),
                     buttonBuilder:
                         (btnContext, {required onPressed, required busy}) =>
                             ListTile(
-                              leading: Icon(
-                                Icons.upload_file_rounded,
+                              leading: OmniIcon(
+                                icon: OmniIcons.upload,
                                 size: 20,
                                 color: env.ink,
                               ),
@@ -338,8 +286,8 @@ class _HostedMusicMoreSheet extends ConsumerWidget {
                             ),
                   ),
                   ListTile(
-                    leading: Icon(
-                      Icons.radar_rounded,
+                    leading: OmniIcon(
+                      icon: OmniIcons.refresh,
                       size: 20,
                       color: env.ink,
                     ),
@@ -362,8 +310,8 @@ class _HostedMusicMoreSheet extends ConsumerWidget {
                   ListTile(
                     leading: Badge(
                       isLabelVisible: statuses.isNotEmpty,
-                      child: Icon(
-                        Icons.cloud_sync_outlined,
+                      child: OmniIcon(
+                        icon: OmniIcons.cloud,
                         size: 20,
                         color: env.ink,
                       ),
@@ -386,4 +334,44 @@ class _HostedMusicMoreSheet extends ConsumerWidget {
       ),
     );
   }
+}
+
+Future<MediaImportCompletionState?> _importExistingMusicFiles(
+  BuildContext context,
+  WidgetRef ref,
+  List<String> fileNodeIds,
+) async {
+  final tasks = await ref
+      .read(fileBrowserControllerProvider.notifier)
+      .requestMediaImports(fileNodeIds: fileNodeIds, mediaType: 'MUSIC');
+  if (!context.mounted) return null;
+  final taskWaiter = ref.read(mediaImportTaskWaiterProvider);
+  for (final task in tasks) {
+    await taskWaiter.waitForTerminal(task.taskId);
+    if (!context.mounted) return null;
+  }
+  if (!context.mounted) return null;
+  await ref.read(musicCenterControllerProvider.notifier).refresh();
+  if (!context.mounted) return null;
+  return MediaImportCompletionState.completed;
+}
+
+Future<MediaImportCompletionState?> _completeMobileMusicImport(
+  BuildContext context,
+  WidgetRef ref,
+  MediaImportBatchResult result,
+) async {
+  final waiter = ref.read(mediaImportTaskWaiterProvider);
+  for (final imported in result.imported) {
+    final taskId = imported.mediaAutoImportTaskId;
+    if (taskId == null || taskId.isEmpty) continue;
+    await waiter.waitForTerminal(taskId);
+    if (!context.mounted) return null;
+  }
+  if (!context.mounted) return null;
+  await ref.read(musicScanJobControllerProvider.notifier).startScan();
+  if (!context.mounted) return null;
+  await ref.read(musicCenterControllerProvider.notifier).refresh();
+  if (!context.mounted) return null;
+  return MediaImportCompletionState.completed;
 }

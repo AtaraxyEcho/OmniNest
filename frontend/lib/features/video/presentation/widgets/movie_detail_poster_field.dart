@@ -88,15 +88,42 @@ class VideoPosterPickerSection extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 68,
-            height: 98,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: env.line12),
+          GestureDetector(
+            onTap: (enabled && !picking) ? onPick : null,
+            child: Container(
+              width: 84,
+              height: 124,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: env.line12),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  preview,
+                  if (enabled)
+                    Positioned(
+                      right: 5,
+                      bottom: 5,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.64),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.camera_alt_outlined,
+                          size: 13,
+                          color: MobileEnvPalette.dark.ink,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-            child: preview,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -159,7 +186,7 @@ class VideoPosterPickerSection extends StatelessWidget {
   }
 }
 
-/// 影视元数据表单使用的统一 Living Glass 输入框。
+/// 影视元数据表单使用的统一 Living Glass 输入框（对齐原型 `MField`：大写眉标置顶 + 扁平输入框）。
 class VideoMetadataSheetField extends StatelessWidget {
   const VideoMetadataSheetField({
     required this.controller,
@@ -187,48 +214,63 @@ class VideoMetadataSheetField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    return TextField(
-      controller: controller,
-      maxLines: maxLines,
-      maxLength: maxLength,
-      keyboardType: keyboardType,
-      inputFormatters: inputFormatters,
-      onChanged: onChanged,
-      cursorColor: env.accentInk,
-      style: TextStyle(fontSize: AppTypography.bodyMedium, color: env.ink),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hintText,
-        errorText: errorText,
-        counterText: '',
-        isDense: true,
-        filled: true,
-        fillColor: env.surfaceRaised,
-        labelStyle: TextStyle(
-          fontSize: AppTypography.bodySmall,
-          color: env.inkMuted,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Text(
+            label.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppTypography.labelNano,
+              letterSpacing: 1.3,
+              fontWeight: FontWeight.w700,
+              color: env.groupLabelInk,
+            ),
+          ),
         ),
-        hintStyle: TextStyle(
-          fontSize: AppTypography.bodySmall,
-          color: env.ink40,
+        TextField(
+          controller: controller,
+          maxLines: maxLines,
+          maxLength: maxLength,
+          keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
+          onChanged: onChanged,
+          cursorColor: env.accentInk,
+          style: TextStyle(fontSize: AppTypography.bodyMedium, color: env.ink),
+          decoration: InputDecoration(
+            hintText: hintText,
+            errorText: errorText,
+            counterText: '',
+            isDense: true,
+            filled: true,
+            fillColor: env.surfaceTint,
+            hintStyle: TextStyle(
+              fontSize: AppTypography.bodySmall,
+              color: env.ink40,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.line10),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.line10),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.accentInk),
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 13,
+              vertical: 12,
+            ),
+          ),
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: env.line12),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: env.line12),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: env.accentInk),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 11,
-        ),
-      ),
+      ],
     );
   }
 }

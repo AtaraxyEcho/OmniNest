@@ -19,6 +19,8 @@ class ReaderBookshelfControls extends StatefulWidget {
     required this.onGenre,
     required this.onSort,
     required this.onToggleLayout,
+    this.isSelecting = false,
+    this.onToggleSelection,
     super.key,
   });
 
@@ -30,6 +32,8 @@ class ReaderBookshelfControls extends StatefulWidget {
   final ValueChanged<String?> onGenre;
   final ValueChanged<ReaderShelfSort> onSort;
   final VoidCallback onToggleLayout;
+  final bool isSelecting;
+  final VoidCallback? onToggleSelection;
 
   @override
   State<ReaderBookshelfControls> createState() =>
@@ -74,9 +78,10 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final types =
-        {for (final item in widget.items) item.itemType.toUpperCase()}.toList()
-          ..sort();
+    final types = <_Option<String>>[
+      _Option(value: 'BOOKS', label: l10n.readerSegmentBooks),
+      _Option(value: 'COMICS', label: l10n.readerSegmentComics),
+    ];
     final genres =
         {
             for (final item in widget.items)
@@ -107,7 +112,7 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
   Widget _buildCompactControls({
     required BuildContext context,
     required AppLocalizations l10n,
-    required List<String> types,
+    required List<_Option<String>> types,
     required List<String> genres,
   }) {
     final hosted = MobileShellScope.isHosted(context);
@@ -126,6 +131,20 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
                 onChanged: widget.onSearch,
               ),
             ),
+            if (widget.onToggleSelection != null)
+              IconButton(
+                tooltip:
+                    widget.isSelecting
+                        ? l10n.readerDone
+                        : l10n.searchFooterSelect,
+                onPressed: widget.onToggleSelection,
+                icon: Icon(
+                  widget.isSelecting
+                      ? Icons.checklist_rounded
+                      : Icons.library_add_check_outlined,
+                  color: muted,
+                ),
+              ),
             const SizedBox(width: 4),
             PopupMenuButton<ReaderShelfSort>(
               tooltip: l10n.filesSortBy,
@@ -201,21 +220,30 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
                           : ReaderShelfStatus.completed,
                     ),
               ),
-              if (types.length > 1)
-                for (final type in types) ...[
-                  const SizedBox(width: 6),
-                  _FilterPill(
-                    label: type,
-                    selected:
-                        widget.view.type?.toUpperCase() == type.toUpperCase(),
-                    onTap:
-                        () => widget.onType(
-                          widget.view.type?.toUpperCase() == type.toUpperCase()
-                              ? null
-                              : type,
-                        ),
-                  ),
-                ],
+              const SizedBox(width: 6),
+              _FilterPill(
+                label: l10n.notificationFilterUnreadLabel,
+                selected: widget.view.status == ReaderShelfStatus.unread,
+                onTap:
+                    () => widget.onStatus(
+                      widget.view.status == ReaderShelfStatus.unread
+                          ? ReaderShelfStatus.all
+                          : ReaderShelfStatus.unread,
+                    ),
+              ),
+              for (final type in types) ...[
+                const SizedBox(width: 6),
+                _FilterPill(
+                  label: type.label,
+                  selected: widget.view.type?.toUpperCase() == type.value,
+                  onTap:
+                      () => widget.onType(
+                        widget.view.type?.toUpperCase() == type.value
+                            ? null
+                            : type.value,
+                      ),
+                ),
+              ],
               for (final genre in genres) ...[
                 const SizedBox(width: 6),
                 _FilterPill(
@@ -240,7 +268,7 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
   Widget _buildWideControls({
     required BuildContext context,
     required AppLocalizations l10n,
-    required List<String> types,
+    required List<_Option<String>> types,
     required List<String> genres,
   }) {
     final controls = <Widget>[
@@ -249,7 +277,7 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
         label: l10n.readerLabelType,
         options: [
           const _Option(value: '', label: ''),
-          for (final type in types) _Option(value: type, label: type),
+          for (final type in types) type,
         ],
         allLabel: l10n.readerSegmentAll,
         onChanged: (value) => widget.onType(value.isEmpty ? null : value),
@@ -277,6 +305,10 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
             value: ReaderShelfStatus.completed,
             label: l10n.readerStatsCompleted,
           ),
+          _Option(
+            value: ReaderShelfStatus.unread,
+            label: l10n.notificationFilterUnreadLabel,
+          ),
         ],
         allLabel: l10n.readerSegmentAll,
         onChanged: widget.onStatus,
@@ -303,6 +335,19 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
               Expanded(child: controls[index]),
             ],
             const SizedBox(width: 4),
+            if (widget.onToggleSelection != null)
+              IconButton(
+                tooltip:
+                    widget.isSelecting
+                        ? l10n.readerDone
+                        : l10n.searchFooterSelect,
+                onPressed: widget.onToggleSelection,
+                icon: Icon(
+                  widget.isSelecting
+                      ? Icons.checklist_rounded
+                      : Icons.library_add_check_outlined,
+                ),
+              ),
             IconButton(
               tooltip:
                   widget.view.layout == ReaderShelfLayout.grid

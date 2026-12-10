@@ -1,5 +1,4 @@
 import 'dart:math' show max, min;
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -11,6 +10,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
@@ -26,7 +26,8 @@ const double _weatherSceneBandHeight = 250;
 /// 对样例 840（同 390 宽），比样例还紧一档——所以"展开过多"不是抄漏，而是 91dvh
 /// 这个上限本身在手机上等于整屏。按最新指令压到 78dvh，抽屉上方留出
 /// 约 186px 的壁纸与页面，保持"背景可见"这条原则。
-const double _weatherSheetMaxHeightFactor = 0.78;
+/// 天气抽屉高度上限比例（对齐原型 `max-height: 91dvh`）。
+const double _weatherSheetMaxHeightFactor = 0.91;
 
 /// 天气详情底部面板（原型 WeatherDetail 逐值复刻）。
 ///
@@ -109,7 +110,7 @@ class _WeatherSheetRoute extends PopupRoute<void> {
       child: MobileSheetSemantics(
         child: Stack(
           children: [
-            // 遮罩：先 blur(8) 再压一层 modalScrim（暗态 45% 黑，浅态 32% 深绿黑）。
+            // 遮罩：低性能或实底模式下关闭模糊，否则先 blur(8) 再压 modalScrim。
             Positioned.fill(
               child: Semantics(
                 button: true,
@@ -117,30 +118,53 @@ class _WeatherSheetRoute extends PopupRoute<void> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => Navigator.of(context).pop(),
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                      child: DecoratedBoxTransition(
-                        decoration: DecorationTween(
-                          begin: const BoxDecoration(color: Colors.transparent),
-                          end: BoxDecoration(color: context.env.modalScrim),
-                        ).animate(progress),
-                        child: const SizedBox.expand(),
-                      ),
+                  child: MobileEnvBlur(
+                    sigma: 8,
+                    child: DecoratedBoxTransition(
+                      decoration: DecorationTween(
+                        begin: const BoxDecoration(color: Colors.transparent),
+                        end: BoxDecoration(color: context.env.modalScrim),
+                      ).animate(progress),
+                      child: const SizedBox.expand(),
                     ),
                   ),
                 ),
               ),
             ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 1),
-                  end: Offset.zero,
-                ).animate(progress),
-                child: _WeatherDragDismissSheet(weather: weather),
-              ),
+            Builder(
+              builder: (sheetContext) {
+                final isTablet = isMobileTabletModal(sheetContext);
+                if (isTablet) {
+                  return SafeArea(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: FadeTransition(
+                          opacity: progress,
+                          alwaysIncludeSemantics: true,
+                          child: ScaleTransition(
+                            scale: Tween<double>(
+                              begin: 0.96,
+                              end: 1.0,
+                            ).animate(progress),
+                            child: _WeatherDragDismissSheet(weather: weather),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                return Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 1),
+                      end: Offset.zero,
+                    ).animate(progress),
+                    child: _WeatherDragDismissSheet(weather: weather),
+                  ),
+                );
+              },
             ),
           ],
         ),
@@ -262,35 +286,48 @@ class _WeatherDetailSheet extends ConsumerWidget {
     final fahrenheit = ref.watch(
       desktopAppearanceProvider.select((value) => value.weatherFahrenheit),
     );
+    final screenSize = MediaQuery.sizeOf(context);
+    final isTablet = isMobileTabletModal(context);
     final maxHeight =
-        MediaQuery.sizeOf(context).height * _weatherSheetMaxHeightFactor;
+        isTablet
+            ? min(screenSize.height - 56.0, 840.0)
+            : screenSize.height * _weatherSheetMaxHeightFactor;
     final location =
         weather.locationName.isNotEmpty
             ? weather.locationName
             : l10n.weatherSheetLocalFallback;
-    final isWide = MediaQuery.sizeOf(context).width >= 600;
+    final isWide = screenSize.width >= 600;
     // 样例 --safe-bottom 是 max(12px, env(safe-area-inset-bottom))，
-    // 抽屉底至少留 12。
-    final safeBottom = max(12.0, MediaQuery.paddingOf(context).bottom);
+    // 抽屉底至少留 12；平板居中弹窗底部给足 20px 呼吸感，避免最后一行预报被裁切。
+    final safeBottom =
+        isTablet ? 20.0 : max(12.0, MediaQuery.paddingOf(context).bottom);
+    final sheetRadius =
+        isTablet
+            ? BorderRadius.circular(32)
+            : const BorderRadius.vertical(top: Radius.circular(30));
+    final sheetBorder =
+        isTablet
+            ? Border.all(color: context.env.line13)
+            : Border(top: BorderSide(color: context.env.line13));
     if (weather.isDegraded) {
       // 降级态只给原因与重试入口，避免整屏 "--" 占位符。
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onVerticalDragUpdate: onDragUpdate,
-        onVerticalDragEnd: onDragEnd,
-        onVerticalDragCancel: onDragCancel,
+        onVerticalDragUpdate: isTablet ? null : onDragUpdate,
+        onVerticalDragEnd: isTablet ? null : onDragEnd,
+        onVerticalDragCancel: isTablet ? null : onDragCancel,
         child: Container(
-          width: isWide ? 600 : double.infinity,
+          width: isTablet ? 600 : (isWide ? 600 : double.infinity),
           padding: EdgeInsets.only(bottom: safeBottom),
           decoration: BoxDecoration(
             color: context.env.sheetSolid,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-            border: Border(top: BorderSide(color: context.env.line13)),
+            borderRadius: sheetRadius,
+            border: sheetBorder,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const _WeatherSheetDragHandle(),
+              if (!isTablet) const _WeatherSheetDragHandle(),
               WeatherDegradedNotice(status: weather.status),
             ],
           ),
@@ -298,18 +335,18 @@ class _WeatherDetailSheet extends ConsumerWidget {
       );
     }
     return Container(
-      width: isWide ? 600 : double.infinity,
+      width: isTablet ? 600 : (isWide ? 600 : double.infinity),
       constraints: BoxConstraints(maxHeight: maxHeight),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: context.env.sheetSolid,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        border: Border(top: BorderSide(color: context.env.line13)),
+        borderRadius: sheetRadius,
+        border: sheetBorder,
         boxShadow: [
           BoxShadow(
             color: context.env.sheetGlow,
-            blurRadius: 60,
-            offset: const Offset(0, -25),
+            blurRadius: isTablet ? 90 : 60,
+            offset: Offset(0, isTablet ? 36 : -25),
           ),
         ],
       ),
@@ -330,44 +367,68 @@ class _WeatherDetailSheet extends ConsumerWidget {
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onVerticalDragUpdate: onDragUpdate,
-                  onVerticalDragEnd: onDragEnd,
-                  onVerticalDragCancel: onDragCancel,
+                  onVerticalDragUpdate: isTablet ? null : onDragUpdate,
+                  onVerticalDragEnd: isTablet ? null : onDragEnd,
+                  onVerticalDragCancel: isTablet ? null : onDragCancel,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _WeatherSheetDragHandle(),
+                      if (!isTablet)
+                        const _WeatherSheetDragHandle()
+                      else
+                        const SizedBox(height: 12),
                       ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 74),
+                        constraints: const BoxConstraints(minHeight: 86),
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(19, 10, 19, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          padding: const EdgeInsets.fromLTRB(19, 10, 14, 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              Text(
-                                l10n
-                                    .weatherSheetLocationEyebrow(location)
-                                    .toUpperCase(),
-                                style: TextStyle(
-                                  color: context.env.white70,
-                                  fontSize: AppTypography.labelMicro,
-                                  letterSpacing: 1.4,
-                                  fontWeight: FontWeight.w700,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      l10n
+                                          .weatherSheetLocationEyebrow(location)
+                                          .toUpperCase(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: context.env.white70,
+                                        fontSize: AppTypography.labelMicro,
+                                        letterSpacing: 1.4,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      weather.text,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: context.env.ink,
+                                        fontFamily: AppTypography.serifFamily,
+                                        fontFamilyFallback:
+                                            AppTypography.serifFamilyFallback,
+                                        // 样例 `.weather-sheet > header h2`：固定 27px 衬线。
+                                        // ignore: font_size_whitelist
+                                        fontSize: 27,
+                                        height: 1.05,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                weather.text,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: context.env.ink,
-                                  fontFamily: AppTypography.serifFamily,
-                                  fontFamilyFallback:
-                                      AppTypography.serifFamilyFallback,
-                                  fontSize: AppTypography.headlineMedium,
-                                  height: 1.05,
+                              const SizedBox(width: 8),
+                              MobileGlassIconButton(
+                                key: const ValueKey<String>(
+                                  'weather-sheet-close-button',
                                 ),
+                                vector: OmniIcons.close,
+                                iconSize: 20,
+                                tooltip: l10n.coreClose,
+                                onPressed: () => Navigator.of(context).pop(),
                               ),
                             ],
                           ),
@@ -473,37 +534,59 @@ class _WeatherSceneBackdrop extends ConsumerWidget {
                 : null)
             : asset?.path;
     final bundled = BundledWallpaperPoster(cacheWidth: cacheWidth);
+    final rawScene =
+        sceneUrl == null || sceneUrl.isEmpty
+            ? bundled
+            : Image.network(
+              sceneUrl,
+              cacheWidth: cacheWidth,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => bundled,
+            );
+    final isDark = context.env.brightness == Brightness.dark;
+    // 浅色态保持原图饱和与满不透明度，避免顶部壁纸蒙灰（light.css:47）。
+    final tonedScene =
+        isDark
+            ? Opacity(
+              opacity: 0.72,
+              alwaysIncludeSemantics: true,
+              child: ColorFiltered(
+                colorFilter: ColorFilter.matrix(<double>[
+                  0.764, 0.215, 0.022, 0.000, 0.000, //
+                  0.064, 0.914, 0.022, 0.000, 0.000, //
+                  0.064, 0.215, 0.722, 0.000, 0.000, //
+                  0.000, 0.000, 0.000, 1.000, 0.000, //
+                ]),
+                child: rawScene,
+              ),
+            )
+            : rawScene;
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (sceneUrl == null || sceneUrl.isEmpty)
-          bundled
-        else
-          Opacity(
-            opacity: 0.72,
-            alwaysIncludeSemantics: true,
-            child: ColorFiltered(
-              colorFilter: ColorFilter.matrix(<double>[
-                0.764, 0.215, 0.022, 0.000, 0.000, //
-                0.064, 0.914, 0.022, 0.000, 0.000, //
-                0.064, 0.215, 0.722, 0.000, 0.000, //
-                0.000, 0.000, 0.000, 1.000, 0.000, //
-              ]),
-              child: Image.network(
-                sceneUrl,
-                cacheWidth: cacheWidth,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => bundled,
-              ),
-            ),
-          ),
+        tonedScene,
         DecoratedBox(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [context.env.sceneVeilTop, context.env.sceneVeilBottom],
-            ),
+            gradient:
+                isDark
+                    ? LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        context.env.sceneVeilTop,
+                        context.env.sceneVeilBottom,
+                      ],
+                    )
+                    : LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.0, 0.58, 1.0],
+                      colors: [
+                        context.env.sceneVeilTop,
+                        context.env.sheetSolid.withValues(alpha: 0.42),
+                        context.env.sheetSolid.withValues(alpha: 0.88),
+                      ],
+                    ),
           ),
         ),
       ],
@@ -554,7 +637,7 @@ class _WeatherCurrent extends StatelessWidget {
             ),
             style: TextStyle(
               color: context.env.ink,
-              fontSize: AppTypography.bodySmall,
+              fontSize: AppTypography.labelMicro,
             ),
           ),
           const SizedBox(height: 3),
@@ -681,10 +764,10 @@ class _WeatherSheetDragHandle extends StatelessWidget {
       child: Center(
         child: Container(
           key: const ValueKey<String>('weather-sheet-drag-handle'),
-          width: 36,
-          height: 4,
+          width: 40,
+          height: 5,
           decoration: BoxDecoration(
-            color: context.env.line15,
+            color: context.env.line25,
             borderRadius: BorderRadius.circular(999),
           ),
         ),

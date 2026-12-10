@@ -23,6 +23,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/music_portal.dart';
@@ -191,6 +192,7 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
             )
             : const Offstage(offstage: true, child: SizedBox.shrink());
 
+    final useGlass = backdropActive && !LowPerfScope.isSolidSurface(context);
     final dockBox = AnimatedContainer(
       duration: DesktopMotion.of(context, DesktopMotion.dock),
       curve: DesktopMotion.ease,
@@ -206,12 +208,12 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
       },
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
-        // 自定义壁纸在场时对齐样例 `.bd-on .dock`（38% --bg + blur 26 saturate 1.4）。
+        // 自定义壁纸在场且处于 Glass 模式时对齐样例 `.bd-on .dock`（磨砂透底），Solid 模式回落实底 chrome。
         color:
             !_mountedContent
                 ? null
-                : backdropActive
-                ? skin.bg.withValues(alpha: 0.38)
+                : useGlass
+                ? skin.shellChromeSurfaceFor(solid: false)
                 : skin.chrome,
         border: Border(
           left: BorderSide(
@@ -221,7 +223,7 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
         ),
       ),
       child:
-          _mountedContent && backdropActive
+          _mountedContent && useGlass
               ? BackdropFilter(
                 filter: desktopGlassFilter(blur: 26, saturation: 1.4),
                 child: innerContent,

@@ -549,6 +549,8 @@ class ReaderAnnotationHandler {
     List<ReaderBookmark> bookmarks = const [],
     ValueChanged<ReaderBookmark>? onSelectBookmark,
     ValueChanged<ReaderBookmark>? onDeleteBookmark,
+    VoidCallback? onAddBookmark,
+    bool isBookmarked = false,
   }) {
     return ReaderAnnotationPanel(
       annotations: chapterAnnotations,
@@ -558,6 +560,8 @@ class ReaderAnnotationHandler {
       bookmarks: bookmarks,
       onSelectBookmark: onSelectBookmark,
       onDeleteBookmark: onDeleteBookmark,
+      onAddBookmark: onAddBookmark,
+      isBookmarked: isBookmarked,
       onDelete: (annotation) async {
         await delete(annotation, context);
       },

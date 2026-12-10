@@ -18,7 +18,7 @@ Future<void> showSeriesMatchCandidatesSheet(
   MovieSeries series,
 ) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<void>(
+  return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -94,67 +94,35 @@ class _SeriesMatchCandidatesSheetState
     );
     final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
 
+    final isTablet = isMobileTabletModal(context);
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+      heightFactor: isTablet ? null : 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 620, maxHeight: maxHeight),
         child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: mobileSheetBorderRadius(context),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: env.sheetSolid,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              border: Border(top: BorderSide(color: env.line13)),
+              borderRadius: mobileSheetBorderRadius(context),
+              border:
+                  isTablet
+                      ? Border.all(color: env.line13)
+                      : Border(top: BorderSide(color: env.line13)),
             ),
             child: SafeArea(
               top: false,
+              bottom: !isTablet,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 10, bottom: 8),
-                      decoration: BoxDecoration(
-                        color: env.line25,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.desktopMoviesMatchMetadata.toUpperCase(),
-                          style: TextStyle(
-                            fontFamily: AppTypography.monoFamily,
-                            fontFamilyFallback:
-                                AppTypography.monoFamilyFallback,
-                            fontSize: AppTypography.labelNano,
-                            letterSpacing: 1.5,
-                            fontWeight: FontWeight.w700,
-                            color: env.groupLabelInk,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          l10n.desktopMoviesMatchTitle,
-                          style: TextStyle(
-                            fontFamily: AppTypography.serifFamily,
-                            fontFamilyFallback:
-                                AppTypography.serifFamilyFallback,
-                            fontSize: AppTypography.titleLarge,
-                            color: env.ink,
-                          ),
-                        ),
-                      ],
-                    ),
+                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
+                  MobileSheetTitleBar(
+                    eyebrow: l10n.desktopMoviesMatchMetadata,
+                    title: l10n.desktopMoviesMatchTitle,
+                    padding: const EdgeInsets.fromLTRB(20, 4, 14, 12),
                   ),
                   Divider(height: 1, color: env.line09),
                   Flexible(

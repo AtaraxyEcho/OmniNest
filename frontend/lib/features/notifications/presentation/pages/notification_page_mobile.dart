@@ -38,12 +38,9 @@ class _NotificationMobileViewState
     extends ConsumerState<NotificationMobileView> {
   static const int _pageSize = 20;
 
-  final _scrollController = ScrollController();
-
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
@@ -52,22 +49,14 @@ class _NotificationMobileViewState
     });
   }
 
-  @override
-  void dispose() {
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients) {
-      return;
-    }
-    if (_scrollController.position.extentAfter < 240) {
+  bool _onBodyScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter < 240) {
       ref
           .read(notificationControllerProvider.notifier)
           .loadMore(size: _pageSize);
     }
+    return false;
   }
 
   /// 进入通知分支时重拉当前筛选页与未读数。
@@ -90,6 +79,11 @@ class _NotificationMobileViewState
     final state = ref.watch(notificationControllerProvider);
     final unreadCount = ref.watch(unreadCountProvider);
     final canManage = ref.watch(userCapabilitiesProvider).canManageOwnActivity;
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final horizontalPad =
+        isTablet
+            ? (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 56.0)
+            : 20.0;
     // 重进通知分支时节流刷新列表与未读数：此前该面既无下拉刷新也无
     // 进入刷新，通知只靠实时推送更新，从其他端产生的新通知要等下次全量拉取。
     return ModuleEntryRefreshListener(
@@ -100,85 +94,110 @@ class _NotificationMobileViewState
         backdropOpacity: 0.92,
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          body: SafeArea(
-            bottom: false,
-            // 平板宽度内容列按壳层 chrome 同宽封顶居中（与音乐甲板同语言）。
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    MobileModuleHeader(
-                      title: l10n.notificationCenterTitle,
-                      subtitle:
-                          unreadCount > 0
-                              ? l10n.notificationUnreadCount(unreadCount)
-                              : l10n.notificationSubtitleAllRead,
-                      onBack:
-                          () =>
-                              context.canPop()
-                                  ? context.pop()
-                                  : context.go('/portal'),
-                      actions: [
-                        if (canManage && state.items.isNotEmpty)
-                          MobileGlassIconButton(
-                            tooltip: l10n.notificationClearAll,
-                            icon: Icons.delete_outline_rounded,
-                            onPressed: () => unawaited(_clearAll()),
-                          ),
-                        MobileGlassIconButton(
-                          tooltip: l10n.profileNotificationSettings,
-                          icon: Icons.settings_outlined,
-                          // push 而非 go：`/profile/notifications` 只是重定向入口，
-                          // 用 go 会换掉整条栈，之后侧滑没有可弹层直接结束 Activity。
-                          onPressed:
-                              () => unawaited(
-                                context.push('/profile/notifications'),
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              // 对齐原型 tablet.css:221-232：平板 1120px 宽舞台，手机 650 窄栏。
+              constraints: BoxConstraints(maxWidth: isTablet ? 1120 : 650),
+              child: MobileOverlayScaffold(
+                title: l10n.notificationTitle,
+                subtitle:
+                    unreadCount > 0
+                        ? l10n.notificationUnreadCount(unreadCount)
+                        : l10n.notificationSubtitleAllRead,
+                onBack:
+                    () =>
+                        context.canPop()
+                            ? context.pop()
+                            : context.go('/portal'),
+                scrollResetKey: state.filter,
+                actions: [
+                  MobileGlassIconButton(
+                    tooltip: l10n.profileNotificationSettings,
+                    vector: OmniIcons.settings,
+                    // push 而非 go：`/profile/notifications` 只是重定向入口，
+                    // 用 go 会换掉整条栈，之后侧滑没有可弹层直接结束 Activity。
+                    onPressed:
+                        () => unawaited(context.push('/profile/notifications')),
+                  ),
+                ],
+                bodyBuilder:
+                    (context, topInset) => NestedScrollView(
+                      headerSliverBuilder:
+                          (context, _) => [
+                            SliverToBoxAdapter(
+                              child: SizedBox(height: topInset),
+                            ),
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  horizontalPad,
+                                  0,
+                                  horizontalPad,
+                                  0,
+                                ),
+                                child: Align(
+                                  alignment:
+                                      isTablet
+                                          ? Alignment.centerLeft
+                                          : Alignment.center,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          isTablet ? 340 : double.infinity,
+                                    ),
+                                    child: MobileSegmentedControl<
+                                      NotificationFilter
+                                    >(
+                                      values: const [
+                                        NotificationFilter.all,
+                                        NotificationFilter.unread,
+                                      ],
+                                      selected: state.filter,
+                                      labelBuilder:
+                                          (filter) => switch (filter) {
+                                            NotificationFilter.all =>
+                                              AppLocalizations.of(
+                                                context,
+                                              ).notificationFilterAllLabel,
+                                            NotificationFilter.unread =>
+                                              AppLocalizations.of(
+                                                context,
+                                              ).notificationFilterUnreadLabel,
+                                          },
+                                      onSelected: (filter) {
+                                        ref
+                                            .read(
+                                              notificationControllerProvider
+                                                  .notifier,
+                                            )
+                                            .setFilter(filter, size: _pageSize);
+                                      },
+                                    ),
+                                  ),
+                                ),
                               ),
-                        ),
-                      ],
+                            ),
+                            if (canManage && unreadCount > 0)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    14,
+                                    20,
+                                    4,
+                                  ),
+                                  child: _NotificationSummaryRow(
+                                    unreadLabel: l10n.notificationUnreadCount(
+                                      unreadCount,
+                                    ),
+                                    onMarkAllRead: _markAllRead,
+                                  ),
+                                ),
+                              ),
+                          ],
+                      body: _buildBody(context, state, canManage),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      child: MobileSegmentedControl<NotificationFilter>(
-                        values: const [
-                          NotificationFilter.all,
-                          NotificationFilter.unread,
-                        ],
-                        selected: state.filter,
-                        labelBuilder:
-                            (filter) => switch (filter) {
-                              NotificationFilter.all =>
-                                AppLocalizations.of(
-                                  context,
-                                ).notificationFilterAllLabel,
-                              NotificationFilter.unread =>
-                                AppLocalizations.of(
-                                  context,
-                                ).notificationFilterUnreadLabel,
-                            },
-                        onSelected: (filter) {
-                          ref
-                              .read(notificationControllerProvider.notifier)
-                              .setFilter(filter, size: _pageSize);
-                        },
-                      ),
-                    ),
-                    if (canManage && unreadCount > 0)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-                        child: _NotificationSummaryRow(
-                          unreadLabel: l10n.notificationUnreadCount(
-                            unreadCount,
-                          ),
-                          onMarkAllRead: _markAllRead,
-                        ),
-                      ),
-                    Expanded(child: _buildBody(context, state, canManage)),
-                  ],
-                ),
               ),
             ),
           ),
@@ -203,73 +222,191 @@ class _NotificationMobileViewState
     }
     if (state.loadFailed && state.items.isEmpty) {
       final l10n = AppLocalizations.of(context);
-      return EnvEmptyState(
-        icon: OmniIcons.bell,
-        title: l10n.notificationLoadFailed,
-        actionLabel: l10n.commonRetry,
-        onAction:
-            () => ref
-                .read(notificationControllerProvider.notifier)
-                .load(size: 20),
+      return RefreshIndicator(
+        onRefresh: _refreshOnEntry,
+        child: LayoutBuilder(
+          builder:
+              (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Center(
+                    child: EnvEmptyState(
+                      icon: OmniIcons.bell,
+                      title: l10n.notificationLoadFailed,
+                      actionLabel: l10n.commonRetry,
+                      onAction:
+                          () => ref
+                              .read(notificationControllerProvider.notifier)
+                              .load(size: 20),
+                    ),
+                  ),
+                ),
+              ),
+        ),
       );
     }
     if (state.items.isEmpty) {
       final l10n = AppLocalizations.of(context);
-      return EnvEmptyState(
-        icon: OmniIcons.bell,
-        title: l10n.notificationEmpty,
-        message: l10n.notificationEmptyHint,
+      final isUnreadTab = state.filter == NotificationFilter.unread;
+      return RefreshIndicator(
+        onRefresh: _refreshOnEntry,
+        child: LayoutBuilder(
+          builder:
+              (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Center(
+                    child: EnvEmptyState(
+                      icon: isUnreadTab ? OmniIcons.check : OmniIcons.bell,
+                      title:
+                          isUnreadTab
+                              ? l10n.notificationSubtitleAllRead
+                              : l10n.notificationEmpty,
+                      message:
+                          isUnreadTab
+                              ? l10n.notificationEmptyHint
+                              : l10n.notificationEmptyHint,
+                    ),
+                  ),
+                ),
+              ),
+        ),
       );
     }
     final entries = _NotificationListEntry.build(context, state.items);
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final horizontalPad =
+        isTablet
+            ? (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 56.0)
+            : 20.0;
+    if (isTablet) {
+      // 对齐原型 tablet.css:221-232：平板按分组渲染 2 列独立 r20 玻璃卡网格。
+      final groups = <({String? label, List<NotificationDto> items})>[];
+      for (final entry in entries) {
+        if (entry.notification == null) {
+          groups.add((label: entry.groupLabel, items: <NotificationDto>[]));
+        } else {
+          if (groups.isEmpty) {
+            groups.add((label: null, items: <NotificationDto>[]));
+          }
+          groups.last.items.add(entry.notification!);
+        }
+      }
+      return RefreshIndicator(
+        onRefresh: _refreshOnEntry,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onBodyScrollNotification,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final innerWidth = (constraints.maxWidth - horizontalPad * 2)
+                  .clamp(320.0, double.infinity);
+              final cols = innerWidth >= 896 ? 2 : 1;
+              final cardWidth = cols == 2 ? (innerWidth - 16) / 2 : innerWidth;
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPad,
+                  6,
+                  horizontalPad,
+                  24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  for (final group in groups) ...[
+                    if (group.label != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 16, 0, 10),
+                        child: Text(
+                          group.label!,
+                          style: TextStyle(
+                            fontSize: 11, // ignore: font_size_whitelist
+                            height: 1.45,
+                            letterSpacing: 1.5,
+                            fontWeight: FontWeight.w700,
+                            color: env.groupLabelInk,
+                          ),
+                        ),
+                      ),
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 12,
+                      children: [
+                        for (final item in group.items)
+                          SizedBox(
+                            width: cardWidth,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 88),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: env.surfaceTint,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: env.line09),
+                              ),
+                              child: _NotificationMobileRow(
+                                notification: item,
+                                canManage: canManage,
+                                onTap: () => _markRead(item),
+                                onDelete: () => _deleteNotification(item),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (state.isLoading) const _NotificationListLoadingFooter(),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    }
     return RefreshIndicator(
       onRefresh: _refreshOnEntry,
-      child: ListView.builder(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          20,
-          6,
-          20,
-          24 + MediaQuery.paddingOf(context).bottom,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onBodyScrollNotification,
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            6,
+            20,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
+          itemCount: entries.length + (state.isLoading ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (index >= entries.length) {
+              return const _NotificationListLoadingFooter();
+            }
+            final entry = entries[index];
+            final notification = entry.notification;
+            if (notification == null) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(0, 16, 0, 2),
+                child: Text(
+                  entry.groupLabel!,
+                  style: TextStyle(
+                    fontSize: 11, // ignore: font_size_whitelist
+                    height: 1.45,
+                    letterSpacing: 1.5,
+                    fontWeight: FontWeight.w700,
+                    color: env.groupLabelInk,
+                  ),
+                ),
+              );
+            }
+            return _NotificationMobileRow(
+              notification: notification,
+              canManage: canManage,
+              onTap: () => _markRead(notification),
+              onDelete: () => _deleteNotification(notification),
+            );
+          },
         ),
-        itemCount: entries.length + (state.isLoading ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index >= entries.length) {
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 18),
-              child: Center(
-                child: SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                ),
-              ),
-            );
-          }
-          final entry = entries[index];
-          final notification = entry.notification;
-          if (notification == null) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(0, 16, 0, 2),
-              child: Text(
-                entry.groupLabel!,
-                style: TextStyle(
-                  fontSize: 11, // ignore: font_size_whitelist
-                  height: 1.45,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.w700,
-                  color: env.groupLabelInk,
-                ),
-              ),
-            );
-          }
-          return _NotificationMobileRow(
-            notification: notification,
-            canManage: canManage,
-            onTap: () => _markRead(notification),
-            onDelete: () => _deleteNotification(notification),
-          );
-        },
       ),
     );
   }
@@ -298,36 +435,18 @@ class _NotificationMobileViewState
     final l10n = AppLocalizations.of(context);
     try {
       await ref.read(notificationControllerProvider.notifier).markAllRead();
+      if (mounted) {
+        showOmniFeedback(
+          context,
+          l10n.notificationSubtitleAllRead,
+          severity: OmniFeedbackSeverity.success,
+        );
+      }
     } catch (error) {
       if (mounted) {
         showOmniFeedback(
           context,
           failureToast(l10n, l10n.notificationMarkAllReadFailed, error),
-          severity: OmniFeedbackSeverity.error,
-        );
-      }
-    }
-  }
-
-  Future<void> _clearAll() async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showMobileConfirmSheet(
-      context,
-      title: l10n.notificationClearConfirmTitle,
-      message: l10n.notificationClearConfirmMessage,
-      confirmLabel: l10n.notificationClearAll,
-      destructive: true,
-    );
-    if (!confirmed || !mounted) {
-      return;
-    }
-    try {
-      await ref.read(notificationControllerProvider.notifier).clearAll();
-    } catch (error) {
-      if (mounted) {
-        showOmniFeedback(
-          context,
-          failureToast(l10n, l10n.notificationClearFailed, error),
           severity: OmniFeedbackSeverity.error,
         );
       }
@@ -400,7 +519,7 @@ class _NotificationSummaryRow extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
                   children: [
-                    Icon(Icons.check_rounded, size: 14, color: env.ink),
+                    OmniIcon(icon: OmniIcons.check, size: 14, color: env.ink),
                     const SizedBox(width: 5),
                     Text(
                       l10n.notificationMarkAllRead,
@@ -479,27 +598,42 @@ class _NotificationMobileRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final isUnread = !notification.read;
     final row = Container(
-      constraints: const BoxConstraints(minHeight: 58),
+      constraints: const BoxConstraints(minHeight: 68),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: env.line07)),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 11),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(13),
-              color: env.accentInk.withValues(alpha: 0.08),
-            ),
-            child: Icon(
-              notificationTypeIcon(notification.type),
-              size: 19,
-              color: env.accentInk,
-            ),
+          Builder(
+            builder: (context) {
+              final upper = notification.type.toUpperCase();
+              final iconTint =
+                  upper.contains('FAIL') ||
+                          upper.contains('ERROR') ||
+                          upper.contains('THREAT')
+                      ? env.statusDanger
+                      : upper.contains('WARN') || upper.contains('QUOTA')
+                      ? env.statusWarning
+                      : upper.contains('SYSTEM') || upper.contains('SECURITY')
+                      ? env.ink
+                      : env.accentInk;
+              return Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(13),
+                  color: iconTint.withValues(alpha: 0.11),
+                ),
+                child: Icon(
+                  notificationIconFor(notification),
+                  size: 19,
+                  color: iconTint,
+                ),
+              );
+            },
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -507,13 +641,15 @@ class _NotificationMobileRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  notification.title ??
+                  (notification.title?.trim().isNotEmpty == true
+                          ? notification.title!.trim()
+                          : null) ??
                       synthesizedNotificationText(notification, l10n) ??
                       l10n.notificationNoTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12, // ignore: font_size_whitelist
+                    fontSize: 13, // ignore: font_size_whitelist
                     fontWeight: FontWeight.w700,
                     height: 1.35,
                     color: env.ink,
@@ -557,19 +693,27 @@ class _NotificationMobileRow extends StatelessWidget {
               ),
               if (isUnread) ...[
                 const SizedBox(height: 7),
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: env.accent,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: env.accent.withValues(alpha: 0.5),
-                        blurRadius: 8,
+                Builder(
+                  builder: (context) {
+                    final dotColor =
+                        env.brightness == Brightness.light
+                            ? env.accentInk
+                            : env.accent;
+                    return Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: dotColor.withValues(alpha: 0.45),
+                            blurRadius: 8,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ],
             ],
@@ -577,10 +721,21 @@ class _NotificationMobileRow extends StatelessWidget {
         ],
       ),
     );
+    final tappableRow =
+        canManage && isUnread
+            ? Material(
+              color: Colors.transparent,
+              child: InkWell(onTap: onTap, child: row),
+            )
+            : row;
     final dimmedRow =
         isUnread
-            ? row
-            : Opacity(opacity: 0.55, alwaysIncludeSemantics: true, child: row);
+            ? tappableRow
+            : Opacity(
+              opacity: 0.55,
+              alwaysIncludeSemantics: true,
+              child: tappableRow,
+            );
     if (!canManage) {
       return dimmedRow;
     }
@@ -600,11 +755,7 @@ class _NotificationMobileRow extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.delete_outline_rounded,
-              size: 19,
-              color: env.statusDanger,
-            ),
+            OmniIcon(icon: OmniIcons.trash, size: 18, color: env.statusDanger),
             const SizedBox(width: 7),
             Text(
               AppLocalizations.of(context).notificationDelete,
@@ -680,9 +831,27 @@ class _NotificationActionLink extends StatelessWidget {
                   color: env.accentInk,
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, size: 14, color: env.accentInk),
+              const SizedBox(width: 2),
+              OmniIcon(icon: OmniIcons.chevron, size: 13, color: env.accentInk),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationListLoadingFooter extends StatelessWidget {
+  const _NotificationListLoadingFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 18),
+      child: Center(
+        child: SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
         ),
       ),
     );

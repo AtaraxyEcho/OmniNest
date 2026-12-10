@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_dialogs.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_hosted_chrome.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_info_row.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.dart';
 import 'package:omninest/app/theme/severity_colors.dart';
@@ -61,25 +63,67 @@ class PhotoInfoPanel extends ConsumerWidget {
         top: false,
         child: SingleChildScrollView(
           padding:
-              MediaQuery.sizeOf(context).width < photoPanelCompactBreakpoint
+              photosHostedForm(context)
+                  ? const EdgeInsets.fromLTRB(24, 24, 24, 24)
+                  : MediaQuery.sizeOf(context).width <
+                      photoPanelCompactBreakpoint
                   ? const EdgeInsets.fromLTRB(24, 20, 24, 24)
                   : const EdgeInsets.fromLTRB(24, 64, 24, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(l10n.photosPhotoInfo, style: _eyebrowStyle),
-              const SizedBox(height: 4),
-              Text(
-                fresh.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: AppTypography.titleLarge,
-                  fontWeight: FontWeight.w300,
+              Padding(
+                padding: EdgeInsets.only(
+                  right: photosHostedForm(context) ? 44 : 0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      photosHostedForm(context)
+                          ? l10n.photosPhotoInfo.toUpperCase()
+                          : l10n.photosPhotoInfo,
+                      style:
+                          photosHostedForm(context)
+                              ? TextStyle(
+                                color: MobileEnvPalette.dark.accent,
+                                fontSize: AppTypography.labelFloor,
+                                letterSpacing: 1.4,
+                                fontWeight: FontWeight.w700,
+                              )
+                              : _eyebrowStyle,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      fresh.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontFamily:
+                            photosHostedForm(context)
+                                ? AppTypography.serifFamily
+                                : null,
+                        fontFamilyFallback:
+                            photosHostedForm(context)
+                                ? AppTypography.serifFamilyFallback
+                                : null,
+                        fontSize:
+                            photosHostedForm(context)
+                                ? (MediaQuery.sizeOf(context).width >= 700
+                                    ? AppTypography.headlineMedium
+                                    : AppTypography.headlineSmall)
+                                : AppTypography.titleLarge,
+                        fontWeight:
+                            photosHostedForm(context)
+                                ? FontWeight.w400
+                                : FontWeight.w300,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
               if (rows.isEmpty)
                 Text(
                   '—',
@@ -88,6 +132,37 @@ class PhotoInfoPanel extends ConsumerWidget {
                     fontSize: AppTypography.bodySmall,
                   ),
                 )
+              else if (photosHostedForm(context))
+                for (final row in rows)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 96,
+                          child: Text(
+                            row.label,
+                            style: TextStyle(
+                              color: MobileEnvPalette.dark.inkMuted,
+                              fontSize: AppTypography.labelSmall,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            row.value,
+                            style: TextStyle(
+                              color: MobileEnvPalette.dark.ink,
+                              fontSize: AppTypography.bodySmall,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
               else
                 for (final row in rows)
                   PhotoInfoRow(label: row.label, value: row.value),
@@ -115,36 +190,38 @@ class PhotoInfoPanel extends ConsumerWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: PhotoPanelActionButton(
-                      icon:
-                          fresh.favorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                      iconColor:
-                          fresh.favorite
-                              ? SeverityColors.dangerSoft
-                              : Colors.white.withValues(alpha: 0.80),
-                      label:
-                          fresh.favorite
-                              ? AppLocalizations.of(context).photosUnfavorite
-                              : AppLocalizations.of(context).photosFavorite,
-                      onTap: () => _toggleFavorite(context, ref, fresh),
+              if (!photosHostedForm(context)) ...[
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: PhotoPanelActionButton(
+                        icon:
+                            fresh.favorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                        iconColor:
+                            fresh.favorite
+                                ? SeverityColors.dangerSoft
+                                : Colors.white.withValues(alpha: 0.80),
+                        label:
+                            fresh.favorite
+                                ? AppLocalizations.of(context).photosUnfavorite
+                                : AppLocalizations.of(context).photosFavorite,
+                        onTap: () => _toggleFavorite(context, ref, fresh),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: PhotoPanelActionButton(
-                      icon: Icons.share_rounded,
-                      label: l10n.photosSharePhoto,
-                      onTap: onShare,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: PhotoPanelActionButton(
+                        icon: Icons.share_rounded,
+                        label: l10n.photosSharePhoto,
+                        onTap: onShare,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -399,8 +476,14 @@ class PhotoInfoPanel extends ConsumerWidget {
               ),
             _InfoPill(
               text: AppLocalizations.of(context).photosAddTag,
-              background: colors.accent.withValues(alpha: 0.12),
-              foreground: colors.accent,
+              background: (photosHostedForm(context)
+                      ? context.env.accent
+                      : colors.accent)
+                  .withValues(alpha: 0.14),
+              foreground:
+                  photosHostedForm(context)
+                      ? context.env.accent
+                      : colors.accent,
               icon: Icons.add,
               onRemoved: () => _showAddTagDialog(context, ref, fresh.id),
             ),

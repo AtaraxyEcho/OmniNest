@@ -184,10 +184,11 @@ extension _ComicReaderViewSections on ComicReaderViewState {
   /// - 首页封面单页独占（标记 `isCover: true`）；
   /// - 跨页宽图（width > height * 1.15，含客户端实测尺寸回填）独占整屏（标记 `isWideSpread: true`）；
   /// - 其余页按顺序两两配对。
-  List<_ComicSpreadSlot> _buildSpreadSlots(double viewportWidth) {
+  List<_ComicSpreadSlot> _buildSpreadSlots(Size viewport) {
     if (_totalPages <= 0) return const [];
     final useDual = _displaySettings.resolveDualPage(
-      viewportWidth: viewportWidth,
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height,
       mode: _modeName(_readingMode),
     );
     if (!useDual) {
@@ -551,7 +552,7 @@ extension _ComicReaderViewSections on ComicReaderViewState {
                 .asData
                 ?.value ??
             const <ReaderBookmark>[];
-        final slots = _buildSpreadSlots(MediaQuery.sizeOf(context).width);
+        final slots = _buildSpreadSlots(MediaQuery.sizeOf(context));
         final activeSlotIndex = _slotIndexForPage(slots, _anchor.pageIndex);
         final activeSlot =
             (activeSlotIndex >= 0 && activeSlotIndex < slots.length)
@@ -708,7 +709,7 @@ extension _ComicReaderViewSections on ComicReaderViewState {
 
   void _resetCurrentSlotZoom() {
     if (!_isPagedMode) return;
-    final slots = _buildSpreadSlots(MediaQuery.sizeOf(context).width);
+    final slots = _buildSpreadSlots(MediaQuery.sizeOf(context));
     final activeSlotIndex = _slotIndexForPage(slots, _anchor.pageIndex);
     final ctrl = _slotTransformControllers[activeSlotIndex];
     if (ctrl != null) {
@@ -769,7 +770,7 @@ extension _ComicReaderViewSections on ComicReaderViewState {
 
   void _zoomByStep(double delta) {
     if (!_isPagedMode) return;
-    final slots = _buildSpreadSlots(MediaQuery.sizeOf(context).width);
+    final slots = _buildSpreadSlots(MediaQuery.sizeOf(context));
     final activeSlotIndex = _slotIndexForPage(slots, _anchor.pageIndex);
     _applyZoomScaleToSlot(activeSlotIndex, _currentZoomScale + delta);
   }

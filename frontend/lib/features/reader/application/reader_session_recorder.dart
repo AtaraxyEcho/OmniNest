@@ -38,6 +38,34 @@ class ReaderSessionRecorder {
     );
   }
 
+  /// 记录一个**心跳分片**：每 15s 结算一次已读时长（对齐原型
+  /// `Reader.tsx:182` 的 `addReadingMinutes(0.25)`）。
+  ///
+  /// 与服务端 `repeatMode` 之外的幂等键同源：[segmentIndex] 让同一段阅读的
+  /// 多次心跳拥有不同的 clientSessionId，同时天然满足重放去重（同一分片重试
+  /// 只会命中已有记录而被忽略）。
+  static void recordHeartbeat({
+    required String itemId,
+    required DateTime sessionStart,
+    required int segmentIndex,
+    required Duration segmentReading,
+  }) {
+    final seconds = segmentReading.inSeconds;
+    if (seconds <= 0) return;
+    final endedAt = DateTime.now();
+    final startedAt = endedAt.subtract(Duration(seconds: seconds));
+    unawaited(
+      _enqueueSession(
+        clientSessionId:
+            '$itemId-${sessionStart.toUtc().microsecondsSinceEpoch}-hb$segmentIndex',
+        itemId: itemId,
+        startedAt: startedAt.toUtc().toIso8601String(),
+        endedAt: endedAt.toUtc().toIso8601String(),
+        durationSeconds: seconds,
+      ),
+    );
+  }
+
   static Future<void> _enqueueSession({
     required String clientSessionId,
     required String itemId,

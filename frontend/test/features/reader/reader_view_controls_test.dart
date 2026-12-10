@@ -188,7 +188,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('样例 ReaderFocus 顶栏渲染玻璃钮与居中标题收纳溢出菜单', (tester) async {
+  testWidgets('样例 ReaderFocus 顶栏渲染返回钮与目录/笔记/排版三圆钮，不再显示标题', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 568);
     addTearDown(tester.view.resetPhysicalSize);
@@ -212,8 +212,9 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('The Art of Stillness'), findsOneWidget);
-    expect(find.text('Chapter 6'), findsOneWidget);
+    // 样例 `Reader.tsx:300-306`：顶栏只有返回 + 三圆钮，书名/章节全部下放底栏。
+    expect(find.text('The Art of Stillness'), findsNothing);
+    expect(find.text('Chapter 6'), findsNothing);
     expect(
       find.byWidgetPredicate(
         (widget) => widget is OmniIcon && widget.icon == OmniIcons.arrow,
@@ -224,7 +225,8 @@ void main() {
       find.byWidgetPredicate(
         (widget) => widget is OmniIcon && widget.icon == OmniIcons.more,
       ),
-      findsOneWidget,
+      findsNothing,
+      reason: '样例顶栏不再有溢出菜单钮',
     );
     // 样例皮肤不使用 Material 溢出钮与实底动作钮。
     expect(find.byIcon(Icons.more_vert_rounded), findsNothing);
@@ -240,7 +242,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('样例 ReaderFocus 页脚渲染进度百分比与 Aa 设置钮', (tester) async {
+  testWidgets('样例 ReaderFocus 页脚仅章节名+百分比/进度条/书名，无操作条', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 568);
     addTearDown(tester.view.resetPhysicalSize);
@@ -253,6 +255,9 @@ void main() {
           progress: 0.64,
           isPageMode: false,
           sampleChrome: true,
+          chapterIndex: 3,
+          chapterCount: 18,
+          bookTitle: 'The Left Hand of Darkness',
           onPrevious: () {},
           onNext: () {},
           onShowContents: () {},
@@ -264,19 +269,14 @@ void main() {
     );
     await tester.pump();
 
+    // 原型 `.mr-read footer` 严格三段：meta 行、进度轨、书名；没有五槽操作条。
     expect(find.text('64%'), findsOneWidget);
-    expect(find.text('Aa'), findsOneWidget);
-    // 五槽玻璃条：Aa 那槽按稿子用文字标记替掉图标，其余四槽各一枚图标。
+    expect(find.text('The Left Hand of Darkness'), findsOneWidget);
+    expect(find.text('Aa'), findsNothing, reason: '页脚不再有五槽操作条');
     expect(
       find.byWidgetPredicate((widget) => widget is OmniIcon),
-      findsNWidgets(4),
-    );
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is OmniIcon && widget.icon == OmniIcons.bookmark,
-      ),
-      findsOneWidget,
-      reason: '书签按稿子占第五槽，顶栏不再重复',
+      findsNothing,
+      reason: '页脚无图标（目录/笔记/排版入口在顶栏）',
     );
     // 样例页脚不再出现工位实底按钮组。
     expect(find.byKey(const Key('readerControlsCompact')), findsNothing);
@@ -320,6 +320,42 @@ void main() {
     await tester.pump();
 
     expect(find.byType(TextField), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('书签入口收进笔记面板书签页签，仍可添加当前页书签', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var added = 0;
+    await tester.pumpWidget(
+      buildApp(
+        SizedBox(
+          height: 520,
+          child: ReaderAnnotationPanel(
+            annotations: const [],
+            allAnnotations: const [],
+            chapters: const [],
+            settings: ReaderViewSettings(paletteId: 'dark'),
+            onAddBookmark: () => added += 1,
+          ),
+        ),
+        locale: const Locale('zh'),
+      ),
+    );
+    await tester.pump();
+
+    // 切到「书签」页签。
+    await tester.tap(find.textContaining('书签').first);
+    await tester.pumpAndSettle();
+
+    final addEntry = find.text('添加书签');
+    expect(addEntry, findsOneWidget, reason: '书签页签内需保留添加入口');
+    await tester.tap(addEntry);
+    await tester.pump();
+    expect(added, 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -410,8 +446,8 @@ void main() {
       );
     }
 
-    Future<void> openSampleOverflow(WidgetTester tester) async {
-      // 样例顶栏只有一个溢出菜单：它的图标是玻璃圆钮，没有可定位的 Icon。
+    Future<void> openOverflow(WidgetTester tester) async {
+      // 工位皮肤（非样例）顶栏保留 Material 溢出菜单。
       await tester.tap(
         find.byWidgetPredicate(
           (widget) =>
@@ -423,31 +459,32 @@ void main() {
 
     testWidgets('触屏客户端不提供快捷键入口', (tester) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 844);
+      // 窄屏才收起为溢出菜单；工位 390 宽会走 expanded 内联档。
+      tester.view.physicalSize = const Size(320, 568);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
 
-      await tester.pumpWidget(zh(buildTopBar(sampleChrome: true)));
+      await tester.pumpWidget(zh(buildTopBar()));
       await tester.pump();
-      await openSampleOverflow(tester);
+      await openOverflow(tester);
 
       expect(find.text('快捷键'), findsNothing);
-      // 同菜单其余条目仍在，确认菜单确实打开过。
-      expect(find.text('添加书签'), findsOneWidget);
+      // 同菜单其余条目仍在，确认菜单确实打开过（工位菜单含朗读）。
+      expect(find.text('朗读'), findsOneWidget);
       debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('有物理键盘时保留快捷键入口', (tester) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(320, 568);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
 
-      await tester.pumpWidget(zh(buildTopBar(sampleChrome: true)));
+      await tester.pumpWidget(zh(buildTopBar()));
       await tester.pump();
-      await openSampleOverflow(tester);
+      await openOverflow(tester);
 
       expect(find.text('快捷键'), findsOneWidget);
       debugDefaultTargetPlatformOverride = null;

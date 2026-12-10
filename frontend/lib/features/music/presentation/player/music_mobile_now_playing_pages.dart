@@ -1,19 +1,5 @@
 part of 'music_mobile_now_playing.dart';
 
-/// 封面页固定开销：控制行（64 主播放盘 + 上间距 16 + 下间距 14）与底部工具行
-/// （40 + 安全内边距下限 14）。样例把控制行用 `margin-top: auto` 沉到内容流
-/// 末端，因此这两段不参与封面缩放，只从可用高度里预先扣掉。
-const double _kCoverPageChromeHeight = 150;
-
-/// 封面页文本段高度：眉标 + 衬线曲名 + 艺人行 + 进度轨与双端时间
-/// （样例 `track-meta` 的 25/12 外边距与 `scrubber` 的行间隙）。
-const double _kCoverPageMetaHeight = 138;
-
-/// 封面边长上下限（样例 `min(74vw, 350px)`，下限保证极矮视口仍是一张可认封面，
-/// 超出可用高度时由内容区整体滚动承接）。
-const double _kCoverPageMaxSide = 340;
-const double _kCoverPageMinSide = 132;
-
 /// 播放页第一页（样例 `cover-page`）：封面、曲名、进度自上而下流动，
 /// 五控制行与底部工具行沉在页尾。歌词预览块与封面投影已按原型删除。
 class _MobileCoverPage extends StatelessWidget {
@@ -59,67 +45,161 @@ class _MobileCoverPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 封面按整页可用高度取方：先扣除沉底的两段控件与文本段，
-        // 剩余空间再与视口宽度取小，短横屏时内容整体可滚而不挤压控件。
-        final available =
-            constraints.maxHeight -
-            _kCoverPageChromeHeight -
-            _kCoverPageMetaHeight;
-        final side = math.min(
-          math.max(1, constraints.maxWidth - 32),
-          math.max(1, available),
-        );
-        final coverSize =
-            side.clamp(_kCoverPageMinSide, _kCoverPageMaxSide).toDouble();
-        return Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    _MobileArtwork(
-                      track: track,
-                      coverSize: coverSize,
-                      onShowLyrics: onShowLyrics,
+        final viewport = MediaQuery.sizeOf(context);
+        final landscape = constraints.maxWidth > constraints.maxHeight;
+        final shortLandscape =
+            viewport.height <=
+                ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+            landscape;
+        // 原型横屏双栏覆盖手机短横屏与平板横屏（>=700 且高度 >480）。
+        final tabletLandscape =
+            landscape &&
+            viewport.height >
+                ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+            viewport.width >= 700;
+        if (shortLandscape || tabletLandscape) {
+          final coverSize =
+              (shortLandscape
+                      ? math.min(
+                        190.0,
+                        math.max(120.0, constraints.maxHeight - 28.0),
+                      )
+                      : math.min(
+                        360.0,
+                        math.max(200.0, constraints.maxHeight - 120.0),
+                      ))
+                  .toDouble();
+          return Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: tabletLandscape ? 1040.0 : 720.0,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _MobileArtwork(
+                    track: track,
+                    coverSize: coverSize,
+                    isPlaying: isPlaying,
+                    onShowLyrics: onShowLyrics,
+                  ),
+                  SizedBox(width: tabletLandscape ? 56 : 28),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _MobileTrackHeader(
+                          item: item,
+                          track: track,
+                          onToggleFavorite: onToggleFavorite,
+                          compact: shortLandscape,
+                        ),
+                        if (tabletLandscape)
+                          _MobileLyricPeekPill(
+                            lyrics: lyrics,
+                            player: player,
+                            onTap: onShowLyrics,
+                          ),
+                        _MobileProgress(
+                          player: player,
+                          enabled: enabled,
+                          onSeek: onSeek,
+                        ),
+                        _MobileTransportRow(
+                          enabled: enabled,
+                          isPlaying: isPlaying,
+                          playMode: playMode,
+                          onRequestPlayMode: onRequestPlayMode,
+                          onPrevious: onPrevious,
+                          onNext: onNext,
+                          onTogglePlayback: onTogglePlayback,
+                          onOpenQueue: onOpenQueue,
+                          primaryDiameter: tabletLandscape ? 72.0 : 52.0,
+                          compactButtons: shortLandscape,
+                        ),
+                      ],
                     ),
-                    _MobileTrackHeader(
-                      item: item,
-                      track: track,
-                      onToggleFavorite: onToggleFavorite,
-                    ),
-                    _MobileProgress(
-                      player: player,
-                      enabled: enabled,
-                      onSeek: onSeek,
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            _MobileTransportRow(
-              enabled: enabled,
-              isPlaying: isPlaying,
-              playMode: playMode,
-              onRequestPlayMode: onRequestPlayMode,
-              onPrevious: onPrevious,
-              onNext: onNext,
-              onTogglePlayback: onTogglePlayback,
+          );
+        }
+        // 原型 .np-cover：封面区 flex:1 居中吃满剩余高度，信息/进度/五键
+        // 固定沉底；矮屏 <=640px 启用紧凑尺寸，宽屏竖向按 560/640px 居中限宽。
+        final shortPortrait = constraints.maxHeight <= 640;
+        final maxColumnWidth = constraints.maxWidth >= 700 ? 640.0 : 560.0;
+        return Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxColumnWidth),
+            child: Column(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, artConstraints) {
+                      // 原型 `.np-stage` 只受容器宽高限制，封面随可用区域自然放大。
+                      final side =
+                          math
+                              .min(
+                                artConstraints.maxWidth,
+                                artConstraints.maxHeight,
+                              )
+                              .toDouble();
+                      return Center(
+                        child: _MobileArtwork(
+                          track: track,
+                          coverSize: side,
+                          isPlaying: isPlaying,
+                          onShowLyrics: onShowLyrics,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                _MobileTrackHeader(
+                  item: item,
+                  track: track,
+                  onToggleFavorite: onToggleFavorite,
+                  compact: shortPortrait,
+                ),
+                _MobileLyricPeekPill(
+                  player: player,
+                  lyrics: lyrics,
+                  onTap: onShowLyrics,
+                ),
+                _MobileProgress(
+                  player: player,
+                  enabled: enabled,
+                  onSeek: onSeek,
+                ),
+                _MobileTransportRow(
+                  enabled: enabled,
+                  isPlaying: isPlaying,
+                  playMode: playMode,
+                  onRequestPlayMode: onRequestPlayMode,
+                  onPrevious: onPrevious,
+                  onNext: onNext,
+                  onTogglePlayback: onTogglePlayback,
+                  onOpenQueue: onOpenQueue,
+                  primaryDiameter: shortPortrait ? 62.0 : 72.0,
+                  compactButtons: shortPortrait,
+                ),
+              ],
             ),
-            _MobileUtilityRow(
-              onOpenSettings: onOpenSettings,
-              onOpenQueue: onOpenQueue,
-            ),
-          ],
+          ),
         );
       },
     );
   }
 }
 
-/// 播放页第二页（样例 `lyrics-page`）：LIVE LYRICS 眉标 + 曲名艺人 +
-/// 整屏歌词（居中、在读行放大读色、上下渐隐）。
+/// 播放页第二页（样例 `lyrics-page`）：可点击曲目头（返回封面页）+ 整屏歌词
+///（居中/左对齐衬线体、在读行放大读色、上下渐隐）+ 底部控制坞。
 class _MobileLyricsPage extends StatelessWidget {
   const _MobileLyricsPage({
+    required this.item,
     required this.player,
     required this.track,
     required this.lyrics,
@@ -127,6 +207,8 @@ class _MobileLyricsPage extends StatelessWidget {
     required this.lyricSettings,
     required this.scrollMode,
     required this.translationEnabled,
+    required this.onBackToCover,
+    required this.onToggleFavorite,
     required this.onToggleTranslation,
     required this.onScrollAtTopChanged,
     required this.trackOffsetMs,
@@ -135,15 +217,28 @@ class _MobileLyricsPage extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onSeek,
+    required this.enabled,
+    required this.isPlaying,
+    required this.playMode,
+    required this.onRequestPlayMode,
+    required this.onOpenQueue,
+    required this.lyricSpec,
   });
 
+  final MusicPlayableItem? item;
   final MusicAudioPlayback player;
   final MusicTrack? track;
   final List<MusicLyricLine> lyrics;
   final bool lyricsLoadFailed;
+
+  /// 复刻级歌词参数：注入后启用样例的距离透明度阶梯、景深模糊
+  /// `blur(d*0.6px)` 与当前行强调色光晕（spec == null 时这些都关闭）。
+  final MusicLyricSpec? lyricSpec;
   final PortalLyricVisualSettings lyricSettings;
   final bool scrollMode;
   final bool translationEnabled;
+  final VoidCallback onBackToCover;
+  final VoidCallback? onToggleFavorite;
   final VoidCallback onToggleTranslation;
   final ValueChanged<bool> onScrollAtTopChanged;
   final int? trackOffsetMs;
@@ -153,94 +248,124 @@ class _MobileLyricsPage extends StatelessWidget {
   final VoidCallback onNext;
   final Future<void> Function(Duration position) onSeek;
 
+  /// 歌词页底部控制坞与封面页共用同一套进度/五键控件，
+  /// 样例 `.np-lyr-foot` 两页都有完整进度条 + 时间 + 5 键。
+  final bool enabled;
+  final bool isPlaying;
+  final MusicPlayMode playMode;
+  final void Function(MusicPlayMode mode) onRequestPlayMode;
+
+  /// 原型 5 键右端是队列入口，歌词页与封面页共用。
+  final VoidCallback onOpenQueue;
+
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth > constraints.maxHeight &&
+            constraints.maxWidth >= 700;
+        // 严格对齐原型 `.np-lyr`：横屏或平板上歌词页仍是独立单列页（限宽 720px 居中），
+        // 不把封面并排塞进歌词页，封面页与歌词页始终保持左右滑动切换的两页结构。
+        if (wide) {
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: _buildNarrow(context),
+            ),
+          );
+        }
+        return _buildNarrow(context);
+      },
+    );
+  }
+
+  Widget _buildNarrow(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final track = this.track;
+    final env = context.env;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 2),
       child: Column(
         children: [
-          Text(
-            l10n.musicLiveLyrics.toUpperCase(),
-            textAlign: TextAlign.center,
-            // ignore: font_size_whitelist
-            style: TextStyle(
-              color: context.env.inkFaint,
-              // ignore: font_size_whitelist
-              fontSize: 10,
-              letterSpacing: 1.6,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          if (track != null)
-            Text(
-              '${track.title} · ${track.artistName}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.env.white52,
-                // ignore: font_size_whitelist
-                fontSize: 11,
-              ),
-            ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.center,
-            child: Semantics(
-              button: true,
-              toggled: translationEnabled,
-              label: l10n.musicVisualizerLyricTranslation,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: onToggleTranslation,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color:
-                        translationEnabled
-                            ? context.env.accent.withValues(alpha: 0.16)
-                            : context.env.iconButtonGlass,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color:
-                          translationEnabled
-                              ? context.env.accentInk
-                              : context.env.line10,
+                    onTap: onBackToCover,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox.square(
+                            dimension: 52,
+                            child: MusicDeckArtwork(
+                              title: track?.title ?? '',
+                              imageUrl: track?.coverUrl,
+                              borderRadius: 13,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  track?.title ?? l10n.musicNotPlaying,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: env.ink,
+                                    fontFamily: AppTypography.serifFamily,
+                                    fontFamilyFallback:
+                                        AppTypography.serifFamilyFallback,
+                                    // ignore: font_size_whitelist
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.1,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  track == null
+                                      ? l10n.musicDeckSelectTrack
+                                      : track.artistName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: env.inkMuted,
+                                    fontSize: AppTypography.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.translate_rounded,
-                        size: 13,
-                        color:
-                            translationEnabled
-                                ? context.env.accentInk
-                                : context.env.inkMuted,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        l10n.musicVisualizerLyricTranslation,
-                        style: TextStyle(
-                          color:
-                              translationEnabled
-                                  ? context.env.accentInk
-                                  : context.env.inkMuted,
-                          fontSize: AppTypography.labelMicro,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
+                if (item?.ref is LocalMusicRef) ...[
+                  const SizedBox(width: 8),
+                  _CoralHeartButton(
+                    diameter: 40,
+                    iconSize: 19,
+                    favorite: track?.favorite == true,
+                    tooltip:
+                        track?.favorite == true
+                            ? l10n.musicUnfavorite
+                            : l10n.musicFavorite,
+                    onPressed: onToggleFavorite,
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 10),
@@ -258,15 +383,17 @@ class _MobileLyricsPage extends StatelessWidget {
                 track: track,
                 lyrics: lyrics,
                 lyricsLoadFailed: lyricsLoadFailed,
-                scale: MediaQuery.sizeOf(context).width < 390 ? 0.86 : 0.94,
-                // 移动端整屏歌词居中排布：窄屏长句折行后居中才贴近样例排版。
-                textAlign: TextAlign.center,
-                blockAnchor: Alignment.center,
+                lyricSpec: lyricSpec,
+                scale: 0.86,
+                // 对齐原型：移动端整屏歌词左对齐大号衬线体。
+                textAlign: TextAlign.start,
+                blockAnchor: Alignment.centerLeft,
                 lyricSettings: lyricSettings,
                 scrollMode: scrollMode,
                 // 样例歌词页是衬线体，与封面页的衬线曲名同一身份。
                 fontFamily: AppTypography.serifFamily,
                 fontFamilyFallback: AppTypography.serifFamilyFallback,
+                lineWidthFactor: 0.94,
                 trackOffsetMs: trackOffsetMs,
                 onAdjustLyricOffset: onAdjustLyricOffset,
                 onTogglePlayback: onTogglePlayback,
@@ -276,19 +403,39 @@ class _MobileLyricsPage extends StatelessWidget {
               ),
             ),
           ),
+          // 样例 `.np-lyr-foot`：歌词页底部同样完整呈现进度条 + 双端时间 +
+          // 五键控制，而不是只留歌词与手势。与封面页共用同一组控件。
+          _MobileProgress(player: player, enabled: enabled, onSeek: onSeek),
+          _MobileTransportRow(
+            enabled: enabled,
+            isPlaying: isPlaying,
+            playMode: playMode,
+            onRequestPlayMode: onRequestPlayMode,
+            onPrevious: onPrevious,
+            onNext: onNext,
+            onTogglePlayback: onTogglePlayback,
+            onOpenQueue: onOpenQueue,
+            primaryDiameter: 66.0,
+            sideDiameterOverride: 52,
+            sideIconSize: 26,
+            compactButtons:
+                MediaQuery.sizeOf(context).width >
+                    MediaQuery.sizeOf(context).height &&
+                MediaQuery.sizeOf(context).width < 760,
+          ),
         ],
       ),
     );
   }
 }
 
-/// 用户未改色时的在读行取色：样例当前句是酸绿，纯白视为"未设置"。
+/// 用户未改色时跟随当前曲目的封面色相；缺省封面色相回落主题强调色。
 ///
-/// 与歌词渲染层同一判据（默认双色即用户未改色），避免把用户显式配色覆盖掉。
+/// 默认纯白作为跟随标记，和歌词渲染层使用同一判据，保留用户显式设置的颜色。
 PortalLyricVisualSettings _mobileLyricSettings(
-  PortalLyricVisualSettings settings,
-  MobileEnvPalette env,
-) {
+  PortalLyricVisualSettings settings, {
+  required Color followCoverColor,
+}) {
   final fallback = PortalLyricVisualSettings.defaults.currentPaint;
   final current = settings.currentPaint;
   final untouched =
@@ -299,7 +446,39 @@ PortalLyricVisualSettings _mobileLyricSettings(
     return settings;
   }
   return settings.copyWith(
-    currentPaint: LyricPaint.solid(env.accentInk.toARGB32()),
+    currentPaint: LyricPaint.solid(followCoverColor.toARGB32()),
+  );
+}
+
+/// 移动端歌词复刻参数：左侧布局提供距离阶梯/景深/光晕，字号另覆写。
+///
+/// 两侧布局的基准字号是 44px（桌面宽屏口径），照搬到 320–390 宽会把整句
+/// 折成两行、破坏"一行一句"的观感。原型移动端用 `32px × scale(.855) ≈ 27px`，
+/// 这里按同一口径传 [activeFontSizePx]，让景深与光晕生效而排版不变形。
+MusicLyricSpec _mobileLyricSpec(
+  PortalMusicVisualizerSettings visual,
+  Color glowColor,
+) {
+  final lyrics = visual.lyrics;
+  // 原型最终级联：所有句都按 30px 基准缩放，当前句再放大 1.06 倍。
+  // 外观设置的字号滑杆按各自基准等比参与，不再把用户调节硬编码掉。
+  final activePx = (30 * (lyrics.currentFontSizePx / 30)).round().clamp(16, 72);
+  final inactivePx = (30 * (lyrics.fontSizePx / 18)).round().clamp(10, 64);
+  return resolveMusicLyricSpec(
+    PortalMusicLayout.left,
+    // 对齐原型 NowPlaying 30px 基准字号，不按 0.86 二次缩成 25.8px。
+    1.0,
+    activeFontSizePx: activePx,
+    inactiveFontSizePx: inactivePx,
+    inactiveOpacity: lyrics.inactiveOpacity,
+    lineSpacing: lyrics.lineSpacing,
+    // 时间标签在移动端全屏歌词里会挤掉正文高度，保持关闭。
+    timeTagEnabled: false,
+    deckEnabled: false,
+    mobilePrototypeStyle: true,
+    glowEnabled: lyrics.glowEnabled,
+    lyricFade: lyrics.fadePercent / 100,
+    activeLineGlowColor: glowColor,
   );
 }
 
@@ -311,11 +490,13 @@ class _MobileArtwork extends StatelessWidget {
   const _MobileArtwork({
     required this.track,
     required this.coverSize,
+    required this.isPlaying,
     required this.onShowLyrics,
   });
 
   final MusicTrack? track;
   final double coverSize;
+  final bool isPlaying;
   final VoidCallback onShowLyrics;
 
   @override
@@ -326,30 +507,62 @@ class _MobileArtwork extends StatelessWidget {
         label: AppLocalizations.of(context).musicNowPlayingLyrics,
         child: GestureDetector(
           onTap: onShowLyrics,
-          child: AnimatedSwitcher(
-            duration: MotionToken.reduced(context, MotionToken.pageSwitch),
-            switchInCurve: MotionToken.curve,
-            // 退场子树排除语义，避免与入场子树同批更新触发桥失败。
-            layoutBuilder: excludeExitingSemanticsStack,
-            transitionBuilder: semanticsSafeFadeTransition,
-            child: SizedBox.square(
-              key: ValueKey<String?>('mobile-cover-${track?.id}'),
-              dimension: coverSize,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  MusicDeckArtwork(
-                    title: track?.title ?? '',
-                    imageUrl: track?.coverUrl,
-                    borderRadius: 26,
-                  ),
-                  if (_audioQualitySpec(track) case final spec?)
-                    Positioned(
-                      top: 13,
-                      right: 13,
-                      child: _AudioQualityBadge(label: spec),
+          child: AnimatedScale(
+            scale: isPlaying ? 1.0 : 0.92,
+            duration: MotionToken.reduced(context, MotionToken.coverPause),
+            curve: MotionToken.easeOutMobile,
+            child: AnimatedSwitcher(
+              duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+              switchInCurve: MotionToken.curve,
+              // 退场子树排除语义，避免与入场子树同批更新触发桥失败。
+              layoutBuilder: excludeExitingSemanticsStack,
+              transitionBuilder: semanticsSafeFadeTransition,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                      // polarity-stable：压在封面影像上的高光描边，两极性同值。
+                      color: Colors.white.withValues(alpha: 0.08),
+                      blurRadius: 0,
+                      spreadRadius: 1,
                     ),
-                ],
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      blurRadius: 20,
+                      spreadRadius: -8,
+                      offset: Offset(0, 10),
+                    ),
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      blurRadius: 56,
+                      spreadRadius: -22,
+                      offset: Offset(0, 36),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: SizedBox.square(
+                    key: ValueKey<String?>('mobile-cover-${track?.id}'),
+                    dimension: coverSize,
+                    child:
+                        track == null
+                            ? const MusicDeckArtwork(
+                              title: '',
+                              imageUrl: null,
+                              borderRadius: 0,
+                            )
+                            : Hero(
+                              tag: 'music-now-playing-cover-${track!.id}',
+                              child: MusicDeckArtwork(
+                                title: track!.title,
+                                imageUrl: track!.coverUrl,
+                                borderRadius: 0,
+                              ),
+                            ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -365,17 +578,22 @@ class _MobileTrackHeader extends StatelessWidget {
     required this.item,
     required this.track,
     required this.onToggleFavorite,
+    this.compact = false,
   });
 
   final MusicPlayableItem? item;
   final MusicTrack? track;
   final VoidCallback? onToggleFavorite;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 25, 2, 12),
+      padding:
+          compact
+              ? const EdgeInsets.fromLTRB(2, 4, 2, 8)
+              : const EdgeInsets.fromLTRB(2, 16, 2, 10),
       child: Row(
         children: [
           Expanded(
@@ -385,10 +603,9 @@ class _MobileTrackHeader extends StatelessWidget {
                 Text(
                   l10n.musicNowPlayingEyebrow.toUpperCase(),
                   style: TextStyle(
-                    color: context.env.accentInk,
-                    // ignore: font_size_whitelist
-                    fontSize: 8,
-                    letterSpacing: 1.3,
+                    color: context.env.accent,
+                    fontSize: AppTypography.labelMicro,
+                    letterSpacing: 2.0,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -402,7 +619,8 @@ class _MobileTrackHeader extends StatelessWidget {
                     fontFamily: AppTypography.serifFamily,
                     fontFamilyFallback: AppTypography.serifFamilyFallback,
                     // ignore: font_size_whitelist
-                    fontSize: 35,
+                    fontSize: compact ? 20 : 38,
+                    letterSpacing: -0.3,
                     height: 1,
                   ),
                 ),
@@ -413,31 +631,23 @@ class _MobileTrackHeader extends StatelessWidget {
                       : '${track!.artistName} · ${track!.albumTitle}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  // ignore: font_size_whitelist
                   style: TextStyle(
                     color: context.env.inkMuted,
                     // ignore: font_size_whitelist
-                    fontSize: 10,
+                    fontSize: 13.5,
                   ),
                 ),
               ],
             ),
           ),
           if (item?.ref is LocalMusicRef)
-            IconButton(
+            _CoralHeartButton(
+              favorite: track?.favorite == true,
               tooltip:
                   track?.favorite == true
                       ? l10n.musicUnfavorite
                       : l10n.musicFavorite,
               onPressed: onToggleFavorite,
-              icon: OmniIcon(
-                icon: OmniIcons.heart,
-                size: 22,
-                color:
-                    track?.favorite == true
-                        ? context.env.accentInk
-                        : context.env.white78,
-              ),
             ),
         ],
       ),
@@ -445,355 +655,104 @@ class _MobileTrackHeader extends StatelessWidget {
   }
 }
 
-/// 进度行（样例 `scrubber`）：进度轨 + 双端时间。
-class _MobileProgress extends StatelessWidget {
-  const _MobileProgress({
+/// 封面页单行歌词预览胶囊（原型 `.np-peek`）：整宽胶囊，左衬线歌词 + 右尖角图标。
+class _MobileLyricPeekPill extends StatelessWidget {
+  const _MobileLyricPeekPill({
     required this.player,
-    required this.enabled,
-    required this.onSeek,
+    required this.lyrics,
+    required this.onTap,
   });
 
   final MusicAudioPlayback player;
-  final bool enabled;
-
-  /// 进度跳转经播放会话，避免与切歌加载竞争。
-  final Future<void> Function(Duration position) onSeek;
+  final List<MusicLyricLine> lyrics;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    // 原型 `App.tsx`: 无歌词时隐藏封面页歌词预览胶囊（`lines.length > 0` 才渲染）。
+    if (lyrics.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final env = context.env;
     final l10n = AppLocalizations.of(context);
-    return StreamBuilder<Duration>(
-      stream: player.stream.duration,
-      initialData: player.state.duration,
-      builder: (context, durationSnapshot) {
-        final duration = durationSnapshot.data ?? Duration.zero;
-        final totalMs = duration.inMilliseconds;
-        return MusicThrottledPositionBuilder(
-          player: player,
-          builder: (context, position) {
-            final progress =
-                totalMs <= 0
-                    ? 0.0
-                    : (position.inMilliseconds / totalMs)
-                        .clamp(0.0, 1.0)
-                        .toDouble();
-            return Column(
-              children: [
-                MusicPlaybackProgressBar(
-                  value: progress,
-                  semanticLabel: l10n.portalMusicVisualizerSeek,
-                  // 样例进度是近白（`--ink`），酸绿只留给强调文本与选中态。
-                  activeColor: context.env.ink,
-                  inactiveColor: context.env.line15,
-                  thumbColor: context.env.ink,
-                  onChanged:
-                      enabled && totalMs > 0
-                          ? (value) => unawaited(
-                            onSeek(
-                              Duration(milliseconds: (totalMs * value).round()),
+    return MusicThrottledPositionBuilder(
+      player: player,
+      builder: (context, position) {
+        final resolved = _resolveActiveLine(lyrics, position);
+        final line = resolved.isEmpty ? lyrics.first.text : resolved;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Semantics(
+            button: true,
+            label: l10n.musicNowPlayingLyrics,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: MobileEnvBlur(
+                sigma: 16,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: onTap,
+                  child: Container(
+                    width: double.infinity,
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.fromLTRB(18, 8, 14, 8),
+                    decoration: BoxDecoration(
+                      color: env.surfaceTint,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: env.line09),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              // 原型 .np-peek 用强调色衬线体，而不是中性白。
+                              color: env.accentInk,
+                              fontFamily: AppTypography.serifFamily,
+                              fontFamilyFallback:
+                                  AppTypography.serifFamilyFallback,
+                              // ignore: font_size_whitelist
+                              fontSize: 20,
+                              height: 1.2,
                             ),
-                          )
-                          : null,
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    children: [
-                      Text(
-                        _formatDuration(position),
-                        style: _timeStyle(context.env),
-                      ),
-                      const Spacer(),
-                      Text(
-                        _formatDuration(duration),
-                        style: _timeStyle(context.env),
-                      ),
-                    ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        OmniIcon(
+                          icon: OmniIcons.chevron,
+                          size: 16,
+                          color: env.inkMuted,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            );
-          },
+              ),
+            ),
+          ),
         );
       },
     );
   }
 
-  TextStyle _timeStyle(MobileEnvPalette env) => TextStyle(
-    color: env.inkFaint,
-    fontSize: AppTypography.labelSmall,
-    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-  );
-
-  String _formatDuration(Duration duration) {
-    final minutes = duration.inMinutes;
-    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-}
-
-/// 五控制行（样例 `player-controls`）：随机 / 上一首 / 播放 / 下一首 / 循环。
-///
-/// 三态播放模式在控制器里是互斥单值，因此随机与循环各自是"点亮即进入、
-/// 再点回顺序档"的开关钮，不再共用桌面 Dock 的轮换单钮。
-class _MobileTransportRow extends StatelessWidget {
-  const _MobileTransportRow({
-    required this.enabled,
-    required this.isPlaying,
-    required this.playMode,
-    required this.onRequestPlayMode,
-    required this.onPrevious,
-    required this.onNext,
-    required this.onTogglePlayback,
-  });
-
-  final bool enabled;
-  final bool isPlaying;
-  final MusicPlayMode playMode;
-  final void Function(MusicPlayMode mode) onRequestPlayMode;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-  final VoidCallback onTogglePlayback;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final shuffling = playMode == MusicPlayMode.shuffle;
-    final repeating = playMode == MusicPlayMode.repeatOne;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 16, 0, 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          _MobileModeButton(
-            tooltip: l10n.musicShuffle,
-            vector: OmniIcons.shuffle,
-            active: shuffling,
-            onPressed:
-                enabled
-                    ? () => onRequestPlayMode(
-                      shuffling
-                          ? MusicPlayMode.sequential
-                          : MusicPlayMode.shuffle,
-                    )
-                    : null,
-          ),
-          IconButton(
-            tooltip: l10n.musicDeckPrevious,
-            onPressed: enabled ? onPrevious : null,
-            style: IconButton.styleFrom(
-              foregroundColor: context.env.ink,
-              minimumSize: const Size.square(48),
-            ),
-            icon: const OmniIcon(icon: OmniIcons.previous, size: 30),
-          ),
-          MusicPlaybackButton(
-            isPlaying: isPlaying,
-            tooltip: isPlaying ? l10n.musicPause : l10n.musicPlay,
-            onPressed: enabled ? onTogglePlayback : null,
-            buttonSize: MusicPlaybackButtonSize.primary,
-            // 样例主播放钮是近白实盘配深色符号，不带渐变与青绿。
-            backgroundColor: context.env.ink,
-            accentColor: context.env.ink,
-            foregroundColor: context.env.posterPlayFg,
-            iconSize: 30,
-          ),
-          IconButton(
-            tooltip: l10n.musicDeckNext,
-            onPressed: enabled ? onNext : null,
-            style: IconButton.styleFrom(
-              foregroundColor: context.env.ink,
-              minimumSize: const Size.square(48),
-            ),
-            icon: const OmniIcon(icon: OmniIcons.next, size: 30),
-          ),
-          _MobileModeButton(
-            tooltip: l10n.musicRepeatOne,
-            // 样例只画了一枚 repeat 图元；单循环与顺序循环靠强调色与
-            // tooltip 区分，不再另找 Material 变体字形。
-            vector: OmniIcons.repeat,
-            active: repeating,
-            onPressed:
-                enabled
-                    ? () => onRequestPlayMode(
-                      repeating
-                          ? MusicPlayMode.sequential
-                          : MusicPlayMode.repeatOne,
-                    )
-                    : null,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 随机 / 循环开关钮：48 命中、图标 20，未点亮用次级白、点亮用酸绿。
-class _MobileModeButton extends StatelessWidget {
-  const _MobileModeButton({
-    required this.tooltip,
-    required this.vector,
-    required this.active,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final OmniIconsData vector;
-  final bool active;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      toggled: active ? true : null,
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        style: IconButton.styleFrom(
-          foregroundColor: active ? context.env.accent : context.env.inkMuted,
-          minimumSize: const Size.square(48),
-        ),
-        icon: OmniIcon(icon: vector, size: 22),
-      ),
-    );
-  }
-}
-
-/// 底部工具行（样例 `player-utility`）：左=投放位（当前实现为播放设置），
-/// 右=队列。头部不再有队列与歌词钮。
-class _MobileUtilityRow extends StatelessWidget {
-  const _MobileUtilityRow({
-    required this.onOpenSettings,
-    required this.onOpenQueue,
-  });
-
-  final VoidCallback onOpenSettings;
-  final VoidCallback onOpenQueue;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 4,
-        right: 4,
-        bottom: math.max(14, MediaQuery.paddingOf(context).bottom),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            tooltip: l10n.musicPlaybackSettings,
-            onPressed: onOpenSettings,
-            icon: const OmniIcon(icon: OmniIcons.settings, size: 19),
-            style: IconButton.styleFrom(
-              foregroundColor: context.env.white46,
-              minimumSize: const Size(44, 40),
-            ),
-          ),
-          IconButton(
-            tooltip: l10n.musicQueueTitle,
-            onPressed: onOpenQueue,
-            icon: const OmniIcon(icon: OmniIcons.queue, size: 20),
-            style: IconButton.styleFrom(
-              foregroundColor: context.env.white46,
-              minimumSize: const Size(44, 40),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 头部玻璃圆钮（样例 `.icon-button` 48×48）：返回与 ⋯ 同一档位。
-///
-/// 图标恒用样例同源矢量：稿子里这两枚都是 `arrow` / `more` 描边图元，
-/// 不留 Material 字形。
-class _MobileHeaderButton extends StatelessWidget {
-  const _MobileHeaderButton({
-    required this.tooltip,
-    required this.vector,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final OmniIconsData vector;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      style: IconButton.styleFrom(
-        foregroundColor: context.env.ink,
-        backgroundColor: context.env.iconButtonGlass,
-        side: BorderSide(color: context.env.line10),
-        minimumSize: const Size(48, 48),
-        maximumSize: const Size(48, 48),
-      ),
-      icon: OmniIcon(icon: vector, size: 22, color: context.env.ink),
-    );
-  }
-}
-
-/// 音质规格文本：按曲目真实格式、采样率与码率拼接（替代硬编码 `'LOSSLESS'`）。
-String? _audioQualitySpec(MusicTrack? track) {
-  if (track == null) {
-    return null;
-  }
-  final format = track.format.trim().toUpperCase();
-  final parts = <String>[];
-  if (format.isNotEmpty && format != 'AUDIO') {
-    parts.add(format);
-  }
-  final sampleRate = track.sampleRate;
-  if (sampleRate != null && sampleRate > 0) {
-    final khz = sampleRate / 1000;
-    final formatted = khz.toStringAsFixed(
-      khz.truncateToDouble() == khz ? 0 : 1,
-    );
-    parts.add('${formatted}kHz');
-  }
-  final bitrate = track.bitrate;
-  if (bitrate != null && bitrate > 0) {
-    parts.add('${bitrate}kbps');
-  }
-  if (parts.isEmpty) {
-    return null;
-  }
-  return parts.join(' · ');
-}
-
-/// 音质规格徽标（压在封面图右上角，展示真实格式 / 采样率 / 码率）。
-class _AudioQualityBadge extends StatelessWidget {
-  const _AudioQualityBadge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      // 徽标压在封面图上，见下方 polarity-stable 标注。
-      decoration: BoxDecoration(
-        color: MusicChromeColors.onArtworkBadgeFill,
-        borderRadius: BorderRadius.circular(7),
-        // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-        border: Border.all(color: MusicChromeColors.onArtworkHairline),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-          color: Colors.white,
-          fontSize: AppTypography.labelNano,
-          letterSpacing: 0.6,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
+  String _resolveActiveLine(List<MusicLyricLine> lines, Duration position) {
+    if (lines.isEmpty) {
+      return '';
+    }
+    var current = lines.first.text.trim();
+    for (final line in lines) {
+      if (line.position <= position) {
+        final text = line.text.trim();
+        if (text.isNotEmpty) {
+          current = text;
+        }
+      } else {
+        break;
+      }
+    }
+    return current;
   }
 }

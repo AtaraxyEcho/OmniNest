@@ -24,7 +24,7 @@ Future<T?> _showHostedFrameSheet<T>(
   required List<Widget> Function(BuildContext sheetContext) actionsBuilder,
 }) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<T>(
+  return showMobileModalSheet<T>(
     context: context,
     backgroundColor: context.env.sheetSolid,
     isScrollControlled: true,
@@ -36,7 +36,6 @@ Future<T?> _showHostedFrameSheet<T>(
           child: ambience.wrap(
             Builder(
               builder: (ctx) {
-                final env = ctx.env;
                 final viewInsets = MediaQuery.viewInsetsOf(ctx).bottom;
                 final safeBottom = MediaQuery.paddingOf(ctx).bottom;
                 return ConstrainedBox(
@@ -54,27 +53,14 @@ Future<T?> _showHostedFrameSheet<T>(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 14),
-                            decoration: BoxDecoration(
-                              color: env.line12,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
+                        const MobileSheetDragHandle(
+                          topMargin: 0,
+                          bottomMargin: 8,
                         ),
-                        Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: FramePalette.serifFamily,
-                            fontFamilyFallback: FramePalette.serifFallback,
-                            color: env.ink,
-                            fontSize: AppTypography.titleLarge,
-                          ),
+                        MobileSheetTitleBar(
+                          title: title,
+                          padding: const EdgeInsets.fromLTRB(0, 0, 0, 14),
                         ),
-                        const SizedBox(height: 14),
                         bodyBuilder(ctx),
                         const SizedBox(height: 16),
                         Row(
@@ -101,29 +87,14 @@ Future<bool> showFrameConfirmDialog(
   bool destructive = false,
 }) async {
   if (MobileShellScope.isHosted(context)) {
-    final result = await _showHostedFrameSheet<bool>(
+    return showMobileConfirmSheet(
       context,
       title: title,
-      bodyBuilder:
-          (ctx) => Text(
-            body,
-            style: TextStyle(
-              color: ctx.env.inkMuted,
-              fontSize: AppTypography.bodyLarge,
-            ),
-          ),
-      actionsBuilder:
-          (ctx) => [
-            _hostedCancelAction(ctx),
-            const SizedBox(width: 8),
-            FrameDialogActionButton(
-              label: confirmLabel,
-              destructive: destructive,
-              onPressed: () => Navigator.pop(ctx, true),
-            ),
-          ],
+      message: body,
+      confirmLabel: confirmLabel,
+      cancelLabel: AppLocalizations.of(context).coreCancel,
+      destructive: destructive,
     );
-    return result ?? false;
   }
   final colors = context.frameColors;
   final result = await showWorkstationDialog<bool>(
@@ -165,7 +136,7 @@ Future<String?> showFramePromptDialog(
 }) {
   if (MobileShellScope.isHosted(context)) {
     final ambience = MobileSheetAmbience.capture(context);
-    return showModalBottomSheet<String>(
+    return showMobileModalSheet<String>(
       context: context,
       backgroundColor: context.env.sheetSolid,
       isScrollControlled: true,
@@ -191,27 +162,14 @@ Future<String?> showFramePromptDialog(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 14),
-                            decoration: BoxDecoration(
-                              color: env.line12,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
+                        const MobileSheetDragHandle(
+                          topMargin: 0,
+                          bottomMargin: 8,
                         ),
-                        Text(
-                          title,
-                          style: TextStyle(
-                            fontFamily: FramePalette.serifFamily,
-                            fontFamilyFallback: FramePalette.serifFallback,
-                            color: env.ink,
-                            fontSize: AppTypography.titleLarge,
-                          ),
+                        MobileSheetTitleBar(
+                          title: title,
+                          padding: const EdgeInsets.fromLTRB(0, 0, 0, 14),
                         ),
-                        const SizedBox(height: 14),
                         TextField(
                           controller: controller,
                           autofocus: true,
@@ -223,20 +181,11 @@ Future<String?> showFramePromptDialog(
                           decoration: _hostedFieldDecoration(ctx, hint: hint),
                         ),
                         const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            _hostedCancelAction(ctx),
-                            const SizedBox(width: 8),
-                            FrameDialogActionButton(
-                              label: confirmLabel,
-                              onPressed:
-                                  () => Navigator.pop(
-                                    ctx,
-                                    controller.text.trim(),
-                                  ),
-                            ),
-                          ],
+                        _hostedSheetFooter(
+                          ctx,
+                          confirmLabel: confirmLabel,
+                          onConfirm:
+                              () => Navigator.pop(ctx, controller.text.trim()),
                         ),
                       ],
                     ),
@@ -456,7 +405,7 @@ Future<(String, String)?> showFrameNewAlbumDialog(BuildContext context) {
   final l10n = AppLocalizations.of(context);
   if (MobileShellScope.isHosted(context)) {
     final ambience = MobileSheetAmbience.capture(context);
-    return showModalBottomSheet<(String, String)>(
+    return showMobileModalSheet<(String, String)>(
       context: context,
       backgroundColor: context.env.sheetSolid,
       isScrollControlled: true,
@@ -484,28 +433,15 @@ Future<(String, String)?> showFrameNewAlbumDialog(BuildContext context) {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Center(
-                                child: Container(
-                                  width: 36,
-                                  height: 4,
-                                  margin: const EdgeInsets.only(bottom: 14),
-                                  decoration: BoxDecoration(
-                                    color: env.line12,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
+                              const MobileSheetDragHandle(
+                                topMargin: 0,
+                                bottomMargin: 8,
                               ),
-                              Text(
-                                l10n.photosNewAlbum,
-                                style: TextStyle(
-                                  fontFamily: FramePalette.serifFamily,
-                                  fontFamilyFallback:
-                                      FramePalette.serifFallback,
-                                  color: env.ink,
-                                  fontSize: AppTypography.titleLarge,
-                                ),
+                              MobileSheetTitleBar(
+                                eyebrow: l10n.photosTabAlbums,
+                                title: l10n.photosNewAlbum,
+                                padding: const EdgeInsets.fromLTRB(0, 0, 0, 14),
                               ),
-                              const SizedBox(height: 14),
                               TextField(
                                 controller: nameController,
                                 autofocus: true,
@@ -531,23 +467,23 @@ Future<(String, String)?> showFrameNewAlbumDialog(BuildContext context) {
                                 ),
                               ),
                               const SizedBox(height: 16),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  _hostedCancelAction(ctx),
-                                  const SizedBox(width: 8),
-                                  FrameDialogActionButton(
-                                    label: l10n.photosCreate,
-                                    onPressed: () {
-                                      final name = nameController.text.trim();
-                                      if (name.isEmpty) return;
-                                      Navigator.pop(ctx, (
-                                        name,
-                                        descController.text.trim(),
-                                      ));
-                                    },
-                                  ),
-                                ],
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: nameController,
+                                builder: (footerCtx, nameVal, _) {
+                                  final canCreate =
+                                      nameVal.text.trim().isNotEmpty;
+                                  return _hostedSheetFooter(
+                                    footerCtx,
+                                    confirmLabel: l10n.photosCreate,
+                                    onConfirm:
+                                        canCreate
+                                            ? () => Navigator.pop(ctx, (
+                                              nameVal.text.trim(),
+                                              descController.text.trim(),
+                                            ))
+                                            : null,
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -687,6 +623,72 @@ Widget _hostedCancelAction(BuildContext ctx) {
   );
 }
 
+/// 原型 `.m-sheet-foot`：顶部分隔线 + 等宽双 `minHeight: 48` `r14` 按钮（取消 + 强调主按钮）。
+Widget _hostedSheetFooter(
+  BuildContext ctx, {
+  required String confirmLabel,
+  required VoidCallback? onConfirm,
+}) {
+  final env = ctx.env;
+  final l10n = AppLocalizations.of(ctx);
+  return Container(
+    padding: const EdgeInsets.only(top: 12),
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: env.line09)),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 48,
+            child: TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: TextButton.styleFrom(
+                backgroundColor: env.surfaceTint,
+                foregroundColor: env.ink,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: env.line09),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: AppTypography.bodyMedium,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: Text(l10n.photosCancel),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Opacity(
+            opacity: onConfirm == null ? 0.45 : 1.0,
+            alwaysIncludeSemantics: true,
+            child: SizedBox(
+              height: 48,
+              child: TextButton(
+                onPressed: onConfirm,
+                style: TextButton.styleFrom(
+                  backgroundColor: env.accent,
+                  foregroundColor: env.onAccent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: AppTypography.bodyMedium,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                child: Text(confirmLabel),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 InputDecoration _hostedFieldDecoration(BuildContext context, {String? hint}) {
   final env = context.env;
   return InputDecoration(
@@ -694,17 +696,17 @@ InputDecoration _hostedFieldDecoration(BuildContext context, {String? hint}) {
     hintStyle: TextStyle(color: env.inkMuted),
     filled: true,
     fillColor: env.surfaceTint,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: env.line09),
     ),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: env.line09),
     ),
     focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: env.accentInk),
     ),
   );

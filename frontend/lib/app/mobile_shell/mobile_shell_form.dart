@@ -8,12 +8,12 @@ import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
-import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
-/// 判断当前平台和视口是否应启用统一移动端壳层。
+/// 判断当前设备是否应启用统一移动端壳层。
 ///
-/// 宽度自适应仅作用于手机浏览器（Web 且浏览器宿主 OS 为 Android/iOS）
-/// 与桌面应用窄窗；桌面浏览器收缩窗口不切换移动壳层。
+/// 严格按设备归属区分，不做按窗口宽度的跨端跳壳：
+/// - 原生 Android / iOS 与移动浏览器（Android / iOS Web）恒定走移动/平板壳层；
+/// - Windows / macOS / Linux 原生客户端与桌面浏览器恒定走桌面壳层。
 bool shouldUseResponsiveMobileShell({
   required bool mobilePlatform,
   required double width,
@@ -47,14 +47,11 @@ bool resolveMobileShell({
   if (mobilePlatform) {
     return true;
   }
-  final compact = ResponsiveBreakpoints.isCompact(width);
   if (web) {
-    final mobileBrowser =
-        hostPlatform == TargetPlatform.android ||
+    return hostPlatform == TargetPlatform.android ||
         hostPlatform == TargetPlatform.iOS;
-    return mobileBrowser && compact;
   }
-  return compact;
+  return false;
 }
 
 /// 根级推入路由的移动形态宿主包装。
@@ -86,10 +83,10 @@ class MobileHostedRoute extends ConsumerWidget {
       desktopAppearanceProvider.select((value) => value.accent),
     );
     final envPalette = mobileEnvPaletteFor(baseTheme, accent: accent);
-    final shellTheme = (envPalette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(baseTheme, envPalette: envPalette)
-            : baseTheme)
-        .withEnvPalette(envPalette);
+    final shellTheme = MobileAppTheme.resolve(
+      baseTheme,
+      envPalette: envPalette,
+    ).withEnvPalette(envPalette);
     return AnimatedTheme(
       data: shellTheme,
       duration: MotionToken.reduced(context, MotionToken.fast),

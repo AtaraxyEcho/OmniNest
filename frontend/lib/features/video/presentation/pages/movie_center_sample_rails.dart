@@ -21,7 +21,7 @@ class _FilmMoreButton extends ConsumerWidget {
 
   Future<void> _openQuickLook(BuildContext hostContext, WidgetRef ref) async {
     final ambience = MobileSheetAmbience.capture(hostContext);
-    await showModalBottomSheet<void>(
+    await showMobileModalSheet<void>(
       context: hostContext,
       useRootNavigator: true,
       backgroundColor: Colors.transparent,
@@ -40,8 +40,8 @@ class _FilmMoreButton extends ConsumerWidget {
     return IconButton(
       tooltip: AppLocalizations.of(context).videoMore,
       onPressed: () => unawaited(_openQuickLook(context, ref)),
-      icon: Icon(
-        Icons.more_horiz_rounded,
+      icon: OmniIcon(
+        icon: OmniIcons.more,
         size: 18,
         color: context.env.inkFaint,
       ),
@@ -137,6 +137,56 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
     }
   }
 
+  Future<void> _toggleWatched(bool currentlyWatched) async {
+    if (_busy) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(movieEngagementActionsProvider)
+          .setWatched(
+            videoItemId: widget.item.id,
+            watched: !currentlyWatched,
+            durationSeconds: widget.item.runtimeSeconds ?? 0,
+          );
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(movieItemHistoryProvider(widget.item.id));
+      ref.invalidate(movieDashboardProvider);
+      ref.invalidate(movieCenterControllerProvider);
+      Navigator.of(context).pop();
+      if (widget.hostContext.mounted) {
+        showMovieFeedback(
+          widget.hostContext,
+          currentlyWatched
+              ? l10n.desktopMoviesMarkedUnwatched(widget.item.title)
+              : l10n.desktopMoviesMarkedWatched(widget.item.title),
+        );
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          failureToast(
+            l10n,
+            currentlyWatched
+                ? l10n.desktopMoviesMarkUnwatched
+                : l10n.desktopMoviesMarkWatched,
+            error,
+          ),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final env = context.env;
@@ -192,10 +242,12 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
                           cacheWidth: 132,
                           fallback: ColoredBox(
                             color: env.surfaceRaised,
-                            child: Icon(
-                              Icons.movie_outlined,
-                              size: 20,
-                              color: env.inkMuted,
+                            child: Center(
+                              child: OmniIcon(
+                                icon: OmniIcons.film,
+                                size: 20,
+                                color: env.inkMuted,
+                              ),
                             ),
                           ),
                         ),
@@ -237,7 +289,8 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
               Divider(height: 1, color: env.line09),
               const SizedBox(height: 6),
               MobileSettingsTile(
-                icon: Icons.play_arrow_rounded,
+                vector: OmniIcons.play,
+                vectorFilled: true,
                 title: l10n.videoPlay,
                 onTap: () {
                   Navigator.of(context).pop();
@@ -247,7 +300,7 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
                 },
               ),
               MobileSettingsTile(
-                icon: Icons.info_outline_rounded,
+                vector: OmniIcons.info,
                 title: l10n.videoHeroInfo,
                 onTap: () {
                   Navigator.of(context).pop();
@@ -258,10 +311,10 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
               ),
               if (canWriteActivity) ...[
                 MobileSettingsTile(
-                  icon:
-                      favorited
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
+                  vector: OmniIcons.heart,
+                  vectorFilled: favorited,
+                  iconColor:
+                      favorited ? MovieOverlayColors.coralHeart : null,
                   title: favorited ? l10n.videoFavorited : l10n.videoFavorite,
                   onTap:
                       _busy
@@ -269,15 +322,36 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
                           : () => unawaited(_toggleFavorite(favorited)),
                 ),
                 MobileSettingsTile(
-                  icon:
-                      watchlisted
-                          ? Icons.bookmark_added_rounded
-                          : Icons.bookmark_add_outlined,
+                  vector: OmniIcons.bookmark,
+                  vectorFilled: watchlisted,
                   title:
                       watchlisted
                           ? l10n.desktopMoviesRemoveWatchlist
                           : l10n.desktopMoviesAddWatchlist,
                   onTap: _busy ? null : () => unawaited(_toggleWatchlist()),
+                ),
+                Builder(
+                  builder: (context) {
+                    final watched =
+                        ref
+                            .watch(movieItemHistoryProvider(item.id))
+                            .asData
+                            ?.value
+                            ?.completed ??
+                        false;
+                    return MobileSettingsTile(
+                      vector: OmniIcons.eye,
+                      vectorFilled: watched,
+                      title:
+                          watched
+                              ? l10n.desktopMoviesMarkUnwatched
+                              : l10n.desktopMoviesMarkWatched,
+                      onTap:
+                          _busy
+                              ? null
+                              : () => unawaited(_toggleWatched(watched)),
+                    );
+                  },
                 ),
               ],
             ],
@@ -303,58 +377,309 @@ String? _movieBadgeText(MovieVideoItem? item) {
   return '${height}P';
 }
 
-/// 托管续播轨（样例 Continue poster-rail）。
-Widget _hostedContinueRail(BuildContext context, MovieCenterState state) {
-  if (state.continueWatching.isEmpty) {
+/// 托管续播轨（样例 `.mx-wide` 横向宽卡，自动排除顶部 Hero 项）。
+Widget _hostedContinueRail(
+  BuildContext context,
+  MovieCenterState state, {
+  String? excludeId,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final entries = state.continueWatching
+      .where((item) => excludeId == null || item.id != excludeId)
+      .toList(growable: false);
+  if (entries.isEmpty) {
     return const SizedBox.shrink();
   }
-  return SampleRail(
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      for (final item in state.continueWatching)
-        Hero(
-          tag: 'movie-poster-${item.id}',
-          child: Material(
-            type: MaterialType.transparency,
-            child: SamplePosterCard(
-              imageUrl: item.posterUrl,
-              title: item.title,
-              subtitle: _episodeLabelOf(item) ?? '',
-              progress:
-                  item.progressPercent > 0 ? item.progressPercent / 100 : null,
-              onTap:
-                  () => unawaited(
-                    context.push(
-                      movieDetailRouteFromIds(
-                        videoItemId: item.id,
-                        seriesId: item.seriesId,
-                      ),
-                    ),
-                  ),
-              onPlay: () => unawaited(context.push(moviePlayRoute(item.id))),
-            ),
-          ),
+      Padding(
+        padding: const EdgeInsets.only(right: 20),
+        child: MobileEnvSectionHeader(
+          eyebrow: l10n.libraryPickUpEyebrow,
+          title: l10n.videoSectionContinueWatching,
         ),
+      ),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 140,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(right: 20),
+          itemCount: entries.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder:
+              (context, index) => _HostedWideContinueCard(item: entries[index]),
+        ),
+      ),
     ],
   );
 }
 
-/// 托管 Films 档行列表（样例 film-row）：42×58 海报 + 标题/副题 + 更多钮。
+class _HostedWideContinueCard extends StatelessWidget {
+  const _HostedWideContinueCard({required this.item});
+
+  final MovieContinueWatching item;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    final ep = _episodeLabelOf(item);
+    final remaining =
+        item.durationSeconds > 0 && item.durationSeconds > item.positionSeconds
+            ? ((item.durationSeconds - item.positionSeconds) / 60)
+                .round()
+                .clamp(1, 9999)
+            : null;
+    final meta = [
+      if (ep != null) ep,
+      if (remaining != null) l10n.videoHeroMinutesLeft(remaining),
+    ].join(' · ');
+    final progress = (item.progressPercent / 100).clamp(0.0, 1.0);
+    return MobilePressable(
+      semanticLabel: item.title,
+      onTap:
+          () => unawaited(
+            context.push(
+              movieDetailRouteFromIds(
+                videoItemId: item.id,
+                seriesId: item.seriesId,
+              ),
+            ),
+          ),
+      child: SizedBox(
+        width: 236,
+        height: 134,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Hero(
+                tag: 'movie-poster-${item.id}',
+                child: MoviePosterImage(
+                  imageUrl: item.posterUrl,
+                  cacheKey: 'movie-poster:${item.id}',
+                  cacheWidth: 460,
+                  fallback: ColoredBox(color: env.surfaceTint),
+                ),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, MovieOverlayColors.badgeFill],
+                    stops: [0.35, 1],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 10,
+                bottom: 11,
+                right: 12,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: '${l10n.corePlay} ${item.title}',
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap:
+                            () => unawaited(
+                              context.push(moviePlayRoute(item.id)),
+                            ),
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: env.posterPlayBg,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: OmniIcon(
+                              icon: OmniIcons.play,
+                              size: 14,
+                              color: env.posterPlayFg,
+                              filled: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              // polarity-stable：压在影像上
+                              color: Colors.white,
+                              fontSize: AppTypography.bodyMedium,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (meta.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                // polarity-stable：压在影像上
+                                color: MovieOverlayColors.eyebrowOnImage,
+                                fontSize: AppTypography.labelMicro,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (progress > 0)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 3,
+                    color: env.accent,
+                    backgroundColor: MovieOverlayColors.hairline,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// For you 分类海报轨（Films / Series / Anime）。
+Widget _hostedCategoryPosterRail(
+  BuildContext context, {
+  required String eyebrow,
+  required String title,
+  required String actionLabel,
+  required VoidCallback onSeeAll,
+  required List<Widget> cards,
+}) {
+  if (cards.isEmpty) {
+    return const SizedBox.shrink();
+  }
+  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  final normalizedEyebrow = isZh && eyebrow.toUpperCase() == 'MOVIES' ? '' : eyebrow;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(right: 20),
+        child: MobileEnvSectionHeader(
+          eyebrow: normalizedEyebrow,
+          title: title,
+          action: TextButton(
+            onPressed: onSeeAll,
+            style: TextButton.styleFrom(
+              backgroundColor: context.env.surfaceTint,
+              foregroundColor: context.env.inkMuted,
+              minimumSize: const Size(48, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              shape: const StadiumBorder(),
+              textStyle: const TextStyle(
+                fontSize: AppTypography.labelSmall,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(actionLabel),
+                const SizedBox(width: 2),
+                OmniIcon(
+                  icon: OmniIcons.chevron,
+                  size: 14,
+                  color: context.env.inkMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      SampleRail(children: cards),
+    ],
+  );
+}
+
+/// 托管 Films 档列表：平板（≥700dp）切换为 2:3 海报墙网格（`tablet.css:66-76`），
+/// 手机保持 `.mx-row` 紧凑行列表。
 Widget _hostedFilmRows(List<MovieVideoItem> items) {
-  return SliverPadding(
-    padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-    sliver: SliverList.separated(
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return SampleFilmRow(
-          imageUrl: item.posterUrl,
-          title: item.title,
-          subtitle: _movieCardSubtitle(item),
-          onTap: () => context.push(movieDetailRoute(item)),
-          trailing: _FilmMoreButton(item: item),
+  return SliverLayoutBuilder(
+    builder: (context, constraints) {
+      final isTablet = MediaQuery.sizeOf(context).width >= 700;
+      if (isTablet) {
+        return SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 176,
+              mainAxisSpacing: 18,
+              crossAxisSpacing: 14,
+              childAspectRatio: 0.56,
+            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final item = items[index];
+              return SamplePosterCard(
+                imageUrl: item.posterUrl,
+                title: item.title,
+                subtitle: _movieCardSubtitle(item),
+                onTap: () => context.push(movieDetailRoute(item)),
+                onPlay: () => context.push(moviePlayRoute(item.id)),
+              );
+            }, childCount: items.length),
+          ),
         );
-      },
-      separatorBuilder: (_, _) => const SizedBox.shrink(),
-      itemCount: items.length,
-    ),
+      }
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+        sliver: SliverList.separated(
+          itemBuilder: (context, index) {
+            final item = items[index];
+            final runtimeMinutes =
+                item.runtimeSeconds == null ? null : item.runtimeSeconds! ~/ 60;
+            final metaParts = <String>[
+              if (item.year.isNotEmpty) item.year,
+              if (runtimeMinutes != null && runtimeMinutes > 0)
+                '$runtimeMinutes min',
+              if (item.genres.isNotEmpty) item.genres.take(2).join(' / '),
+            ];
+            final rating =
+                item.rating != null && item.rating! > 0
+                    ? item.rating!.toStringAsFixed(1)
+                    : null;
+            return SampleFilmRow(
+              imageUrl: item.posterUrl,
+              title: item.title,
+              subtitle: metaParts.join(' · '),
+              ratingLabel: rating,
+              onTap: () => context.push(movieDetailRoute(item)),
+              trailing: _FilmMoreButton(item: item),
+            );
+          },
+          separatorBuilder: (_, _) => const SizedBox.shrink(),
+          itemCount: items.length,
+        ),
+      );
+    },
   );
 }

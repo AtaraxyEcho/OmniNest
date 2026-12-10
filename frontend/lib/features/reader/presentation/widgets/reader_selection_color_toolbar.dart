@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_highlight_color_bar.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 
@@ -93,7 +94,7 @@ class _ReaderSelectionColorToolbarState
           child: Container(
             decoration: BoxDecoration(
               color: ReaderReadingPalette.selectionToolbarSurface,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(_noting ? 16 : 999),
               border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
               boxShadow: [
                 BoxShadow(
@@ -128,14 +129,14 @@ class _ReaderSelectionColorToolbarState
         if (widget.onRemoveHighlight != null &&
             widget.removeHighlightLabel != null)
           _SelActionButton(
-            icon: Icons.format_color_reset_rounded,
+            vector: OmniIcons.undo,
             label: widget.removeHighlightLabel!,
             onPressed: widget.onRemoveHighlight!,
           ),
         if (widget.highlightEnabled &&
             (widget.onSubmitInlineNote != null || widget.onAnnotate != null))
           _SelActionButton(
-            icon: Icons.edit_outlined,
+            vector: OmniIcons.edit,
             label: widget.addAnnotationLabel,
             onPressed: () {
               if (widget.onSubmitInlineNote != null) {
@@ -300,6 +301,7 @@ class _SelActionButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.vector,
     this.accent = false,
     this.enabled = true,
   });
@@ -307,6 +309,7 @@ class _SelActionButton extends StatefulWidget {
   final String label;
   final VoidCallback onPressed;
   final IconData? icon;
+  final OmniIconsData? vector;
   final bool accent;
   final bool enabled;
 
@@ -345,7 +348,10 @@ class _SelActionButtonState extends State<_SelActionButton> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (widget.icon != null) ...[
+              if (widget.vector != null) ...[
+                OmniIcon(icon: widget.vector!, size: 14, color: fg),
+                const SizedBox(width: 5),
+              ] else if (widget.icon != null) ...[
                 Icon(widget.icon, size: 14, color: fg),
                 const SizedBox(width: 5),
               ],

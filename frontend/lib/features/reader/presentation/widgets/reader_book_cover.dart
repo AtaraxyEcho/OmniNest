@@ -1,15 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/residual_chrome_colors.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_cover_image.dart';
 
-/// 阅读条目封面：真实封面整卡纯净渲染；无封面（含封面拉取失败回退）时
-/// 按条目标题生成纸感配色封面。
-///
-/// 生成封面参考编辑风设计：深色底 + 左侧书脊线 + 顶部“文/漫”字标 + 衬线标题。
-/// 真实封面上不再叠加任何生成封面元素，标题与作者由卡片下方的文字区承载。
+/// 阅读条目封面：真实封面与纸感回退封面统一叠加书脊阴影（`.mr-spine`）与对角光泽（`.mr-sheen`），
+/// 对齐原型 `Reader.tsx:43-47` + `reader.css:54-63`。
 enum ReaderCoverSize { grid, small, row, large }
 
 class ReaderBookCover extends StatefulWidget {
@@ -38,7 +35,6 @@ class ReaderBookCover extends StatefulWidget {
 class _ReaderBookCoverState extends State<ReaderBookCover> {
   bool _hovered = false;
 
-  /// 生成封面配色对（底色, 强调色），按标题哈希稳定选择。
   static const List<(Color, Color)> _palettes =
       ReaderGeneratedCoverColors.palettes;
 
@@ -50,21 +46,26 @@ class _ReaderBookCoverState extends State<ReaderBookCover> {
     final generated = _GeneratedCoverChrome(
       item: item,
       size: size,
-      background: palette.$1,
-      accent: palette.$2,
+      tone: palette.$1,
+      ink: palette.$2,
     );
     if (!item.hasCover) {
       return generated;
     }
     final effectiveThumbnailWidth =
         widget.thumbnailWidth ?? (size == ReaderCoverSize.large ? 600 : 300);
-    // 加载中与拉取失败时退化为生成封面观感，避免空白卡片。
-    final image = AuthCoverImage(
-      itemId: item.id,
-      coverUrl: item.coverUrl,
-      thumbnailWidth: effectiveThumbnailWidth,
-      fit: BoxFit.cover,
-      fallback: generated,
+    final image = Stack(
+      fit: StackFit.expand,
+      children: [
+        AuthCoverImage(
+          itemId: item.id,
+          coverUrl: item.coverUrl,
+          thumbnailWidth: effectiveThumbnailWidth,
+          fit: BoxFit.cover,
+          fallback: generated,
+        ),
+        const IgnorePointer(child: _BookCoverSpineAndSheen()),
+      ],
     );
     if (!widget.zoomOnHover) {
       return image;
@@ -74,7 +75,6 @@ class _ReaderBookCoverState extends State<ReaderBookCover> {
       onExit: (_) => setState(() => _hovered = false),
       child: ClipRect(
         child: AnimatedScale(
-          // 内容裁切缩放：封面画幅不动，放大只作用于内部像素。
           scale:
               _hovered && !MediaQuery.disableAnimationsOf(context) ? 1.05 : 1.0,
           duration: MotionToken.normal,
@@ -86,125 +86,97 @@ class _ReaderBookCoverState extends State<ReaderBookCover> {
   }
 }
 
-/// 无封面条目的生成式封面：书脊线 + 顶部字标 + 底部标题作者。
+/// 书脊立体阴影（`.mr-spine`）与对角柔和光泽（`.mr-sheen`）。
+class _BookCoverSpineAndSheen extends StatelessWidget {
+  const _BookCoverSpineAndSheen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                Colors.black.withValues(alpha: 0.34),
+                Colors.white.withValues(alpha: 0.16),
+                Colors.black.withValues(alpha: 0.10),
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.03, 0.07, 0.14],
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.20),
+                Colors.transparent,
+                Colors.black.withValues(alpha: 0.22),
+              ],
+              stops: const [0.0, 0.38, 1.0],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 无封面条目的暖纸质编辑封面（对齐原型 `Reader.tsx:45-46`）。
 class _GeneratedCoverChrome extends StatelessWidget {
   const _GeneratedCoverChrome({
     required this.item,
     required this.size,
-    required this.background,
-    required this.accent,
+    required this.tone,
+    required this.ink,
   });
 
   final ReaderItem item;
   final ReaderCoverSize size;
-  final Color background;
-  final Color accent;
-
-  static const Color _coverText = ReaderGeneratedCoverColors.coverText;
+  final Color tone;
+  final Color ink;
 
   bool get _showTitle => size != ReaderCoverSize.row;
 
-  bool get _showAuthor =>
-      size == ReaderCoverSize.grid || size == ReaderCoverSize.large;
-
   @override
   Widget build(BuildContext context) {
-    final isLarge = size == ReaderCoverSize.large;
+    final lightTone = Color.lerp(tone, Colors.white, 0.12) ?? tone;
     return DecoratedBox(
-      decoration: BoxDecoration(color: background),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [lightTone, tone],
+        ),
+      ),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 左侧书脊线
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: 3,
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: accent.withValues(alpha: 0.55)),
-            ),
-          ),
-          // 顶部“文/漫”字标带
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: Container(
-              padding: EdgeInsets.fromLTRB(
-                size == ReaderCoverSize.row ? 6 : 8,
-                size == ReaderCoverSize.row ? 3 : 7,
-                6,
-                size == ReaderCoverSize.row ? 3 : 5,
-              ),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: accent.withValues(alpha: 0.35)),
-                ),
-              ),
-              alignment: Alignment.centerLeft,
-              child: Text(
-                item.isComic
-                    ? AppLocalizations.of(context).readerCoverBadgeComic
-                    : AppLocalizations.of(context).readerCoverBadgeText,
-                style: TextStyle(
-                  color: _coverText.withValues(alpha: 0.55),
-                  fontSize: size == ReaderCoverSize.row ? 7 : 8,
-                  height: 1,
-                  letterSpacing: 2,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          // 底部标题与作者
+          const IgnorePointer(child: _BookCoverSpineAndSheen()),
           if (_showTitle)
             Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  size == ReaderCoverSize.row ? 6 : 8,
-                  2,
-                  6,
-                  size == ReaderCoverSize.row ? 4 : 8,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (isLarge)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        height: 1,
-                        color: _coverText.withValues(alpha: 0.2),
-                      ),
-                    Text(
-                      item.title,
-                      maxLines: size == ReaderCoverSize.row ? 1 : 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _coverText,
-                        fontSize: coverTitleFontSize,
-                        height: 1.25,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (_showAuthor && item.authorName?.isNotEmpty == true) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        item.authorName!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _coverText.withValues(alpha: 0.6),
-                          fontSize: coverAuthorFontSize,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
-                  ],
+              left: size == ReaderCoverSize.large ? 16 : 11,
+              right: size == ReaderCoverSize.large ? 14 : 9,
+              bottom: size == ReaderCoverSize.large ? 18 : 11,
+              child: Text(
+                item.title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTypography.serifFamily,
+                  fontFamilyFallback: AppTypography.serifFamilyFallback,
+                  color: ink,
+                  // ignore: font_size_whitelist
+                  fontSize: coverTitleFontSize,
+                  height: 1.16,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ),
@@ -214,11 +186,9 @@ class _GeneratedCoverChrome extends StatelessWidget {
   }
 
   double get coverTitleFontSize => switch (size) {
-    ReaderCoverSize.large => 14,
-    ReaderCoverSize.grid => 10,
-    ReaderCoverSize.small => 9,
-    ReaderCoverSize.row => 8,
+    ReaderCoverSize.large => 20,
+    ReaderCoverSize.grid => 15,
+    ReaderCoverSize.small => 13,
+    ReaderCoverSize.row => 10,
   };
-
-  double get coverAuthorFontSize => size == ReaderCoverSize.large ? 11 : 8;
 }

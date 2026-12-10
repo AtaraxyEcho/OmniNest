@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
@@ -113,7 +114,7 @@ void main() {
         find.byWidgetPredicate(
           (widget) =>
               widget is MobileGlassIconButton &&
-              widget.icon == Icons.bookmarks_outlined,
+              widget.vector == OmniIcons.bookmark,
         ),
       );
       button.onPressed();

@@ -1,7 +1,16 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/severity_colors.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
+import 'package:omninest/core/widgets/mobile_action_sheet.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/photos/application/photo_center_models.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_dialogs.dart';
@@ -9,8 +18,6 @@ import 'package:omninest/features/photos/presentation/widgets/frame_empty_view.d
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_view_meta.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
-import 'package:omninest/app/theme/severity_colors.dart';
-import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
 /// Frame 回收站视图：衬线标题 + 计数说明 + 清空按钮 + 暗化瀑布流。
 ///
@@ -74,8 +81,18 @@ class _FrameTrashViewState extends State<FrameTrashView> {
   static const double _tileGap = 10;
   static const double _rowGap = 14;
 
+  static const List<double> _trashedGrayscaleMatrix = <double>[
+    0.42, 0.34, 0.14, 0, -28,
+    0.18, 0.56, 0.16, 0, -28,
+    0.16, 0.32, 0.42, 0, -28,
+    0, 0, 0, 1, 0,
+  ];
+
   @override
   Widget build(BuildContext context) {
+    if (MobileShellScope.isHosted(context)) {
+      return _buildHostedTrash(context);
+    }
     final l10n = AppLocalizations.of(context);
     final colors = context.frameColors;
     return InfiniteScrollTrigger(
@@ -226,6 +243,268 @@ class _FrameTrashViewState extends State<FrameTrashView> {
       ),
     );
   }
+
+  /// 移动端 Living-Glass 回收站（`.mph-trashed`）：30 天保留横幅 + 1:1 灰度格 +
+  /// 触屏常显磨砂恢复按钮 + 点击/长按底部动作抽屉。
+  Widget _buildHostedTrash(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final width = MediaQuery.sizeOf(context).width;
+    final isTablet = width >= 700;
+    final hPad = isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20.0;
+    final columns =
+        width >= 980
+            ? 5
+            : width >= 700
+            ? 4
+            : 3;
+    final spacing = isTablet ? 4.0 : 3.0;
+    final total = widget.totalCount ?? widget.photos.length;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final dangerColor =
+        env.brightness == Brightness.light
+            ? SeverityColors.danger
+            : SeverityColors.dangerSoft;
+    return InfiniteScrollTrigger(
+      enabled:
+          widget.hasMore && !widget.isLoadingMore && widget.onLoadMore != null,
+      onLoadMore: widget.onLoadMore ?? () {},
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 14),
+            sliver: SliverToBoxAdapter(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                decoration: BoxDecoration(
+                  color: env.surfaceTint,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: env.line09),
+                ),
+                child: Row(
+                  children: [
+                    OmniIcon(
+                      icon: OmniIcons.info,
+                      size: 18,
+                      color: env.inkMuted,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        l10n.photosTrashSubtitle(total),
+                        style: TextStyle(
+                          color: env.inkMuted,
+                          fontSize: AppTypography.bodySmall,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed:
+                          widget.photos.isNotEmpty ? _confirmEmptyTrash : null,
+                      style: TextButton.styleFrom(
+                        foregroundColor: dangerColor,
+                        disabledForegroundColor: env.ink40,
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        l10n.photosEmptyTrash,
+                        style: TextStyle(
+                          color:
+                              widget.photos.isNotEmpty
+                                  ? dangerColor
+                                  : env.ink40,
+                            fontSize: AppTypography.bodySmall,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (widget.errorMessage != null)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+              sliver: SliverToBoxAdapter(child: _buildError()),
+            )
+          else if (widget.photos.isEmpty)
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 24),
+              sliver: SliverToBoxAdapter(
+                child: EnvEmptyState(
+                  icon: OmniIcons.trash,
+                  title: l10n.photosFrameTrashEmpty,
+                  message: l10n.photosFrameTrashEmptyHint,
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 96 + safeBottom),
+              sliver: SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: spacing,
+                ),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final photo = widget.photos[index];
+                  return _HostedTrashTile(
+                    key: ValueKey('hosted-trash-${photo.id}'),
+                    photo: photo,
+                    colorMatrix: _trashedGrayscaleMatrix,
+                    restoreLabel: l10n.photosRestore,
+                    deleteLabel: l10n.photosDeletePermanently,
+                    onRestore: () {
+                      OmniHaptic.tap();
+                      widget.onRestore(photo);
+                    },
+                    onDeleteForever: () => _confirmDeleteForever(photo),
+                  );
+                }, childCount: widget.photos.length),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 移动端回收站单格（`.mph-trashed`）：1:1 灰度降亮 + 底部可见恢复胶囊。
+class _HostedTrashTile extends StatelessWidget {
+  const _HostedTrashTile({
+    required this.photo,
+    required this.colorMatrix,
+    required this.restoreLabel,
+    required this.deleteLabel,
+    required this.onRestore,
+    required this.onDeleteForever,
+    super.key,
+  });
+
+  final PhotoItem photo;
+  final List<double> colorMatrix;
+  final String restoreLabel;
+  final String deleteLabel;
+  final VoidCallback onRestore;
+  final VoidCallback onDeleteForever;
+
+  void _openSheet(BuildContext context) {
+    OmniHaptic.tap();
+    showMobileActionSheet(
+      context,
+      title: photo.title,
+      actions: [
+        MobileActionItem(
+          label: restoreLabel,
+          vector: OmniIcons.undo,
+          onTap: onRestore,
+        ),
+        MobileActionItem(
+          label: deleteLabel,
+          vector: OmniIcons.trash,
+          destructive: true,
+          onTap: onDeleteForever,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Semantics(
+        button: true,
+        label: photo.title,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _openSheet(context),
+              onLongPress: () => _openSheet(context),
+              child: ColorFiltered(
+                colorFilter: ColorFilter.matrix(colorMatrix),
+                child: ColoredBox(
+                  color: env.stageSolid,
+                  child:
+                      photo.hasCover
+                          ? PhotoThumbImage(
+                            imageUrl: photo.coverUrl!,
+                            cacheKey: photo.coverCacheKey,
+                          )
+                          : Center(
+                            child: OmniIcon(
+                              icon: OmniIcons.image,
+                              size: 24,
+                              color: env.inkFaint,
+                            ),
+                          ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 6,
+              right: 6,
+              bottom: 6,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: MobileEnvBlur(
+                  sigma: 10,
+                  child: Material(
+                    color: env.stage.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: onRestore,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: env.line15),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            OmniIcon(
+                              icon: OmniIcons.undo,
+                              size: 13,
+                              color: env.ink,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                restoreLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: env.ink,
+                                  fontSize: AppTypography.labelMicro,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// 清空回收站按钮：红色文字，悬停浅红底。
@@ -305,7 +584,7 @@ class _TrashTileState extends State<_TrashTile> {
 
   Future<void> _showActionSheet() async {
     final l10n = AppLocalizations.of(context);
-    await showModalBottomSheet<void>(
+    await showMobileModalSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) {

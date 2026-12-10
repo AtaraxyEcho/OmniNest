@@ -59,9 +59,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('编辑'), findsOneWidget);
+    expect(find.byTooltip('编辑'), findsOneWidget);
 
-    await tester.tap(find.text('编辑'));
+    await tester.tap(find.byTooltip('编辑'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     final titleField = find.widgetWithText(TextField, 'Old Title');
@@ -123,15 +123,36 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('文件'));
+    // 原型剧集详情页没有「文件 / 字幕」这一行 chip，两个管理入口收在「更多」面板里。
+    final moreButton = find.byTooltip('更多操作');
+    expect(moreButton, findsOneWidget);
+    await tester.tap(moreButton);
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.tap(find.text('管理媒体'));
+    await tester.pumpAndSettle();
+
+    final filesTile = find.text('文件');
+    expect(filesTile, findsOneWidget);
+    await tester.tap(filesTile);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    // 「更多」面板的条目已消失，才能证明真的换成了文件管理面板。
+    expect(find.text('暂无媒体文件'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.close_rounded).last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('字幕').first);
+
+    await tester.tap(moreButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('管理媒体'));
+    await tester.pumpAndSettle();
+    final subtitlesTile = find.text('字幕');
+    expect(subtitlesTile, findsOneWidget);
+    await tester.tap(subtitlesTile);
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('暂无可用剧集'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

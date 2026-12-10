@@ -66,7 +66,12 @@ void main() {
       stageSource,
       isNot(contains('MusicVisualEditorSection.mobileLyrics')),
     );
-    expect(mobileSource, contains('MusicVisualEditorSection.mobileLyrics'));
+    // 移动端外观已换成 NpStyleSheet 形态的独立抽屉。
+    expect(mobileSource, contains('showMusicAppearanceSheet('));
+    expect(
+      mobileSource,
+      isNot(contains('MusicVisualEditorSection.mobileLyrics')),
+    );
   });
 
   test('视觉编辑器切换选项时保留滚动位置', () {

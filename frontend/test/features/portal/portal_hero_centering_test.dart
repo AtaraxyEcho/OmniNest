@@ -192,7 +192,9 @@ void main() {
     expect(ink.center, lessThan(500.0), reason: '双栏档时间块不该跑到视口中央，右侧是焦点卡');
   });
 
-  testWidgets('首页随外观设置翻极性：两态照片上都用浅色字', (tester) async {
+  testWidgets('首页随外观设置翻极性：暗态浅字配深玻璃，浅态遵循 light.css 深墨白纸', (
+    tester,
+  ) async {
     Color clockInk() =>
         tester.renderObject<RenderParagraph>(_clock).text.style!.color!;
     Color clockGlow() =>
@@ -205,7 +207,7 @@ void main() {
             .color;
 
     await _pumpHome(tester, width: 390, home: const PortalPage());
-    expect(clockInk(), MobileEnvPalette.dark.ink, reason: '深色外观下照片上仍是浅字');
+    expect(clockInk(), MobileEnvPalette.dark.ink, reason: '深色外观下照片上使用浅字');
     expect(clockGlow(), MobileEnvPalette.dark.heroGlow);
 
     await _pumpHome(
@@ -216,22 +218,15 @@ void main() {
     );
     expect(
       clockInk(),
-      MobileEnvPalette.lightPhotographic.ink,
-      reason: '样例第 4 层把首页留在摄影面：浅态首页仍是照片上的浅色字',
+      MobileEnvPalette.light.ink,
+      reason: '浅态首页跟随 light.css 全局主墨色 #121814',
     );
-    expect(
-      clockInk(),
-      isNot(MobileEnvPalette.light.ink),
-      reason: '首页必须区别于媒体库/阅读/文件的纸面画布墨色',
-    );
-    expect(
-      clockGlow(),
-      MobileEnvPalette.lightPhotographic.heroGlow,
-      reason: '摄影面的光晕是墨色投影，不是画布面的白色提亮',
-    );
+    expect(clockGlow(), MobileEnvPalette.light.heroGlow);
   });
 
-  testWidgets('浅态摄影面：首页卡片是样例那块深玻璃，不落画布近白', (tester) async {
+  testWidgets('浅态首页卡片使用 light.css 纸面近白与微描边，不落暗态深玻璃', (
+    tester,
+  ) async {
     await _pumpHome(
       tester,
       width: 390,
@@ -239,29 +234,24 @@ void main() {
       brightness: Brightness.light,
     );
 
-    final photographic = MobileEnvPalette.lightPhotographic;
+    final dark = MobileEnvPalette.dark;
     final canvas = MobileEnvPalette.light;
     final painted = _paintedCardColors(tester);
 
-    // 焦点卡（音乐卡）在浅态取样例第 4 层的深玻璃，而不是画布档近白。
     expect(
       painted,
-      contains(photographic.focusGradientStart),
-      reason: '量不到摄影档卡片底，说明焦点卡没常驻渲染，这条守卫就空了',
+      contains(canvas.surfaceGlass),
+      reason: '焦点卡与快捷动作行在浅态应落白纸面 glass 底',
     );
-    // 这次报的缺陷就是卡片族从画布档取值：整个首页子树都不该出现画布档的
-    // 卡片底与描边（瓦片、焦点卡、快捷行都在覆盖范围内）。
-    for (final canvasColor in [
-      canvas.surfaceRaised,
-      canvas.focusGradientStart,
-      canvas.focusGradientEnd,
-      canvas.line09,
-      canvas.line10,
+    for (final darkColor in [
+      dark.focusGradientStart,
+      dark.focusGradientEnd,
+      dark.surfaceRaised,
     ]) {
       expect(
         painted,
-        isNot(contains(canvasColor)),
-        reason: '首页画出了画布档的卡片色：摄影档漏了这条覆盖',
+        isNot(contains(darkColor)),
+        reason: '浅态首页卡片不应残留暗态深玻璃色',
       );
     }
   });

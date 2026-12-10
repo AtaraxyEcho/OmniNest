@@ -18,6 +18,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
 import 'package:omninest/app/locale/application/locale_controller.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
@@ -221,23 +222,46 @@ class _DesktopSetupPageState extends ConsumerState<DesktopSetupPage> {
                                   ? constraints.maxWidth
                                   : constraints.maxWidth - gap - brandWidth,
                             );
+                            if (compact) {
+                              // 对齐原型 setup.css:29：窄窗转单列并在顶部保留品牌识别区。
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const _BrandAside(compact: true),
+                                  const SizedBox(height: 20),
+                                  DesktopRise(
+                                    child: SizedBox(
+                                      width: cardWidth,
+                                      child: _card(
+                                        context,
+                                        l10n,
+                                        skin,
+                                        compact: compact,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
                             return Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                if (!compact)
-                                  SizedBox(
-                                    width: brandWidth,
-                                    child: _BrandAside(),
-                                  ),
-                                if (!compact) SizedBox(width: gap),
                                 SizedBox(
-                                  width: cardWidth,
-                                  child: _card(
-                                    context,
-                                    l10n,
-                                    skin,
-                                    compact: compact,
+                                  width: brandWidth,
+                                  child: const _BrandAside(),
+                                ),
+                                SizedBox(width: gap),
+                                DesktopRise(
+                                  child: SizedBox(
+                                    width: cardWidth,
+                                    child: _card(
+                                      context,
+                                      l10n,
+                                      skin,
+                                      compact: compact,
+                                    ),
                                   ),
                                 ),
                               ],

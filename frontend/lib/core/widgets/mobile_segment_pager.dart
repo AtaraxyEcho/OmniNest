@@ -1,15 +1,15 @@
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 
-/// 分段区跟手横滑：内容随手指平移，松手按位移与速度落页。
+/// 分段区通过标签点选切换，并保留各段自己的滚动位置。
 ///
-/// 与媒体库分段的观感同一条水准（原生 PageView + 分段点选带动画落页）。
+/// 分段由标签点选，内容淡入并轻微向上显现；页内轨道继续接收横向手势。
 /// 组件是**受控**的：当前分段由外部传入，点选分段条与横滑共用同一条回流，
 /// 因为各调用方的分段真相分别住在自己的 Controller 或父级 State 里，组件
 /// 自己再存一份就会出现两份状态互相覆盖。
 ///
-/// 横向轨道（海报/专辑轨）与分页同轴，落在轨道上的手势仍由轨道消费——
-/// 与横滑检测器时代的取舍一致，不是本次改动引入的回归。
+/// 原型用标签点选分段；横向手势留给页内海报与专辑轨道消费。
 class MobileSegmentPager<T> extends StatefulWidget {
   const MobileSegmentPager({
     required this.sections,
@@ -21,16 +21,16 @@ class MobileSegmentPager<T> extends StatefulWidget {
     super.key,
   });
 
-  /// 分段次序，顺序即横滑方向。
+  /// 分段次序与标签显示顺序一致。
   final List<T> sections;
 
   /// 当前分段：唯一真相，来自调用方的状态。
   final T current;
 
-  /// 横滑落定或外部改选后的目标分段。
+  /// 标签点选后的目标分段。
   final ValueChanged<T> onChanged;
 
-  /// 按分段构建该页内容。相邻分段只在拖动起手时才构建。
+  /// 按分段构建该页内容。
   final Widget Function(BuildContext context, T section) pageBuilder;
 
   /// 宿主自己持有的分页控制器：分段滑块要读**连续**页码（媒体库的跟手滑块就是
@@ -38,17 +38,22 @@ class MobileSegmentPager<T> extends StatefulWidget {
   /// 传入时由宿主负责 dispose。
   final PageController? controller;
 
-  /// 关掉横滑本身（例如多选进行中：分段条已隐藏，误划会悄悄换掉视图）。
-  /// 关闭只换分页物理，页内纵向滚动与滚动位置都不受影响。
+  /// 兼容旧调用方。分段现在固定由标签切换，不再开放横向翻页手势。
   final bool interactionEnabled;
 
   @override
   State<MobileSegmentPager<T>> createState() => _MobileSegmentPagerState<T>();
 }
 
-class _MobileSegmentPagerState<T> extends State<MobileSegmentPager<T>> {
+class _MobileSegmentPagerState<T> extends State<MobileSegmentPager<T>>
+    with SingleTickerProviderStateMixin {
   /// 仅在宿主没有传控制器时创建；宿主传进来的由宿主自己 dispose。
   PageController? _ownedController;
+  late final AnimationController _switchController = AnimationController(
+    vsync: this,
+    duration: MotionToken.tabEnter,
+    value: 1,
+  );
 
   PageController get _controller => widget.controller ?? _ownedController!;
 
@@ -95,49 +100,77 @@ class _MobileSegmentPagerState<T> extends State<MobileSegmentPager<T>> {
       return;
     }
     _lastReported = target;
+    if (MotionToken.prefersReduced(context)) {
+      _switchController.value = 1;
+    } else {
+      _switchController.forward(from: 0);
+    }
     if (!_controller.hasClients) {
       return;
     }
     if ((_controller.page ?? target.toDouble()).round() == target) {
       return;
     }
-    if (MotionToken.prefersReduced(context)) {
-      // 零时长会违反 animateToPage 的 duration > 0 契约；减弱动效直接落页。
-      _controller.jumpToPage(target);
-      return;
-    }
-    _controller.animateToPage(
-      target,
-      duration: MotionToken.normal,
-      curve: MotionToken.curve,
-    );
+    // 原型用点选切换分段并淡入呈现内容，不让页面横向滑过屏幕。
+    _controller.jumpToPage(target);
   }
 
   @override
   void dispose() {
     _ownedController?.dispose();
+    _switchController.dispose();
     super.dispose();
   }
 
   void _onPageChanged(int index) {
     final section = widget.sections[index];
     _lastReported = index;
-    widget.onChanged(section);
+    if (section == widget.current) {
+      // 落页由本组件在 didUpdateWidget 里发起，宿主回灌同一个值只是回声。
+      return;
+    }
+    // jumpToPage 会同步触发 onPageChanged，而它发生在宿主的构建阶段：
+    // 直接回流会让宿主在 build 中 setState（"setState() or markNeedsBuild()
+    // called during build"），Scaffold 的 body 随即变成 RenderErrorBox，
+    // 整页黑屏。回流必须推迟到本帧构建结束之后。
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      widget.onChanged(section);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onChanged(section);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return PageView.builder(
-      controller: _controller,
-      physics:
-          widget.interactionEnabled
-              ? null
-              : const NeverScrollableScrollPhysics(),
-      itemCount: widget.sections.length,
-      onPageChanged: _onPageChanged,
-      itemBuilder:
-          (context, index) =>
-              widget.pageBuilder(context, widget.sections[index]),
+    return AnimatedBuilder(
+      animation: _switchController,
+      child: PageView.builder(
+        controller: _controller,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: widget.sections.length,
+        onPageChanged: _onPageChanged,
+        itemBuilder:
+            (context, index) =>
+                widget.pageBuilder(context, widget.sections[index]),
+      ),
+      builder: (context, child) {
+        final progress = MotionToken.easeSmooth
+            .transform(_switchController.value.clamp(0.0, 1.0))
+            .clamp(0.0, 1.0);
+        return Opacity(
+          opacity: progress,
+          alwaysIncludeSemantics: true,
+          child: Transform.translate(
+            offset: Offset(0, 10 * (1 - progress)),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

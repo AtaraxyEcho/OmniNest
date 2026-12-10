@@ -227,7 +227,11 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
 
     final resumeSubtitleParts = <String>[
       if ((movieSnapshot.resumeMediaType ?? '').isNotEmpty)
-        movieSnapshot.resumeMediaType!,
+        switch (movieSnapshot.resumeMediaType!.toUpperCase()) {
+          'EPISODE' || 'SERIES' => l10n.videoSectionSeries,
+          'MOVIE' => l10n.videoSectionFilms,
+          _ => movieSnapshot.resumeMediaType!,
+        },
       if (movieSnapshot.resumeId != null)
         l10n.desktopPercentLeft(
           (100 - movieSnapshot.resumeProgress).round().clamp(0, 100),
@@ -358,6 +362,7 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
                 ],
               ),
             ),
+            const DesktopNewMoviesSection(),
             _TwoColumns(
               left: DesktopSection(
                 quiet: true,
@@ -397,7 +402,10 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
                 quiet: true,
                 title: l10n.desktopActivity,
                 actionLabel: l10n.desktopNotifications,
-                onAction: () => context.push(DesktopRoutes.notifications),
+                onAction:
+                    () => ref
+                        .read(desktopShellProvider.notifier)
+                        .togglePanel(DesktopPanel.notifications),
                 child: const DesktopActivityTimeline(),
               ),
             ),

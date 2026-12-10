@@ -20,14 +20,24 @@ class _QuietWeatherGlass extends StatelessWidget {
       fahrenheit ? (celsius * 9 / 5 + 32).round() : celsius;
 
   String _displayWind(String kmhRaw) {
+    final cleaned =
+        kmhRaw
+            .trim()
+            .replaceAll(RegExp(r'\s*(km/h|mph)\s*$', caseSensitive: false), '')
+            .trim();
     if (!fahrenheit) {
-      return '$kmhRaw km/h';
+      return '$cleaned km/h';
     }
-    final parsed = double.tryParse(kmhRaw.trim());
+    final parsed = double.tryParse(cleaned);
     if (parsed == null) {
-      return '$kmhRaw km/h';
+      return '$cleaned km/h';
     }
     return '${(parsed * 0.621371).round()} mph';
+  }
+
+  String _displayHumidity(String raw) {
+    final cleaned = raw.trim().replaceAll(RegExp(r'%+$'), '').trim();
+    return '$cleaned%';
   }
 
   IconData _iconForWeather(WeatherData? data) {
@@ -226,7 +236,7 @@ class _QuietWeatherGlass extends StatelessWidget {
                                   Expanded(
                                     child: _WeatherDatum(
                                       label: l10n.desktopWeatherHumidityLabel,
-                                      value: '${data.humidity}%',
+                                      value: _displayHumidity(data.humidity),
                                       ink: ink,
                                     ),
                                   ),

@@ -2182,6 +2182,42 @@ abstract class AppLocalizations {
   /// **'Sign In'**
   String get loginSignIn;
 
+  /// No description provided for @loginMobileWelcomeHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome home'**
+  String get loginMobileWelcomeHome;
+
+  /// No description provided for @loginMobileDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your quiet corner of the internet. Everything you keep, in one nest.'**
+  String get loginMobileDescription;
+
+  /// No description provided for @loginTabletArtHeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you keep, quietly in one place.'**
+  String get loginTabletArtHeadline;
+
+  /// No description provided for @loginTabletArtDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Movies, photos, music, books and files from your own server.'**
+  String get loginTabletArtDescription;
+
+  /// No description provided for @loginMobileEnter.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter OmniNest'**
+  String get loginMobileEnter;
+
+  /// No description provided for @loginSelfHostedFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-hosted · No cloud between you and your media'**
+  String get loginSelfHostedFooter;
+
   /// No description provided for @loginFailed.
   ///
   /// In en, this message translates to:
@@ -4760,6 +4796,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Creation failed'**
   String get filesCreateFailed;
+
+  /// No description provided for @filesShareAccessOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get filesShareAccessOff;
+
+  /// No description provided for @filesShareAccessAnyone.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with link'**
+  String get filesShareAccessAnyone;
+
+  /// No description provided for @filesShareAccessPasscode.
+  ///
+  /// In en, this message translates to:
+  /// **'Passcode'**
+  String get filesShareAccessPasscode;
 
   /// No description provided for @filesSetPassword.
   ///
@@ -18715,6 +18769,54 @@ abstract class AppLocalizations {
   /// **'Select Lyrics File (LRC / TXT / SRT / VTT)'**
   String get musicLyricsPick;
 
+  /// No description provided for @musicLyricsSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit lyrics'**
+  String get musicLyricsSheetTitle;
+
+  /// No description provided for @musicLyricsUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload lyrics file'**
+  String get musicLyricsUpload;
+
+  /// No description provided for @musicLyricsReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace lyrics file'**
+  String get musicLyricsReplace;
+
+  /// No description provided for @musicLyricsSupportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Supports .lrc / .txt; timestamps are stripped'**
+  String get musicLyricsSupportHint;
+
+  /// No description provided for @musicLyricsPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get musicLyricsPreview;
+
+  /// No description provided for @musicLyricsNoLinesFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No lyrics found in that file'**
+  String get musicLyricsNoLinesFound;
+
+  /// No description provided for @musicLyricsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics saved'**
+  String get musicLyricsSaved;
+
+  /// No description provided for @musicLyricsRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics removed'**
+  String get musicLyricsRemoved;
+
   /// No description provided for @musicLyricsEditHint.
   ///
   /// In en, this message translates to:
@@ -19110,6 +19212,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Playback Settings'**
   String get musicPlaybackSettings;
+
+  /// No description provided for @musicNpSheetAppearanceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Background and lyric style'**
+  String get musicNpSheetAppearanceHint;
+
+  /// No description provided for @musicNpSheetLyricsEditHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type, paste or load an .lrc file'**
+  String get musicNpSheetLyricsEditHint;
+
+  /// No description provided for @musicNpSheetMetadataHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Title · artist · album · lyrics'**
+  String get musicNpSheetMetadataHint;
+
+  /// No description provided for @musicNpSheetPlaybackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep timer · speed · quality'**
+  String get musicNpSheetPlaybackHint;
+
+  /// No description provided for @musicNpSheetQueueHint.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tracks'**
+  String musicNpSheetQueueHint(Object count);
+
+  /// No description provided for @musicNpSheetFavoriteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to your favorites'**
+  String get musicNpSheetFavoriteHint;
+
+  /// No description provided for @musicNpSheetShareHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy a link'**
+  String get musicNpSheetShareHint;
 
   /// No description provided for @musicSleepTimer.
   ///
@@ -19620,6 +19764,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sequential playback'**
   String get musicPlayModeSequential;
+
+  /// No description provided for @musicRepeatAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Loop All'**
+  String get musicRepeatAll;
 
   /// No description provided for @musicRepeatOne.
   ///
@@ -21213,13 +21363,13 @@ abstract class AppLocalizations {
   /// No description provided for @photosViewGridDay.
   ///
   /// In en, this message translates to:
-  /// **'Grid · By day'**
+  /// **'By day'**
   String get photosViewGridDay;
 
   /// No description provided for @photosViewGridMonth.
   ///
   /// In en, this message translates to:
-  /// **'Grid · By month'**
+  /// **'By month'**
   String get photosViewGridMonth;
 
   /// No description provided for @photosViewTimeline.
@@ -22800,6 +22950,30 @@ abstract class AppLocalizations {
   /// **'No history versions yet'**
   String get filesVersionsEmpty;
 
+  /// No description provided for @filesVersionCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get filesVersionCurrent;
+
+  /// No description provided for @filesVersionRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get filesVersionRestore;
+
+  /// No description provided for @filesVersionRestoreConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore to v{version}?'**
+  String filesVersionRestoreConfirmTitle(Object version);
+
+  /// No description provided for @filesVersionRestoreConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The current content of “{name}” will be replaced by this version.'**
+  String filesVersionRestoreConfirmMessage(Object name);
+
   /// No description provided for @filesVersionsRestore.
   ///
   /// In en, this message translates to:
@@ -22883,6 +23057,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect to your OmniNest'**
   String get serverSetupTitle;
+
+  /// No description provided for @serverSetupMobileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Find your server'**
+  String get serverSetupMobileTitle;
+
+  /// No description provided for @serverSetupMobileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Point this device at the machine that keeps your media.'**
+  String get serverSetupMobileSubtitle;
+
+  /// No description provided for @serverSetupMobileAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced · WebSocket & web address'**
+  String get serverSetupMobileAdvanced;
+
+  /// No description provided for @serverSetupMobileFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Checks reachability, then hands you to setup'**
+  String get serverSetupMobileFooter;
 
   /// No description provided for @serverSetupSubtitle.
   ///
@@ -24054,6 +24252,12 @@ abstract class AppLocalizations {
   /// **'Pick up where you left off'**
   String get libraryPickUpEyebrow;
 
+  /// No description provided for @libraryContinueEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get libraryContinueEyebrow;
+
   /// No description provided for @libraryContinueWatchingTitle.
   ///
   /// In en, this message translates to:
@@ -24083,6 +24287,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Recent listening'**
   String get libraryRecentListeningTitle;
+
+  /// No description provided for @libraryEveningListeningTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Evening listening'**
+  String get libraryEveningListeningTitle;
 
   /// No description provided for @libraryNoMusic.
   ///
@@ -24249,8 +24459,20 @@ abstract class AppLocalizations {
   /// No description provided for @readerInsightFocus.
   ///
   /// In en, this message translates to:
-  /// **'{duration} in focus this week'**
-  String readerInsightFocus(String duration);
+  /// **'Reading activity'**
+  String get readerInsightFocus;
+
+  /// No description provided for @readerInsightInProgressCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} in progress'**
+  String readerInsightInProgressCount(int count);
+
+  /// No description provided for @readerInsightFinishedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} finished'**
+  String readerInsightFinishedCount(int count);
 
   /// No description provided for @readerInsightStreak.
   ///
@@ -24275,6 +24497,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read next'**
   String get readerReadNextTitle;
+
+  /// No description provided for @readerSpaceFreshEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Just imported'**
+  String get readerSpaceFreshEyebrow;
+
+  /// No description provided for @readerSpaceFreshTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New in your library'**
+  String get readerSpaceFreshTitle;
+
+  /// No description provided for @readerSpaceRecentEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick up where you left off'**
+  String get readerSpaceRecentEyebrow;
+
+  /// No description provided for @readerSpaceLibraryEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Every title'**
+  String get readerSpaceLibraryEyebrow;
+
+  /// No description provided for @readerSpaceRecentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Books you open will show up here.'**
+  String get readerSpaceRecentEmpty;
 
   /// No description provided for @readerSpaceAllBooks.
   ///
@@ -24510,6 +24762,18 @@ abstract class AppLocalizations {
   /// **'Chapters'**
   String get bookDetailChapters;
 
+  /// No description provided for @readerComicVolumesAndPages.
+  ///
+  /// In en, this message translates to:
+  /// **'Volumes & pages'**
+  String get readerComicVolumesAndPages;
+
+  /// No description provided for @readerSeriesVolumeCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} volumes'**
+  String readerSeriesVolumeCount(int count);
+
   /// No description provided for @bookDetailChapterCount.
   ///
   /// In en, this message translates to:
@@ -24651,7 +24915,7 @@ abstract class AppLocalizations {
   /// No description provided for @readerContinueChapter.
   ///
   /// In en, this message translates to:
-  /// **'Continue chapter'**
+  /// **'Continue'**
   String get readerContinueChapter;
 
   /// No description provided for @libraryEmptyBooksTitle.
@@ -25265,6 +25529,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Shuffle'**
   String get desktopShuffle;
+
+  /// No description provided for @desktopRepeatAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat all'**
+  String get desktopRepeatAll;
 
   /// No description provided for @desktopRepeatOne.
   ///
@@ -26105,6 +26375,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Theme, accent and atmosphere for this device.'**
   String get desktopAppearanceHint;
+
+  /// No description provided for @mobileChromeAtmosphereLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Atmosphere'**
+  String get mobileChromeAtmosphereLabel;
+
+  /// No description provided for @mobileChromeSurfaceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Surface style'**
+  String get mobileChromeSurfaceLabel;
+
+  /// No description provided for @mobileChromeSurfaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass blurs what is behind; Solid is opaque and calmer.'**
+  String get mobileChromeSurfaceHint;
+
+  /// No description provided for @mobileChromeSurfaceGlass.
+  ///
+  /// In en, this message translates to:
+  /// **'Glass'**
+  String get mobileChromeSurfaceGlass;
+
+  /// No description provided for @mobileChromeSurfaceSolid.
+  ///
+  /// In en, this message translates to:
+  /// **'Solid'**
+  String get mobileChromeSurfaceSolid;
 
   /// No description provided for @desktopTheme.
   ///
@@ -27222,6 +27522,24 @@ abstract class AppLocalizations {
   /// **'More like this'**
   String get desktopMoviesMoreLikeThis;
 
+  /// No description provided for @desktopMoviesYouMayAlsoLike.
+  ///
+  /// In en, this message translates to:
+  /// **'You may also like'**
+  String get desktopMoviesYouMayAlsoLike;
+
+  /// No description provided for @desktopMoviesStory.
+  ///
+  /// In en, this message translates to:
+  /// **'Story'**
+  String get desktopMoviesStory;
+
+  /// No description provided for @desktopMoviesCastVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Cast & voices'**
+  String get desktopMoviesCastVoices;
+
   /// No description provided for @desktopSeriesEpisodes.
   ///
   /// In en, this message translates to:
@@ -27353,6 +27671,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No episodes available'**
   String get desktopSeriesEpisodesEmpty;
+
+  /// No description provided for @seriesUpNextEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'UP NEXT'**
+  String get seriesUpNextEyebrow;
+
+  /// No description provided for @seriesAllCaughtUp.
+  ///
+  /// In en, this message translates to:
+  /// **'ALL CAUGHT UP'**
+  String get seriesAllCaughtUp;
+
+  /// No description provided for @seriesEpisodesListView.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get seriesEpisodesListView;
+
+  /// No description provided for @seriesEpisodesGridView.
+  ///
+  /// In en, this message translates to:
+  /// **'Grid'**
+  String get seriesEpisodesGridView;
+
+  /// No description provided for @seriesEpisodeAriaLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode'**
+  String get seriesEpisodeAriaLabel;
+
+  /// No description provided for @seriesEpisodesEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'EPISODES'**
+  String get seriesEpisodesEyebrow;
+
+  /// No description provided for @seriesSeasonsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} seasons'**
+  String seriesSeasonsCount(Object count);
+
+  /// No description provided for @seriesAllEpisodes.
+  ///
+  /// In en, this message translates to:
+  /// **'All episodes'**
+  String get seriesAllEpisodes;
+
+  /// No description provided for @seriesEpisodeWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Watched'**
+  String get seriesEpisodeWatched;
+
+  /// No description provided for @seriesMarkAsWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as watched'**
+  String get seriesMarkAsWatched;
+
+  /// No description provided for @seriesMarkAsUnwatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as unwatched'**
+  String get seriesMarkAsUnwatched;
+
+  /// No description provided for @seriesSeasonPickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Seasons'**
+  String get seriesSeasonPickerTitle;
+
+  /// No description provided for @seriesUpNextTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Up next'**
+  String get seriesUpNextTag;
+
+  /// No description provided for @seriesSeasonWatchedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{watched} / {total} episodes'**
+  String seriesSeasonWatchedCount(Object watched, Object total);
 
   /// No description provided for @desktopSeriesSpecials.
   ///
@@ -30479,6 +30881,1032 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Screen unlocked'**
   String get videoScreenUnlocked;
+
+  /// No description provided for @settingsHapticsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Haptic feedback'**
+  String get settingsHapticsLabel;
+
+  /// No description provided for @settingsHapticsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtle vibration on key actions'**
+  String get settingsHapticsHint;
+
+  /// No description provided for @settingsLowPerfLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance mode'**
+  String get settingsLowPerfLabel;
+
+  /// No description provided for @coreEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get coreEnabled;
+
+  /// No description provided for @coreDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get coreDisabled;
+
+  /// No description provided for @musicVisualizerGroupMobileBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get musicVisualizerGroupMobileBackground;
+
+  /// No description provided for @musicBackdropStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backdrop style'**
+  String get musicBackdropStyle;
+
+  /// No description provided for @musicBackdropAmbientGlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Ambient glow'**
+  String get musicBackdropAmbientGlow;
+
+  /// No description provided for @musicBackdropAlbumGradient.
+  ///
+  /// In en, this message translates to:
+  /// **'Album gradient'**
+  String get musicBackdropAlbumGradient;
+
+  /// No description provided for @musicBackdropBlurCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Blurred cover'**
+  String get musicBackdropBlurCover;
+
+  /// No description provided for @musicBackdropBlurRadius.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur radius'**
+  String get musicBackdropBlurRadius;
+
+  /// No description provided for @musicBackdropDarkness.
+  ///
+  /// In en, this message translates to:
+  /// **'Background dim'**
+  String get musicBackdropDarkness;
+
+  /// No description provided for @musicNpSheetShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this track'**
+  String get musicNpSheetShare;
+
+  /// No description provided for @musicNpSheetPlaylistHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to a local playlist'**
+  String get musicNpSheetPlaylistHint;
+
+  /// No description provided for @musicSleepOffShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get musicSleepOffShort;
+
+  /// No description provided for @libraryPlacesEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel'**
+  String get libraryPlacesEyebrow;
+
+  /// No description provided for @libraryMoviesTopPicksEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Highest rated'**
+  String get libraryMoviesTopPicksEyebrow;
+
+  /// No description provided for @libraryMoviesTopPicks.
+  ///
+  /// In en, this message translates to:
+  /// **'Top picks'**
+  String get libraryMoviesTopPicks;
+
+  /// No description provided for @libraryYourCollectionsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Your collections'**
+  String get libraryYourCollectionsEyebrow;
+
+  /// No description provided for @libraryListenNowEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen now'**
+  String get libraryListenNowEyebrow;
+
+  /// No description provided for @libraryPeopleYouListenToEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'People you listen to'**
+  String get libraryPeopleYouListenToEyebrow;
+
+  /// No description provided for @libraryMoviesBadgeHdr.
+  ///
+  /// In en, this message translates to:
+  /// **'4K · HDR'**
+  String get libraryMoviesBadgeHdr;
+
+  /// No description provided for @videoDetailShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get videoDetailShare;
+
+  /// No description provided for @videoAspectFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit'**
+  String get videoAspectFit;
+
+  /// No description provided for @videoAspectFill.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill'**
+  String get videoAspectFill;
+
+  /// No description provided for @videoMuteToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get videoMuteToggle;
+
+  /// No description provided for @videoUnmuteToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get videoUnmuteToggle;
+
+  /// No description provided for @photosPlacesRouteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel route'**
+  String get photosPlacesRouteTitle;
+
+  /// No description provided for @photosPlacesAutoRotate.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto rotate'**
+  String get photosPlacesAutoRotate;
+
+  /// No description provided for @photosPlacesSlideshow.
+  ///
+  /// In en, this message translates to:
+  /// **'Slideshow'**
+  String get photosPlacesSlideshow;
+
+  /// No description provided for @photosPlacesZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get photosPlacesZoomIn;
+
+  /// No description provided for @photosPlacesZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get photosPlacesZoomOut;
+
+  /// No description provided for @photosSelectDayAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all in day'**
+  String get photosSelectDayAll;
+
+  /// No description provided for @readerBadgeNew.
+  ///
+  /// In en, this message translates to:
+  /// **'NEW'**
+  String get readerBadgeNew;
+
+  /// No description provided for @readerComicGestureHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap edges to flip · Tap center for controls'**
+  String get readerComicGestureHint;
+
+  /// No description provided for @bookDetailNotesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notes'**
+  String get bookDetailNotesTitle;
+
+  /// No description provided for @bookDetailNotesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Select text while reading to keep a highlight or note here.'**
+  String get bookDetailNotesEmpty;
+
+  /// No description provided for @bookDetailStatusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get bookDetailStatusLabel;
+
+  /// No description provided for @filesInvertSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Invert selection'**
+  String get filesInvertSelection;
+
+  /// No description provided for @filesRestoreAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore all'**
+  String get filesRestoreAll;
+
+  /// No description provided for @adminTasksActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get adminTasksActive;
+
+  /// No description provided for @adminTasksFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get adminTasksFailed;
+
+  /// No description provided for @adminTasksHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get adminTasksHistory;
+
+  /// No description provided for @adminFailedTasksBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} failed background tasks'**
+  String adminFailedTasksBanner(int count);
+
+  /// No description provided for @adminHideSensitive.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide secrets'**
+  String get adminHideSensitive;
+
+  /// No description provided for @adminRevokeOtherSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke all others'**
+  String get adminRevokeOtherSessions;
+
+  /// No description provided for @musicHomeMadeForThisMoment.
+  ///
+  /// In en, this message translates to:
+  /// **'MADE FOR THIS MOMENT'**
+  String get musicHomeMadeForThisMoment;
+
+  /// No description provided for @musicHomeFromYourQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'FROM YOUR QUEUE'**
+  String get musicHomeFromYourQueue;
+
+  /// No description provided for @musicHomeUpNext.
+  ///
+  /// In en, this message translates to:
+  /// **'UP NEXT'**
+  String get musicHomeUpNext;
+
+  /// No description provided for @musicNewPlaylistHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Collect your favourites'**
+  String get musicNewPlaylistHint;
+
+  /// No description provided for @musicFavoritesHeadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Liked songs'**
+  String get musicFavoritesHeadTitle;
+
+  /// No description provided for @musicHistoryThisWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'THIS WEEK'**
+  String get musicHistoryThisWeek;
+
+  /// No description provided for @musicCollectionEyebrowPlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'PLAYLIST'**
+  String get musicCollectionEyebrowPlaylist;
+
+  /// No description provided for @musicCollectionEyebrowAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'ALBUM'**
+  String get musicCollectionEyebrowAlbum;
+
+  /// No description provided for @musicSourcesAndAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources & accounts'**
+  String get musicSourcesAndAccounts;
+
+  /// No description provided for @musicVisualizerLyricGlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Glow'**
+  String get musicVisualizerLyricGlow;
+
+  /// No description provided for @musicBackdropWallpaperLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallpaper library'**
+  String get musicBackdropWallpaperLibrary;
+
+  /// No description provided for @musicBackdropPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain'**
+  String get musicBackdropPlain;
+
+  /// No description provided for @musicNpSheetAppearanceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get musicNpSheetAppearanceTitle;
+
+  /// No description provided for @musicNpTabBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get musicNpTabBackground;
+
+  /// No description provided for @musicNpTabLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics'**
+  String get musicNpTabLyrics;
+
+  /// No description provided for @musicNpPresetAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get musicNpPresetAuto;
+
+  /// No description provided for @musicNpPresetSunset.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunset'**
+  String get musicNpPresetSunset;
+
+  /// No description provided for @musicNpPresetOcean.
+  ///
+  /// In en, this message translates to:
+  /// **'Ocean'**
+  String get musicNpPresetOcean;
+
+  /// No description provided for @musicNpPresetForest.
+  ///
+  /// In en, this message translates to:
+  /// **'Forest'**
+  String get musicNpPresetForest;
+
+  /// No description provided for @musicNpPresetRose.
+  ///
+  /// In en, this message translates to:
+  /// **'Rose'**
+  String get musicNpPresetRose;
+
+  /// No description provided for @musicNpPresetMono.
+  ///
+  /// In en, this message translates to:
+  /// **'Mono'**
+  String get musicNpPresetMono;
+
+  /// No description provided for @musicNpPreviewLineBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'The rake leaves lines in the gravel'**
+  String get musicNpPreviewLineBefore;
+
+  /// No description provided for @musicNpPreviewLine.
+  ///
+  /// In en, this message translates to:
+  /// **'The garden is never finished'**
+  String get musicNpPreviewLine;
+
+  /// No description provided for @musicNpPreviewLineAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'only paused'**
+  String get musicNpPreviewLineAfter;
+
+  /// No description provided for @musicNpColourFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Colour for'**
+  String get musicNpColourFor;
+
+  /// No description provided for @musicNpCurrentLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Current line'**
+  String get musicNpCurrentLine;
+
+  /// No description provided for @musicNpOtherLines.
+  ///
+  /// In en, this message translates to:
+  /// **'Other lines'**
+  String get musicNpOtherLines;
+
+  /// No description provided for @musicNpSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get musicNpSize;
+
+  /// No description provided for @musicNpSizeSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Small'**
+  String get musicNpSizeSmall;
+
+  /// No description provided for @musicNpSizeMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get musicNpSizeMedium;
+
+  /// No description provided for @musicNpSizeLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large'**
+  String get musicNpSizeLarge;
+
+  /// No description provided for @musicNpFade.
+  ///
+  /// In en, this message translates to:
+  /// **'Top and bottom fade'**
+  String get musicNpFade;
+
+  /// No description provided for @musicNpFollowCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow cover colour'**
+  String get musicNpFollowCover;
+
+  /// No description provided for @musicNpOtherOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Other lines opacity'**
+  String get musicNpOtherOpacity;
+
+  /// No description provided for @musicNpResetDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to default'**
+  String get musicNpResetDefault;
+
+  /// No description provided for @musicNpActionQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get musicNpActionQueue;
+
+  /// No description provided for @musicNpActionAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get musicNpActionAppearance;
+
+  /// No description provided for @musicNpMask.
+  ///
+  /// In en, this message translates to:
+  /// **'Mask'**
+  String get musicNpMask;
+
+  /// No description provided for @musicPlaylistNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Give your playlist a name'**
+  String get musicPlaylistNameRequired;
+
+  /// No description provided for @musicPlaylistNamePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Late night'**
+  String get musicPlaylistNamePlaceholder;
+
+  /// No description provided for @musicClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get musicClear;
+
+  /// No description provided for @libraryStatsMovies.
+  ///
+  /// In en, this message translates to:
+  /// **'Movies'**
+  String get libraryStatsMovies;
+
+  /// No description provided for @libraryFeatureFilmsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Feature films'**
+  String get libraryFeatureFilmsEyebrow;
+
+  /// No description provided for @libraryTvSeriesEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'TV series'**
+  String get libraryTvSeriesEyebrow;
+
+  /// No description provided for @libraryFromYourShelfEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'From your shelf'**
+  String get libraryFromYourShelfEyebrow;
+
+  /// No description provided for @libraryNewMoviesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New movies'**
+  String get libraryNewMoviesTitle;
+
+  /// No description provided for @libraryRecentlyAddedEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently added'**
+  String get libraryRecentlyAddedEyebrow;
+
+  /// No description provided for @libraryHeartedEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Hearted'**
+  String get libraryHeartedEyebrow;
+
+  /// No description provided for @libraryTimelineEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get libraryTimelineEyebrow;
+
+  /// No description provided for @libraryCollectionsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Collections'**
+  String get libraryCollectionsEyebrow;
+
+  /// No description provided for @libraryTravelEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Travel'**
+  String get libraryTravelEyebrow;
+
+  /// No description provided for @libraryItemsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items'**
+  String libraryItemsCount(int count);
+
+  /// No description provided for @libraryCreateFirstPlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your first playlist'**
+  String get libraryCreateFirstPlaylist;
+
+  /// No description provided for @libraryCollectYourFavourites.
+  ///
+  /// In en, this message translates to:
+  /// **'Collect your favourites'**
+  String get libraryCollectYourFavourites;
+
+  /// No description provided for @photosDayItemCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items'**
+  String photosDayItemCount(int count);
+
+  /// No description provided for @photosDaySelectedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{selected} of {total} selected'**
+  String photosDaySelectedOf(int selected, int total);
+
+  /// No description provided for @readerDetailReadAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Read again'**
+  String get readerDetailReadAgain;
+
+  /// No description provided for @readerDetailPageChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {number}'**
+  String readerDetailPageChip(int number);
+
+  /// No description provided for @readerDetailOnBookshelf.
+  ///
+  /// In en, this message translates to:
+  /// **'On bookshelf'**
+  String get readerDetailOnBookshelf;
+
+  /// No description provided for @readerDetailShowAllChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all chapters'**
+  String get readerDetailShowAllChapters;
+
+  /// No description provided for @readerDetailShowFewerChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'Show fewer'**
+  String get readerDetailShowFewerChapters;
+
+  /// No description provided for @readerDetailReadingChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading'**
+  String get readerDetailReadingChapter;
+
+  /// No description provided for @readerDetailPlates.
+  ///
+  /// In en, this message translates to:
+  /// **'Plates'**
+  String get readerDetailPlates;
+
+  /// No description provided for @readerDetailVolumeContents.
+  ///
+  /// In en, this message translates to:
+  /// **'Vol. {volume} · Contents'**
+  String readerDetailVolumeContents(int volume);
+
+  /// No description provided for @readerDetailChapterNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter {number}'**
+  String readerDetailChapterNumber(int number);
+
+  /// No description provided for @readerDetailVolumeChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Vol. {number}'**
+  String readerDetailVolumeChip(int number);
+
+  /// No description provided for @readerDetailDirectionRtl.
+  ///
+  /// In en, this message translates to:
+  /// **'Right to left'**
+  String get readerDetailDirectionRtl;
+
+  /// No description provided for @readerDetailDirectionLtr.
+  ///
+  /// In en, this message translates to:
+  /// **'Left to right'**
+  String get readerDetailDirectionLtr;
+
+  /// No description provided for @readerDetailRelatedSameSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Same series & author'**
+  String get readerDetailRelatedSameSeries;
+
+  /// No description provided for @readerDetailRelatedSameAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'More from this author'**
+  String get readerDetailRelatedSameAuthor;
+
+  /// No description provided for @readerDetailYouMayAlsoLike.
+  ///
+  /// In en, this message translates to:
+  /// **'You may also like'**
+  String get readerDetailYouMayAlsoLike;
+
+  /// No description provided for @readerDetailManageBook.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage book'**
+  String get readerDetailManageBook;
+
+  /// No description provided for @readerDetailManageEditState.
+  ///
+  /// In en, this message translates to:
+  /// **'Title, author, synopsis, tags'**
+  String get readerDetailManageEditState;
+
+  /// No description provided for @readerDetailManageReparseState.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the file again for pages and chapters'**
+  String get readerDetailManageReparseState;
+
+  /// No description provided for @readerDetailManageFilesState.
+  ///
+  /// In en, this message translates to:
+  /// **'{format} · {pages} pages'**
+  String readerDetailManageFilesState(String format, int pages);
+
+  /// No description provided for @readerDetailFilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get readerDetailFilesTitle;
+
+  /// No description provided for @readerDetailFilePages.
+  ///
+  /// In en, this message translates to:
+  /// **'Pages'**
+  String get readerDetailFilePages;
+
+  /// No description provided for @readerDetailFileSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get readerDetailFileSource;
+
+  /// No description provided for @readerDetailParsingReadable.
+  ///
+  /// In en, this message translates to:
+  /// **'Readable'**
+  String get readerDetailParsingReadable;
+
+  /// No description provided for @readerDetailComicArchiveFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic archive (CBZ)'**
+  String get readerDetailComicArchiveFormat;
+
+  /// No description provided for @readerDetailExportNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Export notes'**
+  String get readerDetailExportNotes;
+
+  /// No description provided for @readerDetailNotesExported.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes exported'**
+  String get readerDetailNotesExported;
+
+  /// No description provided for @readerDetailCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get readerDetailCopied;
+
+  /// No description provided for @readerDetailMarkFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as finished'**
+  String get readerDetailMarkFinished;
+
+  /// No description provided for @readerDetailMarkUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as unread'**
+  String get readerDetailMarkUnread;
+
+  /// No description provided for @readerDetailMarkedFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as finished'**
+  String get readerDetailMarkedFinished;
+
+  /// No description provided for @readerDetailResetToUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to unread'**
+  String get readerDetailResetToUnread;
+
+  /// No description provided for @readerDetailRemoveFromLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from library'**
+  String get readerDetailRemoveFromLibrary;
+
+  /// No description provided for @readerDetailReparseQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-parse queued'**
+  String get readerDetailReparseQueued;
+
+  /// No description provided for @readerDetailViewTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'View tasks'**
+  String get readerDetailViewTasks;
+
+  /// No description provided for @readerDetailFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite'**
+  String get readerDetailFavorite;
+
+  /// No description provided for @readerDetailHighlights.
+  ///
+  /// In en, this message translates to:
+  /// **'Highlights'**
+  String get readerDetailHighlights;
+
+  /// No description provided for @desktopMoviesManageMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage media'**
+  String get desktopMoviesManageMedia;
+
+  /// No description provided for @desktopMoviesManageEditState.
+  ///
+  /// In en, this message translates to:
+  /// **'Title, year, synopsis, cast'**
+  String get desktopMoviesManageEditState;
+
+  /// No description provided for @desktopMoviesManageNotMatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Not matched yet'**
+  String get desktopMoviesManageNotMatched;
+
+  /// No description provided for @desktopMoviesManageMatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched with TMDB'**
+  String get desktopMoviesManageMatched;
+
+  /// No description provided for @desktopMoviesManageSubtitlesState.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} subtitles'**
+  String desktopMoviesManageSubtitlesState(int count);
+
+  /// No description provided for @desktopMoviesManageFilesState.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files'**
+  String desktopMoviesManageFilesState(int count);
+
+  /// No description provided for @desktopMoviesManageExportNfoState.
+  ///
+  /// In en, this message translates to:
+  /// **'Save title info as an .nfo file'**
+  String get desktopMoviesManageExportNfoState;
+
+  /// No description provided for @desktopSeriesManageSubtitlesState.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitle tracks are managed per episode'**
+  String get desktopSeriesManageSubtitlesState;
+
+  /// No description provided for @desktopMoviesManageTranscodeOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a lighter copy for slow networks'**
+  String get desktopMoviesManageTranscodeOn;
+
+  /// No description provided for @desktopMoviesTranscodeAdminManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcoding is managed by an administrator'**
+  String get desktopMoviesTranscodeAdminManaged;
+
+  /// No description provided for @desktopMoviesIssueNoMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'No metadata yet'**
+  String get desktopMoviesIssueNoMetadata;
+
+  /// No description provided for @desktopMoviesIssueNoSubtitles.
+  ///
+  /// In en, this message translates to:
+  /// **'No subtitles'**
+  String get desktopMoviesIssueNoSubtitles;
+
+  /// No description provided for @desktopMoviesIssueNoSubtitlesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload an .srt or .vtt file to watch with subtitles.'**
+  String get desktopMoviesIssueNoSubtitlesHint;
+
+  /// No description provided for @desktopMoviesIssueMatchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Match'**
+  String get desktopMoviesIssueMatchAction;
+
+  /// No description provided for @desktopMoviesIssueAddAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get desktopMoviesIssueAddAction;
+
+  /// No description provided for @desktopMoviesInWatchlist.
+  ///
+  /// In en, this message translates to:
+  /// **'In watchlist'**
+  String get desktopMoviesInWatchlist;
+
+  /// No description provided for @desktopMoviesCopyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get desktopMoviesCopyLink;
+
+  /// No description provided for @desktopMoviesRemovedFromHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from history'**
+  String get desktopMoviesRemovedFromHistory;
+
+  /// No description provided for @desktopMoviesUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get desktopMoviesUndo;
+
+  /// No description provided for @desktopMoviesProbeQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Probe queued'**
+  String get desktopMoviesProbeQueued;
+
+  /// No description provided for @desktopMoviesViewTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'View tasks'**
+  String get desktopMoviesViewTasks;
+
+  /// No description provided for @desktopMoviesMarkAllWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as watched'**
+  String get desktopMoviesMarkAllWatched;
+
+  /// No description provided for @desktopMoviesMarkAllUnwatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as unwatched'**
+  String get desktopMoviesMarkAllUnwatched;
+
+  /// No description provided for @desktopMoviesMarkSeasonWatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark season as watched'**
+  String get desktopMoviesMarkSeasonWatched;
+
+  /// No description provided for @desktopMoviesMarkSeasonUnwatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark season as unwatched'**
+  String get desktopMoviesMarkSeasonUnwatched;
+
+  /// No description provided for @desktopMoviesResumeAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume · {percent}%'**
+  String desktopMoviesResumeAt(int percent);
+
+  /// No description provided for @seriesEpisodesWatchedProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{watched} / {total} episodes watched'**
+  String seriesEpisodesWatchedProgress(int watched, int total);
+
+  /// No description provided for @seriesEpisodesSeasonsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{total} episodes · {seasons} seasons'**
+  String seriesEpisodesSeasonsSummary(int total, int seasons);
+
+  /// No description provided for @desktopMoviesSubtitleRemoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this subtitle?'**
+  String get desktopMoviesSubtitleRemoveConfirm;
+
+  /// No description provided for @desktopMoviesSubtitleRemoveConfirmHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The external subtitle file is detached from this title.'**
+  String get desktopMoviesSubtitleRemoveConfirmHint;
+
+  /// No description provided for @desktopMoviesSpecVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get desktopMoviesSpecVideo;
+
+  /// No description provided for @desktopMoviesSpecAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get desktopMoviesSpecAudio;
+
+  /// No description provided for @accountStatusTasksAttention.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tasks need attention'**
+  String accountStatusTasksAttention(int count);
 }
 
 class _AppLocalizationsDelegate

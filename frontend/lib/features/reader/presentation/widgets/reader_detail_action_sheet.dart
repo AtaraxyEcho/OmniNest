@@ -1,86 +1,116 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 
-/// 详情页右上角「更多」面板（样例 `.glass-sheet` + `.feature-list` 行族）：
-/// 编辑元数据 / 重新解析 / 删除书籍。
+/// 「更多」面板的单行（原型 `.m-row`：52 高、图标 18、13px 文案、危险行换红）。
+class ReaderActionRow {
+  const ReaderActionRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final OmniIconsData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool danger;
+}
+
+/// 详情页「更多」面板（原型 `ActionSheet`）。
 ///
-/// 样例的 more 钮只接了「编辑元数据」一件事，删除确认则是它把「更多」当成
-/// 删除入口的产品逻辑错误；这里把详情页已有的三个动作收进同一片浮层，
-/// 删除仍走原有的永久删除确认框。
+/// 顶栏不再挂「更多」：原型把全部次要动作收进这一片浮层，删除仍走原有的
+/// 永久删除确认框，面板只负责收起自己再执行被选动作。
 class ReaderDetailActionSheet extends StatelessWidget {
   const ReaderDetailActionSheet({
-    required this.onEditMetadata,
-    required this.onReparse,
-    required this.onDelete,
+    required this.title,
+    required this.eyebrow,
+    required this.rows,
     super.key,
   });
 
-  final VoidCallback onEditMetadata;
-  final VoidCallback onReparse;
-  final VoidCallback onDelete;
+  final String title;
+  final String eyebrow;
+  final List<ReaderActionRow> rows;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final isTablet = isMobileTabletModal(context);
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+      heightFactor: isTablet ? null : 1.0,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: BoxConstraints(maxWidth: isTablet ? 560 : 520),
         child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: mobileSheetBorderRadius(context),
           child: ColoredBox(
             color: context.env.sheetSolid,
             child: SafeArea(
               top: false,
+              bottom: !isTablet,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: context.env.line15,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
+                    const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
+                    _SheetHead(eyebrow: eyebrow, title: title),
+                    for (var index = 0; index < rows.length; index++)
+                      _ActionRowView(
+                        row: rows[index],
+                        last: index == rows.length - 1,
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    _SheetHead(
-                      eyebrow: l10n.bookDetailHeader.toUpperCase(),
-                      title: l10n.coreMore,
-                    ),
-                    MobileFeatureListRow(
-                      icon: OmniIcons.settings,
-                      title: l10n.bookDetailMetadata,
-                      detail: l10n.readerDetailActionMetadataDesc,
-                      onTap: onEditMetadata,
-                    ),
-                    MobileFeatureListRow(
-                      icon: OmniIcons.cloud,
-                      title: l10n.readerDetailReparse,
-                      detail: l10n.readerDetailActionReparseDesc,
-                      onTap: onReparse,
-                    ),
-                    MobileFeatureListRow(
-                      icon: OmniIcons.close,
-                      neutralIcon: true,
-                      title: l10n.readerDeleteBook,
-                      detail: l10n.readerDeleteBookHint,
-                      onTap: onDelete,
-                    ),
                   ],
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionRowView extends StatelessWidget {
+  const _ActionRowView({required this.row, required this.last});
+
+  final ReaderActionRow row;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final foreground = row.danger ? env.statusDanger : env.ink;
+    return MobilePressable(
+      semanticLabel: row.label,
+      onTap: () {
+        Navigator.of(context).pop();
+        row.onTap();
+      },
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        decoration: BoxDecoration(
+          border: last ? null : Border(bottom: BorderSide(color: env.line07)),
+        ),
+        child: Row(
+          children: [
+            OmniIcon(icon: row.icon, size: 18, color: foreground),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                row.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: AppTypography.bodyMedium,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -102,7 +132,7 @@ class _SheetHead extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            eyebrow,
+            eyebrow.toUpperCase(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -115,7 +145,7 @@ class _SheetHead extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             title,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: context.env.ink,

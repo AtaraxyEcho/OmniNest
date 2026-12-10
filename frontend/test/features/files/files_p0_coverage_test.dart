@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
+import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/presentation/theme/files_workstation_theme.dart';
 import 'package:omninest/features/files/presentation/widgets/file_inspector_panel.dart';
@@ -66,6 +67,63 @@ void main() {
       expect(find.text('test_video.mkv'), findsOneWidget);
       expect(find.text('video/x-matroska'), findsAtLeastNWidgets(1));
       expect(find.byType(FilesCheckMark), findsNothing);
+    });
+
+    testWidgets('提供版本加载器时出现 Info/Versions 双页签并懒加载', (tester) async {
+      var loads = 0;
+      final versions = <FileVersion>[
+        FileVersion(
+          id: 'v2',
+          versionNo: 2,
+          objectId: 'obj-2',
+          changeType: 'UPLOAD',
+          sizeBytes: 200,
+          createdAt: DateTime(2026, 12, 1),
+          isCurrent: true,
+        ),
+        FileVersion(
+          id: 'v1',
+          versionNo: 1,
+          objectId: 'obj-1',
+          changeType: 'UPLOAD',
+          sizeBytes: 100,
+          createdAt: DateTime(2026, 11, 1),
+          isCurrent: false,
+        ),
+      ];
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(
+            width: 320,
+            height: 600,
+            child: FileInspectorPanel(
+              file: _testNode,
+              actions: _actions,
+              onClose: () {},
+              loadVersions: (fileId) async {
+                loads += 1;
+                return versions;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('概览'), findsOneWidget);
+      expect(find.text('版本'), findsOneWidget);
+      // 懒加载：停在 Info 页签时不打版本接口。
+      expect(loads, 0);
+      expect(find.text('video/x-matroska'), findsAtLeastNWidgets(1));
+
+      await tester.tap(find.text('版本'));
+      await tester.pumpAndSettle();
+      expect(loads, 1);
+      expect(find.text('v2'), findsOneWidget);
+      expect(find.text('· 当前'), findsOneWidget);
+      expect(find.text('恢复'), findsOneWidget);
+      // 当前版本给对勾而不是空语义的恢复按钮。
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
     });
 
     testWidgets('底部操作钮：文件行 [预览] + [分享]', (tester) async {

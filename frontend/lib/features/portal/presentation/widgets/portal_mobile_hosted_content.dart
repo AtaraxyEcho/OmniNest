@@ -2,137 +2,430 @@ part of 'portal_mobile_shell.dart';
 
 /// Spatial Home：个人数字空间的进入面。
 ///
-/// 首页只承担「进入 OmniNest」：时间与环境状态、一个最重要的续接
-/// 内容、少量最近动态与高频动作；不再堆叠仪表盘卡片。
+/// 首页串联时间与环境状态、焦点内容、常用空间入口及各媒体的近期内容，
+/// 让原型中的分区继续可见，同时避免回到统计仪表盘式堆卡。
 /// 舞台限宽与列数按 600/720/980 三档切换，见 [PortalMobileTier]。
-class _HostedPortalContent extends ConsumerWidget {
+class _HostedPortalContent extends ConsumerStatefulWidget {
   const _HostedPortalContent({required this.onRefresh});
 
   final Future<void> Function() onRefresh;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // 首页在浅态仍是摄影面：样例把 `.home-space` 单独留在照片上
-    //（浅字 + 深玻璃卡 + 墨色压暗渐变），媒体库/阅读/文件才换成纸面画布。
-    return MobileEnvironmentScope(
-      photographic: true,
-      child: RefreshIndicator(
-        color: context.env.accent,
-        onRefresh: onRefresh,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final viewport = constraints.maxHeight;
-            final tier = PortalMobileTier.resolveWidth(constraints.maxWidth);
-            final spacious = viewport > 640;
-            // 样例 home-stage 顶部内边距为 5vh：时钟从视口顶部 5% 处开始，
-            // 不再使用固定高度盒子沉底（会在眉标上方堆出大片死空间）。
-            final headerTop = (viewport * 0.05).clamp(20.0, 48.0);
-            final horizontal = tier.homeHorizontalPadding;
-            // 首屏各槽位都在等数时给一条区级线：槽位占位是静态块，若不补
-            // 这条线，整屏在首屏没有任何加载反馈（一屏至多一处加载动画，
-            // 这里就是那一处）。
-            final anySlotLoading =
-                ref.watch(realtimeWeatherProvider).isLoading ||
-                ref.watch(portalMusicSnapshotProvider).isLoading ||
-                ref.watch(portalReaderDashboardProvider).isLoading ||
-                ref.watch(portalMovieDashboardProvider).isLoading ||
-                ref.watch(portalPhotoDashboardProvider).isLoading ||
-                ref.watch(fileRecentEntriesProvider).isLoading;
-            final header = _SpatialEnvironmentHeader(
-              topPadding: headerTop,
-              leftAligned: tier.twoColumnHome,
-              heroMaxFontSize: tier.heroTimeMaxFontSize,
-            );
-            final focus = const _SpatialFocusCard();
-            final lower = <Widget>[
-              const _SpatialRecentHeading(),
-              const SizedBox(height: 12),
-              _SpatialRecentStrip(tier: tier),
-              const SizedBox(height: 12),
-              _SpatialQuickLine(tier: tier),
-              const SizedBox(height: 20),
-              const _SpatialModuleStats(),
-              const SizedBox(height: 20),
-              const _SpatialUtilityCards(),
-            ];
+  ConsumerState<_HostedPortalContent> createState() =>
+      _HostedPortalContentState();
+}
 
-            final scroll = CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
-              slivers: [
-                if (anySlotLoading)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: horizontal),
-                      child: const MobileLoadingLine(top: true),
+class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
+  final GlobalKey _stageKey = GlobalKey();
+  final GlobalKey _heroClockKey = GlobalKey();
+  Timer? _ticker;
+  DateTime _now = DateTime.now();
+  bool _compactSent = false;
+  String _lastTimeSent = '';
+  String _lastWeatherSent = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  void _syncCompactHeader({
+    required bool shortLandscape,
+    required double safeTop,
+    required String timeLabel,
+    required String weatherLabel,
+  }) {
+    var nextCompact = false;
+    if (!shortLandscape) {
+      final clockRender = _heroClockKey.currentContext?.findRenderObject();
+      final stageRender = _stageKey.currentContext?.findRenderObject();
+      if (clockRender is RenderBox &&
+          stageRender is RenderBox &&
+          clockRender.attached &&
+          stageRender.attached) {
+        final clockBottom =
+            clockRender
+                .localToGlobal(
+                  Offset(0, clockRender.size.height),
+                  ancestor: stageRender,
+                )
+                .dy;
+        nextCompact = clockBottom < safeTop + 72.0;
+      }
+    }
+    if (nextCompact == _compactSent &&
+        timeLabel == _lastTimeSent &&
+        weatherLabel == _lastWeatherSent) {
+      return;
+    }
+    _compactSent = nextCompact;
+    _lastTimeSent = timeLabel;
+    _lastWeatherSent = weatherLabel;
+    MobileHomeCompactHeaderNotification(
+      compact: nextCompact,
+      timeLabel: timeLabel,
+      weatherLabel: weatherLabel,
+    ).dispatch(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = MaterialLocalizations.of(context);
+    final timeLabel = localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(_now),
+      alwaysUse24HourFormat: true,
+    );
+    final weather = ref.watch(realtimeWeatherProvider).asData?.value;
+    final fahrenheit = ref.watch(
+      desktopAppearanceProvider.select((value) => value.weatherFahrenheit),
+    );
+    final weatherLabel =
+        weather != null && weather.updateTime.isNotEmpty
+            ? '${formatWeatherTempValue(weather.temp, fahrenheit: fahrenheit)}° · ${weather.text}'
+            : '';
+    final shellInsets = MobileShellScope.overlayInsetsOf(context);
+    final safeTop = MediaQuery.paddingOf(context).top;
+
+    // 浅色版型按 `light.css` 统一落白纸卡片与深墨色字（仅写真瓦片维持暗覆层白字）。
+    return MobileEnvironmentScope(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewport = constraints.maxHeight;
+          // 原型媒体查询基于完整视口宽度判定，而非扣除侧边导轨后的剩余宽度。
+          final tier = PortalMobileTier.resolveWidth(
+            MediaQuery.sizeOf(context).width,
+          );
+          final shortLandscape =
+              viewport <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+              constraints.maxWidth > viewport;
+          final twoColumn = tier.twoColumnHome && !shortLandscape;
+          final spacious = viewport > 640;
+          final bottomInset = math.max(24.0, shellInsets.bottom + 24.0);
+          final topInset =
+              shellInsets.top > 0
+                  ? (shortLandscape
+                      ? shellInsets.top + 4.0
+                      : shellInsets.top + 12.0)
+                  : 0.0;
+          final headerTop =
+              shellInsets.top > 0 || shortLandscape
+                  ? 0.0
+                  : (viewport * 0.05).clamp(20.0, 48.0);
+          final horizontal = tier.homeHorizontalPadding;
+          final anySlotLoading =
+              ref.watch(realtimeWeatherProvider).isLoading ||
+              ref.watch(portalMusicSnapshotProvider).isLoading ||
+              ref.watch(portalReaderDashboardProvider).isLoading ||
+              ref.watch(portalMovieDashboardProvider).isLoading ||
+              ref.watch(portalPhotoDashboardProvider).isLoading ||
+              ref.watch(fileRecentEntriesProvider).isLoading;
+
+          if (_compactSent &&
+              (timeLabel != _lastTimeSent ||
+                  weatherLabel != _lastWeatherSent)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              _syncCompactHeader(
+                shortLandscape: shortLandscape,
+                safeTop: safeTop,
+                timeLabel: timeLabel,
+                weatherLabel: weatherLabel,
+              );
+            });
+          }
+
+          final header = _SpatialEnvironmentHeader(
+            now: _now,
+            heroClockKey: _heroClockKey,
+            topPadding: headerTop,
+            leftAligned: twoColumn,
+            hideGreeting: shortLandscape,
+            heroMaxFontSize: shortLandscape ? 80.0 : tier.heroTimeMaxFontSize,
+          );
+          final focus = const _SpatialFocusCard();
+          // 样例矮横屏左列放 4 列快捷入口，右列仅放续播/在听/近期相册/文件/动态（隐藏焦点卡与快捷行）。
+          final lowerFeedSections = <Widget>[
+            const _SpatialContinueSections(),
+            const SizedBox(height: MobileLayoutTokens.sectionGap),
+            const _SpatialListeningSection(),
+            const SizedBox(height: MobileLayoutTokens.sectionGap),
+            const _SpatialRecentPhotosSection(),
+            const SizedBox(height: MobileLayoutTokens.sectionGap),
+            const _SpatialRecentFilesSection(),
+            const SizedBox(height: MobileLayoutTokens.sectionGap),
+            const _SpatialActivitySection(),
+          ];
+          final lowerCore = <Widget>[
+            const _SpatialShortcutGrid(),
+            const SizedBox(height: MobileLayoutTokens.sectionGap),
+            ...lowerFeedSections,
+          ];
+          final lower = <Widget>[
+            ...lowerCore,
+            const SizedBox(height: MobileLayoutTokens.sectionGap),
+            _SpatialQuickLine(tier: tier),
+          ];
+
+          if (shortLandscape) {
+            // 严格对齐 foundation.css:199-230 手机横屏独立双栏 Home：
+            // 左栏（5fr）固定垂直居中显示大时钟/天气与 4 列快捷入口；
+            // 右栏（6fr）独立滚动直通底边，上下留羽化遮罩并平滑滑过悬浮迷你播放器下方。
+            final rightPad = math.max(
+              16.0,
+              MediaQuery.paddingOf(context).right,
+            );
+            final topPad = math.max(14.0, safeTop);
+            final bottomPad = math.max(
+              10.0,
+              MediaQuery.paddingOf(context).bottom,
+            );
+            final rightPaneScroll = RefreshIndicator(
+              color: context.env.accent,
+              onRefresh: widget.onRefresh,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                slivers: [
+                  if (anySlotLoading)
+                    const SliverToBoxAdapter(
+                      child: MobileLoadingLine(top: true),
                     ),
+                  SliverPadding(
+                    padding: EdgeInsets.only(
+                      top: 56.0,
+                      bottom: math.max(bottomInset, 74.0),
+                    ),
+                    sliver: SliverList.list(children: lowerFeedSections),
                   ),
-                SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: horizontal),
-                  sliver: SliverToBoxAdapter(
+                ],
+              ),
+            );
+            final fadedRightPane = ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (bounds) {
+                final h = bounds.height;
+                if (h <= 0) {
+                  return const LinearGradient(
+                    colors: [Colors.black, Colors.black],
+                  ).createShader(bounds);
+                }
+                final topEnd = (44.0 / h).clamp(0.02, 0.25);
+                final bottomStart = (1.0 - 56.0 / h).clamp(topEnd + 0.1, 0.96);
+                return LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: <double>[0.0, topEnd, bottomStart, 1.0],
+                  colors: const <Color>[
+                    Colors.transparent,
+                    Colors.black,
+                    Colors.black,
+                    Colors.transparent,
+                  ],
+                ).createShader(bounds);
+              },
+              child: rightPaneScroll,
+            );
+            return KeyedSubtree(
+              key: _stageKey,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(18, topPad, rightPad, bottomPad),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Center(
+                        child: SingleChildScrollView(
+                          physics: const ClampingScrollPhysics(),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              header,
+                              const SizedBox(height: 16),
+                              const _SpatialShortcutGrid(
+                                compactLandscape: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(flex: 6, child: fadedRightPane),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final stageContentMinHeight = math.max(
+            0.0,
+            viewport - topInset - bottomInset - (anySlotLoading ? 6.0 : 0.0),
+          );
+          final Widget scroll = CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            slivers: [
+              if (topInset > 0)
+                SliverToBoxAdapter(child: SizedBox(height: topInset)),
+              if (anySlotLoading)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: horizontal),
+                    child: const MobileLoadingLine(top: true),
+                  ),
+                ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontal,
+                  0,
+                  horizontal,
+                  bottomInset,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: stageContentMinHeight,
+                    ),
                     child:
-                        tier.twoColumnHome
-                            // 原型 ≥980：`.home-stage` 为 1.1fr/.9fr 双栏，
-                            // 时间块左对齐、焦点卡同排右侧。
-                            ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
+                        twoColumn
+                            // 原型 ≥980：`.home-stage` 为 `1fr auto` 纵向两区，上排 1.1fr/.9fr，下行贴底。
+                            ? Column(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Expanded(flex: 11, child: header),
-                                const SizedBox(width: 30),
-                                Expanded(flex: 9, child: focus),
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 24),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Expanded(flex: 11, child: header),
+                                      const SizedBox(width: 30),
+                                      Expanded(flex: 9, child: focus),
+                                    ],
+                                  ),
+                                ),
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const SizedBox(height: 36),
+                                    ...lower,
+                                  ],
+                                ),
                               ],
                             )
                             : Column(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               // 必须是 stretch：start 会让时间块按"大时钟墨迹宽度"
                               // 收缩成自身尺寸再贴左，内部的 center 对齐只是在那条
                               // 窄带上居中，整块读起来仍是居左。
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 header,
-                                // 样例手机档 time-block 与 home-focus 近乎相连
-                                //（auto-margin 余量很小），高屏略增。
-                                SizedBox(height: spacious ? 24 : 12),
-                                focus,
+                                // 原型 `.home-focus { margin-top: auto }`：窄屏高视口将焦点卡与最近条沉向底部。
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    SizedBox(height: spacious ? 24 : 12),
+                                    focus,
+                                    SizedBox(height: spacious ? 36 : 24),
+                                    ...lower,
+                                  ],
+                                ),
                               ],
                             ),
                   ),
                 ),
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontal,
-                    tier.twoColumnHome ? 36 : 0,
-                    horizontal,
-                    24,
-                  ),
-                  sliver: SliverList.list(
-                    children:
-                        tier.twoColumnHome
-                            ? lower
-                            : <Widget>[
-                              SizedBox(height: spacious ? 36 : 24),
-                              ...lower,
-                            ],
-                  ),
-                ),
-              ],
-            );
-
-            final stageMaxWidth = tier.stageMaxWidth;
-            if (stageMaxWidth == null) {
-              return scroll;
-            }
-            // 原型 `.app-frame` 限宽：720-979 收 760，≥980 由壳层侧栏轨
-            // 约束舞台，本模块沿用基线上限避免内容摊满超宽视口。
-            return Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: stageMaxWidth),
-                child: scroll,
               ),
-            );
-          },
-        ),
+            ],
+          );
+
+          final stageMaxWidth = tier.stageMaxWidth;
+          final constrainedScroll =
+              stageMaxWidth == null
+                  ? scroll
+                  : Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: stageMaxWidth),
+                      child: scroll,
+                    ),
+                  );
+
+          final maskedScroll =
+              shellInsets.top > 0 && !shortLandscape
+                  ? ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) {
+                      final h = bounds.height;
+                      if (h <= 0) {
+                        return const LinearGradient(
+                          colors: [Colors.black, Colors.black],
+                        ).createShader(bounds);
+                      }
+                      // 对齐原型 polish.css:119-123：顶栏全高度渐隐遮罩，避免滚动时大时钟与紧凑时钟重叠。
+                      final start = ((safeTop + 20.0) / h).clamp(0.0, 0.25);
+                      final end = ((safeTop + 84.0) / h).clamp(
+                        start + 0.01,
+                        0.40,
+                      );
+                      return LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: const [
+                          Colors.transparent,
+                          Colors.transparent,
+                          Colors.black,
+                          Colors.black,
+                        ],
+                        stops: <double>[0.0, start, end, 1.0],
+                      ).createShader(bounds);
+                    },
+                    child: constrainedScroll,
+                  )
+                  : constrainedScroll;
+
+          // 对齐原型 foundation.css:319：平板与手机端均不显示底部 environment-note。
+          final body = RefreshIndicator(
+            color: context.env.accent,
+            onRefresh: widget.onRefresh,
+            child: maskedScroll,
+          );
+
+          return KeyedSubtree(
+            key: _stageKey,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.axis == Axis.vertical) {
+                  _syncCompactHeader(
+                    shortLandscape: shortLandscape,
+                    safeTop: safeTop,
+                    timeLabel: timeLabel,
+                    weatherLabel: weatherLabel,
+                  );
+                }
+                return false;
+              },
+              child: body,
+            ),
+          );
+        },
       ),
     );
   }
@@ -142,12 +435,18 @@ class _HostedPortalContent extends ConsumerWidget {
 ///
 /// 水平内衬由宿主 [SliverPadding] 统一给出，头部只保留顶部留白；
 /// 双栏档按原型 `.time-block{text-align:left}` 左对齐。
-class _SpatialEnvironmentHeader extends ConsumerStatefulWidget {
+class _SpatialEnvironmentHeader extends ConsumerWidget {
   const _SpatialEnvironmentHeader({
+    required this.now,
+    required this.heroClockKey,
     required this.topPadding,
     required this.leftAligned,
     required this.heroMaxFontSize,
+    this.hideGreeting = false,
   });
+
+  final DateTime now;
+  final GlobalKey heroClockKey;
 
   /// 顶部内边距（样例 5vh 折算，由宿主按视口高度计算）。
   final double topPadding;
@@ -158,61 +457,42 @@ class _SpatialEnvironmentHeader extends ConsumerStatefulWidget {
   /// 大时钟字号上限（样例 108，≥980 档 130）。
   final double heroMaxFontSize;
 
-  @override
-  ConsumerState<_SpatialEnvironmentHeader> createState() =>
-      _SpatialEnvironmentHeaderState();
-}
-
-class _SpatialEnvironmentHeaderState
-    extends ConsumerState<_SpatialEnvironmentHeader> {
-  Timer? _ticker;
-  DateTime _now = DateTime.now();
+  /// 手机矮横屏隐藏问候副题以压缩纵向高度（对齐 `foundation.css:213`）。
+  final bool hideGreeting;
 
   @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) {
-        setState(() => _now = DateTime.now());
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final weather = ref.watch(realtimeWeatherProvider);
     final fahrenheit = ref.watch(
       desktopAppearanceProvider.select((value) => value.weatherFahrenheit),
     );
     final localizations = MaterialLocalizations.of(context);
-    // 原型眉标为「星期 · 短日期」，拉丁文案统一大写。
-    // DateFormat 不传 locale 会走 Intl.defaultLocale（未设置即 en_US），
-    // 中文界面下眉标就会变成英文星期。
+    // 原型眉标取 `toLocaleDateString(undefined, {weekday:'long', month:'long',
+    // day:'numeric'})` 再整体大写，即 locale 原生顺序：zh-CN 为「12月4日星期五」，
+    // en-US 为「Friday, December 4」。此前拼接成「星期 · 短日期」是误判。
+    final localeTag = Localizations.localeOf(context).toLanguageTag();
+    final monthDay = DateFormat.MMMMd(localeTag).format(now);
+    final weekday = DateFormat.EEEE(localeTag).format(now);
     final eyebrow =
-        '${DateFormat('EEEE', Localizations.localeOf(context).toLanguageTag()).format(_now)} · ${localizations.formatShortMonthDay(_now)}';
+        localeTag.startsWith('zh')
+            ? '$monthDay$weekday'
+            : '$weekday, $monthDay';
     final timeOfDay = localizations.formatTimeOfDay(
-      TimeOfDay.fromDateTime(_now),
+      TimeOfDay.fromDateTime(now),
       alwaysUse24HourFormat: true,
     );
+    final l10n = AppLocalizations.of(context);
+    final greeting = _greeting(l10n);
     // 居中层里只有时钟会被 LayoutBuilder 拿到拉满宽的盒子（眉标与天气条是自己
     // 收缩宽度的），所以光靠 Column 的 crossAxisAlignment 不足以让它居中：
     // 盒子里的墨迹还要显式对齐。双栏档反过来贴着左侧栏。
-    final inlineAlignment =
-        widget.leftAligned ? TextAlign.start : TextAlign.center;
+    final inlineAlignment = leftAligned ? TextAlign.start : TextAlign.center;
     return Padding(
-      padding: EdgeInsets.only(top: widget.topPadding),
+      padding: EdgeInsets.only(top: topPadding),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment:
-            widget.leftAligned
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.center,
+            leftAligned ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
           Text(
             eyebrow.toUpperCase(),
@@ -228,12 +508,34 @@ class _SpatialEnvironmentHeaderState
             ),
           ),
           const SizedBox(height: 2),
+          if (!hideGreeting) ...[
+            // 样例 `.home-greet`：13px、tint 72% 的问候语，夹在日期眉标与大时钟之间。
+            Text(
+              greeting,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: inlineAlignment,
+              style: TextStyle(
+                color: context.env.white70,
+                fontSize: AppTypography.bodyMedium,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 2),
+          ],
           LayoutBuilder(
+            key: heroClockKey,
             builder: (context, constraints) {
-              final scale = (constraints.maxWidth * 0.24).clamp(
-                72.0,
-                widget.heroMaxFontSize,
-              );
+              final scale =
+                  hideGreeting
+                      ? (constraints.maxWidth * 0.22).clamp(
+                        56.0,
+                        heroMaxFontSize,
+                      )
+                      : (constraints.maxWidth * 0.24).clamp(
+                        72.0,
+                        heroMaxFontSize,
+                      );
               // 衬线大时钟是氛围元素，字号已由视口宽度推导（原型
               // clamp(72,24vw,108)）；再叠加无障碍字号会在 1.6x 下把
               // 时间块撑到视口外，故此处不随 textScaler 二次放大。
@@ -258,29 +560,46 @@ class _SpatialEnvironmentHeaderState
               );
             },
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           weather.when(
             data: (value) {
-              // 后端未配置天气时展示轻引导胶囊，点击直达天气设置而非静默消失。
+              // 原型 `weather-line` 在无天气数据时仍显示「太阳图标 + `--` + 分隔点 +
+              // Reading the sky…」，点击打开天气详情；不静默消失也不改跳设置。
               if (value.updateTime.isEmpty) {
                 final l10n = AppLocalizations.of(context);
                 return _WeatherLinePill(
                   key: const ValueKey<String>('portal-weather-setup-pill'),
-                  onTap:
-                      () => unawaited(context.push('/profile?section=weather')),
-                  semanticLabel: l10n.weatherSettingsTitle,
+                  onTap: () => showWeatherDetailSheet(context, weather: value),
+                  semanticLabel: l10n.desktopWeatherReading,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       OmniIcon(
-                        icon: OmniIcons.cloud,
-                        size: 18,
+                        icon: OmniIcons.sun,
+                        size: 19,
                         color: context.env.white78,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        '--',
+                        style: TextStyle(
+                          color: context.env.white78,
+                          fontSize: AppTypography.bodyMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Container(
+                        width: 3,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: context.env.white52,
+                        ),
                       ),
                       const SizedBox(width: 7),
                       Flexible(
                         child: Text(
-                          l10n.weatherSettingsLocation,
+                          l10n.desktopWeatherReading,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -330,7 +649,7 @@ class _SpatialEnvironmentHeaderState
                           style: TextStyle(
                             color: context.env.white78,
                             fontSize: AppTypography.bodyMedium,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -402,12 +721,28 @@ class _SpatialEnvironmentHeaderState
       ),
     );
   }
+
+  /// 样例 `greet`：凌晨「Still up」，其余按 12/18 点切三档。
+  String _greeting(AppLocalizations l10n) {
+    final hour = now.hour;
+    if (hour < 5) {
+      return l10n.desktopGreetingNight;
+    }
+    if (hour < 12) {
+      return l10n.portalMobileGreetingMorning;
+    }
+    if (hour < 18) {
+      return l10n.portalMobileGreetingAfternoon;
+    }
+    return l10n.portalMobileGreetingEvening;
+  }
 }
 
-/// 焦点续接卡：当前最重要的一个「继续」内容。
+/// 焦点续接卡：样例 `.home-focus` 恒为当前播放曲目（`player.track`），
+/// 眉标按一天中的时段措辞（CONTINUE YOUR EVENING）。
 ///
-/// 优先级：正在播放 → 继续阅读 → 继续观看 → 推荐曲目（跳音乐模块）。
-/// 眉标按一天中的时段措辞，与原型「CONTINUE YOUR EVENING」同语义。
+/// 没有在播曲目时回落到精选曲目；仍无则给音乐起步卡。样例从不用书籍或影视
+/// 顶替这张卡——那两路内容由下方 Continue 轨承载。
 class _SpatialFocusCard extends ConsumerWidget {
   const _SpatialFocusCard();
 
@@ -415,72 +750,30 @@ class _SpatialFocusCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final music = ref.watch(portalMusicSnapshotProvider).asData?.value;
-    final reader = ref.watch(portalReaderDashboardProvider).asData?.value;
-    final movie = ref.watch(portalMovieDashboardProvider).asData?.value;
 
     final activeTrack = music?.activeTrack;
-    final continueReading = reader?.continueReading.firstOrNull;
-    final continueWatching = movie?.continueWatching.firstOrNull;
 
-    Widget? card;
-    final isWatchingFocused =
-        activeTrack == null &&
-        continueReading == null &&
-        continueWatching != null;
-    final isMusicFocused =
-        activeTrack != null ||
-        (continueReading == null &&
-            continueWatching == null &&
-            music?.featuredTrack != null);
+    Widget card;
 
     if (activeTrack != null) {
-      card = _SpatialFocusTile(
-        contextLine:
-            activeTrack.albumTitle.isNotEmpty
-                ? l10n.spatialPlayingFrom(activeTrack.albumTitle)
-                : l10n.spatialNowPlaying,
+      card = _ActiveMusicFocusCard(
         title: activeTrack.title,
-        subtitle:
-            activeTrack.artistName.isEmpty
-                ? activeTrack.albumTitle
-                : activeTrack.artistName,
+        artistName: activeTrack.artistName,
+        albumTitle: activeTrack.albumTitle,
+        durationSeconds: activeTrack.durationSeconds,
         imageUrl: activeTrack.listCoverUrl ?? activeTrack.coverUrl,
-        squareArt: true,
-        actionIcon: music?.isPlaying == true ? OmniIcons.pause : OmniIcons.play,
-        actionLabel: music?.isPlaying == true ? l10n.corePause : l10n.corePlay,
+        isPlaying: music?.isPlaying == true,
+        contextLine:
+            music?.isPlaying == true
+                ? (activeTrack.albumTitle.isNotEmpty
+                    ? l10n.spatialPlayingFrom(activeTrack.albumTitle)
+                    : l10n.spatialNowPlaying)
+                : l10n.spatialResume,
         onAction:
             () => unawaited(
               ref.read(portalMusicActionsProvider).togglePlayback(),
             ),
         onTap: () => context.push('/music/now-playing'),
-      );
-    } else if (continueReading != null) {
-      final fraction = continueReading.progressPercent ?? 0;
-      card = _SpatialFocusTile(
-        contextLine: l10n.readerSpaceContinueEyebrow,
-        title: continueReading.title,
-        subtitle:
-            fraction > 0
-                ? '${continueReading.authorName ?? ''} · ${(fraction * 100).round()}%'
-                : (continueReading.authorName ?? ''),
-        readerItemId: continueReading.hasCover ? continueReading.id : null,
-        actionIcon: OmniIcons.arrow,
-        actionLabel: l10n.spatialResume,
-        onTap: () => context.push('/reader/items/${continueReading.id}'),
-        progress: fraction,
-      );
-    } else if (continueWatching != null) {
-      card = _SpatialFocusTile(
-        contextLine: l10n.libraryContinueWatchingTitle,
-        title: continueWatching.title,
-        subtitle: l10n.spatialFocusWatchingSub(
-          continueWatching.progressPercent.round(),
-        ),
-        imageUrl: continueWatching.posterUrl,
-        actionIcon: OmniIcons.play,
-        actionLabel: l10n.corePlay,
-        onTap: () => context.push(moviePlayRoute(continueWatching.id)),
-        progress: continueWatching.progressPercent / 100,
       );
     } else if (music?.featuredTrack != null) {
       final featured = music!.featuredTrack!;
@@ -507,35 +800,6 @@ class _SpatialFocusCard extends ConsumerWidget {
       );
     }
 
-    final recentTrack = music?.recentTracks.firstOrNull;
-    final secondaryEntries = <_SecondaryResumeEntry>[
-      if (continueWatching != null && !isWatchingFocused)
-        _SecondaryResumeEntry(
-          key: const ValueKey<String>('portal-home-resume-video'),
-          icon: OmniIcons.film,
-          eyebrow: l10n.libraryContinueWatchingTitle,
-          title: continueWatching.title,
-          trailing: '${continueWatching.progressPercent.round()}%',
-          onTap:
-              () =>
-                  unawaited(context.push(moviePlayRoute(continueWatching.id))),
-        ),
-      if (recentTrack != null && !isMusicFocused)
-        _SecondaryResumeEntry(
-          key: const ValueKey<String>('portal-home-resume-music'),
-          icon: OmniIcons.music,
-          eyebrow: l10n.spatialNowPlaying,
-          title: recentTrack.title,
-          trailing: recentTrack.artistName,
-          onTap:
-              () => unawaited(
-                ref
-                    .read(portalMusicActionsProvider)
-                    .playRecentTrack(recentTrack.id),
-              ),
-        ),
-    ];
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -551,22 +815,13 @@ class _SpatialFocusCard extends ConsumerWidget {
         ),
         const SizedBox(height: 10),
         card,
-        if (secondaryEntries.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          _SpatialSecondaryResumeRow(entries: secondaryEntries),
-        ],
       ],
     );
   }
 
+  /// 原型焦点卡眉标是写死的 `CONTINUE YOUR EVENING`（词条「继续你的夜晚」），
+  /// 不随时段变化；这里的时段分支是早期自行发挥，按原型收敛为固定值。
   String _dayPartEyebrow(AppLocalizations l10n) {
-    final hour = DateTime.now().hour;
-    if (hour < 12) {
-      return l10n.spatialFocusMorning;
-    }
-    if (hour < 18) {
-      return l10n.spatialFocusAfternoon;
-    }
     return l10n.spatialFocusEvening;
   }
 }
@@ -580,9 +835,7 @@ class _SpatialFocusTile extends StatelessWidget {
     required this.actionLabel,
     required this.onTap,
     this.imageUrl,
-    this.readerItemId,
     this.squareArt = false,
-    this.progress,
     this.onAction,
   });
 
@@ -592,8 +845,6 @@ class _SpatialFocusTile extends StatelessWidget {
   final String subtitle;
   final String? imageUrl;
 
-  /// 阅读条目封面（需鉴权下载）。
-  final String? readerItemId;
   final bool squareArt;
   final OmniIconsData actionIcon;
   final String actionLabel;
@@ -602,35 +853,20 @@ class _SpatialFocusTile extends StatelessWidget {
   /// 圆形主按钮的独立动作；缺省与整卡一致。
   final VoidCallback? onAction;
 
-  /// 0-1 的进度；null 不显示。
-  final double? progress;
-
   @override
   Widget build(BuildContext context) {
     final artFallback = ColoredBox(
       color: context.env.surfaceTint,
       child: Center(
         child: OmniIcon(
-          icon:
-              readerItemId != null
-                  ? OmniIcons.book
-                  : squareArt
-                  ? OmniIcons.music
-                  : OmniIcons.film,
+          icon: squareArt ? OmniIcons.music : OmniIcons.film,
           size: 24,
           color: context.env.white46,
         ),
       ),
     );
     Widget art;
-    if (readerItemId != null) {
-      art = AuthCoverImage(
-        itemId: readerItemId!,
-        coverUrl: imageUrl,
-        fit: BoxFit.cover,
-        fallback: artFallback,
-      );
-    } else if (imageUrl != null && imageUrl!.isNotEmpty) {
+    if (imageUrl != null && imageUrl!.isNotEmpty) {
       art = PortalMediaThumbnail(
         imageUrl: imageUrl!,
         fit: BoxFit.cover,
@@ -641,139 +877,255 @@ class _SpatialFocusTile extends StatelessWidget {
     } else {
       art = artFallback;
     }
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final isLight = context.env.brightness == Brightness.light;
+    final innerCard = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 92),
+      child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color:
+            solidSurface
+                ? context.env.sheetSolid
+                : isLight
+                ? context.env.surfaceGlass
+                : null,
+        gradient:
+            solidSurface || isLight
+                ? null
+                : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    context.env.focusGradientStart,
+                    context.env.focusGradientEnd,
+                  ],
+                ),
+        border: Border.all(
+          color: isLight ? context.env.line07 : context.env.line15,
+        ),
+        boxShadow:
+            isLight
+                ? [
+                  BoxShadow(
+                    color: context.env.cardGlow,
+                    blurRadius: 20,
+                    spreadRadius: -14,
+                    offset: const Offset(0, 8),
+                  ),
+                  BoxShadow(
+                    color: context.env.line07,
+                    blurRadius: 2,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+                : [
+                  BoxShadow(
+                    color: context.env.cardGlow,
+                    blurRadius: 35,
+                    offset: const Offset(0, 14),
+                  ),
+                ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            SizedBox(
+              width: squareArt ? 68 : 56,
+              height: 68,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: art,
+              ),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    contextLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.env.inkMuted,
+                      fontSize: AppTypography.labelMicro,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.env.ink,
+                      // ignore: font_size_whitelist
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.env.white52,
+                      fontSize: AppTypography.labelSmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            MobilePressable(
+              semanticLabel: actionLabel,
+              onTap: onAction ?? onTap,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  // 样例 `.home-space .focus-play` 在摄影面单独给了
+                  // #dce9ae / #18382d，与全站主行动钮同用 actionFill 族
+                  //（暗态两者与 accent 同值，像素不变）。
+                  color: context.env.actionFill,
+                  shape: BoxShape.circle,
+                  boxShadow:
+                      isLight
+                          ? [
+                            BoxShadow(
+                              color: context.env.accent.withValues(alpha: 0.45),
+                              blurRadius: 18,
+                              spreadRadius: -6,
+                              offset: const Offset(0, 8),
+                            ),
+                          ]
+                          : null,
+                ),
+                child: Center(
+                  child: OmniIcon(
+                    icon: actionIcon,
+                    size: 21,
+                    color: context.env.actionFillInk,
+                    filled: actionIcon == OmniIcons.play,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    );
     return MobilePressable(
       semanticLabel: title,
       onTap: onTap,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  context.env.focusGradientStart,
-                  context.env.focusGradientEnd,
-                ],
-              ),
-              border: Border.all(color: context.env.line15),
-              boxShadow: [
-                BoxShadow(
-                  color: context.env.cardGlow,
-                  blurRadius: 35,
-                  offset: const Offset(0, 14),
-                ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: squareArt ? 68 : 56,
-                    height: 68,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(15),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          art,
-                          if (progress != null)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: LinearProgressIndicator(
-                                value: progress!.clamp(0, 1),
-                                minHeight: 3,
-                                color: context.env.accentInk,
-                                backgroundColor: Colors.black45,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          contextLine,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.env.inkMuted,
-                            fontSize: AppTypography.labelMicro,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.env.ink,
-                            // ignore: font_size_whitelist
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.env.white52,
-                            fontSize: AppTypography.labelSmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  MobilePressable(
-                    semanticLabel: actionLabel,
-                    onTap: onAction ?? onTap,
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        // 样例 `.home-space .focus-play` 在摄影面单独给了
-                        // #dce9ae / #18382d，与全站主行动钮同用 actionFill 族
-                        //（暗态两者与 accent 同值，像素不变）。
-                        color: context.env.actionFill,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: context.env.actionFill.withValues(
-                              alpha: 0.35,
-                            ),
-                            blurRadius: 14,
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: OmniIcon(
-                          icon: actionIcon,
-                          size: 21,
-                          color: context.env.actionFillInk,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        child: MobileEnvBlur(sigma: 24, child: innerCard),
+      ),
+    );
+  }
+}
+
+/// 首页时间块下方的轻量化天气胶囊，点击打开天气详情抽屉。
+class _WeatherLinePill extends StatelessWidget {
+  const _WeatherLinePill({
+    required this.onTap,
+    required this.semanticLabel,
+    required this.child,
+    super.key,
+  });
+
+  final VoidCallback onTap;
+  final String semanticLabel;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return MobilePressable(
+      semanticLabel: semanticLabel,
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 42),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Center(widthFactor: 1, child: child),
         ),
       ),
+    );
+  }
+}
+
+/// 活跃音乐焦点卡：实时订阅播放进度，在副标题显示 `{艺术家} · 剩余 {m:ss}`。
+class _ActiveMusicFocusCard extends ConsumerWidget {
+  const _ActiveMusicFocusCard({
+    required this.title,
+    required this.artistName,
+    required this.albumTitle,
+    required this.durationSeconds,
+    required this.imageUrl,
+    required this.isPlaying,
+    required this.contextLine,
+    required this.onAction,
+    required this.onTap,
+  });
+
+  final String title;
+  final String artistName;
+  final String albumTitle;
+  final int? durationSeconds;
+  final String? imageUrl;
+  final bool isPlaying;
+  final String contextLine;
+  final VoidCallback onAction;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final artist = artistName.isEmpty ? albumTitle : artistName;
+    final totalSeconds = durationSeconds;
+    if (totalSeconds == null || totalSeconds <= 0) {
+      return _SpatialFocusTile(
+        contextLine: contextLine,
+        title: title,
+        subtitle: artist,
+        imageUrl: imageUrl,
+        squareArt: true,
+        actionIcon: isPlaying ? OmniIcons.pause : OmniIcons.play,
+        actionLabel: isPlaying ? l10n.corePause : l10n.corePlay,
+        onAction: onAction,
+        onTap: onTap,
+      );
+    }
+    final timeline = ref.watch(portalMusicPlaybackTimelineProvider);
+    return StreamBuilder<Duration>(
+      initialData: timeline.position,
+      stream: timeline.positionStream,
+      builder: (context, snapshot) {
+        final pos = snapshot.data ?? timeline.position;
+        final remaining = math.max(0, totalSeconds - pos.inSeconds);
+        final remLabel =
+            '${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, '0')}';
+        final remainingText = l10n.desktopBookRemainingTime(remLabel);
+        final subtitle =
+            artist.isEmpty ? remainingText : '$artist · $remainingText';
+        return _SpatialFocusTile(
+          contextLine: contextLine,
+          title: title,
+          subtitle: subtitle,
+          imageUrl: imageUrl,
+          squareArt: true,
+          actionIcon: isPlaying ? OmniIcons.pause : OmniIcons.play,
+          actionLabel: isPlaying ? l10n.corePause : l10n.corePlay,
+          onAction: onAction,
+          onTap: onTap,
+        );
+      },
     );
   }
 }

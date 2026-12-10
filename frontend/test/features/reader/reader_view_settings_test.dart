@@ -196,7 +196,7 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       await pumpPanel(tester, mobile: true);
 
-      expect(find.byType(MobilePillSwitch), findsNWidgets(2));
+      expect(find.byType(MobilePillSwitch), findsNWidgets(4));
       expect(find.byType(WorkstationSwitch), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });

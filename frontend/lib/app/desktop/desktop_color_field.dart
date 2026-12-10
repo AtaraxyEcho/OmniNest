@@ -8,6 +8,7 @@ import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_np_style.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 
 /// 内联可折叠 HSV 选色器（完整复刻新版样例 `ColorPicker.tsx`）：
@@ -37,6 +38,7 @@ class _DesktopColorFieldState extends State<DesktopColorField> {
   @override
   Widget build(BuildContext context) {
     final hex = colorToHex(widget.value);
+    final skin = DesktopSkin.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -48,11 +50,9 @@ class _DesktopColorFieldState extends State<DesktopColorField> {
             height: 34,
             padding: const EdgeInsets.fromLTRB(6, 0, 10, 0),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: _open ? 0.12 : 0.07),
+              color: _open ? skin.raise2 : skin.raise,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: _open ? 0.40 : 0.12),
-              ),
+              border: Border.all(color: _open ? skin.line2 : skin.line),
             ),
             child: Row(
               children: [
@@ -62,9 +62,7 @@ class _DesktopColorFieldState extends State<DesktopColorField> {
                   decoration: BoxDecoration(
                     color: widget.value,
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.28),
-                    ),
+                    border: Border.all(color: skin.line2),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -72,7 +70,7 @@ class _DesktopColorFieldState extends State<DesktopColorField> {
                   child: Text(
                     hex,
                     style: DesktopType.numeric(
-                      Colors.white.withValues(alpha: 0.88),
+                      skin.text,
                     ).copyWith(letterSpacing: 0.7),
                   ),
                 ),
@@ -82,7 +80,7 @@ class _DesktopColorFieldState extends State<DesktopColorField> {
                   child: Icon(
                     DesktopIcons.chevDown,
                     size: 16,
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: skin.text3,
                   ),
                 ),
               ],

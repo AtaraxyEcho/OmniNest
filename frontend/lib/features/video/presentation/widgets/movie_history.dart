@@ -172,7 +172,7 @@ class HostedHistorySection extends StatelessWidget {
                   ? null
                   : MobileEnvInlineIconButton(
                     tooltip: l10n.videoClearHistory,
-                    icon: Icons.delete_sweep_outlined,
+                    vector: OmniIcons.trash,
                     onTap: onClearAll!,
                   ),
         ),
@@ -207,7 +207,7 @@ class HostedHistorySection extends StatelessWidget {
                       ? null
                       : MobileEnvInlineIconButton(
                         tooltip: l10n.coreDelete,
-                        icon: Icons.close,
+                        vector: OmniIcons.close,
                         onTap: () => onDelete!(item),
                       ),
             ),

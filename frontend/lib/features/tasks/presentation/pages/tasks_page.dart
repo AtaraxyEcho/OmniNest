@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
@@ -32,15 +33,15 @@ class MobileTasksPage extends ConsumerStatefulWidget {
 }
 
 class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
-  final _scrollController = ScrollController();
   bool _loading = true;
   Object? _loadError;
   _TaskFilter _filter = _TaskFilter.all;
+  final Set<String> _dismissedTaskIds = <String>{};
+  final Set<String> _dismissedImportIds = <String>{};
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_load());
@@ -48,18 +49,12 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     });
   }
 
-  @override
-  void dispose() {
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (_scrollController.hasClients &&
-        _scrollController.position.extentAfter < 240) {
+  bool _onBodyScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter < 240) {
       unawaited(_loadMore());
     }
+    return false;
   }
 
   Future<void> _load() async {
@@ -105,8 +100,16 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
   }
 
   Future<void> _retryTask(String id) async {
+    final l10n = AppLocalizations.of(context);
     try {
       await ref.read(taskListProvider.notifier).retry(id);
+      if (mounted) {
+        showOmniFeedback(
+          context,
+          l10n.coreRetry,
+          severity: OmniFeedbackSeverity.success,
+        );
+      }
     } on Object catch (error) {
       if (mounted) {
         _showError(error);
@@ -151,9 +154,12 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
   bool _matchesTask(TaskRecord task) {
     return switch (_filter) {
       _TaskFilter.all => true,
-      _TaskFilter.active => task.isRunning || task.isPending,
-      _TaskFilter.failed => task.isFailed,
-      _TaskFilter.completed => task.isCompleted,
+      _TaskFilter.active =>
+        task.isRunning ||
+            task.isQueued ||
+            (task.isPending && task.status != 'RETRY_WAIT'),
+      _TaskFilter.failed => task.isFailed || task.status == 'RETRY_WAIT',
+      _TaskFilter.completed => task.isCompleted || task.isCancelled,
     };
   }
 
@@ -191,104 +197,219 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
         imports.isEmpty &&
         (files?.uploadQueueBadgeCount ?? 0) == 0;
 
+    final hasFinished =
+        tasks.any(
+          (t) =>
+              (t.isCompleted || t.isCancelled) &&
+              !_dismissedTaskIds.contains(t.id),
+        ) ||
+        imports.any(
+          (t) =>
+              t.status == MediaImportQueueStatus.completed &&
+              !_dismissedImportIds.contains(t.id),
+        );
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final horizontalPad =
+        isTablet
+            ? (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 56.0)
+            : 20.0;
+
     return MobilePageSurface(
       backdropOpacity: 0.92,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: MobileConstrainedContent(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MobileModuleHeader(
-                title: l10n.desktopBackgroundTasks,
-                subtitle: l10n.desktopTasksSummary(active, failed),
-                backTooltip:
-                    MaterialLocalizations.of(context).backButtonTooltip,
-                onBack: () => Navigator.of(context).maybePop(),
-                actions: [
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            // 对齐原型 tablet.css:221-240：平板使用 1120px 宽舞台，手机维持 650 窄栏。
+            constraints: BoxConstraints(maxWidth: isTablet ? 1120 : 650),
+            child: MobileOverlayScaffold(
+              title: l10n.desktopBackgroundTasks,
+              subtitle: l10n.desktopTasksSummary(active, failed),
+              backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onBack: () {
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  context.go('/portal');
+                }
+              },
+              scrollResetKey: _filter,
+              actions: [
+                if (hasFinished)
                   MobileGlassIconButton(
-                    tooltip: l10n.videoRefreshTooltip,
-                    icon: Icons.refresh_rounded,
+                    tooltip: isZh ? '清理已完成' : 'Clear finished',
+                    vector: OmniIcons.check,
                     onPressed: () {
-                      if (!_loading) {
-                        unawaited(_load());
-                      }
+                      setState(() {
+                        for (final t in tasks) {
+                          if (t.isCompleted || t.isCancelled) {
+                            _dismissedTaskIds.add(t.id);
+                          }
+                        }
+                        for (final item in imports) {
+                          if (item.status == MediaImportQueueStatus.completed) {
+                            _dismissedImportIds.add(item.id);
+                          }
+                        }
+                      });
+                      showOmniFeedback(
+                        context,
+                        isZh ? '已清理完成的任务' : 'Cleared finished tasks',
+                        severity: OmniFeedbackSeverity.success,
+                      );
                     },
                   ),
-                ],
-              ),
-              Expanded(
-                child: _buildBody(
-                  context: context,
-                  tasks: tasks,
-                  imports: imports,
-                  files: files,
-                  isEmpty: isEmpty,
+                MobileGlassIconButton(
+                  tooltip: l10n.videoRefreshTooltip,
+                  vector: OmniIcons.refresh,
+                  onPressed: () {
+                    if (!_loading) {
+                      unawaited(_load());
+                    }
+                  },
                 ),
-              ),
-            ],
+              ],
+              bodyBuilder:
+                  (context, topInset) => NestedScrollView(
+                    headerSliverBuilder:
+                        (context, _) => [
+                          SliverToBoxAdapter(child: SizedBox(height: topInset)),
+                          SliverToBoxAdapter(
+                            child: _buildFilterBar(
+                              context,
+                              isTablet: isTablet,
+                              horizontalPad: horizontalPad,
+                            ),
+                          ),
+                          if (_loadError != null)
+                            SliverToBoxAdapter(
+                              child: _buildErrorBanner(context, _loadError!),
+                            ),
+                        ],
+                    body: _buildBody(
+                      context: context,
+                      tasks: tasks,
+                      imports: imports,
+                      files: files,
+                      isEmpty: isEmpty,
+                      isTablet: isTablet,
+                      horizontalPad: horizontalPad,
+                    ),
+                  ),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildFilterBar(BuildContext context) {
+  Widget _buildFilterBar(
+    BuildContext context, {
+    required bool isTablet,
+    required double horizontalPad,
+  }) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     final items = <(_TaskFilter, String)>[
-      (_TaskFilter.all, l10n.videoRedesignFilterAll),
-      (_TaskFilter.active, l10n.desktopTaskStatusRunning),
-      (_TaskFilter.failed, l10n.desktopTaskStatusFailed),
-      (_TaskFilter.completed, l10n.desktopTaskStatusCompleted),
+      (_TaskFilter.all, l10n.desktopFilterAll),
+      (_TaskFilter.active, l10n.adminTasksActive),
+      (_TaskFilter.failed, l10n.adminTasksFailed),
+      (_TaskFilter.completed, l10n.desktopDone),
     ];
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final (filter, label) = items[index];
-          final selected = _filter == filter;
-          return Semantics(
-            button: true,
-            selected: selected,
-            label: label,
-            child: InkWell(
-              onTap: () => setState(() => _filter = filter),
-              borderRadius: BorderRadius.circular(999),
-              child: AnimatedContainer(
-                duration: MotionToken.reduced(context, MotionToken.fast),
-                curve: MotionToken.curve,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color:
-                      selected
-                          ? env.accentInk.withValues(alpha: 0.14)
-                          : env.surfaceTint,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color:
-                        selected
-                            ? env.accentInk.withValues(alpha: 0.42)
-                            : env.line09,
+    final activeIndex = items.indexWhere((e) => e.$1 == _filter).clamp(0, 3);
+    final isLight = env.brightness == Brightness.light;
+    final trackBg =
+        isLight
+            ? env.ink.withValues(alpha: 0.06)
+            : env.ink.withValues(alpha: 0.07);
+    final thumbBg = env.accent;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(horizontalPad, 6, horizontalPad, 14),
+      child: Align(
+        alignment: isTablet ? Alignment.centerLeft : Alignment.center,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isTablet ? 420 : double.infinity,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: trackBg,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: AnimatedAlign(
+                      duration: MotionToken.reduced(
+                        context,
+                        MotionToken.pageSwitch,
+                      ),
+                      curve: MobileLayoutTokens.motionCurve,
+                      alignment: Alignment(
+                        items.length <= 1
+                            ? 0
+                            : -1.0 + 2.0 * (activeIndex / (items.length - 1)),
+                        0,
+                      ),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / items.length,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: thumbBg,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? env.accentInk : env.inkMuted,
-                    fontSize: AppTypography.labelMedium,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  Row(
+                    children: [
+                      for (final (filter, label) in items)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: _filter == filter,
+                            label: label,
+                            child: InkWell(
+                              onTap: () => setState(() => _filter = filter),
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                height: 44,
+                                child: Center(
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color:
+                                          _filter == filter
+                                              ? env.onAccent
+                                              : env.inkMuted,
+                                      fontSize: AppTypography.labelMedium,
+                                      fontWeight:
+                                          _filter == filter
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
+                ],
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -339,6 +460,8 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     required List<MediaImportQueueTask> imports,
     required FileBrowserState? files,
     required bool isEmpty,
+    required bool isTablet,
+    required double horizontalPad,
   }) {
     if (_loading) {
       return const Center(child: AppLoading());
@@ -365,8 +488,16 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     final localUploadCount = files?.inlineUploadTasks.length ?? 0;
     final serverUploadCount = files?.uploadQueue.length ?? 0;
     final showUploadQueue = localUploadCount > 0 || serverUploadCount > 0;
-    final filteredImports = imports.where(_matchesImport).toList();
-    final filteredTasks = tasks.where(_matchesTask).toList();
+    final filteredImports =
+        imports
+            .where(
+              (t) => !_dismissedImportIds.contains(t.id) && _matchesImport(t),
+            )
+            .toList();
+    final filteredTasks =
+        tasks
+            .where((t) => !_dismissedTaskIds.contains(t.id) && _matchesTask(t))
+            .toList();
     final showUploadCard =
         showUploadQueue &&
         (_filter == _TaskFilter.all || _filter == _TaskFilter.active);
@@ -375,69 +506,135 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
         filteredTasks.length +
         (showUploadCard ? 1 : 0);
 
-    return Column(
-      children: [
-        _buildFilterBar(context),
-        if (_loadError != null) _buildErrorBanner(context, _loadError!),
-        Expanded(
-          child:
-              totalCount == 0
-                  ? EnvEmptyState(
-                    icon: OmniIcons.check,
-                    title: AppLocalizations.of(context).desktopNothingRunning,
+    if (totalCount == 0) {
+      return EnvEmptyState(
+        icon: OmniIcons.check,
+        title: AppLocalizations.of(context).desktopNothingRunning,
+      );
+    }
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onBodyScrollNotification,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final innerWidth = (constraints.maxWidth - horizontalPad * 2).clamp(
+              320.0,
+              double.infinity,
+            );
+            final useGrid = isTablet && innerWidth >= 896;
+            final cardWidth = useGrid ? (innerWidth - 16) / 2 : innerWidth;
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                8,
+                horizontalPad,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: [
+                if (showUploadCard)
+                  _buildUploadQueueCard(
+                    context,
+                    localCount: localUploadCount,
+                    serverCount: serverUploadCount,
+                  ),
+                for (final task in filteredImports)
+                  MobileMediaImportTaskRow(
+                    task: task,
+                    onRetry:
+                        () => ref
+                            .read(mediaImportQueueProvider.notifier)
+                            .retry(task.id),
+                    onCancel:
+                        () => ref
+                            .read(mediaImportQueueProvider.notifier)
+                            .cancel(task.id),
+                  ),
+                if (filteredTasks.isNotEmpty && isTablet)
+                  // 对齐原型 tablet.css:221-240：平板使用 2 列独立圆角玻璃卡，不再合箱发丝线。
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 12,
+                    children: [
+                      for (final task in filteredTasks)
+                        SizedBox(
+                          width: cardWidth,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: isLight ? env.sheetSolid : env.surfaceTint,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: env.line09),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: MobileTaskRow(
+                              task: task,
+                              grouped: false,
+                              showBottomDivider: false,
+                              onRetry: () => unawaited(_retryTask(task.id)),
+                              onCancel:
+                                  task.canCancel
+                                      ? () => unawaited(_cancelTask(task.id))
+                                      : null,
+                              onDismiss:
+                                  (task.isCompleted ||
+                                          task.isCancelled ||
+                                          task.isFailed)
+                                      ? () => setState(
+                                        () => _dismissedTaskIds.add(task.id),
+                                      )
+                                      : null,
+                            ),
+                          ),
+                        ),
+                    ],
                   )
-                  : RefreshIndicator(
-                    onRefresh: _load,
-                    child: ListView.builder(
-                      controller: _scrollController,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(
-                        20,
-                        8,
-                        20,
-                        MediaQuery.paddingOf(context).bottom + 24,
-                      ),
-                      itemCount: totalCount,
-                      itemBuilder: (context, index) {
-                        if (showUploadCard && index == 0) {
-                          return _buildUploadQueueCard(
-                            context,
-                            localCount: localUploadCount,
-                            serverCount: serverUploadCount,
-                          );
-                        }
-                        final adjustedIndex =
-                            showUploadCard ? index - 1 : index;
-                        if (adjustedIndex < filteredImports.length) {
-                          final task = filteredImports[adjustedIndex];
-                          return MobileMediaImportTaskRow(
-                            task: task,
+                else if (filteredTasks.isNotEmpty)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: isLight ? env.sheetSolid : env.surfaceTint,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: env.line09),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < filteredTasks.length; i++)
+                          MobileTaskRow(
+                            task: filteredTasks[i],
+                            grouped: true,
+                            showBottomDivider: i + 1 < filteredTasks.length,
                             onRetry:
-                                () => ref
-                                    .read(mediaImportQueueProvider.notifier)
-                                    .retry(task.id),
+                                () =>
+                                    unawaited(_retryTask(filteredTasks[i].id)),
                             onCancel:
-                                () => ref
-                                    .read(mediaImportQueueProvider.notifier)
-                                    .cancel(task.id),
-                          );
-                        }
-                        final task =
-                            filteredTasks[adjustedIndex -
-                                filteredImports.length];
-                        return MobileTaskRow(
-                          task: task,
-                          onRetry: () => unawaited(_retryTask(task.id)),
-                          onCancel:
-                              task.canCancel
-                                  ? () => unawaited(_cancelTask(task.id))
-                                  : null,
-                        );
-                      },
+                                filteredTasks[i].canCancel
+                                    ? () => unawaited(
+                                      _cancelTask(filteredTasks[i].id),
+                                    )
+                                    : null,
+                            onDismiss:
+                                (filteredTasks[i].isCompleted ||
+                                        filteredTasks[i].isCancelled ||
+                                        filteredTasks[i].isFailed)
+                                    ? () => setState(
+                                      () => _dismissedTaskIds.add(
+                                        filteredTasks[i].id,
+                                      ),
+                                    )
+                                    : null,
+                          ),
+                      ],
                     ),
                   ),
+              ],
+            );
+          },
         ),
-      ],
+      ),
     );
   }
 
@@ -460,10 +657,10 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
         ),
         child: Row(
           children: [
-            Icon(
-              Icons.upload_file_outlined,
+            OmniIcon(
+              icon: OmniIcons.upload,
               color: context.env.accentInk,
-              size: 22,
+              size: 20,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -489,7 +686,11 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: context.env.inkMuted),
+            OmniIcon(
+              icon: OmniIcons.chevron,
+              size: 16,
+              color: context.env.inkMuted,
+            ),
           ],
         ),
       ),

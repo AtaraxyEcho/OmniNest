@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -37,7 +38,7 @@ class PlatformLoginSheet extends ConsumerWidget {
     // 底部弹窗挂在导航器的 Overlay 上，不会自动继承 Music 页面局部的已解析主题，
     // 因此显式承接宿主主题：深色主题得到深色抽屉，浅色 + 动态壁纸得到烟熏玻璃。
     final hostTheme = Theme.of(context);
-    return showModalBottomSheet<void>(
+    return showMobileModalSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

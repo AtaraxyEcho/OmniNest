@@ -243,15 +243,17 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
     bool selectionActive,
   ) {
     final ratio = _ratioOf(photo);
-    final photoWidth = (_targetHeight * ratio).clamp(120.0, width);
+    // 对齐原型 Photos.tsx:138 `.justified.solo`：单图日高度放大至 1.45× 行高。
+    final soloHeight = _targetHeight * 1.45;
+    final photoWidth = (soloHeight * ratio).clamp(120.0, width);
     final noteWidth = (width - photoWidth - 20).clamp(220.0, 320.0);
     final singleList = <PhotoItem>[photo];
     final tile = SizedBox(
       width: photoWidth,
-      height: _targetHeight,
+      height: soloHeight,
       child: _PhotoTile(
         photo: photo,
-        height: _targetHeight,
+        height: soloHeight,
         onTap: (selectedPhoto) => _onActivate(selectedPhoto, singleList),
         onToggleSelect: _onToggleSelect,
         onSecondaryTap:

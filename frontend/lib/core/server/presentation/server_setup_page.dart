@@ -5,12 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
-import 'package:omninest/app/theme/control_tokens.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/auth/auth_screen_chrome.dart';
 import 'package:omninest/core/server/server_setup_controller.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
+import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
 /// 首启服务器引导页：输入地址 → 探活 → 应用配置。
 /// 连接成功后由路由门控自动离开本页，页面自身不做导航。
@@ -25,6 +30,13 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   final _addressController = TextEditingController();
   final _wsController = TextEditingController();
   final _webController = TextEditingController();
+
+  /// 高级项（WebSocket / 分享页地址）的展开态。
+  ///
+  /// 原型是一枚 `.setup-advanced` 文字钮而不是 `ExpansionTile`；原生
+  /// `ExpansionTile` 会带进 Material 的 ListTile 底板、分割线与涟漪，
+  /// 在移动态与 `.login-card` 的整套控件不属同一体系。
+  bool _advancedExpanded = false;
 
   @override
   void dispose() {
@@ -60,79 +72,263 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
     final state = ref.watch(serverSetupControllerProvider);
     final l10n = AppLocalizations.of(context);
     final rootTheme = Theme.of(context);
-    final useMobileCard = MediaQuery.sizeOf(context).width < 920;
-    final addressError =
-        state.error == ServerSetupError.invalidAddress ||
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+        final isDesktopWidth =
+            viewport.width >= ResponsiveBreakpoints.desktop &&
+            !isMobilePlatform;
+        // 断点统一走认证屏共用解析：平板判据是短边 >= 700，此前这里写死 900。
+        final mode = resolveAuthViewportMode(
+          viewport,
+          desktopShell: isDesktopWidth,
+        );
+        final addressError =
+            state.error == ServerSetupError.invalidAddress ||
                 state.error == ServerSetupError.httpsOnly
             ? _errorText(l10n, state.error)
             : null;
 
-    // 回车即探测：三个输入框共用主按钮的同一条动作与同一个门禁，
-    // 敲完地址不必再把指针移回按钮。
-    void submit() {
-      if (state.isProbing) {
-        return;
-      }
-      unawaited(_connect());
-    }
+        // 回车即探测：三个输入框共用主按钮的同一条动作与同一个门禁，
+        // 敲完地址不必再把指针移回按钮。
+        void submit() {
+          if (state.isProbing) {
+            return;
+          }
+          unawaited(_connect());
+        }
 
-    if (!useMobileCard) {
-      return _buildScaffold(
-        context,
-        state: state,
-        l10n: l10n,
-        addressError: addressError,
-        useMobileCard: false,
-        onSubmit: submit,
-      );
-    }
+        if (!mode.isMobileForm) {
+          return _buildDesktopScaffold(
+            context,
+            state: state,
+            l10n: l10n,
+            addressError: addressError,
+            onSubmit: submit,
+          );
+        }
 
-    final accent = ref.watch(
-      desktopAppearanceProvider.select((value) => value.accent),
-    );
-    final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
-    final shellTheme = (palette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(rootTheme, envPalette: palette)
-            : rootTheme)
-        .withEnvPalette(palette);
+        final accent = ref.watch(
+          desktopAppearanceProvider.select((value) => value.accent),
+        );
+        final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
+        // 两极性都要过一遍 resolve：暗态此前直接用根主题，整页落在 Inter 上。
+        final shellTheme = MobileAppTheme.resolve(
+          rootTheme,
+          envPalette: palette,
+        ).withEnvPalette(palette);
 
-    return Theme(
-      data: shellTheme,
-      child: MobileEnvironmentScope(
-        child: _SetupPhotoBackdrop(
-          child: Builder(
-            builder:
-                (themedContext) => _buildScaffold(
+        return Theme(
+          data: shellTheme,
+          child: MobileEnvironmentScope(
+            child: Builder(
+              builder: (themedContext) {
+                final card = _buildMobileCard(
                   themedContext,
                   state: state,
                   l10n: l10n,
+                  mode: mode,
                   addressError: addressError,
-                  useMobileCard: true,
                   onSubmit: submit,
-                ),
+                );
+                return Scaffold(
+                  backgroundColor: palette.stage,
+                  body: mode.isTabletLandscape
+                      ? AuthSplitLayout(form: card)
+                      : _SetupPhotoBackdrop(
+                          child: SafeArea(
+                            child: Center(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 16,
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: mode.isShortLandscape
+                                        ? 420
+                                        : mode.isTablet
+                                        ? 460
+                                        : 360,
+                                  ),
+                                  child: card,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                );
+              },
+            ),
           ),
-        ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMobileCard(
+    BuildContext context, {
+    required ServerSetupState state,
+    required AppLocalizations l10n,
+    required AuthViewportMode mode,
+    required String? addressError,
+    required VoidCallback onSubmit,
+  }) {
+    final env = context.env;
+    final metrics = AuthFieldMetrics.of(mode);
+    return AuthCardSurface(
+      mode: mode,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 分栏形态下原型把卡片内的品牌标记整体隐藏（左栏已有）。
+          if (!mode.isTabletLandscape) ...[
+            const Center(child: MobileLoginBrandMark()),
+            SizedBox(height: mode.isShortLandscape ? 8 : 18),
+          ],
+          AuthCardTitle(label: l10n.serverSetupMobileTitle, mode: mode),
+          SizedBox(
+            height: mode.isShortLandscape
+                ? 4
+                : mode.isTablet
+                ? 10
+                : 8,
+          ),
+          AuthCardDescription(
+            label: l10n.serverSetupMobileSubtitle,
+            mode: mode,
+          ),
+          SizedBox(
+            height: mode.isShortLandscape
+                ? 12
+                : mode.isTablet
+                ? 28
+                : 22,
+          ),
+          AuthMobileField(
+            controller: _addressController,
+            metrics: metrics,
+            hintText: l10n.serverSetupAddressLabel,
+            enabled: !state.isProbing,
+            keyboardType: TextInputType.url,
+            autofillHints: const [AutofillHints.url],
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => _onInputChanged(),
+            onSubmitted: (_) => onSubmit(),
+          ),
+          if (addressError != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              addressError,
+              style: TextStyle(
+                color: env.statusDanger,
+                fontFamily: AppTypography.mobileFontFamily,
+                fontSize: AppTypography.labelSmall,
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (state.preview != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.serverSetupWillConnect(state.preview!.apiBaseUrl),
+              style: TextStyle(
+                color: env.inkMuted,
+                fontFamily: AppTypography.mobileFontFamily,
+                fontSize: AppTypography.bodySmall,
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (state.showsHttpWarning) ...[
+            const SizedBox(height: 8),
+            AuthNoticeBanner(
+              message: l10n.serverSetupHttpWarning,
+              warning: true,
+            ),
+          ],
+          const SizedBox(height: 2),
+          AuthTextLinkButton(
+            label: l10n.serverSetupMobileAdvanced,
+            icon: OmniIcons.chevron,
+            trailingIcon: true,
+            expanded: _advancedExpanded,
+            onPressed: () => setState(
+              () => _advancedExpanded = !_advancedExpanded,
+            ),
+          ),
+          if (_advancedExpanded) ...[
+            const SizedBox(height: 10),
+            AuthMobileField(
+              controller: _wsController,
+              metrics: metrics,
+              hintText: l10n.serverSetupWsLabel,
+              enabled: !state.isProbing,
+              textInputAction: TextInputAction.next,
+              onChanged: (_) => _onInputChanged(),
+              onSubmitted: (_) => onSubmit(),
+            ),
+            SizedBox(height: metrics.gap),
+            AuthMobileField(
+              controller: _webController,
+              metrics: metrics,
+              hintText: l10n.serverSetupWebLabel,
+              enabled: !state.isProbing,
+              textInputAction: TextInputAction.done,
+              onChanged: (_) => _onInputChanged(),
+              onSubmitted: (_) => onSubmit(),
+            ),
+          ],
+          if (state.error != null && addressError == null) ...[
+            const SizedBox(height: 12),
+            AuthNoticeBanner(message: _errorText(l10n, state.error)),
+          ],
+          SizedBox(
+            height: mode.isShortLandscape
+                ? 8
+                : mode.isTablet
+                ? 16
+                : 12,
+          ),
+          AuthPrimaryButton(
+            label: state.isProbing
+                ? l10n.serverSetupConnecting
+                : l10n.serverSetupConnect,
+            onPressed: onSubmit,
+            mode: mode,
+            busy: state.isProbing,
+          ),
+          SizedBox(
+            height: mode.isShortLandscape
+                ? 6
+                : mode.isTablet
+                ? 20
+                : 16,
+          ),
+          AuthCardFootnote(label: l10n.serverSetupMobileFooter, mode: mode),
+        ],
       ),
     );
   }
 
-  Widget _buildScaffold(
+  Widget _buildDesktopScaffold(
     BuildContext context, {
     required ServerSetupState state,
     required AppLocalizations l10n,
     required String? addressError,
-    required bool useMobileCard,
     required VoidCallback onSubmit,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final bodyContent = Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: _SetupFormSurface(
-            useMobileCard: useMobileCard,
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
@@ -197,36 +393,24 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                 FilledButton(
                   onPressed:
                       state.isProbing ? null : () => unawaited(_connect()),
-                  style:
-                      useMobileCard
-                          ? FilledButton.styleFrom(
-                            minimumSize: Size.fromHeight(
-                              AppControlTokens.buttonHeight,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          )
-                          : null,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    child:
-                        state.isProbing
-                            ? Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                    child: state.isProbing
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
                                 ),
-                                const SizedBox(width: 12),
-                                Text(l10n.serverSetupConnecting),
-                              ],
-                            )
-                            : Text(l10n.serverSetupConnect),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(l10n.serverSetupConnecting),
+                            ],
+                          )
+                        : Text(l10n.serverSetupConnect),
                   ),
                 ),
               ],
@@ -234,10 +418,6 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
           ),
         ),
       ),
-    );
-    return Scaffold(
-      backgroundColor: useMobileCard ? Colors.transparent : scheme.surface,
-      body: useMobileCard ? SafeArea(child: bodyContent) : bodyContent,
     );
   }
 
@@ -260,31 +440,6 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   }
 }
 
-class _SetupFormSurface extends StatelessWidget {
-  const _SetupFormSurface({required this.useMobileCard, required this.child});
-
-  final bool useMobileCard;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!useMobileCard) {
-      return child;
-    }
-    final env = context.env;
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: env.sheetSolid,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: env.line13),
-        boxShadow: [BoxShadow(color: env.cardGlow, blurRadius: 35)],
-      ),
-      child: Material(type: MaterialType.transparency, child: child),
-    );
-  }
-}
-
 class _SetupPhotoBackdrop extends StatelessWidget {
   const _SetupPhotoBackdrop({required this.child});
 
@@ -292,11 +447,13 @@ class _SetupPhotoBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
+    final shade = authShadeColor(context);
     return Stack(
       fit: StackFit.expand,
       children: [
         const Positioned.fill(child: BundledWallpaperPoster()),
+        // 原型 `.login-screen` 只叠 `--shade` 的 18%→50% 渐变；此前这里用
+        // `stage` 叠 28%→92%，浅态把整张照片压成灰绿雾。
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -304,8 +461,8 @@ class _SetupPhotoBackdrop extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  env.stage.withValues(alpha: 0.28),
-                  env.stage.withValues(alpha: 0.92),
+                  shade.withValues(alpha: 0.18),
+                  shade.withValues(alpha: 0.50),
                 ],
               ),
             ),
@@ -361,6 +518,7 @@ class _SetupNotice extends StatelessWidget {
   }
 }
 
+/// 桌面态的高级项折叠区；移动态改用 `.setup-advanced` 文字钮。
 class _AdvancedFields extends StatelessWidget {
   const _AdvancedFields({
     required this.wsController,

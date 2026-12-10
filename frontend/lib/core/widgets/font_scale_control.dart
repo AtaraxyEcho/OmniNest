@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -97,7 +98,7 @@ class _FontScaleControlState extends ConsumerState<FontScaleControl> {
 
   Future<void> _showMobileSheet() async {
     final preset = ref.read(fontScaleControllerProvider);
-    final selected = await showModalBottomSheet<FontScalePreset>(
+    final selected = await showMobileModalSheet<FontScalePreset>(
       context: context,
       // 面板底色与壳层其余抽屉同源，不跟桌面主题的容器色。
       backgroundColor: context.env.sheetSolid,

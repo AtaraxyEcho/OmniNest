@@ -4,18 +4,17 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 
-/// 空间子页固定页头（样例 `.detail-header`：高 84、内衬
-/// max(18px, safe-top) 14px 6px，左右各一枚 48 圆钮，中间单行标题 12/600）。
-///
-/// 状态栏避让沿用壳层既有约定（SafeArea 之外再给定高带）：样例的
-/// `height:84` 是 border-box，浏览器 mock 里没有真实状态栏，手机上照抄定高
-/// 会让 44dp 状态栏把 48 圆钮压掉近一半。
+/// 空间子页固定页头（样例 `.detail-header.rl-top`：静止时透明，滚动超过阈值后
+/// 过渡为毛玻璃底 + 1px 底边线，Solid 态不模糊直接走实底；左右各一枚 48 圆钮，
+/// 中间单行标题 12/600）。
 class ReaderDetailHeader extends StatelessWidget {
   const ReaderDetailHeader({
     required this.title,
     required this.onBack,
     this.actions = const <Widget>[],
     this.backTooltip,
+    this.scrolled = false,
+    this.solidSurface = false,
     super.key,
   });
 
@@ -26,14 +25,23 @@ class ReaderDetailHeader extends StatelessWidget {
   final List<Widget> actions;
   final String? backTooltip;
 
+  /// 下方内容已滚动时置 true，顶栏过渡为毛玻璃背景与底部分割线。
+  final bool scrolled;
+
+  /// Solid 表面风格下禁用背景模糊，直接以实底承载顶栏（对齐 `surface.css:16-18`）。
+  final bool solidSurface;
+
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: Container(
-        height: 84,
-        padding: const EdgeInsets.fromLTRB(14, 18, 14, 6),
-        child: Center(
+    final env = context.env;
+    return MobileScrolledBarChrome(
+      scrolled: scrolled,
+      solidOverride: solidSurface,
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          height: 56,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Row(
             children: [
               MobileGlassIconButton(
@@ -52,14 +60,14 @@ class ReaderDetailHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: context.env.ink,
+                      color: env.ink,
                       fontSize: AppTypography.bodySmall,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ),
-              ...actions,
+              if (actions.isNotEmpty) ...actions else const SizedBox(width: 48),
             ],
           ),
         ),

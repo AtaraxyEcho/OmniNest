@@ -11,6 +11,7 @@ import 'package:omninest/app/browser_theme_color_binding.dart';
 import 'package:omninest/app/appearance/application/composed_scaler.dart';
 import 'package:omninest/app/appearance/application/font_scale_controller.dart';
 import 'package:omninest/app/appearance/application/font_scale_scope.dart';
+import 'package:omninest/app/appearance/application/low_perf_provider.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 import 'package:omninest/app/locale/application/locale_controller.dart';
@@ -27,7 +28,7 @@ import 'package:omninest/app/router.dart';
 import 'package:omninest/app/scoped_search_registration.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
-import 'package:omninest/core/widgets/offline_banner.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/top_bar_search_focus.dart';
 import 'package:omninest/app/session/session_reset_coordinator.dart';
 import 'package:omninest/app/app_scroll_behavior.dart';
@@ -208,8 +209,12 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
     Widget content = AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
+        // 移动端启用全屏 Edge-to-Edge 透明系统导航栏，彻底消除底部黑边；
+        // 关闭系统强制半透明对比底（contrastEnforced: false），让页面/抽屉底色自然延展到手势条下。
         systemNavigationBarColor:
-            mobileForm ? envPalette.stage : rootTheme.colorScheme.surface,
+            mobileForm ? Colors.transparent : rootTheme.colorScheme.surface,
+        systemNavigationBarDividerColor: mobileForm ? Colors.transparent : null,
+        systemNavigationBarContrastEnforced: mobileForm ? false : null,
         statusBarIconBrightness:
             overlayDark ? Brightness.light : Brightness.dark,
         systemNavigationBarIconBrightness:
@@ -303,9 +308,17 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
         content = TooltipVisibility(visible: false, child: content);
       }
     }
-    // 离线横幅放在最小宽度护栏之外：护栏会让内容横向滚动，横幅要始终铺满可见
-    // 视口，否则窄窗下它会跟着内容一起滚出屏幕。
-    final layered = mobileForm ? OfflineBannerLayer(child: content) : content;
+    // 移动端离线态由 MobileAppShell 统一以顶部单枚悬浮胶囊呈现，此处不再叠加
+    // OfflineBannerLayer，根治离线时同时渲染两条横幅的重复问题。
+    final lowPerf = ref.watch(isLowPerfEnabledProvider);
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select((value) => value.mobileChromeSolid),
+    );
+    final layered = LowPerfScope(
+      enabled: mobileForm && lowPerf,
+      solidSurface: solidSurface,
+      child: content,
+    );
     return FontScaleScope(
       // 供自绘排版取用的「仅系统缩放」口径同样封顶，否则阅读页测量
       // 会与实际渲染字号在超大无障碍档位下分叉。

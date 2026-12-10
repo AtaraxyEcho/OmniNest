@@ -18,6 +18,7 @@ class ComicReaderBottomBar extends StatefulWidget {
     this.isDualPage = false,
     this.visibleEndPageIndex,
     this.resolvePreviewPageRange,
+    this.previewThumbnailBuilder,
     this.zoomScale = 1.0,
     this.onResetZoom,
     this.onHoverChanged,
@@ -48,6 +49,9 @@ class ComicReaderBottomBar extends StatefulWidget {
 
   /// 拖动预览页码解析为所在跨页槽的起止页索引，保持与静止态双页区间口径完全一致。
   final ({int start, int end}) Function(int pageIndex)? resolvePreviewPageRange;
+
+  /// 拖动进度条气泡中的 72px 页面缩略图构造器（对齐原型 Comic.tsx:125, comic.css:31-33）。
+  final Widget Function(int pageIndex)? previewThumbnailBuilder;
 
   /// 当前缩放倍率（> 1.02 时展示可点击复位徽标）。
   final double zoomScale;
@@ -81,11 +85,8 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
     final totalPages = widget.totalPages;
     final maxPage = totalPages <= 1 ? 1.0 : (totalPages - 1).toDouble();
     final settings = widget.settings;
-    final bookMode = settings.usesBookDesk;
-    final textColor =
-        bookMode
-            ? settings.bookDeskTextColor.withValues(alpha: 0.72)
-            : settings.onSurfaceVariantColor;
+    // 原型 comic.css:2-6：漫画阅读器底栏恒为暗影院渐变与白字，不受纸感/浅色阅读主题影响。
+    final textColor = settings.bookDeskTextColor.withValues(alpha: 0.82);
     final isPreviewing = _previewPageIndex != null;
     final clampedRaw =
         (_previewPageIndex ?? widget.currentPageIndex)
@@ -155,33 +156,107 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
               curve: Curves.easeOutCubic,
               alwaysIncludeSemantics: true,
               child: DecoratedBox(
-                decoration:
-                    bookMode
-                        ? const BoxDecoration()
-                        : BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              settings.surfaceColor.withValues(alpha: 0),
-                              settings.surfaceColor.withValues(alpha: 0.94),
-                            ],
-                            stops: const [0, 0.6],
-                          ),
-                        ),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0),
+                      Colors.black.withValues(alpha: 0.86),
+                    ],
+                    stops: const [0, 0.58],
+                  ),
+                ),
                 child: SafeArea(
                   top: false,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
+                      final viewport = MediaQuery.sizeOf(context);
+                      final shortLandscape =
+                          viewport.height <= 480 &&
+                          viewport.width > viewport.height;
                       final layout = ReaderControlLayout.resolve(
-                        viewport: Size(
-                          constraints.maxWidth,
-                          MediaQuery.sizeOf(context).height,
-                        ),
+                        viewport: Size(constraints.maxWidth, viewport.height),
                         fontSize: AppTypography.titleMedium,
                       );
                       final compact =
                           layout.density == ReaderControlDensity.compact;
+
+                      final scrubFrac =
+                          totalPages <= 1
+                              ? 0.0
+                              : (clampedRaw / (totalPages - 1)).clamp(0.0, 1.0);
+                      final bubbleFrac =
+                          widget.isRtl ? 1.0 - scrubFrac : scrubFrac;
+                      final compactLabel =
+                          totalPages <= 0
+                              ? '0 / 0'
+                              : (showDualRange
+                                  ? '${displayStartIndex + 1}–${displayEndIndex + 1} / $totalPages'
+                                  : '${displayStartIndex + 1} / $totalPages');
+
+                      Widget buildPreviewBubble() {
+                        final thumb = widget.previewThumbnailBuilder?.call(
+                          displayStartIndex,
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Align(
+                            alignment: Alignment(
+                              (bubbleFrac * 2 - 1).clamp(-0.85, 0.85),
+                              0,
+                            ),
+                            child: IgnorePointer(
+                              child: Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.90),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (thumb != null) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: SizedBox(
+                                          width: 72,
+                                          height: 100,
+                                          child: thumb,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                    ],
+                                    Text(
+                                      compactLabel,
+                                      style: TextStyle(
+                                        color: settings.bookDeskTextColor,
+                                        fontSize: AppTypography.labelSmall,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }
 
                       if (!compact) {
                         return Padding(
@@ -189,7 +264,12 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
                           child: Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 900),
-                              child: Row(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isPreviewing && totalPages > 0)
+                                    buildPreviewBubble(),
+                                  Row(
                                 children: [
                                   SizedBox(
                                     width: 152,
@@ -275,106 +355,68 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
                                   ),
                                 ],
                               ),
+                                ],
+                              ),
                             ),
                           ),
                         );
                       }
 
-                      return Material(
-                        color: settings.controlSurfaceColor.withValues(
-                          alpha: 0.94,
+                      // 手机紧凑态对齐原型单行 `.cmx-bar`：[目录] [进度条] [页码]，
+                      // 拖动进度条时在滑块上方浮现带 72px 缩略图的 `.cmx-bubble` 预览气泡。
+                      return Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          12,
+                          shortLandscape ? 6 : 10,
+                          16,
+                          shortLandscape ? 6 : 10,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Directionality(
-                                textDirection:
-                                    widget.isRtl
-                                        ? TextDirection.rtl
-                                        : TextDirection.ltr,
-                                child: _ComicPageSlider(
-                                  currentPageIndex: displayEndIndex,
-                                  totalPages: totalPages,
-                                  maxPage: maxPage,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isPreviewing && totalPages > 0)
+                              buildPreviewBubble(),
+                            Row(
+                              children: [
+                                _ComicControlButton(
+                                  icon: Icons.toc_rounded,
+                                  tooltip: l10n.readerTableOfContents,
                                   settings: settings,
-                                  onPreviewChanged: _handlePreviewChanged,
-                                  onSeek: widget.onSeek,
+                                  onPressed: widget.onShowContents,
                                 ),
-                              ),
-                              SizedBox(
-                                height: 48,
-                                child: Row(
-                                  children: [
-                                    _ComicControlButton(
-                                      icon: Icons.chevron_left_rounded,
-                                      tooltip:
-                                          widget.isRtl
-                                              ? l10n.readerNextPage
-                                              : l10n.readerPreviousPage,
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Directionality(
+                                    textDirection:
+                                        widget.isRtl
+                                            ? TextDirection.rtl
+                                            : TextDirection.ltr,
+                                    child: _ComicPageSlider(
+                                      currentPageIndex: displayEndIndex,
+                                      totalPages: totalPages,
+                                      maxPage: maxPage,
                                       settings: settings,
-                                      onPressed:
-                                          widget.isRtl
-                                              ? widget.onNext
-                                              : widget.onPrevious,
+                                      onPreviewChanged: _handlePreviewChanged,
+                                      onSeek: widget.onSeek,
                                     ),
-                                    Expanded(
-                                      child: Text(
-                                        totalPages <= 0
-                                            ? '0 / 0'
-                                            : (showDualRange
-                                                ? '${displayStartIndex + 1}–${displayEndIndex + 1} / $totalPages'
-                                                : '${displayStartIndex + 1} / $totalPages'),
-                                        textAlign: TextAlign.center,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: settings.onSurfaceColor,
-                                          fontSize: AppTypography.bodyMedium,
-                                          fontWeight: FontWeight.w700,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    _ComicControlButton(
-                                      icon: Icons.chevron_right_rounded,
-                                      tooltip:
-                                          widget.isRtl
-                                              ? l10n.readerPreviousPage
-                                              : l10n.readerNextPage,
-                                      settings: settings,
-                                      onPressed:
-                                          widget.isRtl
-                                              ? widget.onPrevious
-                                              : widget.onNext,
-                                    ),
-                                    _ComicControlButton(
-                                      icon: Icons.toc_rounded,
-                                      tooltip: l10n.readerTableOfContents,
-                                      settings: settings,
-                                      onPressed: widget.onShowContents,
-                                    ),
-                                    if (widget.onSwitchReadingMode != null)
-                                      _ComicControlButton(
-                                        icon:
-                                            widget.isPageMode
-                                                ? Icons.swap_vert_rounded
-                                                : Icons.swap_horiz_rounded,
-                                        tooltip:
-                                            widget.isPageMode
-                                                ? l10n.readerComicModeScroll
-                                                : l10n.readerComicModePage,
-                                        settings: settings,
-                                        onPressed: widget.onSwitchReadingMode!,
-                                      ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '$compactLabel · $percent%',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    color: settings.bookDeskTextColor,
+                                    fontSize: AppTypography.labelSmall,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       );
                     },

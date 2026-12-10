@@ -19,8 +19,11 @@ class _MobileTwoFactorSheetShell extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: env.sheetSolid,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          border: Border(top: BorderSide(color: env.line09)),
+          borderRadius: mobileSheetBorderRadius(context),
+          border:
+              isMobileTabletModal(context)
+                  ? Border.all(color: env.line09)
+                  : Border(top: BorderSide(color: env.line09)),
         ),
         child: SafeArea(
           top: false,
@@ -30,26 +33,11 @@ class _MobileTwoFactorSheetShell extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: env.line15,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
+                MobileSheetTitleBar(
+                  title: title,
+                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 14),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: AppTypography.headlineSection,
-                    fontWeight: FontWeight.w500,
-                    color: env.ink,
-                  ),
-                ),
-                const SizedBox(height: 14),
                 body,
                 const SizedBox(height: 18),
                 ...actions,

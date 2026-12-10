@@ -1,11 +1,5 @@
-// 托管书籍详情页头回归（样例 `.detail-header`：高 84、内衬
-// max(18,safe-top) 14 6，左返回右更多都是 48 圆钮，图标为样例同源矢量）。
-//
-// 现状（本用例即证据）：`ReaderItemDetailPage` 的托管分支把页头交给
-// `_DetailBackBar`（48 高文字条 + Icons.arrow_back_rounded 16），
-// 并且 `ReaderPageScaffold` 传的是 `headerPadding: EdgeInsets.zero`、
-// 托管 body 是不带 SafeArea 的裸 Column —— 页头坐在 y=0，被手机状态栏压住；
-// 右上角也没有「更多」。
+// 托管书籍详情页头回归（原型 `.rd-top`：返回 + 滚动后淡入的标题 + 编辑，
+// 两枚 48 圆钮、图标走样例同源矢量；「更多」下沉到动作排并收进浮层）。
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +8,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
-import 'package:omninest/core/auth/auth_session_store_base.dart';
+import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -24,12 +18,30 @@ import 'package:omninest/features/reader/application/reader_local_progress.dart'
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_item_detail_page.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_metadata_edit_page.dart';
+import 'package:omninest/features/reader/presentation/widgets/book_detail_top_bar.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_book_manage_sheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_action_sheet.dart';
-import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 /// 44dp 状态栏：Android 手机实测档，用真实 view padding 注入而非页面内猜测。
 const double _statusBarInset = 44;
+
+final _user = UserProfile(
+  id: 'u1',
+  username: 'tester',
+  role: 'ADMIN',
+  permissions: const {
+    'media:write',
+    'media:library:manage',
+    'activity:write',
+    'media:read',
+  },
+);
+
+class _FakeAuthSessionNotifier extends AuthSessionNotifier {
+  @override
+  Future<AuthSessionState> build() async => AuthSessionState(user: _user);
+}
 
 class _FakeReaderLocalProgressStore implements ReaderLocalProgressStore {
   @override
@@ -137,7 +149,7 @@ Future<void> _pumpHostedDetail(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        authSessionStoreProvider.overrideWithValue(MemoryAuthSessionStore()),
+        authSessionProvider.overrideWith(_FakeAuthSessionNotifier.new),
         readerItemDetailProvider(
           'book-1',
         ).overrideWith((ref) async => _bookDetail(itemType: itemType)),
@@ -156,7 +168,7 @@ Future<void> _pumpHostedDetail(
 
   // 桩必须落在托管分支上：否则本页用例会在桌面详情视图里空转。
   expect(
-    MobileShellScope.isHosted(tester.element(find.byType(ReaderDetailHeader))),
+    MobileShellScope.isHosted(tester.element(find.byType(BookDetailTopBar))),
     isTrue,
   );
 }
@@ -164,28 +176,27 @@ Future<void> _pumpHostedDetail(
 void main() {
   setUp(() => ReaderLocalProgress.init(_FakeReaderLocalProgressStore()));
 
-  testWidgets('详情头左右两枚 48 圆钮，图标走样例同源矢量', (tester) async {
+  testWidgets('顶栏左右两枚 48 圆钮，图标走样例同源矢量', (tester) async {
     await _pumpHostedDetail(tester);
 
-    final circles = find.byType(MobileGlassIconButton);
-    expect(
-      circles,
-      findsNWidgets(2),
-      reason: '样例 .detail-header 有返回与更多两枚 .icon-button',
+    final circles = find.descendant(
+      of: find.byType(BookDetailTopBar),
+      matching: find.byType(MobileGlassIconButton),
     );
+    expect(circles, findsNWidgets(2), reason: '原型顶栏只有返回与编辑两枚圆钮');
 
     final back = tester.getRect(circles.first);
-    final more = tester.getRect(circles.last);
+    final edit = tester.getRect(circles.last);
     expect(back.width, 48);
     expect(back.height, 48);
-    // 样例 `.detail-header` 横向内衬 14。
+    // 原型 `.rd-top` 横向内衬 14。
     expect(back.left, 14);
-    expect(more.right, 390 - 14);
+    expect(edit.right, 390 - 14);
 
     expect(
       find.descendant(of: circles, matching: find.byType(OmniIcon)),
       findsNWidgets(2),
-      reason: '返回与更多用 OmniIcons，不留 Material 图标',
+      reason: '返回与编辑用 OmniIcons，不留 Material 图标',
     );
     expect(
       find.descendant(
@@ -197,37 +208,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('页头让开状态栏，返回钮不被压住', (tester) async {
+  testWidgets('顶栏让开状态栏，返回钮不被压住', (tester) async {
     await _pumpHostedDetail(tester);
 
-    final back = tester.getRect(find.byType(MobileGlassIconButton).first);
+    final back = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(BookDetailTopBar),
+            matching: find.byType(MobileGlassIconButton),
+          )
+          .first,
+    );
     expect(
       back.top,
       greaterThanOrEqualTo(_statusBarInset),
-      reason: '返回钮顶缘必须在状态栏之下（样例 padding-top 为 max(18, safe-top)）',
+      reason: '返回钮顶缘必须在状态栏之下',
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('右上角更多是带标签的浮层入口', (tester) async {
+  testWidgets('顶栏不再挂更多，编辑直接打开元数据面板', (tester) async {
     await _pumpHostedDetail(tester);
 
-    // 中文文案取自 app_zh.arb 的 coreMore（更多操作）。
-    expect(find.byTooltip('更多操作'), findsOneWidget);
-  });
+    // 更多下沉到动作排，顶栏只留返回与编辑。
+    final topBarMore = find.descendant(
+      of: find.byType(BookDetailTopBar),
+      matching: find.byTooltip('更多操作'),
+    );
+    expect(topBarMore, findsNothing);
 
-  testWidgets('更多面板收纳三个动作，编辑元数据在详情内打开面板', (tester) async {
-    await _pumpHostedDetail(tester);
-
-    await tester.tap(find.byTooltip('更多操作'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ReaderDetailActionSheet), findsOneWidget);
-    expect(find.text('编辑元数据'), findsOneWidget);
-    expect(find.text('重新解析'), findsOneWidget);
-    expect(find.text('删除书籍'), findsOneWidget);
-
-    await tester.tap(find.text('编辑元数据'));
+    await tester.tap(find.byTooltip('编辑元数据'));
     await tester.pumpAndSettle();
 
     final metadata = tester.widget<ReaderMetadataEditPage>(
@@ -235,7 +245,6 @@ void main() {
     );
     expect(metadata.itemId, 'book-1');
     expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.byType(ReaderDetailActionSheet), findsNothing);
     expect(
       GoRouter.of(
         tester.element(find.byType(ReaderMetadataEditPage)),
@@ -245,20 +254,65 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('书名按样例衬线 32 常规字重', (tester) async {
+  testWidgets('更多面板收纳阅读动作并可进入管理书籍', (tester) async {
     await _pumpHostedDetail(tester);
 
-    // 样例 `.book-identity h1`：font 400 32px/1.02 Instrument Serif。
-    final title = tester.widget<Text>(find.text('The Art of Stillness'));
-    expect(title.style?.fontSize, 32);
-    expect(title.style?.fontWeight, FontWeight.w400);
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReaderDetailActionSheet), findsOneWidget);
+    // 面板与动作排同屏：书架胶囊也写着「加入书架」，断言必须收在面板子树里。
+    final sheet = find.byType(ReaderDetailActionSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.text('标为已读完')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('加入书架')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('复制链接')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('管理书籍')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('从书库移除')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('管理书籍'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReaderBookManageSheet), findsOneWidget);
+    expect(find.text('重新解析'), findsOneWidget);
+    expect(find.text('文件'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('PDF 托管详情同样走 84 页头与两枚圆钮', (tester) async {
+  testWidgets('书名按样例衬线 32 常规字重', (tester) async {
+    await _pumpHostedDetail(tester);
+
+    // 身份区标题是 `.rd-hero h1`（400 / 32）；顶栏标题是另一份 13px 文案。
+    final titles = tester
+        .widgetList<Text>(find.text('The Art of Stillness'))
+        .where((text) => text.style?.fontSize == 32)
+        .toList();
+    expect(titles, hasLength(1));
+    expect(titles.single.style?.fontWeight, FontWeight.w400);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('PDF 托管详情同样走顶栏两枚圆钮', (tester) async {
     await _pumpHostedDetail(tester, itemType: 'PDF');
 
-    final circles = find.byType(MobileGlassIconButton);
+    final circles = find.descendant(
+      of: find.byType(BookDetailTopBar),
+      matching: find.byType(MobileGlassIconButton),
+    );
     expect(circles, findsNWidgets(2));
     expect(
       tester.getRect(circles.first).top,

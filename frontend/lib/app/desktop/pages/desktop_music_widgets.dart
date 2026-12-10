@@ -38,6 +38,10 @@ class _FocusHero extends StatelessWidget {
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
         boxShadow: skin.shadow,
       ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
+        border: Border.all(color: skin.line2),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
@@ -326,10 +330,6 @@ class _SpinningCoverState extends State<_SpinningCover>
                 height: widget.size,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.20),
-                    width: 5,
-                  ),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.45),

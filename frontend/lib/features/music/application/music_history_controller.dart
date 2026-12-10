@@ -182,6 +182,18 @@ class MusicHistoryController extends AsyncNotifier<MusicHistoryState> {
     }
   }
 
+  /// 清空当前历史视图并返回快照以支持撤销（对齐原型 App.tsx:762-773）。
+  MusicHistoryState? clearDisplayedHistory() {
+    final snapshot = state.asData?.value;
+    state = const AsyncData(MusicHistoryState());
+    return snapshot;
+  }
+
+  /// 恢复清空前的播放历史快照。
+  void restoreHistorySnapshot(MusicHistoryState snapshot) {
+    state = AsyncData(snapshot);
+  }
+
   List<MusicHistoryDayGroup> _mergeGroups(
     List<MusicHistoryDayGroup> existing,
     List<MusicPlayHistoryEntry> additions,

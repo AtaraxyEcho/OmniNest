@@ -29,7 +29,7 @@ String _formatRelativeSessionTime(AppLocalizations l10n, String raw) {
   return '${local.year}-${two(local.month)}-${two(local.day)}';
 }
 
-/// 安全：修改密码行 + 两步验证与备份码 + 设备与会话列表。
+/// 安全：修改密码（独立内联表单卡）+ 两步验证与备份码 + 活跃会话列表（对齐原型 SecuritySec）。
 class _PmSecuritySection extends ConsumerStatefulWidget {
   const _PmSecuritySection();
 
@@ -38,6 +38,65 @@ class _PmSecuritySection extends ConsumerStatefulWidget {
 }
 
 class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
+  final _curCtrl = TextEditingController();
+  final _newCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  bool _submittingPw = false;
+
+  @override
+  void dispose() {
+    _curCtrl.dispose();
+    _newCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  int _passwordStrength(String value) {
+    if (value.isEmpty) return 0;
+    var score = 0;
+    if (value.length >= 8) score++;
+    if (RegExp(r'[A-Z]').hasMatch(value)) score++;
+    if (RegExp(r'\d').hasMatch(value)) score++;
+    if (RegExp(r'[^\w]').hasMatch(value)) score++;
+    return score.clamp(0, 4);
+  }
+
+  Future<void> _submitPassword() async {
+    final l10n = AppLocalizations.of(context);
+    final cur = _curCtrl.text;
+    final next = _newCtrl.text;
+    final confirm = _confirmCtrl.text;
+    if (cur.isEmpty || next.length < 8 || next != confirm || next == cur) {
+      return;
+    }
+    setState(() => _submittingPw = true);
+    try {
+      await ref
+          .read(profileCommandServiceProvider)
+          .changePassword(oldPassword: cur, newPassword: next);
+      if (!mounted) return;
+      _curCtrl.clear();
+      _newCtrl.clear();
+      _confirmCtrl.clear();
+      showOmniFeedback(
+        context,
+        l10n.changePasswordSuccess,
+        severity: OmniFeedbackSeverity.success,
+      );
+    } on Exception catch (error) {
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        failureToast(l10n, l10n.changePasswordFailed, error),
+        severity: OmniFeedbackSeverity.error,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _submittingPw = false);
+      }
+    }
+  }
+
   /// 撤销是网络写操作：先弹二次确认，列表回写与反馈都要先确认本页仍在，
   /// 不在 Element 已停用后触碰 ref 与 ScaffoldMessenger。
   Future<void> _revoke(String sessionId) async {
@@ -71,49 +130,241 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
     }
   }
 
+  Widget _buildPasswordField(
+    BuildContext context, {
+    required String label,
+    required TextEditingController controller,
+    Widget? footer,
+  }) {
+    final env = context.env;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: AppTypography.labelSmall,
+              fontWeight: FontWeight.w600,
+              color: env.inkMuted,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: controller,
+            obscureText: true,
+            onChanged: (_) => setState(() {}),
+            style: TextStyle(
+              fontSize: AppTypography.bodyLarge,
+              color: env.ink,
+            ),
+            decoration: InputDecoration(
+              hintText: '••••••••',
+              hintStyle: TextStyle(color: env.ink40),
+              filled: true,
+              fillColor:
+                  env.brightness == Brightness.dark
+                      ? Colors.black.withValues(alpha: 0.22)
+                      : env.surfaceTint,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: env.line12),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: env.line12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: env.accentInk, width: 1.5),
+              ),
+            ),
+          ),
+          if (footer != null) ...[
+            const SizedBox(height: 6),
+            footer,
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final env = context.env;
     final sessions = ref.watch(userSessionsProvider);
     final sessionList = sessions.asData?.value ?? const <UserSession>[];
+    final cur = _curCtrl.text;
+    final next = _newCtrl.text;
+    final confirm = _confirmCtrl.text;
+    final strength = _passwordStrength(next);
+    final sameAsCurrent = next.isNotEmpty && next == cur;
+    final mismatch = confirm.isNotEmpty && next != confirm;
+    final canSubmit =
+        !_submittingPw &&
+        cur.isNotEmpty &&
+        next.length >= 8 &&
+        strength >= 2 &&
+        !sameAsCurrent &&
+        next == confirm;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
-        _PmGroupLabel(l10n.profileCredentialsTitle),
-        _PmRow(
-          icon: Icons.password_rounded,
-          label: l10n.profileRowChangePassword,
-          subtitle: l10n.profileSectionSecuritySubtitle,
-          onTap: () => unawaited(ChangePasswordDialog.show(context)),
-        ),
-        const _PmTwoFactorRow(),
-        _PmGroupLabel(l10n.profileRowSessions),
-        if (sessions.isLoading)
-          // 行内子块等自己的 provider 时不再各画转圈：整屏动画至多一处。
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: MobileSkeletonBlock(height: 40),
-          )
-        else if (sessionList.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Center(
-              child: Text(
-                l10n.profileSessionsEmpty,
-                style: TextStyle(
-                  fontSize: AppTypography.labelSmall,
-                  color: context.env.inkMuted,
-                ),
+        MobileSettingsGroupCard(
+          title: l10n.profileRowChangePassword,
+          children: [
+            _buildPasswordField(
+              context,
+              label: l10n.changePasswordOldPassword,
+              controller: _curCtrl,
+            ),
+            _buildPasswordField(
+              context,
+              label: l10n.changePasswordNewPassword,
+              controller: _newCtrl,
+              footer:
+                  next.isEmpty
+                      ? null
+                      : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              for (var i = 1; i <= 4; i++) ...[
+                                Expanded(
+                                  child: Container(
+                                    height: 4,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(2),
+                                      color:
+                                          i <= strength
+                                              ? (strength <= 1
+                                                  ? env.statusDanger
+                                                  : (strength == 2
+                                                      ? env.statusWarning
+                                                      : env.accent))
+                                              : env.line15,
+                                    ),
+                                  ),
+                                ),
+                                if (i < 4) const SizedBox(width: 5),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Builder(
+                            builder: (context) {
+                              final isZh =
+                                  Localizations.localeOf(context).languageCode ==
+                                  'zh';
+                              final levelLabel = switch (strength) {
+                                <= 1 => isZh ? '密码强度：弱' : 'Strength: Weak',
+                                2 => isZh ? '密码强度：中' : 'Strength: Fair',
+                                3 => isZh ? '密码强度：强' : 'Strength: Good',
+                                _ => isZh ? '密码强度：很强' : 'Strength: Strong',
+                              };
+                              final levelColor =
+                                  strength <= 1
+                                      ? env.statusDanger
+                                      : (strength == 2
+                                          ? env.statusWarning
+                                          : env.accentInk);
+                              return Text(
+                                sameAsCurrent
+                                    ? (isZh
+                                        ? '新密码不能与当前密码相同'
+                                        : 'New password must differ from current password')
+                                    : next.length < 8
+                                    ? l10n.changePasswordMinLength
+                                    : levelLabel,
+                                style: TextStyle(
+                                  fontSize: AppTypography.labelSmall,
+                                  color:
+                                      sameAsCurrent
+                                          ? env.statusDanger
+                                          : next.length < 8
+                                          ? env.inkMuted
+                                          : levelColor,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+            ),
+            _buildPasswordField(
+              context,
+              label: l10n.changePasswordConfirmNew,
+              controller: _confirmCtrl,
+              footer:
+                  mismatch
+                      ? Text(
+                        l10n.changePasswordMismatch,
+                        style: TextStyle(
+                          fontSize: AppTypography.labelSmall,
+                          color: env.statusDanger,
+                        ),
+                      )
+                      : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: MobileBusyButton(
+                label: l10n.profileChangePassword,
+                busy: _submittingPw,
+                onPressed: canSubmit ? () => unawaited(_submitPassword()) : null,
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        MobileSettingsGroupCard(
+          title: l10n.profileTwoFactorTitle,
+          children: const [_PmTwoFactorRow()],
+        ),
+        const SizedBox(height: 22),
+        if (sessions.isLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: MobileSkeletonBlock(height: 56),
+          )
+        else if (sessionList.isEmpty)
+          MobileSettingsGroupCard(
+            title: l10n.profileRowSessions,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+            showDividers: false,
+            children: [
+              Center(
+                child: Text(
+                  l10n.profileSessionsEmpty,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelSmall,
+                    color: context.env.inkMuted,
+                  ),
+                ),
+              ),
+            ],
           )
         else
-          for (final session in sessionList)
-            _PmSessionRow(
-              session: session,
-              onRevoke:
-                  session.current ? null : () => unawaited(_revoke(session.id)),
-            ),
+          MobileSettingsGroupCard(
+            title: l10n.profileRowSessions,
+            children: [
+              for (final session in sessionList)
+                _PmSessionRow(
+                  session: session,
+                  onRevoke:
+                      session.current
+                          ? null
+                          : () => unawaited(_revoke(session.id)),
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -190,7 +441,7 @@ class _PmTwoFactorRowState extends ConsumerState<_PmTwoFactorRow> {
               label: l10n.profileTwoFactorTitle,
               subtitle: subtitle,
               trailing:
-                  value.required
+                  (value.required && !value.enabled)
                       ? Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -268,31 +519,13 @@ class _PmSessionRow extends StatelessWidget {
             ? session.deviceName!
             : session.clientPlatform;
     final relativeTime = _formatRelativeSessionTime(l10n, session.lastActiveAt);
-    final subtitle = '${session.ipAddress} · $relativeTime';
+    final subtitle = '${session.clientPlatform} · $relativeTime';
+    final env = context.env;
     return Container(
-      constraints: const BoxConstraints(minHeight: 60),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.env.line07)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Row(
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: context.env.surfaceTint,
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Icon(
-                Icons.devices_other_rounded,
-                size: 17,
-                color: context.env.inkMuted,
-              ),
-            ),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,31 +538,29 @@ class _PmSessionRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: AppTypography.labelMedium,
+                            fontSize: AppTypography.bodyMedium,
                             fontWeight: FontWeight.w600,
-                            color: context.env.ink,
+                            color: env.ink,
                           ),
                         ),
                       ),
                       if (session.current) ...[
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
+                            horizontal: 8,
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: context.env.accentInk.withValues(
-                              alpha: 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(6),
+                            color: env.accent,
+                            borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
                             l10n.profileSessionsCurrent,
                             style: TextStyle(
                               fontSize: AppTypography.labelNano,
-                              fontWeight: FontWeight.w800,
-                              color: context.env.accentInk,
+                              fontWeight: FontWeight.w700,
+                              color: env.onAccent,
                             ),
                           ),
                         ),
@@ -342,32 +573,39 @@ class _PmSessionRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: AppTypography.labelNano,
-                      color: context.env.inkMuted,
+                      fontSize: AppTypography.labelSmall,
+                      color: env.inkMuted,
                     ),
                   ),
                 ],
               ),
             ),
-            if (onRevoke != null)
-              TextButton(
-                onPressed: onRevoke,
-                style: TextButton.styleFrom(
-                  foregroundColor: context.env.statusDanger,
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                child: Text(
-                  l10n.profileSessionsRevoke,
-                  style: const TextStyle(
-                    fontSize: AppTypography.labelMicro,
-                    fontWeight: FontWeight.w600,
+            if (onRevoke != null) ...[
+              const SizedBox(width: 10),
+              MobilePressable(
+                onTap: onRevoke,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: env.surfaceTint,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: env.line09),
+                  ),
+                  child: Text(
+                    l10n.profileSessionsRevoke,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      fontWeight: FontWeight.w600,
+                      color: env.ink,
+                    ),
                   ),
                 ),
               ),
+            ],
           ],
         ),
-      ),
     );
   }
 }
@@ -427,203 +665,171 @@ class _PmNotificationsSectionState
           ),
       data: (prefs) {
         return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            8,
+            20,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
-            _PmGroupLabel(l10n.profileNotificationSettings),
-            _PmRow(
-              icon: Icons.notifications_active_outlined,
-              label: l10n.profileNotificationMasterSwitch,
-              subtitle: l10n.profileNotificationMasterSwitchHint,
-              trailing: _PmSwitch(
-                value: prefs.enabled,
-                onChanged:
-                    (value) => unawaited(_save(prefs.copyWith(enabled: value))),
-              ),
+            MobileSettingsGroupCard(
+              title: l10n.profileNotificationSettings,
+              children: [
+                _PmRow(
+                  icon: Icons.notifications_active_outlined,
+                  label: l10n.profileNotificationMasterSwitch,
+                  subtitle: l10n.profileNotificationMasterSwitchHint,
+                  showChevron: false,
+                  showDivider: false,
+                  trailing: _PmSwitch(
+                    value: prefs.enabled,
+                    onChanged:
+                        (value) =>
+                            unawaited(_save(prefs.copyWith(enabled: value))),
+                  ),
+                ),
+                IgnorePointer(
+                  ignoring: !prefs.enabled,
+                  child: Opacity(
+                    opacity: prefs.enabled ? 1 : 0.48,
+                    alwaysIncludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _PmRow(
+                          icon: Icons.music_note_outlined,
+                          label: l10n.profileNotificationSound,
+                          subtitle: l10n.profileNotificationSoundHint,
+                          showChevron: false,
+                          trailing: _PmSwitch(
+                            value: prefs.sound,
+                            onChanged:
+                                (value) => unawaited(
+                                  _save(prefs.copyWith(sound: value)),
+                                ),
+                          ),
+                        ),
+                        _PmRow(
+                          icon: Icons.visibility_outlined,
+                          label: l10n.profileNotificationPreview,
+                          subtitle: l10n.profileNotificationPreviewHint,
+                          showChevron: false,
+                          trailing: _PmSwitch(
+                            value: prefs.showPreview,
+                            onChanged:
+                                (value) => unawaited(
+                                  _save(prefs.copyWith(showPreview: value)),
+                                ),
+                          ),
+                        ),
+                        _PmRow(
+                          icon: Icons.campaign_outlined,
+                          label: l10n.notificationForegroundToastToggle,
+                          subtitle:
+                              l10n.notificationForegroundToastToggleSubtitle,
+                          showChevron: false,
+                          trailing: _PmSwitch(
+                            value: prefs.foregroundBanner,
+                            onChanged:
+                                (value) => unawaited(
+                                  _save(
+                                    prefs.copyWith(foregroundBanner: value),
+                                  ),
+                                ),
+                          ),
+                        ),
+                        _PmRow(
+                          icon: Icons.mail_outline_rounded,
+                          label: l10n.profileNotificationEmail,
+                          subtitle: l10n.profileNotificationEmailHint,
+                          showChevron: false,
+                          showDivider: false,
+                          trailing: _PmSwitch(
+                            value: prefs.emailNotification,
+                            onChanged:
+                                (value) => unawaited(
+                                  _save(
+                                    prefs.copyWith(emailNotification: value),
+                                  ),
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 22),
             IgnorePointer(
               ignoring: !prefs.enabled,
               child: Opacity(
                 opacity: prefs.enabled ? 1 : 0.48,
                 alwaysIncludeSemantics: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _PmRow(
-                      icon: Icons.music_note_outlined,
-                      label: l10n.profileNotificationSound,
-                      subtitle: l10n.profileNotificationSoundHint,
-                      trailing: _PmSwitch(
-                        value: prefs.sound,
-                        onChanged:
-                            (value) =>
-                                unawaited(_save(prefs.copyWith(sound: value))),
+                child: types.when(
+                  loading:
+                      () => const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        child: MobileSkeletonBlock(height: 56),
                       ),
-                    ),
-                    _PmRow(
-                      icon: Icons.visibility_outlined,
-                      label: l10n.profileNotificationPreview,
-                      subtitle: l10n.profileNotificationPreviewHint,
-                      trailing: _PmSwitch(
-                        value: prefs.showPreview,
-                        onChanged:
-                            (value) => unawaited(
-                              _save(prefs.copyWith(showPreview: value)),
-                            ),
-                      ),
-                    ),
-                    _PmRow(
-                      icon: Icons.campaign_outlined,
-                      label: l10n.notificationForegroundToastToggle,
-                      subtitle: l10n.notificationForegroundToastToggleSubtitle,
-                      trailing: _PmSwitch(
-                        value: prefs.foregroundBanner,
-                        onChanged:
-                            (value) => unawaited(
-                              _save(prefs.copyWith(foregroundBanner: value)),
-                            ),
-                      ),
-                    ),
-                    _PmRow(
-                      icon: Icons.mail_outline_rounded,
-                      label: l10n.profileNotificationEmail,
-                      subtitle: l10n.profileNotificationEmailHint,
-                      trailing: _PmSwitch(
-                        value: prefs.emailNotification,
-                        onChanged:
-                            (value) => unawaited(
-                              _save(prefs.copyWith(emailNotification: value)),
-                            ),
-                      ),
-                    ),
-                    _PmRow(
-                      icon: Icons.nightlight_outlined,
-                      label: l10n.notificationQuietHours,
-                      subtitle: l10n.notificationQuietHoursHint,
-                      trailing: _PmSwitch(
-                        value: prefs.quietHours.enabled,
-                        onChanged:
-                            (value) => unawaited(
-                              _save(
-                                prefs.copyWith(
-                                  quietHours: prefs.quietHours.copyWith(
-                                    enabled: value,
-                                  ),
-                                ),
-                              ),
-                            ),
-                      ),
-                    ),
-                    NotificationQuietHoursFields(
-                      start: prefs.quietHours.start,
-                      end: prefs.quietHours.end,
-                      enabled: prefs.enabled && prefs.quietHours.enabled,
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                      onChanged:
-                          (start, end) => unawaited(
-                            _save(
-                              prefs.copyWith(
-                                quietHours: prefs.quietHours.copyWith(
-                                  start: start,
-                                  end: end,
-                                ),
-                              ),
+                  error:
+                      (_, _) => MobileSettingsGroupCard(
+                        title: l10n.profileRowNotifications,
+                        padding: const EdgeInsets.all(16),
+                        showDividers: false,
+                        children: [
+                          Text(
+                            l10n.profileNotificationTypesLoadFailed,
+                            style: TextStyle(
+                              fontSize: AppTypography.labelMicro,
+                              color: context.env.inkMuted,
                             ),
                           ),
-                    ),
-                    _PmGroupLabel(l10n.profileRowNotifications),
-                    types.when(
-                      loading:
-                          () => const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 14),
-                            child: MobileSkeletonBlock(height: 44),
-                          ),
-                      error:
-                          (_, _) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            child: Text(
-                              l10n.profileNotificationTypesLoadFailed,
-                              style: TextStyle(
-                                fontSize: AppTypography.labelMicro,
-                                color: context.env.inkMuted,
+                        ],
+                      ),
+                  data:
+                      (list) => MobileSettingsGroupCard(
+                        title: l10n.profileRowNotifications,
+                        children: [
+                          for (final type in list)
+                            _PmRow(
+                              icon: Icons.campaign_outlined,
+                              label: notificationTypeLabel(
+                                type.typeCode,
+                                l10n,
                               ),
-                            ),
-                          ),
-                      data: (list) {
-                        return Column(
-                          children: [
-                            for (final type in list)
-                              _PmRow(
-                                icon: Icons.campaign_outlined,
-                                label: notificationTypeLabel(
-                                  type.typeCode,
-                                  l10n,
-                                ),
-                                subtitle:
-                                    notificationTypeDescription(
-                                      type.typeCode,
-                                      l10n,
-                                    ) ??
-                                    type.description ??
+                              subtitle:
+                                  notificationTypeDescription(
                                     type.typeCode,
-                                trailing: _PmSwitch(
-                                  value: prefs.types[type.typeCode] ?? true,
-                                  onChanged:
-                                      (value) => unawaited(
-                                        _save(
-                                          prefs.copyWith(
-                                            types: {
-                                              ...prefs.types,
-                                              type.typeCode: value,
-                                            },
-                                          ),
+                                    l10n,
+                                  ) ??
+                                  type.description ??
+                                  type.typeCode,
+                              showChevron: false,
+                              showDivider: false,
+                              trailing: _PmSwitch(
+                                value: prefs.types[type.typeCode] ?? true,
+                                onChanged:
+                                    (value) => unawaited(
+                                      _save(
+                                        prefs.copyWith(
+                                          types: {
+                                            ...prefs.types,
+                                            type.typeCode: value,
+                                          },
                                         ),
                                       ),
-                                ),
+                                    ),
                               ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
+                            ),
+                        ],
+                      ),
                 ),
               ),
             ),
           ],
         );
       },
-    );
-  }
-}
-
-/// 服务器：地址行 + 更换入口。
-class _PmServerSection extends ConsumerWidget {
-  const _PmServerSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final environment = ref.watch(appEnvironmentProvider);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      children: [
-        _PmGroupLabel(l10n.profileServerAddress),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text(
-            environment?.apiBaseUrl ?? '-',
-            style: TextStyle(
-              fontSize: AppTypography.bodyMedium,
-              color: context.env.ink,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        _PmPrimaryButton(
-          label: l10n.profileSwitchServer,
-          onPressed:
-              () => unawaited(_confirmAndChangeServer(context, ref, l10n)),
-        ),
-      ],
     );
   }
 }
@@ -656,31 +862,25 @@ Future<void> _confirmAndChangeServer(
   context.go('/server-setup?switch=1');
 }
 
-/// 头像圆片（有图用图，无图取首字母）。
-///
-/// [onTap] 非空时该圆片即为按钮，读屏必须能播报动作含义，故同时要求
-/// [semanticLabel]（例如「个人信息」或「更换头像」）。
+/// 头像圆片（有图用图，无图取两位首字母）。
 class _ProfileAvatarChip extends StatelessWidget {
   const _ProfileAvatarChip({
     required this.avatarUrl,
     required this.name,
     this.size = 40,
-    this.onTap,
-    this.semanticLabel,
   });
 
   final String? avatarUrl;
   final String name;
   final double size;
-  final VoidCallback? onTap;
-  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final url = avatarUrl;
+    final trimmed = name.trim();
     final initials =
-        name.trim().isNotEmpty
-            ? name.trim().characters.first.toUpperCase()
+        trimmed.isNotEmpty
+            ? trimmed.characters.take(2).toString().toUpperCase()
             : '?';
     final body = Container(
       width: size,
@@ -728,18 +928,6 @@ class _ProfileAvatarChip extends StatelessWidget {
                 ),
               ),
     );
-    if (onTap == null) {
-      return body;
-    }
-    // 头像圆片无文字标签：补按钮角色与动作名称，读屏才能说出这是按钮。
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: body,
-      ),
-    );
+    return body;
   }
 }

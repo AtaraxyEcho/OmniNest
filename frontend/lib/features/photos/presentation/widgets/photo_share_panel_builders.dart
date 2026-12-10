@@ -494,7 +494,7 @@ extension _PhotoSharePanelBuilders on _PhotoSharePanelState {
 
   void _showHostedQrSheet(AppLocalizations l10n, String? url) {
     final ambience = MobileSheetAmbience.capture(context);
-    showModalBottomSheet<void>(
+    showMobileModalSheet<void>(
       context: context,
       backgroundColor: context.env.sheetSolid,
       isScrollControlled: true,
@@ -514,24 +514,14 @@ extension _PhotoSharePanelBuilders on _PhotoSharePanelState {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 36,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 14),
-                            decoration: BoxDecoration(
-                              color: env.line12,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
+                          const MobileSheetDragHandle(
+                            topMargin: 0,
+                            bottomMargin: 8,
                           ),
-                          Text(
-                            l10n.photosShareToQr,
-                            style: TextStyle(
-                              color: env.ink,
-                              fontSize: AppTypography.titleLarge,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          MobileSheetTitleBar(
+                            title: l10n.photosShareToQr,
+                            padding: const EdgeInsets.fromLTRB(0, 0, 0, 14),
                           ),
-                          const SizedBox(height: 16),
                           if (url == null || url.isEmpty)
                             Text(
                               l10n.photosShareLinkFailed,

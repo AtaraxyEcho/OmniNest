@@ -55,6 +55,7 @@ class _SeriesMetaStrip extends StatelessWidget {
       ),
     ];
     final radius = BorderRadius.circular(16);
+    final narrow = MediaQuery.sizeOf(context).width <= 1180;
     return DesktopGlassSurface(
       borderRadius: radius,
       child: Container(
@@ -64,20 +65,43 @@ class _SeriesMetaStrip extends StatelessWidget {
           border: Border.all(color: skin.line),
         ),
         clipBehavior: Clip.antiAlias,
-        child: Row(
-          children: [
-            for (var index = 0; index < cells.length; index++)
-              Expanded(
-                child: _MetaStripCell(
-                  first: index == 0,
-                  eyebrow: cells[index].$1.toUpperCase(),
-                  value: cells[index].$2,
-                  subtext: cells[index].$3,
-                  onTap: cells[index].$4,
+        child:
+            narrow
+                // 对齐原型 more.css:136：<=1180px 视口折为 3 列，避免 5 列挤压。
+                ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cellWidth = constraints.maxWidth / 3;
+                    return Wrap(
+                      children: [
+                        for (var index = 0; index < cells.length; index++)
+                          SizedBox(
+                            width: cellWidth,
+                            child: _MetaStripCell(
+                              first: index % 3 == 0,
+                              eyebrow: cells[index].$1.toUpperCase(),
+                              value: cells[index].$2,
+                              subtext: cells[index].$3,
+                              onTap: cells[index].$4,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                )
+                : Row(
+                  children: [
+                    for (var index = 0; index < cells.length; index++)
+                      Expanded(
+                        child: _MetaStripCell(
+                          first: index == 0,
+                          eyebrow: cells[index].$1.toUpperCase(),
+                          value: cells[index].$2,
+                          subtext: cells[index].$3,
+                          onTap: cells[index].$4,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-          ],
-        ),
       ),
     );
   }
@@ -296,7 +320,7 @@ class _SeriesHeroState extends State<_SeriesHero> {
                                   series.seriesType.toUpperCase(),
                                   solid: true,
                                 ),
-                                DesktopChip(series.year),
+                                DesktopChip(series.year, tone: Colors.white),
                                 if (widget.onOpenEpisodes != null)
                                   MouseRegion(
                                     cursor: SystemMouseCursors.click,
@@ -307,6 +331,7 @@ class _SeriesHeroState extends State<_SeriesHero> {
                                         l10n.desktopSeriesSeasonCount(
                                           widget.seasons,
                                         ),
+                                        tone: Colors.white,
                                       ),
                                     ),
                                   )
@@ -315,9 +340,13 @@ class _SeriesHeroState extends State<_SeriesHero> {
                                     l10n.desktopSeriesSeasonCount(
                                       widget.seasons,
                                     ),
+                                    tone: Colors.white,
                                   ),
                                 if ((series.contentRating ?? '').isNotEmpty)
-                                  DesktopChip(series.contentRating!),
+                                  DesktopChip(
+                                    series.contentRating!,
+                                    tone: Colors.white,
+                                  ),
                                 if (series.rating != null)
                                   DesktopChip(
                                     '★ ${series.rating!.toStringAsFixed(1)}',

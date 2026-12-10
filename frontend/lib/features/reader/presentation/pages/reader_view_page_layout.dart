@@ -115,10 +115,8 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
             ),
           ),
         ),
-        // Book 模式左右悬浮圆形翻页箭头（对齐样例 `.bk-arrow.l / .r`）
-        if (_settings.usesBookDesk &&
-            !sampleChrome &&
-            viewport.width >= 960) ...[
+        // Book 模式左右悬浮圆形翻页箭头（对齐样例 `.bk-arrow.l / .r`，>760px 启用）
+        if (_settings.usesBookDesk && viewport.width > 760) ...[
           Positioned(
             left: 20,
             top: 0,
@@ -188,6 +186,30 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
         // 把手势截断后只能先隐藏栏再翻页。
         // 桌面宽窗展开右侧毛玻璃抽屉时，顶栏须压在抽屉暗纱之上，
         // 保持顶栏清晰高亮并支持一步切换面板；窄屏/移动端面板全屏盖顶栏。
+        // 移动端状态栏纸面羽化遮罩：滚动正文到达系统状态栏前平滑淡入纸色，避免正文压住状态栏时间与图标。
+        if (sampleChrome && MediaQuery.viewPaddingOf(context).top > 0)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: MediaQuery.viewPaddingOf(context).top + 18,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.72, 1.0],
+                    colors: [
+                      _settings.readerCanvasColor,
+                      _settings.readerCanvasColor.withValues(alpha: 0.94),
+                      _settings.readerCanvasColor.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (sampleChrome || !readerLayout.usesSidePanel)
           _buildTopBar(detail, content, sampleChrome: sampleChrome),
         // 底部栏
@@ -458,6 +480,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                             isPageMode: _isPageMode,
                             currentPage: _isPageMode ? pageModePage : null,
                             totalPages: _isPageMode ? pageCount : null,
+                            bookTitle: detail.item.title,
                             sampleChrome: sampleChrome,
                             desktopPrototypeChrome: !sampleChrome,
                             onPrevious:
@@ -468,6 +491,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                             onNextChapter: () => tryNavigateChapter(1),
                             chapterIndex: _currentChapterPosition(chapters),
                             chapterCount: chapters.length,
+                            chapterTitle: content.title,
                             onShowContents:
                                 () => _toggleReaderPanel(
                                   ReaderPanelType.contents,

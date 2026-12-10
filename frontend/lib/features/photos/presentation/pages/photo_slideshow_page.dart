@@ -6,14 +6,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/utils/fullscreen_helper.dart' as fs;
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/platform/photo_batch_web_download.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_slideshow_image_cache.dart';
+import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_info_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_share_panel.dart';
@@ -678,8 +683,9 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
         });
         return KeyEventResult.handled;
       }
-      // 面板均未展开时 Esc 退出幻灯片，与顶栏关闭按钮同路径。
-      Navigator.of(context).maybePop();
+      // 面板均未展开时 Esc 退出幻灯片，回传当前照片 ID 以便查看器同步位置。
+      final photo = _currentPhoto;
+      Navigator.of(context).maybePop(<String, String>{'photoId': photo.id});
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -691,8 +697,17 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
     _ensurePlaylist();
     final photo = _currentPhoto;
     final showControls = _controlsVisible;
-    return Scaffold(
-      backgroundColor: Colors.black,
+    final darkTheme = Theme.of(
+      context,
+    ).copyWith(brightness: Brightness.dark).withEnvPalette(
+      MobileEnvPalette.dark,
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Theme(
+        data: darkTheme,
+        child: Scaffold(
+        backgroundColor: Colors.black,
       body: Focus(
         autofocus: true,
         onKeyEvent: _onKeyEvent,
@@ -702,7 +717,11 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
           onHover: (_) => _resetIdle(),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _toggleControls,
+            onTap:
+                () =>
+                    MobileShellScope.isHosted(context)
+                        ? _togglePlay()
+                        : _toggleControls(),
             onHorizontalDragEnd: _onHorizontalDragEnd,
             child: Stack(
               fit: StackFit.expand,
@@ -720,6 +739,8 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 }

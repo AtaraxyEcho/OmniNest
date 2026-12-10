@@ -330,7 +330,7 @@ class _TabletAdminTopBar extends ConsumerWidget {
   Future<void> _showTabletSearch(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
     final ambience = MobileSheetAmbience.capture(context);
-    await showModalBottomSheet<void>(
+    await showMobileModalSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -411,7 +411,7 @@ class _TabletAdminTopBar extends ConsumerWidget {
 
   Future<void> _showTabletSections(BuildContext context) {
     final ambience = MobileSheetAmbience.capture(context);
-    return showModalBottomSheet<void>(
+    return showMobileModalSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

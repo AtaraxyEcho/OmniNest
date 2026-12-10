@@ -29,6 +29,7 @@ class MobileEnvironmentScope extends StatelessWidget {
     required this.child,
     this.photographic = false,
     this.accent,
+    this.brightness,
     super.key,
   });
 
@@ -39,17 +40,23 @@ class MobileEnvironmentScope extends StatelessWidget {
   /// 可选显式强调色；未指定时自动跟随 [desktopAppearanceProvider]。
   final DesktopAccent? accent;
 
+  /// 可选显式明暗档；用于模态抽屉内即时切换深/浅主题时覆盖快照主题亮度。
+  final Brightness? brightness;
+
   final Widget child;
 
   Widget _wrap(BuildContext context, DesktopAccent resolvedAccent) {
     final base = Theme.of(context);
+    final effectiveBrightness = brightness ?? base.brightness;
     final palette = MobileEnvPalette.resolveFor(
-      brightness: base.brightness,
+      brightness: effectiveBrightness,
       photographic: photographic,
       accent: resolvedAccent,
     );
     return AnimatedTheme(
-      data: base.withEnvPalette(palette),
+      data: base
+          .copyWith(brightness: effectiveBrightness)
+          .withEnvPalette(palette),
       duration: MotionToken.reduced(context, MotionToken.fast),
       curve: MotionToken.curve,
       child: child,

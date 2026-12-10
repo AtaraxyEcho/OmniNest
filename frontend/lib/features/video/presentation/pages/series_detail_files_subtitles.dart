@@ -1,5 +1,51 @@
 part of 'series_detail_page.dart';
 
+class _SeriesActionChip extends StatelessWidget {
+  const _SeriesActionChip({
+    required this.icon,
+    required this.label,
+    required this.busy,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return OutlinedButton.icon(
+      onPressed: busy ? null : onTap,
+      icon:
+          busy
+              ? SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: env.accentInk,
+                ),
+              )
+              : Icon(icon, size: 16),
+      label: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: AppTypography.labelSmall),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: env.accentInk,
+        side: BorderSide(color: env.line12),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        visualDensity: VisualDensity.compact,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+}
+
 /// 剧集详情「文件与单集工具」及「字幕管理」页签。
 class _SeriesFilesTab extends ConsumerStatefulWidget {
   const _SeriesFilesTab({required this.seriesId, required this.canEdit});
@@ -43,18 +89,11 @@ class _SeriesFilesTabState extends ConsumerState<_SeriesFilesTab> {
     final l10n = AppLocalizations.of(context);
     setState(() => _busyEpisodeId = episode.id);
     try {
-      final result = await ref
-          .read(movieDetailBackendActionsProvider)
-          .exportNfo(episode.id);
+      await ref.read(movieDetailBackendActionsProvider).exportNfo(episode.id);
       if (!mounted) {
         return;
       }
-      showMovieFeedback(
-        context,
-        result.exportPath.isNotEmpty
-            ? '${l10n.desktopMoviesExportNfo}: ${result.exportPath}'
-            : l10n.desktopMoviesExportNfo,
-      );
+      showMovieFeedback(context, l10n.desktopMoviesNfoExported);
     } on Object catch (error) {
       if (mounted) {
         showMovieFeedback(
@@ -246,7 +285,7 @@ class _SeriesSubtitlesTabState extends ConsumerState<_SeriesSubtitlesTab> {
 
   Future<void> _selectEpisodeSheet(List<MovieVideoItem> ordered) async {
     final ambience = MobileSheetAmbience.capture(context);
-    final selected = await showModalBottomSheet<String>(
+    final selected = await showMobileModalSheet<String>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -259,6 +298,7 @@ class _SeriesSubtitlesTabState extends ConsumerState<_SeriesSubtitlesTab> {
           MobileSheetSemantics(
             child: Align(
               alignment: Alignment.bottomCenter,
+              heightFactor: 1.0,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: 560,
@@ -407,9 +447,9 @@ class _SeriesSubtitlesTabState extends ConsumerState<_SeriesSubtitlesTab> {
     final l10n = AppLocalizations.of(context);
     final confirmed = await showMobileConfirmSheet(
       context,
-      title: l10n.videoDeleteSubtitleTooltip,
-      message: track.label,
-      confirmLabel: l10n.videoDeleteSubtitleTooltip,
+      title: l10n.desktopMoviesSubtitleRemoveConfirm,
+      message: '${track.label}\n${l10n.desktopMoviesSubtitleRemoveConfirmHint}',
+      confirmLabel: l10n.desktopMoviesSubtitleRemoveConfirm,
       destructive: true,
     );
     if (!confirmed || !mounted) {

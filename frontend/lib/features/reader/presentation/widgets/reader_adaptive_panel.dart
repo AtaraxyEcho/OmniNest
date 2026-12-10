@@ -1,7 +1,13 @@
 import 'dart:math' as math;
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
@@ -38,20 +44,44 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
     if (!layout.usesSidePanel) {
       return _bottomSheet(context);
     }
-    return Material(
-      color: settings.controlSurfaceColor,
+    final isHosted = MobileShellScope.isHosted(context);
+    final useGlass = isHosted && !LowPerfScope.isSolidSurface(context);
+    final panelRadius = BorderRadius.circular(isHosted ? 20 : 8);
+    // 对齐原型 reader.css:184 `.mr-aside`：平板侧抽屉恒为暗色毛玻璃，不随纸面变白。
+    final darkEnv = MobileEnvPalette.dark;
+    final sideSurface =
+        useGlass
+            ? darkEnv.sheetSolid.withValues(alpha: 0.82)
+            : isHosted
+            ? darkEnv.sheetSolid
+            : settings.controlSurfaceColor;
+    final content = Material(
+      color: sideSurface,
       elevation: 8,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: panelRadius,
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           _headerRow(context, compact: true),
           Divider(
             height: 1,
-            color: settings.onSurfaceColor.withValues(alpha: 0.10),
+            color:
+                isHosted
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : settings.onSurfaceColor.withValues(alpha: 0.10),
           ),
           Expanded(child: child),
         ],
+      ),
+    );
+    if (!useGlass) {
+      return content;
+    }
+    return ClipRRect(
+      borderRadius: panelRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+        child: content,
       ),
     );
   }
@@ -263,14 +293,27 @@ class ReaderAdaptivePanelOverlay extends StatelessWidget {
             ),
             if (layout.usesSidePanel)
               Positioned(
-                top: 72,
-                right: 24,
-                bottom: 24,
-                width: layout.panelWidth,
+                top: MobileShellScope.isHosted(context) ? 10 : 72,
+                right: MobileShellScope.isHosted(context) ? 10 : 24,
+                bottom: MobileShellScope.isHosted(context) ? 10 : 24,
+                width:
+                    MobileShellScope.isHosted(context)
+                        ? math.min(360.0, constraints.maxWidth * 0.44)
+                        : layout.panelWidth,
                 child: _ReaderPanelEntrance(
                   horizontal: true,
                   duration: duration,
-                  child: panel,
+                  child:
+                      MobileShellScope.isHosted(context)
+                          ? ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: MobileEnvBlur(
+                              sigma: 26,
+                              saturation: 1.4,
+                              child: panel,
+                            ),
+                          )
+                          : panel,
                 ),
               )
             else

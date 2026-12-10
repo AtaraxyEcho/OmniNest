@@ -21,46 +21,60 @@ class _AlbumShelf extends StatelessWidget {
         final available = constraints.maxWidth;
         final columns = ((available + 26) / 246).floor().clamp(2, 7);
         final width = (available - (columns - 1) * 26) / columns;
-        return Wrap(
-          spacing: 26,
-          runSpacing: 26,
-          children: [
-            if (loading)
-              for (var i = 0; i < 5; i++)
+        return Padding(
+          // 对齐原型 polish.css:737 `.album-grid { padding-top: 14px; }`，
+          // 防止首行叠层卡悬停上弹（-16px）被吸顶页头裁切。
+          padding: const EdgeInsets.only(top: 14),
+          child: Wrap(
+            spacing: 26,
+            runSpacing: 26,
+            children: [
+              if (loading)
+                for (var i = 0; i < 5; i++)
+                  SizedBox(
+                    width: width,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 4 / 3,
+                          child: DesktopSkeletonBox(radius: 14, index: i * 3),
+                        ),
+                        const SizedBox(height: 10),
+                        FractionallySizedBox(
+                          widthFactor: 0.58,
+                          alignment: Alignment.centerLeft,
+                          child: DesktopSkeletonBox(
+                            height: 14,
+                            index: i * 3 + 1,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        FractionallySizedBox(
+                          widthFactor: 0.34,
+                          alignment: Alignment.centerLeft,
+                          child: DesktopSkeletonBox(
+                            height: 11,
+                            index: i * 3 + 2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              for (var i = 0; i < albums.length; i++)
                 SizedBox(
                   width: width,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AspectRatio(
-                        aspectRatio: 4 / 3,
-                        child: DesktopSkeletonBox(radius: 14, index: i * 3),
-                      ),
-                      const SizedBox(height: 10),
-                      FractionallySizedBox(
-                        widthFactor: 0.58,
-                        alignment: Alignment.centerLeft,
-                        child: DesktopSkeletonBox(height: 14, index: i * 3 + 1),
-                      ),
-                      const SizedBox(height: 6),
-                      FractionallySizedBox(
-                        widthFactor: 0.34,
-                        alignment: Alignment.centerLeft,
-                        child: DesktopSkeletonBox(height: 11, index: i * 3 + 2),
-                      ),
-                    ],
+                  child: DesktopStagger(
+                    index: i,
+                    child: _AlbumCard(album: albums[i], onOpen: onOpen),
                   ),
                 ),
-            for (var i = 0; i < albums.length; i++)
               SizedBox(
                 width: width,
-                child: DesktopStagger(
-                  index: i,
-                  child: _AlbumCard(album: albums[i], onOpen: onOpen),
-                ),
+                child: _CreateAlbumCard(onCreate: onCreate),
               ),
-            SizedBox(width: width, child: _CreateAlbumCard(onCreate: onCreate)),
-          ],
+            ],
+          ),
         );
       },
     );

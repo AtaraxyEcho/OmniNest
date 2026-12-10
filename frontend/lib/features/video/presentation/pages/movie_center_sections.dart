@@ -240,48 +240,238 @@ class _ContinueSection extends ConsumerWidget {
               ? state.recentItems.firstOrNull
               : _heroSourceMovie(state, continueItem.id);
       final heroId = continueItem?.id ?? heroMovie?.id;
+      final mediaSize = MediaQuery.sizeOf(context);
+      // 对齐原型 tablet.css:17-46：仅平板横屏采用 1.75fr : 1fr 左右分栏，
+      // 平板竖屏保持上方 Hero + 下方续播条，避免竖屏左右互挤。
+      final isTabletLandscapeStage =
+          mediaSize.shortestSide >= 700 && mediaSize.width > mediaSize.height;
+      final sideContinueItems =
+          state.continueWatching.where((e) => e.id != heroId).take(4).toList();
+      final showTabletSplitStage =
+          isTabletLandscapeStage &&
+          heroId != null &&
+          sideContinueItems.isNotEmpty;
+      final heroWidget =
+          heroId == null
+              ? null
+              : MovieMobileCinemaHero(
+                title: continueItem?.title ?? heroMovie!.title,
+                posterUrl: continueItem?.posterUrl ?? heroMovie?.posterUrl,
+                eyebrow: _heroEyebrowLabel(l10n, continueItem),
+                primaryLabel:
+                    continueItem == null
+                        ? l10n.videoHeroWatchNow
+                        : l10n.videoHeroResume,
+                metaLine:
+                    heroMovie == null
+                        ? _heroEpisodeLabel(continueItem)
+                        : _movieCardSubtitle(heroMovie),
+                badgeText: _movieBadgeText(heroMovie),
+                progress:
+                    continueItem != null && continueItem.progressPercent > 0
+                        ? continueItem.progressPercent / 100
+                        : null,
+                onPlay: () => unawaited(context.push(moviePlayRoute(heroId))),
+                onInfo:
+                    () => unawaited(
+                      context.push(
+                        movieDetailRouteFromIds(
+                          videoItemId: heroId,
+                          seriesId:
+                              continueItem?.seriesId ?? heroMovie?.seriesId,
+                        ),
+                      ),
+                    ),
+              );
       return CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
         slivers: [
-          if (heroId != null)
+          if (showTabletSplitStage && heroWidget != null)
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
               sliver: SliverToBoxAdapter(
-                child: MovieMobileCinemaHero(
-                  title: continueItem?.title ?? heroMovie!.title,
-                  posterUrl: continueItem?.posterUrl ?? heroMovie?.posterUrl,
-                  eyebrow: _heroEyebrowLabel(l10n, continueItem),
-                  primaryLabel:
-                      continueItem == null
-                          ? l10n.videoHeroWatchNow
-                          : l10n.videoHeroResume,
-                  metaLine:
-                      heroMovie == null
-                          ? _heroEpisodeLabel(continueItem)
-                          : _movieCardSubtitle(heroMovie),
-                  badgeText: _movieBadgeText(heroMovie),
-                  onPlay: () => unawaited(context.push(moviePlayRoute(heroId))),
-                  onInfo:
-                      () => unawaited(
-                        context.push(
-                          movieDetailRouteFromIds(
-                            videoItemId: heroId,
-                            seriesId:
-                                continueItem?.seriesId ?? heroMovie?.seriesId,
-                          ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 原型 tablet.css:7-32：平板 For you 首屏采用 1.75fr : 1fr 影院舞台 + 侧边续播面板。
+                    Expanded(flex: 7, child: heroWidget),
+                    const SizedBox(width: 20),
+                    Expanded(
+                      flex: 4,
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: context.env.surfaceTint,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: context.env.line09),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              l10n.videoSectionContinueWatching.toUpperCase(),
+                              style: TextStyle(
+                                color: context.env.eyebrowInk,
+                                fontSize: AppTypography.labelFloor,
+                                letterSpacing: 1.4,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            for (
+                              var i = 0;
+                              i < sideContinueItems.length;
+                              i++
+                            ) ...[
+                              if (i > 0)
+                                Divider(height: 16, color: context.env.line07),
+                              _TabletSideContinueTile(
+                                item: sideContinueItems[i],
+                              ),
+                            ],
+                          ],
                         ),
                       ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else ...[
+            if (heroWidget != null)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
+                sliver: SliverToBoxAdapter(child: heroWidget),
+              ),
+            if (state.continueWatching.length > 1)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 0, 26),
+                sliver: SliverToBoxAdapter(
+                  child: _hostedContinueRail(context, state, excludeId: heroId),
+                ),
+              ),
+          ],
+          if (state.movies.isNotEmpty)
+            Builder(
+              builder: (context) {
+                // 电影轨仅展示独立电影（排除带 seriesId 或 EPISODE 类型的剧集/动漫分集），并按作品去重。
+                final seenKeys = <String>{};
+                final standaloneMovies = <MovieVideoItem>[];
+                for (final item in state.movies) {
+                  if (item.seriesId != null && item.seriesId!.isNotEmpty) {
+                    continue;
+                  }
+                  if (item.mediaType.toUpperCase() == 'EPISODE') {
+                    continue;
+                  }
+                  final dedupKey =
+                      (item.movieId?.isNotEmpty == true)
+                          ? 'movie:${item.movieId}'
+                          : 'title:${item.title.trim().toLowerCase()}';
+                  if (seenKeys.add(dedupKey)) {
+                    standaloneMovies.add(item);
+                  }
+                  if (standaloneMovies.length >= 8) {
+                    break;
+                  }
+                }
+                if (standaloneMovies.isEmpty) {
+                  return const SliverToBoxAdapter(child: SizedBox.shrink());
+                }
+                return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 0, 26),
+                  sliver: SliverToBoxAdapter(
+                    child: _hostedCategoryPosterRail(
+                      context,
+                      eyebrow: l10n.videoRedesignSubMovies,
+                      title: l10n.videoSectionFilms,
+                      actionLabel: l10n.portalMobileViewAll,
+                      onSeeAll:
+                          () => ref
+                              .read(movieCenterControllerProvider.notifier)
+                              .selectSection(MovieSection.movies),
+                      cards: [
+                        for (final item in standaloneMovies)
+                          SamplePosterCard(
+                            imageUrl: item.posterUrl,
+                            title: item.title,
+                            subtitle: _movieCardSubtitle(item),
+                            onTap: () => context.push(movieDetailRoute(item)),
+                            onPlay: () => context.push(moviePlayRoute(item.id)),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          if (state.tvSeries.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 0, 26),
+              sliver: SliverToBoxAdapter(
+                child: _hostedCategoryPosterRail(
+                  context,
+                  eyebrow: l10n.videoRedesignSubTvShows,
+                  title: l10n.videoSectionSeries,
+                  actionLabel: l10n.portalMobileViewAll,
+                  onSeeAll:
+                      () => ref
+                          .read(movieCenterControllerProvider.notifier)
+                          .selectSection(MovieSection.tvShows),
+                  cards: [
+                    for (final entry in state.tvSeries.take(8))
+                      SamplePosterCard(
+                        imageUrl: entry.posterUrl,
+                        title: entry.title,
+                        subtitle: entry.year,
+                        badge: SampleSeriesBadge(
+                          label: l10n.videoSectionSeries,
+                        ),
+                        onTap:
+                            () =>
+                                context.push(movieSeriesDetailRoute(entry.id)),
+                        onPlay:
+                            () =>
+                                context.push(movieSeriesDetailRoute(entry.id)),
+                      ),
+                  ],
                 ),
               ),
             ),
-          SliverPadding(
-            padding: const EdgeInsets.only(left: 20),
-            sliver: SliverToBoxAdapter(
-              child: _hostedContinueRail(context, state),
+          if (state.animeSeries.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 0, 26),
+              sliver: SliverToBoxAdapter(
+                child: _hostedCategoryPosterRail(
+                  context,
+                  eyebrow: l10n.videoRedesignSubAnime,
+                  title: l10n.videoSectionAnime,
+                  actionLabel: l10n.portalMobileViewAll,
+                  onSeeAll:
+                      () => ref
+                          .read(movieCenterControllerProvider.notifier)
+                          .selectSection(MovieSection.anime),
+                  cards: [
+                    for (final entry in state.animeSeries.take(8))
+                      SamplePosterCard(
+                        imageUrl: entry.posterUrl,
+                        title: entry.title,
+                        subtitle: entry.year,
+                        badge: SampleSeriesBadge(label: l10n.videoSectionAnime),
+                        onTap:
+                            () =>
+                                context.push(movieSeriesDetailRoute(entry.id)),
+                        onPlay:
+                            () =>
+                                context.push(movieSeriesDetailRoute(entry.id)),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
           if (heroId == null && state.continueWatching.isEmpty)
             SliverPadding(
               padding: EdgeInsets.zero,
@@ -450,3 +640,94 @@ class _FavoritesSection extends ConsumerWidget {
 /// 分区徽标计数：优先取服务端总数，分区还没加载过（total 为 -1）时退回已加载长度。
 int _pagingCount(ListPaging paging, int loadedCount) =>
     paging.total >= 0 ? paging.total : loadedCount;
+
+/// 平板 For you 右侧续播卡行（对齐原型 tablet.css:20-32）。
+class _TabletSideContinueTile extends StatelessWidget {
+  const _TabletSideContinueTile({required this.item});
+
+  final MovieContinueWatching item;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final progress = (item.progressPercent / 100.0).clamp(0.0, 1.0);
+    return MobilePressable(
+      semanticLabel: item.title,
+      pressedScale: 0.985,
+      onTap: () => context.push(moviePlayRoute(item.id)),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: 96,
+              height: 56,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  MoviePosterImage(imageUrl: item.posterUrl, fit: BoxFit.cover),
+                  if (progress > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 3,
+                        color: env.accent,
+                        backgroundColor: Colors.white.withValues(alpha: 0.2),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: env.ink,
+                    fontSize: AppTypography.bodyMedium,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${item.progressPercent.round()}%',
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: env.inkMuted,
+                    fontSize: AppTypography.labelSmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: env.accent,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: OmniIcon(
+              icon: OmniIcons.play,
+              size: 12,
+              color: env.onAccent,
+              filled: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

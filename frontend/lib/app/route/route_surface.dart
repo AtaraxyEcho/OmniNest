@@ -27,15 +27,17 @@ const Set<String> _shellOwnedPaths = <String>{
   '/music',
   '/reader',
   '/reader/bookshelf',
-  '/reader/stats',
-  '/reader/admin',
   '/search',
 };
 
 /// 自带不透明画布/纸色底的沉浸式路由，跳过外层 `RouteEnvironmentSurface`，
-/// 避免转场每帧额外叠加主题色底或触发双重合成。
+/// 避免转场每帧额外叠加主题色底、触发双重合成或误切全局背景策略导致闪屏。
 const Set<String> _opaqueImmersivePaths = <String>{
   '/music/now-playing',
+  '/video/:videoId/play',
+  '/photos/:photoId',
+  '/library/photo/:photoId',
+  '/photos/slideshow',
   '/reader/items/:itemId/chapters/:chapterId',
   '/reader/comics/:itemId/read',
   '/reader/pdfs/:itemId/read',

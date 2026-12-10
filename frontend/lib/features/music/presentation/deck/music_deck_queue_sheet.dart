@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
@@ -16,12 +17,15 @@ import 'package:omninest/core/widgets/omni_icons.dart';
 
 /// 显示当前播放队列的响应式抽屉。
 Future<void> showMusicDeckQueue(BuildContext context) {
-  return showModalBottomSheet<void>(
+  final ambience = MobileSheetAmbience.capture(context);
+  return showMobileModalSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder:
-        (context) => const MobileSheetSemantics(child: MusicDeckQueueSheet()),
+        (context) => ambience.wrap(
+          const MobileSheetSemantics(child: MusicDeckQueueSheet()),
+        ),
   );
 }
 
@@ -103,12 +107,277 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
   @override
   Widget build(BuildContext context) {
     final music = ref.watch(musicCenterControllerProvider).asData?.value;
-    final items = music?.playbackItems ?? const [];
+    final allItems = music?.playbackItems ?? const [];
+    final hosted = MobileShellScope.isHosted(context);
+    final currentKey = music?.currentItem?.playableKey;
+    final currentIdx =
+        currentKey == null
+            ? -1
+            : allItems.indexWhere((e) => e.playableKey == currentKey);
+    // 托管态对齐原型 `Music.tsx` `UP NEXT`：仅展示当前曲之后的待播序列。
+    final queueOffset =
+        hosted && currentIdx >= 0 && currentIdx + 1 < allItems.length
+            ? currentIdx + 1
+            : 0;
+    final items =
+        hosted && queueOffset > 0
+            ? allItems.sublist(queueOffset)
+            : allItems;
     final sourceLabel = _queueSourceLabel(context, music);
     final countLabel = AppLocalizations.of(
       context,
     ).musicDeckTrackCount(items.length);
+    final env = context.env;
+    final colors = context.musicColors;
+    final ink = hosted ? env.ink : colors.onSurface;
+    final muted = hosted ? env.inkMuted : colors.onSurfaceVariant;
+    final outline = hosted ? env.line09 : colors.outline;
     _scrollToCurrentRow(items, music);
+    final sheetBody = Column(
+      children: [
+        // 拖拽把手：平板居中弹窗隐藏，手机保持 40×5。
+        if (hosted)
+          const MobileSheetDragHandle(topMargin: 10, bottomMargin: 2)
+        else
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: muted.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, hosted ? 10 : 6, hosted ? 16 : 12, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hosted) ...[
+                      Text(
+                        (sourceLabel.isEmpty
+                                ? AppLocalizations.of(context).musicQueueTitle
+                                : sourceLabel)
+                            .toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: env.accentInk,
+                          fontSize: AppTypography.labelMicro,
+                          letterSpacing: 1.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${AppLocalizations.of(context).musicQueueTitle} · ${items.length}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTypography.serifFamily,
+                          fontFamilyFallback: AppTypography.serifFamilyFallback,
+                          color: ink,
+                          fontSize: AppTypography.headlineSection,
+                          height: 1.12,
+                        ),
+                      ),
+                    ] else ...[
+                      Text(
+                        AppLocalizations.of(context).musicQueueTitle,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: AppTypography.titleMedium,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        sourceLabel.isEmpty
+                            ? countLabel
+                            : '$sourceLabel · $countLabel',
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: AppTypography.labelSmall,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (!hosted) ...[
+                IconButton(
+                  tooltip: AppLocalizations.of(context).musicPlaybackSettings,
+                  visualDensity: VisualDensity.compact,
+                  onPressed:
+                      () => showMusicPlaybackSettingsDialog(context, ref),
+                  icon: Icon(Icons.equalizer_rounded, size: 19, color: muted),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: ink,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed:
+                      items.isEmpty
+                          ? null
+                          : () =>
+                              ref
+                                  .read(musicCenterControllerProvider.notifier)
+                                  .clearQueue(),
+                  icon: const Icon(Icons.delete_sweep_rounded, size: 16),
+                  label: Text(
+                    AppLocalizations.of(context).musicQueueClear,
+                    style: const TextStyle(fontSize: AppTypography.bodySmall),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              if (hosted)
+                MobileGlassIconButton(
+                  tooltip: AppLocalizations.of(context).musicClose,
+                  vector: OmniIcons.close,
+                  onPressed: () => Navigator.of(context).pop(),
+                )
+              else
+                IconButton(
+                  tooltip: AppLocalizations.of(context).musicClose,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, size: 19),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Divider(color: outline, height: 1),
+        ),
+        Expanded(
+          child:
+              items.isEmpty
+                  ? Center(
+                    child: Text(
+                      AppLocalizations.of(context).musicQueueEmpty,
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: AppTypography.bodyMedium,
+                      ),
+                    ),
+                  )
+                  : ReorderableListView.builder(
+                    scrollController: _scrollController,
+                    itemExtent: _rowExtent,
+                    padding: const EdgeInsets.fromLTRB(
+                      12,
+                      _listTopPadding,
+                      12,
+                      16,
+                    ),
+                    buildDefaultDragHandles: false,
+                    onReorderItem: (oldIndex, adjustedIndex) {
+                      devLog(
+                        '[QueueSheet] onReorderItem($oldIndex,$adjustedIndex)',
+                      );
+                      // reorderQueue 沿用旧版 onReorder 的原始索引约定，
+                      // 后移时把已调整索引补回一位。
+                      final rawIndex =
+                          adjustedIndex >= oldIndex
+                              ? adjustedIndex + 1
+                              : adjustedIndex;
+                      ref
+                          .read(musicCenterControllerProvider.notifier)
+                          .reorderQueue(
+                            oldIndex + queueOffset,
+                            rawIndex + queueOffset,
+                          );
+                    },
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      final selected =
+                          item.playableKey == music?.currentItem?.playableKey;
+                      return _MusicQueueRow(
+                        key: ValueKey<String>(item.playableKey),
+                        item: item,
+                        index: index,
+                        selected: selected,
+                        // 行点击按队列内跳播处理，不重置队列与来源。
+                        onTap:
+                            () => ref
+                                .read(musicCenterControllerProvider.notifier)
+                                .playQueueIndex(index + queueOffset),
+                        onPlayNext: selected ? null : () => _playNext(item),
+                        onDismissed:
+                            () => ref
+                                .read(musicCenterControllerProvider.notifier)
+                                .removeFromQueue(item.playableKey),
+                      );
+                    },
+                  ),
+        ),
+        if (hosted && items.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: ink,
+                  backgroundColor: env.surfaceTint,
+                  side: BorderSide(color: env.line10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed:
+                    () =>
+                        ref
+                            .read(musicCenterControllerProvider.notifier)
+                            .clearQueue(),
+                child: Text(
+                  AppLocalizations.of(context).musicQueueClear,
+                  style: const TextStyle(
+                    fontSize: AppTypography.bodyMedium,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+
+    if (hosted) {
+      final maxH = MediaQuery.sizeOf(context).height * 0.78;
+      return Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 520, maxHeight: maxH),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(28),
+            ),
+            child: Material(
+              color: env.sheetSolid,
+              child: SafeArea(top: false, child: sheetBody),
+            ),
+          ),
+        ),
+      );
+    }
+
     return FractionallySizedBox(
       heightFactor: 0.72,
       child: Center(
@@ -119,182 +388,7 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
             blur: 20,
             borderRadius: 14,
             padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                // 拖拽把手
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 2),
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: context.musicColors.onSurfaceVariant.withValues(
-                        alpha: 0.35,
-                      ),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 12, 0),
-                  child: Row(
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            AppLocalizations.of(context).musicQueueTitle,
-                            style: TextStyle(
-                              color: context.musicColors.onSurface,
-                              fontSize: AppTypography.titleMedium,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            sourceLabel.isEmpty
-                                ? countLabel
-                                : '$sourceLabel · $countLabel',
-                            style: TextStyle(
-                              color: context.musicColors.onSurfaceVariant,
-                              fontSize: AppTypography.labelSmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        tooltip:
-                            AppLocalizations.of(context).musicPlaybackSettings,
-                        visualDensity: VisualDensity.compact,
-                        onPressed:
-                            () => showMusicPlaybackSettingsDialog(context, ref),
-                        icon: Icon(
-                          Icons.equalizer_rounded,
-                          size: 19,
-                          color: context.musicColors.onSurfaceVariant,
-                        ),
-                      ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed:
-                            items.isEmpty
-                                ? null
-                                : () =>
-                                    ref
-                                        .read(
-                                          musicCenterControllerProvider
-                                              .notifier,
-                                        )
-                                        .clearQueue(),
-                        icon: const Icon(Icons.delete_sweep_rounded, size: 16),
-                        label: Text(
-                          AppLocalizations.of(context).musicQueueClear,
-                          style: const TextStyle(
-                            fontSize: AppTypography.bodySmall,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      // 样例 `.queue-tools`：清空是 38 方钮，关闭是 48 玻璃圆钮。
-                      // 工位态保持原 IconButton，不在桌面队列抽屉上换档。
-                      if (MobileShellScope.isHosted(context))
-                        MobileGlassIconButton(
-                          tooltip: AppLocalizations.of(context).musicClose,
-                          vector: OmniIcons.close,
-                          onPressed: () => Navigator.of(context).pop(),
-                        )
-                      else
-                        IconButton(
-                          tooltip: AppLocalizations.of(context).musicClose,
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded, size: 19),
-                        ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Divider(color: context.musicColors.outline, height: 1),
-                ),
-                Expanded(
-                  child:
-                      items.isEmpty
-                          ? Center(
-                            child: Text(
-                              AppLocalizations.of(context).musicQueueEmpty,
-                              style: TextStyle(
-                                color: context.musicColors.onSurfaceVariant,
-                                fontSize: AppTypography.bodyMedium,
-                              ),
-                            ),
-                          )
-                          : ReorderableListView.builder(
-                            scrollController: _scrollController,
-                            itemExtent: _rowExtent,
-                            padding: const EdgeInsets.fromLTRB(
-                              12,
-                              _listTopPadding,
-                              12,
-                              16,
-                            ),
-                            buildDefaultDragHandles: false,
-                            onReorderItem: (oldIndex, adjustedIndex) {
-                              devLog(
-                                '[QueueSheet] onReorderItem($oldIndex,$adjustedIndex)',
-                              );
-                              // reorderQueue 沿用旧版 onReorder 的原始索引约定，
-                              // 后移时把已调整索引补回一位。
-                              final rawIndex =
-                                  adjustedIndex >= oldIndex
-                                      ? adjustedIndex + 1
-                                      : adjustedIndex;
-                              ref
-                                  .read(musicCenterControllerProvider.notifier)
-                                  .reorderQueue(oldIndex, rawIndex);
-                            },
-                            itemCount: items.length,
-                            itemBuilder: (context, index) {
-                              final item = items[index];
-                              final selected =
-                                  item.playableKey ==
-                                  music?.currentItem?.playableKey;
-                              return _MusicQueueRow(
-                                key: ValueKey<String>(item.playableKey),
-                                item: item,
-                                index: index,
-                                selected: selected,
-                                // 行点击按队列内跳播处理，不重置队列与来源。
-                                onTap:
-                                    () => ref
-                                        .read(
-                                          musicCenterControllerProvider
-                                              .notifier,
-                                        )
-                                        .playQueueIndex(index),
-                                onPlayNext:
-                                    selected ? null : () => _playNext(item),
-                                onDismissed:
-                                    () => ref
-                                        .read(
-                                          musicCenterControllerProvider
-                                              .notifier,
-                                        )
-                                        .removeFromQueue(item.playableKey),
-                              );
-                            },
-                          ),
-                ),
-              ],
-            ),
+            child: sheetBody,
           ),
         ),
       ),
@@ -325,7 +419,12 @@ class _MusicQueueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
+    final env = context.env;
     final colors = context.musicColors;
+    final ink = hosted ? env.ink : colors.onSurface;
+    final muted = hosted ? env.inkMuted : colors.onSurfaceVariant;
+    final accent = hosted ? env.accentInk : colors.primary;
     return Dismissible(
       key: ValueKey<String>('queue-dismiss-${item.playableKey}'),
       direction: DismissDirection.endToStart,
@@ -341,20 +440,41 @@ class _MusicQueueRow extends StatelessWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         onTap: onTap,
-        leading: SizedBox.square(
-          dimension: 42,
-          child: MusicDeckArtwork(
-            title: item.track.title,
-            imageUrl: item.track.listCoverUrl,
-            borderRadius: 6,
-          ),
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (hosted) ...[
+              SizedBox(
+                width: 22,
+                child: Text(
+                  '${index + 1}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: selected ? accent : muted,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            SizedBox.square(
+              dimension: hosted ? 44 : 42,
+              child: MusicDeckArtwork(
+                title: item.track.title,
+                imageUrl: item.track.listCoverUrl,
+                borderRadius: hosted ? 10 : 6,
+              ),
+            ),
+          ],
         ),
         title: Text(
           item.track.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: selected ? colors.primary : colors.onSurface,
+            color: selected ? accent : ink,
             fontSize: AppTypography.bodyMedium,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
           ),
@@ -365,55 +485,82 @@ class _MusicQueueRow extends StatelessWidget {
             item.track.artistName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: colors.onSurfaceVariant,
-              fontSize: AppTypography.labelSmall,
-            ),
+            style: TextStyle(color: muted, fontSize: AppTypography.labelSmall),
           ),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (selected)
-              SizedBox(
-                width: 16,
-                child: MusicPlayingBars(
-                  color: colors.primary,
-                  size: 14,
-                  active: true,
+        trailing:
+            hosted
+                ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selected)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: SizedBox(
+                          width: 16,
+                          child: MusicPlayingBars(
+                            color: accent,
+                            size: 14,
+                            active: true,
+                          ),
+                        ),
+                      ),
+                    // 原型 `.np-q-row`：行尾为简洁移除按钮（×），不堆叠桌面拖拽手柄。
+                    IconButton(
+                      tooltip: l10n.musicClose,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: onDismissed,
+                      icon: OmniIcon(
+                        icon: OmniIcons.close,
+                        size: 16,
+                        color: muted,
+                      ),
+                    ),
+                  ],
+                )
+                : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selected)
+                      SizedBox(
+                        width: 16,
+                        child: MusicPlayingBars(
+                          color: accent,
+                          size: 14,
+                          active: true,
+                        ),
+                      ),
+                    // 下一首播放：把该行移动到当前曲目之后（当前行置灰）。
+                    IconButton(
+                      tooltip: l10n.musicPlayNext,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: onPlayNext,
+                      icon: OmniIcon(
+                        icon: OmniIcons.queue,
+                        size: 18,
+                        color:
+                            onPlayNext == null
+                                ? muted.withValues(alpha: 0.30)
+                                : muted.withValues(alpha: 0.75),
+                      ),
+                    ),
+                    ReorderableDragStartListener(
+                      index: index,
+                      child: Semantics(
+                        label: l10n.musicQueueReorderHint,
+                        button: true,
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 18,
+                            color: muted.withValues(alpha: 0.75),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            // 下一首播放：把该行移动到当前曲目之后（当前行置灰）。
-            IconButton(
-              tooltip: l10n.musicPlayNext,
-              visualDensity: VisualDensity.compact,
-              onPressed: onPlayNext,
-              icon: OmniIcon(
-                icon: OmniIcons.queue,
-                size: 18,
-                color:
-                    onPlayNext == null
-                        ? colors.onSurfaceVariant.withValues(alpha: 0.30)
-                        : colors.onSurfaceVariant.withValues(alpha: 0.75),
-              ),
-            ),
-            ReorderableDragStartListener(
-              index: index,
-              child: Semantics(
-                label: l10n.musicQueueReorderHint,
-                button: true,
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    Icons.drag_indicator_rounded,
-                    size: 18,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.75),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

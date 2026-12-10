@@ -34,9 +34,11 @@ Widget _catalog() => BookDetailComicCatalog(
     pages: const [],
   ),
   currentPageId: null,
+  eyebrow: 'PLATES',
+  heading: 'Plates',
 );
 
-Widget _wrap(Widget sliver) {
+Widget _wrap(Widget child) {
   return ProviderScope(
     child: MaterialApp(
       locale: const Locale('en'),
@@ -47,7 +49,9 @@ Widget _wrap(Widget sliver) {
         body: RefreshIndicator(
           strokeWidth: 2.5,
           onRefresh: () async {},
-          child: CustomScrollView(slivers: [sliver]),
+          child: CustomScrollView(
+            slivers: [SliverToBoxAdapter(child: child)],
+          ),
         ),
       ),
     ),
@@ -88,7 +92,7 @@ void main() {
   testWidgets('清单占位切换为详情内容不触发语义断言', (tester) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
-      _wrap(const SliverToBoxAdapter(child: Center(child: AppLoading()))),
+      _wrap(const Center(child: AppLoading())),
     );
     await tester.pump();
     await tester.pumpWidget(_wrap(_catalog()));

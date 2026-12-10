@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -407,7 +408,7 @@ Future<void> _showPlayerPanel({
   );
 
   if (useBottomSheet) {
-    await showModalBottomSheet<void>(
+    await showMobileModalSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -631,17 +632,7 @@ class _PlayerPanelFrame extends StatelessWidget {
           mainAxisSize: bottomSheet ? MainAxisSize.max : MainAxisSize.min,
           children: [
             if (bottomSheet)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.playerControlMuted.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+              const MobileSheetDragHandle(topMargin: 8, bottomMargin: 0),
             SizedBox(
               height: bottomSheet ? 56 : 46,
               child: Padding(

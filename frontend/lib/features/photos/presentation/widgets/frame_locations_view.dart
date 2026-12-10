@@ -1,24 +1,42 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/navigation/photo_transition_registry.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/env_empty_state.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_state_view.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_group.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_empty_view.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_masonry_grid.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_places_globe.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
 
-/// Frame 地点视图：按地点分组的卡片网格 + 单地点照片瀑布流（设计稿 LocationsView）。
-///
-/// 地点与张数取自服务端 `photos/groups/page?by=location`，不受已加载窗口限制；
-/// 明细瀑布流用服务端预览与窗口内同城照片的并集，因此张数可能小于卡片计数。
+part 'frame_locations_hosted_view.dart';
+
+/// Frame 地点视图：桌面展示卡片网格 + 单地点瀑布流，移动端展示统一地点足迹页。
 class FrameLocationsView extends ConsumerStatefulWidget {
   const FrameLocationsView({
     required this.onOpenPhoto,
     this.onToggleFavorite,
+    this.initialLocationKey,
     super.key,
   });
 
@@ -26,6 +44,7 @@ class FrameLocationsView extends ConsumerStatefulWidget {
 
   /// null 时隐藏收藏入口（无 activity:write 的角色）。
   final ValueChanged<PhotoItem>? onToggleFavorite;
+  final String? initialLocationKey;
 
   @override
   ConsumerState<FrameLocationsView> createState() => _FrameLocationsViewState();
@@ -65,6 +84,7 @@ class _FrameLocationsViewState extends ConsumerState<FrameLocationsView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
     final range = _range;
     final groupsAsync = ref.watch(photoLocationGroupsForRangeProvider(range));
     if (groupsAsync.isLoading && !groupsAsync.hasValue) {
@@ -93,10 +113,61 @@ class _FrameLocationsViewState extends ConsumerState<FrameLocationsView> {
           ),
     ];
     if (locations.isEmpty && range == null) {
+      if (hosted) {
+        return ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+          children: [
+            EnvEmptyState(
+              icon: OmniIcons.pin,
+              title: l10n.photosFrameLocationsEmpty,
+              message: l10n.photosFrameLocationsEmptyHint,
+            ),
+          ],
+        );
+      }
       return FrameEmptyView(
         icon: Icons.place_outlined,
         message: l10n.photosFrameLocationsEmpty,
         hint: l10n.photosFrameLocationsEmptyHint,
+      );
+    }
+
+    if (hosted) {
+      final globePins = <PhotoGlobePin>[
+        for (final entry in locations)
+          for (final photo in entry.photos)
+            if (photo.gpsLatitude != null &&
+                photo.gpsLongitude != null &&
+                (photo.gpsLatitude!.abs() > 0.0001 ||
+                    photo.gpsLongitude!.abs() > 0.0001)) ...[
+              PhotoGlobePin(
+                key: entry.name,
+                label: entry.displayName,
+                count: entry.totalCount,
+                latDeg: photo.gpsLatitude!,
+                lonDeg: photo.gpsLongitude!,
+              ),
+            ],
+      ];
+      final uniquePins = <PhotoGlobePin>[];
+      final seenKeys = <String>{};
+      for (final pin in globePins) {
+        if (seenKeys.add(pin.key)) uniquePins.add(pin);
+      }
+      return _HostedPlacesBody(
+        locations: locations,
+        globePins: uniquePins,
+        initialLocationKey: widget.initialLocationKey,
+        onOpenPhoto: (photo, scopePhotos, locationKey) {
+          ref
+              .read(photoBrowseScopeProvider.notifier)
+              .set(
+                scopePhotos,
+                PhotoBrowseSource.locations,
+                sourceKey: locationKey,
+              );
+          widget.onOpenPhoto(photo);
+        },
       );
     }
 
@@ -321,6 +392,54 @@ class _LocationGrid extends StatelessWidget {
                   : LayoutBuilder(
                     builder: (context, constraints) {
                       final columns = _columnCountFor(constraints.maxWidth);
+                      final showGlobe =
+                          constraints.maxWidth >=
+                          ResponsiveBreakpoints.tabletRailStart;
+                      final globePins =
+                          showGlobe
+                              ? _extractGlobePins(locations)
+                              : const <PhotoGlobePin>[];
+                      if (globePins.isNotEmpty) {
+                        return CustomScrollView(
+                          slivers: [
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                              sliver: SliverToBoxAdapter(
+                                child: PhotoPlacesGlobe(
+                                  pins: globePins,
+                                  onSelectPin: onSelected,
+                                ),
+                              ),
+                            ),
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                              sliver: SliverGrid(
+                                delegate: SliverChildBuilderDelegate((
+                                  context,
+                                  index,
+                                ) {
+                                  final entry = locations[index];
+                                  return _LocationCard(
+                                    name: entry.displayName,
+                                    cover: entry.photos.firstOrNull,
+                                    countLabel: l10n.photosTagsPhotoCount(
+                                      entry.totalCount,
+                                    ),
+                                    onSelected: () => onSelected(entry.name),
+                                  );
+                                }, childCount: locations.length),
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: columns,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 12,
+                                      childAspectRatio: 1.4,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }
                       return GridView.builder(
                         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -347,6 +466,32 @@ class _LocationGrid extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// 从含真实 GPS 坐标的地点照片中提取地球仪锚点，无坐标地点不伪造位置。
+  List<PhotoGlobePin> _extractGlobePins(List<_LocationEntry> entries) {
+    final pins = <PhotoGlobePin>[];
+    for (final entry in entries) {
+      for (final photo in entry.photos) {
+        final lat = photo.gpsLatitude;
+        final lon = photo.gpsLongitude;
+        if (lat != null &&
+            lon != null &&
+            (lat.abs() > 0.0001 || lon.abs() > 0.0001)) {
+          pins.add(
+            PhotoGlobePin(
+              key: entry.name,
+              label: entry.displayName,
+              count: entry.totalCount,
+              latDeg: lat,
+              lonDeg: lon,
+            ),
+          );
+          break;
+        }
+      }
+    }
+    return pins;
   }
 }
 

@@ -51,6 +51,47 @@ void main() {
       reason: '三五秒的翻页试探不该算成一次阅读',
     );
   });
+
+  test('心跳分片逐片入队，且每片幂等键互不相同', () async {
+    // 原型的 15s 心跳：长会话不该等到退出才上报，中途每片各算一条会话。
+    final database = LocalDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    ReaderSyncQueue.init(database);
+    final start = DateTime(2026, 10, 15, 9);
+
+    for (var i = 0; i < 3; i++) {
+      ReaderSessionRecorder.recordHeartbeat(
+        itemId: 'item-1',
+        sessionStart: start,
+        segmentIndex: i,
+        segmentReading: const Duration(seconds: 15),
+      );
+    }
+    await Future<void>.delayed(Duration.zero);
+
+    final rows =
+        await (database.select(database.syncOperations)..where(
+          (table) => table.type.equals(ReaderSyncQueue.opSessionCreate),
+        )).get();
+    expect(rows, hasLength(3), reason: '三片心跳各入队一条');
+    final keys = rows.map((row) => row.payload).toSet();
+    expect(keys, hasLength(3), reason: '分片幂等键必须互不相同，否则会被服务端去重吞掉');
+  });
+
+  test('零时长心跳不入队', () async {
+    final database = LocalDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    ReaderSyncQueue.init(database);
+
+    ReaderSessionRecorder.recordHeartbeat(
+      itemId: 'item-1',
+      sessionStart: DateTime(2026, 10, 15, 9),
+      segmentIndex: 0,
+      segmentReading: Duration.zero,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(await _sessionTypes(database), isEmpty);
+  });
 }
 
 Future<List<String>> _sessionTypes(LocalDatabase database) async {

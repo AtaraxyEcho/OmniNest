@@ -1137,6 +1137,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginSignIn => 'Sign In';
 
   @override
+  String get loginMobileWelcomeHome => 'Welcome home';
+
+  @override
+  String get loginMobileDescription =>
+      'Your quiet corner of the internet. Everything you keep, in one nest.';
+
+  @override
+  String get loginTabletArtHeadline =>
+      'Everything you keep, quietly in one place.';
+
+  @override
+  String get loginTabletArtDescription =>
+      'Movies, photos, music, books and files from your own server.';
+
+  @override
+  String get loginMobileEnter => 'Enter OmniNest';
+
+  @override
+  String get loginSelfHostedFooter =>
+      'Self-hosted · No cloud between you and your media';
+
+  @override
   String get loginFailed => 'Login failed, please try again later';
 
   @override
@@ -2553,6 +2575,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filesCreateFailed => 'Creation failed';
+
+  @override
+  String get filesShareAccessOff => 'Off';
+
+  @override
+  String get filesShareAccessAnyone => 'Anyone with link';
+
+  @override
+  String get filesShareAccessPasscode => 'Passcode';
 
   @override
   String get filesSetPassword => 'Set Password';
@@ -10278,6 +10309,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get musicLyricsPick => 'Select Lyrics File (LRC / TXT / SRT / VTT)';
 
   @override
+  String get musicLyricsSheetTitle => 'Edit lyrics';
+
+  @override
+  String get musicLyricsUpload => 'Upload lyrics file';
+
+  @override
+  String get musicLyricsReplace => 'Replace lyrics file';
+
+  @override
+  String get musicLyricsSupportHint =>
+      'Supports .lrc / .txt; timestamps are stripped';
+
+  @override
+  String get musicLyricsPreview => 'Preview';
+
+  @override
+  String get musicLyricsNoLinesFound => 'No lyrics found in that file';
+
+  @override
+  String get musicLyricsSaved => 'Lyrics saved';
+
+  @override
+  String get musicLyricsRemoved => 'Lyrics removed';
+
+  @override
   String get musicLyricsEditHint =>
       'One line per row. Lines are spread evenly over the track.';
 
@@ -10506,6 +10562,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get musicPlaybackSettings => 'Playback Settings';
+
+  @override
+  String get musicNpSheetAppearanceHint => 'Background and lyric style';
+
+  @override
+  String get musicNpSheetLyricsEditHint => 'Type, paste or load an .lrc file';
+
+  @override
+  String get musicNpSheetMetadataHint => 'Title · artist · album · lyrics';
+
+  @override
+  String get musicNpSheetPlaybackHint => 'Sleep timer · speed · quality';
+
+  @override
+  String musicNpSheetQueueHint(Object count) {
+    return '$count tracks';
+  }
+
+  @override
+  String get musicNpSheetFavoriteHint => 'Add to your favorites';
+
+  @override
+  String get musicNpSheetShareHint => 'Copy a link';
 
   @override
   String get musicSleepTimer => 'Sleep Timer';
@@ -10772,6 +10851,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get musicPlayModeSequential => 'Sequential playback';
+
+  @override
+  String get musicRepeatAll => 'Loop All';
 
   @override
   String get musicRepeatOne => 'Loop Single';
@@ -11683,10 +11765,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get photosViewSwitch => 'Switch view';
 
   @override
-  String get photosViewGridDay => 'Grid · By day';
+  String get photosViewGridDay => 'By day';
 
   @override
-  String get photosViewGridMonth => 'Grid · By month';
+  String get photosViewGridMonth => 'By month';
 
   @override
   String get photosViewTimeline => 'Timeline';
@@ -12582,6 +12664,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesVersionsEmpty => 'No history versions yet';
 
   @override
+  String get filesVersionCurrent => 'Current';
+
+  @override
+  String get filesVersionRestore => 'Restore';
+
+  @override
+  String filesVersionRestoreConfirmTitle(Object version) {
+    return 'Restore to v$version?';
+  }
+
+  @override
+  String filesVersionRestoreConfirmMessage(Object name) {
+    return 'The current content of “$name” will be replaced by this version.';
+  }
+
+  @override
   String get filesVersionsRestore => 'Restore';
 
   @override
@@ -12624,6 +12722,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverSetupTitle => 'Connect to your OmniNest';
+
+  @override
+  String get serverSetupMobileTitle => 'Find your server';
+
+  @override
+  String get serverSetupMobileSubtitle =>
+      'Point this device at the machine that keeps your media.';
+
+  @override
+  String get serverSetupMobileAdvanced => 'Advanced · WebSocket & web address';
+
+  @override
+  String get serverSetupMobileFooter =>
+      'Checks reachability, then hands you to setup';
 
   @override
   String get serverSetupSubtitle =>
@@ -13279,6 +13391,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryPickUpEyebrow => 'Pick up where you left off';
 
   @override
+  String get libraryContinueEyebrow => 'Continue';
+
+  @override
   String get libraryContinueWatchingTitle => 'Continue watching';
 
   @override
@@ -13294,6 +13409,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get libraryRecentListeningTitle => 'Recent listening';
+
+  @override
+  String get libraryEveningListeningTitle => 'Evening listening';
 
   @override
   String get libraryNoMusic => 'No music in your library yet';
@@ -13381,8 +13499,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerSpaceInsightEyebrow => 'This week';
 
   @override
-  String readerInsightFocus(String duration) {
-    return '$duration in focus this week';
+  String get readerInsightFocus => 'Reading activity';
+
+  @override
+  String readerInsightInProgressCount(int count) {
+    return '$count in progress';
+  }
+
+  @override
+  String readerInsightFinishedCount(int count) {
+    return '$count finished';
   }
 
   @override
@@ -13400,6 +13526,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readerReadNextTitle => 'Read next';
+
+  @override
+  String get readerSpaceFreshEyebrow => 'Just imported';
+
+  @override
+  String get readerSpaceFreshTitle => 'New in your library';
+
+  @override
+  String get readerSpaceRecentEyebrow => 'Pick up where you left off';
+
+  @override
+  String get readerSpaceLibraryEyebrow => 'Every title';
+
+  @override
+  String get readerSpaceRecentEmpty => 'Books you open will show up here.';
 
   @override
   String get readerSpaceAllBooks => 'All books';
@@ -13536,6 +13677,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bookDetailChapters => 'Chapters';
 
   @override
+  String get readerComicVolumesAndPages => 'Volumes & pages';
+
+  @override
+  String readerSeriesVolumeCount(int count) {
+    return '$count volumes';
+  }
+
+  @override
   String bookDetailChapterCount(int count) {
     return '$count chapters';
   }
@@ -13621,7 +13770,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesLoadMoreAction => 'Load more';
 
   @override
-  String get readerContinueChapter => 'Continue chapter';
+  String get readerContinueChapter => 'Continue';
 
   @override
   String get libraryEmptyBooksTitle => 'No books yet';
@@ -13953,6 +14102,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopShuffle => 'Shuffle';
+
+  @override
+  String get desktopRepeatAll => 'Repeat all';
 
   @override
   String get desktopRepeatOne => 'Repeat one';
@@ -14422,6 +14574,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopAppearanceHint =>
       'Theme, accent and atmosphere for this device.';
+
+  @override
+  String get mobileChromeAtmosphereLabel => 'Atmosphere';
+
+  @override
+  String get mobileChromeSurfaceLabel => 'Surface style';
+
+  @override
+  String get mobileChromeSurfaceHint =>
+      'Glass blurs what is behind; Solid is opaque and calmer.';
+
+  @override
+  String get mobileChromeSurfaceGlass => 'Glass';
+
+  @override
+  String get mobileChromeSurfaceSolid => 'Solid';
 
   @override
   String get desktopTheme => 'Theme';
@@ -15039,6 +15207,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopMoviesMoreLikeThis => 'More like this';
 
   @override
+  String get desktopMoviesYouMayAlsoLike => 'You may also like';
+
+  @override
+  String get desktopMoviesStory => 'Story';
+
+  @override
+  String get desktopMoviesCastVoices => 'Cast & voices';
+
+  @override
   String get desktopSeriesEpisodes => 'Episodes';
 
   @override
@@ -15107,6 +15284,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopSeriesEpisodesEmpty => 'No episodes available';
+
+  @override
+  String get seriesUpNextEyebrow => 'UP NEXT';
+
+  @override
+  String get seriesAllCaughtUp => 'ALL CAUGHT UP';
+
+  @override
+  String get seriesEpisodesListView => 'List';
+
+  @override
+  String get seriesEpisodesGridView => 'Grid';
+
+  @override
+  String get seriesEpisodeAriaLabel => 'Episode';
+
+  @override
+  String get seriesEpisodesEyebrow => 'EPISODES';
+
+  @override
+  String seriesSeasonsCount(Object count) {
+    return '$count seasons';
+  }
+
+  @override
+  String get seriesAllEpisodes => 'All episodes';
+
+  @override
+  String get seriesEpisodeWatched => 'Watched';
+
+  @override
+  String get seriesMarkAsWatched => 'Mark as watched';
+
+  @override
+  String get seriesMarkAsUnwatched => 'Mark as unwatched';
+
+  @override
+  String get seriesSeasonPickerTitle => 'Seasons';
+
+  @override
+  String get seriesUpNextTag => 'Up next';
+
+  @override
+  String seriesSeasonWatchedCount(Object watched, Object total) {
+    return '$watched / $total episodes';
+  }
 
   @override
   String get desktopSeriesSpecials => 'Specials';
@@ -16887,4 +17110,556 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get videoScreenUnlocked => 'Screen unlocked';
+
+  @override
+  String get settingsHapticsLabel => 'Haptic feedback';
+
+  @override
+  String get settingsHapticsHint => 'Subtle vibration on key actions';
+
+  @override
+  String get settingsLowPerfLabel => 'Performance mode';
+
+  @override
+  String get coreEnabled => 'On';
+
+  @override
+  String get coreDisabled => 'Off';
+
+  @override
+  String get musicVisualizerGroupMobileBackground => 'Background';
+
+  @override
+  String get musicBackdropStyle => 'Backdrop style';
+
+  @override
+  String get musicBackdropAmbientGlow => 'Ambient glow';
+
+  @override
+  String get musicBackdropAlbumGradient => 'Album gradient';
+
+  @override
+  String get musicBackdropBlurCover => 'Blurred cover';
+
+  @override
+  String get musicBackdropBlurRadius => 'Blur radius';
+
+  @override
+  String get musicBackdropDarkness => 'Background dim';
+
+  @override
+  String get musicNpSheetShare => 'Share this track';
+
+  @override
+  String get musicNpSheetPlaylistHint => 'Add to a local playlist';
+
+  @override
+  String get musicSleepOffShort => 'Off';
+
+  @override
+  String get libraryPlacesEyebrow => 'Travel';
+
+  @override
+  String get libraryMoviesTopPicksEyebrow => 'Highest rated';
+
+  @override
+  String get libraryMoviesTopPicks => 'Top picks';
+
+  @override
+  String get libraryYourCollectionsEyebrow => 'Your collections';
+
+  @override
+  String get libraryListenNowEyebrow => 'Listen now';
+
+  @override
+  String get libraryPeopleYouListenToEyebrow => 'People you listen to';
+
+  @override
+  String get libraryMoviesBadgeHdr => '4K · HDR';
+
+  @override
+  String get videoDetailShare => 'Share';
+
+  @override
+  String get videoAspectFit => 'Fit';
+
+  @override
+  String get videoAspectFill => 'Fill';
+
+  @override
+  String get videoMuteToggle => 'Mute';
+
+  @override
+  String get videoUnmuteToggle => 'Unmute';
+
+  @override
+  String get photosPlacesRouteTitle => 'Travel route';
+
+  @override
+  String get photosPlacesAutoRotate => 'Auto rotate';
+
+  @override
+  String get photosPlacesSlideshow => 'Slideshow';
+
+  @override
+  String get photosPlacesZoomIn => 'Zoom in';
+
+  @override
+  String get photosPlacesZoomOut => 'Zoom out';
+
+  @override
+  String get photosSelectDayAll => 'Select all in day';
+
+  @override
+  String get readerBadgeNew => 'NEW';
+
+  @override
+  String get readerComicGestureHint =>
+      'Tap edges to flip · Tap center for controls';
+
+  @override
+  String get bookDetailNotesTitle => 'Your notes';
+
+  @override
+  String get bookDetailNotesEmpty =>
+      'Select text while reading to keep a highlight or note here.';
+
+  @override
+  String get bookDetailStatusLabel => 'Status';
+
+  @override
+  String get filesInvertSelection => 'Invert selection';
+
+  @override
+  String get filesRestoreAll => 'Restore all';
+
+  @override
+  String get adminTasksActive => 'Active';
+
+  @override
+  String get adminTasksFailed => 'Failed';
+
+  @override
+  String get adminTasksHistory => 'History';
+
+  @override
+  String adminFailedTasksBanner(int count) {
+    return '$count failed background tasks';
+  }
+
+  @override
+  String get adminHideSensitive => 'Hide secrets';
+
+  @override
+  String get adminRevokeOtherSessions => 'Revoke all others';
+
+  @override
+  String get musicHomeMadeForThisMoment => 'MADE FOR THIS MOMENT';
+
+  @override
+  String get musicHomeFromYourQueue => 'FROM YOUR QUEUE';
+
+  @override
+  String get musicHomeUpNext => 'UP NEXT';
+
+  @override
+  String get musicNewPlaylistHint => 'Collect your favourites';
+
+  @override
+  String get musicFavoritesHeadTitle => 'Liked songs';
+
+  @override
+  String get musicHistoryThisWeek => 'THIS WEEK';
+
+  @override
+  String get musicCollectionEyebrowPlaylist => 'PLAYLIST';
+
+  @override
+  String get musicCollectionEyebrowAlbum => 'ALBUM';
+
+  @override
+  String get musicSourcesAndAccounts => 'Sources & accounts';
+
+  @override
+  String get musicVisualizerLyricGlow => 'Glow';
+
+  @override
+  String get musicBackdropWallpaperLibrary => 'Wallpaper library';
+
+  @override
+  String get musicBackdropPlain => 'Plain';
+
+  @override
+  String get musicNpSheetAppearanceTitle => 'Appearance';
+
+  @override
+  String get musicNpTabBackground => 'Background';
+
+  @override
+  String get musicNpTabLyrics => 'Lyrics';
+
+  @override
+  String get musicNpPresetAuto => 'Auto';
+
+  @override
+  String get musicNpPresetSunset => 'Sunset';
+
+  @override
+  String get musicNpPresetOcean => 'Ocean';
+
+  @override
+  String get musicNpPresetForest => 'Forest';
+
+  @override
+  String get musicNpPresetRose => 'Rose';
+
+  @override
+  String get musicNpPresetMono => 'Mono';
+
+  @override
+  String get musicNpPreviewLineBefore => 'The rake leaves lines in the gravel';
+
+  @override
+  String get musicNpPreviewLine => 'The garden is never finished';
+
+  @override
+  String get musicNpPreviewLineAfter => 'only paused';
+
+  @override
+  String get musicNpColourFor => 'Colour for';
+
+  @override
+  String get musicNpCurrentLine => 'Current line';
+
+  @override
+  String get musicNpOtherLines => 'Other lines';
+
+  @override
+  String get musicNpSize => 'Size';
+
+  @override
+  String get musicNpSizeSmall => 'Small';
+
+  @override
+  String get musicNpSizeMedium => 'Medium';
+
+  @override
+  String get musicNpSizeLarge => 'Large';
+
+  @override
+  String get musicNpFade => 'Top and bottom fade';
+
+  @override
+  String get musicNpFollowCover => 'Follow cover colour';
+
+  @override
+  String get musicNpOtherOpacity => 'Other lines opacity';
+
+  @override
+  String get musicNpResetDefault => 'Reset to default';
+
+  @override
+  String get musicNpActionQueue => 'Queue';
+
+  @override
+  String get musicNpActionAppearance => 'Appearance';
+
+  @override
+  String get musicNpMask => 'Mask';
+
+  @override
+  String get musicPlaylistNameRequired => 'Give your playlist a name';
+
+  @override
+  String get musicPlaylistNamePlaceholder => 'e.g. Late night';
+
+  @override
+  String get musicClear => 'Clear';
+
+  @override
+  String get libraryStatsMovies => 'Movies';
+
+  @override
+  String get libraryFeatureFilmsEyebrow => 'Feature films';
+
+  @override
+  String get libraryTvSeriesEyebrow => 'TV series';
+
+  @override
+  String get libraryFromYourShelfEyebrow => 'From your shelf';
+
+  @override
+  String get libraryNewMoviesTitle => 'New movies';
+
+  @override
+  String get libraryRecentlyAddedEyebrow => 'Recently added';
+
+  @override
+  String get libraryHeartedEyebrow => 'Hearted';
+
+  @override
+  String get libraryTimelineEyebrow => 'Timeline';
+
+  @override
+  String get libraryCollectionsEyebrow => 'Collections';
+
+  @override
+  String get libraryTravelEyebrow => 'Travel';
+
+  @override
+  String libraryItemsCount(int count) {
+    return '$count items';
+  }
+
+  @override
+  String get libraryCreateFirstPlaylist => 'Create your first playlist';
+
+  @override
+  String get libraryCollectYourFavourites => 'Collect your favourites';
+
+  @override
+  String photosDayItemCount(int count) {
+    return '$count items';
+  }
+
+  @override
+  String photosDaySelectedOf(int selected, int total) {
+    return '$selected of $total selected';
+  }
+
+  @override
+  String get readerDetailReadAgain => 'Read again';
+
+  @override
+  String readerDetailPageChip(int number) {
+    return 'Page $number';
+  }
+
+  @override
+  String get readerDetailOnBookshelf => 'On bookshelf';
+
+  @override
+  String get readerDetailShowAllChapters => 'Show all chapters';
+
+  @override
+  String get readerDetailShowFewerChapters => 'Show fewer';
+
+  @override
+  String get readerDetailReadingChapter => 'Reading';
+
+  @override
+  String get readerDetailPlates => 'Plates';
+
+  @override
+  String readerDetailVolumeContents(int volume) {
+    return 'Vol. $volume · Contents';
+  }
+
+  @override
+  String readerDetailChapterNumber(int number) {
+    return 'Chapter $number';
+  }
+
+  @override
+  String readerDetailVolumeChip(int number) {
+    return 'Vol. $number';
+  }
+
+  @override
+  String get readerDetailDirectionRtl => 'Right to left';
+
+  @override
+  String get readerDetailDirectionLtr => 'Left to right';
+
+  @override
+  String get readerDetailRelatedSameSeries => 'Same series & author';
+
+  @override
+  String get readerDetailRelatedSameAuthor => 'More from this author';
+
+  @override
+  String get readerDetailYouMayAlsoLike => 'You may also like';
+
+  @override
+  String get readerDetailManageBook => 'Manage book';
+
+  @override
+  String get readerDetailManageEditState => 'Title, author, synopsis, tags';
+
+  @override
+  String get readerDetailManageReparseState =>
+      'Read the file again for pages and chapters';
+
+  @override
+  String readerDetailManageFilesState(String format, int pages) {
+    return '$format · $pages pages';
+  }
+
+  @override
+  String get readerDetailFilesTitle => 'Files';
+
+  @override
+  String get readerDetailFilePages => 'Pages';
+
+  @override
+  String get readerDetailFileSource => 'Source';
+
+  @override
+  String get readerDetailParsingReadable => 'Readable';
+
+  @override
+  String get readerDetailComicArchiveFormat => 'Comic archive (CBZ)';
+
+  @override
+  String get readerDetailExportNotes => 'Export notes';
+
+  @override
+  String get readerDetailNotesExported => 'Notes exported';
+
+  @override
+  String get readerDetailCopied => 'Copied';
+
+  @override
+  String get readerDetailMarkFinished => 'Mark as finished';
+
+  @override
+  String get readerDetailMarkUnread => 'Mark as unread';
+
+  @override
+  String get readerDetailMarkedFinished => 'Marked as finished';
+
+  @override
+  String get readerDetailResetToUnread => 'Reset to unread';
+
+  @override
+  String get readerDetailRemoveFromLibrary => 'Remove from library';
+
+  @override
+  String get readerDetailReparseQueued => 'Re-parse queued';
+
+  @override
+  String get readerDetailViewTasks => 'View tasks';
+
+  @override
+  String get readerDetailFavorite => 'Favorite';
+
+  @override
+  String get readerDetailHighlights => 'Highlights';
+
+  @override
+  String get desktopMoviesManageMedia => 'Manage media';
+
+  @override
+  String get desktopMoviesManageEditState => 'Title, year, synopsis, cast';
+
+  @override
+  String get desktopMoviesManageNotMatched => 'Not matched yet';
+
+  @override
+  String get desktopMoviesManageMatched => 'Matched with TMDB';
+
+  @override
+  String desktopMoviesManageSubtitlesState(int count) {
+    return '$count subtitles';
+  }
+
+  @override
+  String desktopMoviesManageFilesState(int count) {
+    return '$count files';
+  }
+
+  @override
+  String get desktopMoviesManageExportNfoState =>
+      'Save title info as an .nfo file';
+
+  @override
+  String get desktopSeriesManageSubtitlesState =>
+      'Subtitle tracks are managed per episode';
+
+  @override
+  String get desktopMoviesManageTranscodeOn =>
+      'Create a lighter copy for slow networks';
+
+  @override
+  String get desktopMoviesTranscodeAdminManaged =>
+      'Transcoding is managed by an administrator';
+
+  @override
+  String get desktopMoviesIssueNoMetadata => 'No metadata yet';
+
+  @override
+  String get desktopMoviesIssueNoSubtitles => 'No subtitles';
+
+  @override
+  String get desktopMoviesIssueNoSubtitlesHint =>
+      'Upload an .srt or .vtt file to watch with subtitles.';
+
+  @override
+  String get desktopMoviesIssueMatchAction => 'Match';
+
+  @override
+  String get desktopMoviesIssueAddAction => 'Add';
+
+  @override
+  String get desktopMoviesInWatchlist => 'In watchlist';
+
+  @override
+  String get desktopMoviesCopyLink => 'Copy link';
+
+  @override
+  String get desktopMoviesRemovedFromHistory => 'Removed from history';
+
+  @override
+  String get desktopMoviesUndo => 'Undo';
+
+  @override
+  String get desktopMoviesProbeQueued => 'Probe queued';
+
+  @override
+  String get desktopMoviesViewTasks => 'View tasks';
+
+  @override
+  String get desktopMoviesMarkAllWatched => 'Mark all as watched';
+
+  @override
+  String get desktopMoviesMarkAllUnwatched => 'Mark all as unwatched';
+
+  @override
+  String get desktopMoviesMarkSeasonWatched => 'Mark season as watched';
+
+  @override
+  String get desktopMoviesMarkSeasonUnwatched => 'Mark season as unwatched';
+
+  @override
+  String desktopMoviesResumeAt(int percent) {
+    return 'Resume · $percent%';
+  }
+
+  @override
+  String seriesEpisodesWatchedProgress(int watched, int total) {
+    return '$watched / $total episodes watched';
+  }
+
+  @override
+  String seriesEpisodesSeasonsSummary(int total, int seasons) {
+    return '$total episodes · $seasons seasons';
+  }
+
+  @override
+  String get desktopMoviesSubtitleRemoveConfirm => 'Remove this subtitle?';
+
+  @override
+  String get desktopMoviesSubtitleRemoveConfirmHint =>
+      'The external subtitle file is detached from this title.';
+
+  @override
+  String get desktopMoviesSpecVideo => 'Video';
+
+  @override
+  String get desktopMoviesSpecAudio => 'Audio';
+
+  @override
+  String accountStatusTasksAttention(int count) {
+    return '$count tasks need attention';
+  }
 }

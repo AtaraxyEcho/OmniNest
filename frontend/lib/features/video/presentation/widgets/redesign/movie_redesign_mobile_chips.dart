@@ -1,10 +1,14 @@
+import 'dart:ui';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
+import 'package:omninest/core/widgets/mobile_ken_burns.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/video/application/movie_center_state.dart';
 import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
@@ -39,6 +43,7 @@ class MovieRedesignMobileChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final env = context.env;
     return Row(
       children: [
         Expanded(
@@ -46,29 +51,43 @@ class MovieRedesignMobileChips extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _chip(
-                  env: context.env,
-                  label: l10n.videoMobileSortRecent,
-                  selected: sortBy == MovieSortBy.dateAdded,
-                  onTap: () => onSortBy(MovieSortBy.dateAdded),
+                // 对齐原型分段排序条：Recent / Rating / Year 统一收入圆角玻璃槽，避免离散描边芯片。
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: env.surfaceTint,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: env.line09),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _segment(
+                        env: env,
+                        label: l10n.videoMobileSortRecent,
+                        selected: sortBy == MovieSortBy.dateAdded,
+                        onTap: () => onSortBy(MovieSortBy.dateAdded),
+                      ),
+                      const SizedBox(width: 2),
+                      _segment(
+                        env: env,
+                        label: l10n.videoRating,
+                        selected: sortBy == MovieSortBy.rating,
+                        onTap: () => onSortBy(MovieSortBy.rating),
+                      ),
+                      const SizedBox(width: 2),
+                      _segment(
+                        env: env,
+                        label: l10n.videoYear,
+                        selected: sortBy == MovieSortBy.releaseDate,
+                        onTap: () => onSortBy(MovieSortBy.releaseDate),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: 8),
                 _chip(
-                  env: context.env,
-                  label: l10n.videoRating,
-                  selected: sortBy == MovieSortBy.rating,
-                  onTap: () => onSortBy(MovieSortBy.rating),
-                ),
-                const SizedBox(width: 7),
-                _chip(
-                  env: context.env,
-                  label: l10n.videoYear,
-                  selected: sortBy == MovieSortBy.releaseDate,
-                  onTap: () => onSortBy(MovieSortBy.releaseDate),
-                ),
-                const SizedBox(width: 7),
-                _chip(
-                  env: context.env,
+                  env: env,
                   label: l10n.videoSectionFavorites,
                   selected: favoritesOnly,
                   onTap: () => onFavoritesOnly(!favoritesOnly),
@@ -80,6 +99,36 @@ class MovieRedesignMobileChips extends StatelessWidget {
         const SizedBox(width: 8),
         _StatusFilterEntry(filter: filter, onFilter: onFilter),
       ],
+    );
+  }
+
+  Widget _segment({
+    required MobileEnvPalette env,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? env.accent : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          height: 32,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: AppTypography.labelSmall,
+              height: 1.2,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? env.onAccentDeep : env.inkMuted,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -146,10 +195,12 @@ class _StatusFilterEntry extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: SizedBox.square(
           dimension: 38,
-          child: Icon(
-            Icons.tune_rounded,
-            size: 18,
-            color: active ? context.env.ink : context.env.inkMuted,
+          child: Center(
+            child: OmniIcon(
+              icon: OmniIcons.sliders,
+              size: 18,
+              color: active ? context.env.accentInk : context.env.inkMuted,
+            ),
           ),
         ),
       ),
@@ -166,10 +217,10 @@ class _StatusFilterEntry extends StatelessWidget {
     ];
     // 面板经根导航器呈现，默认落在壳层之外：捕获宿主环境再重放。
     final ambience = MobileSheetAmbience.capture(context);
-    await showModalBottomSheet<void>(
+    await showMobileModalSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
+      barrierColor: context.env.modalScrim,
       builder:
           (sheetContext) => MobileSheetSemantics(
             child: ambience.wrap(
@@ -204,41 +255,27 @@ class _StatusFilterSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTablet = isMobileTabletModal(context);
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+      heightFactor: isTablet ? null : 1.0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: mobileSheetBorderRadius(context),
           child: ColoredBox(
             color: context.env.sheetSolid,
             child: SafeArea(
               top: false,
+              bottom: !isTablet,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 10),
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: context.env.line15,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 13, // ignore: font_size_whitelist
-                        fontWeight: FontWeight.w700,
-                        color: context.env.ink,
-                      ),
-                    ),
+                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
+                  MobileSheetTitleBar(
+                    title: title,
+                    padding: const EdgeInsets.fromLTRB(20, 4, 14, 8),
                   ),
                   for (final (value, label) in options)
                     _StatusFilterOptionRow(
@@ -293,7 +330,11 @@ class _StatusFilterOptionRow extends StatelessWidget {
               ),
             ),
             if (selected)
-              Icon(Icons.check_rounded, size: 18, color: context.env.accentInk),
+              OmniIcon(
+                icon: OmniIcons.check,
+                size: 18,
+                color: context.env.accentInk,
+              ),
           ],
         ),
       ),
@@ -316,6 +357,7 @@ class MovieMobileCinemaHero extends StatelessWidget {
     this.posterUrl,
     this.metaLine,
     this.badgeText,
+    this.progress,
     super.key,
   });
 
@@ -336,16 +378,19 @@ class MovieMobileCinemaHero extends StatelessWidget {
   /// 右上角规格徽标（样例 cinema-badge：4K · HDR）。
   final String? badgeText;
 
+  /// 底边 3px 播放进度条（0..1）；为空或不大于 0 时隐藏。
+  final double? progress;
+
   final VoidCallback onPlay;
   final VoidCallback onInfo;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // 样例 .cinema-hero：固定 348 高、r26；占位底用环境舞台色，
-    // 文本层走环境墨阶（题图上永远是浅字）。
+    final photoPalette = MobileEnvPalette.dark;
+    // 样例 .cinema-hero：高 380、r26、KenBurns 缓移底图；文字与控制钮永远压在深渐变图面上。
     return SizedBox(
-      height: 348,
+      height: 380,
       width: double.infinity,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26),
@@ -353,33 +398,40 @@ class MovieMobileCinemaHero extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (posterUrl != null)
-              // 签名 URL 的查询串每次刷新都会变：缓存键取不含查询串的路径，
-              // 否则同一张题图每次进页都重新下载。
-              CachedNetworkImage(
-                imageUrl: posterUrl!,
-                cacheKey: _posterCacheKey(posterUrl!),
-                fit: BoxFit.cover,
-                memCacheWidth: quantizedDecodeWidth(
-                  logicalWidth: MediaQuery.sizeOf(context).width,
-                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-                  max: 2560,
+              MobileKenBurns(
+                // 签名 URL 的查询串每次刷新都会变：缓存键取不含查询串的路径，
+                // 否则同一张题图每次进页都重新下载。
+                child: CachedNetworkImage(
+                  imageUrl: posterUrl!,
+                  cacheKey: _posterCacheKey(posterUrl!),
+                  fit: BoxFit.cover,
+                  memCacheWidth: quantizedDecodeWidth(
+                    logicalWidth: MediaQuery.sizeOf(context).width,
+                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                    max: 2560,
+                  ),
+                  memCacheHeight: quantizedDecodeWidth(
+                    logicalWidth: 380,
+                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                    max: 2048,
+                  ),
+                  errorWidget:
+                      (_, _, _) => ColoredBox(color: context.env.stage),
                 ),
-                memCacheHeight: quantizedDecodeWidth(
-                  logicalWidth: 348,
-                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-                  max: 2048,
-                ),
-                errorWidget: (_, _, _) => ColoredBox(color: context.env.stage),
               )
             else
               ColoredBox(color: context.env.stage),
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black87],
-                  stops: [0.42, 1],
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.44),
+                    Colors.black.withValues(alpha: 0.88),
+                  ],
+                  stops: const [0.35, 0.70, 1.0],
                 ),
               ),
             ),
@@ -387,23 +439,29 @@ class MovieMobileCinemaHero extends StatelessWidget {
               Positioned(
                 right: 14,
                 top: 14,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: MovieOverlayColors.badgeFill,
-                    borderRadius: BorderRadius.circular(8),
-                    // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-                    border: Border.all(color: MovieOverlayColors.hairline),
-                  ),
-                  child: Text(
-                    badgeText!,
-                    style: _heroMonoStyle(
-                      env: context.env,
-                      size: 8,
-                      weight: FontWeight.w800,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: MobileEnvBlur(
+                    sigma: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: MovieOverlayColors.badgeFill,
+                        borderRadius: BorderRadius.circular(8),
+                        // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
+                        border: Border.all(color: MovieOverlayColors.hairline),
+                      ),
+                      child: Text(
+                        badgeText!,
+                        style: _heroMonoStyle(
+                          env: photoPalette,
+                          size: AppTypography.labelMicro,
+                          weight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -417,8 +475,8 @@ class MovieMobileCinemaHero extends StatelessWidget {
                   Text(
                     eyebrow,
                     style: _heroMonoStyle(
-                      env: context.env,
-                      size: 9,
+                      env: photoPalette,
+                      size: AppTypography.labelMicro,
                       // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
                       color: MovieOverlayColors.eyebrowOnImage,
                     ),
@@ -428,29 +486,25 @@ class MovieMobileCinemaHero extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: _heroTitleStyle(context.env),
+                    style: _heroTitleStyle(photoPalette),
                   ),
                   const SizedBox(height: 6),
                   if (metaLine != null && metaLine!.isNotEmpty)
-                    Text(
-                      metaLine!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _heroMetaStyle(context.env),
-                    ),
+                    _HeroMetaText(metaLine: metaLine!, env: photoPalette),
                   const SizedBox(height: 15),
                   Row(
                     children: [
                       _HeroButton(
                         label: primaryLabel,
-                        icon: Icons.play_arrow_rounded,
+                        icon: OmniIcons.play,
+                        iconFilled: true,
                         filled: true,
                         onTap: onPlay,
                       ),
                       const SizedBox(width: 9),
                       _HeroButton(
                         label: l10n.videoHeroInfo,
-                        icon: Icons.more_horiz_rounded,
+                        icon: OmniIcons.info,
                         onTap: onInfo,
                       ),
                     ],
@@ -458,6 +512,18 @@ class MovieMobileCinemaHero extends StatelessWidget {
                 ],
               ),
             ),
+            if (progress != null && progress! > 0)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: LinearProgressIndicator(
+                  value: progress!.clamp(0.0, 1.0),
+                  minHeight: 3,
+                  color: context.env.accent,
+                  backgroundColor: MovieOverlayColors.hairline,
+                ),
+              ),
           ],
         ),
       ),
@@ -465,7 +531,7 @@ class MovieMobileCinemaHero extends StatelessWidget {
   }
 }
 
-/// hero 等宽眉标/徽标（样例 mono 9/8，字重 700/800）。
+/// hero 等宽眉标/徽标（样例 mono 10，字重 700/800）。
 TextStyle _heroMonoStyle({
   required MobileEnvPalette env,
   required double size,
@@ -483,50 +549,86 @@ TextStyle _heroMonoStyle({
   );
 }
 
-/// hero 标题：Instrument Serif 35，样例 cinema-info h2。
+/// hero 标题：Instrument Serif 36，样例 cinema-info h2。
 TextStyle _heroTitleStyle(MobileEnvPalette env) {
   return TextStyle(
     fontFamily: AppTypography.serifFamily,
     fontFamilyFallback: AppTypography.serifFamilyFallback,
     // ignore: font_size_whitelist
-    fontSize: 35,
+    fontSize: 36,
     height: 1.05,
     fontWeight: FontWeight.w400,
     color: env.ink,
   );
 }
 
-/// hero 元数据行：白 70%，题图上比 inkMuted 更贴样例。
-TextStyle _heroMetaStyle(MobileEnvPalette env) {
-  return TextStyle(
-    // ignore: font_size_whitelist
-    fontSize: 11,
-    height: 1.4,
-    color: env.white70,
-  );
+/// hero 元数据行：单节点 Text.rich 保留整体文本匹配（★ 染金色）。
+class _HeroMetaText extends StatelessWidget {
+  const _HeroMetaText({required this.metaLine, required this.env});
+
+  final String metaLine;
+  final MobileEnvPalette env;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseStyle = TextStyle(
+      fontSize: AppTypography.bodySmall,
+      height: 1.4,
+      color: env.white70,
+    );
+    final starIndex = metaLine.indexOf('★');
+    if (starIndex < 0) {
+      return Text(
+        metaLine,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: baseStyle,
+      );
+    }
+    final prefix = metaLine.substring(0, starIndex);
+    final suffix = metaLine.substring(starIndex + 1);
+    return Text.rich(
+      TextSpan(
+        style: baseStyle,
+        children: [
+          if (prefix.isNotEmpty) TextSpan(text: prefix),
+          TextSpan(
+            text: '★',
+            style: baseStyle.copyWith(color: MovieOverlayColors.ratingGold),
+          ),
+          if (suffix.isNotEmpty) TextSpan(text: suffix),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
 }
 
-/// hero 动作钮：主钮米白实底深字（样例 .btn-primary），次钮深玻璃描边。
+/// hero 动作钮：主钮米白实底深字（样例 .btn-primary），次钮毛玻璃描边。
 class _HeroButton extends StatelessWidget {
   const _HeroButton({
     required this.label,
     required this.icon,
     required this.onTap,
     this.filled = false,
+    this.iconFilled = false,
   });
 
   final String label;
-  final IconData icon;
+  final OmniIconsData icon;
   final VoidCallback onTap;
   final bool filled;
+  final bool iconFilled;
 
   @override
   Widget build(BuildContext context) {
-    final foreground = filled ? context.env.onButtonInk : context.env.ink;
-    return Material(
+    final photoPalette = MobileEnvPalette.dark;
+    final foreground = filled ? photoPalette.onButtonInk : photoPalette.ink;
+    final button = Material(
       color:
           filled
-              ? context.env.buttonInk
+              ? photoPalette.buttonInk
               // 次钮压在海报图上，深玻璃与白描边由图提供对比，两极性同值。
               : MovieOverlayColors.secondaryButtonFill,
       shape: RoundedRectangleBorder(
@@ -549,13 +651,17 @@ class _HeroButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: foreground),
+              OmniIcon(
+                icon: icon,
+                size: 16,
+                color: foreground,
+                filled: iconFilled,
+              ),
               const SizedBox(width: 8),
               Text(
                 label,
                 style: TextStyle(
-                  // ignore: font_size_whitelist
-                  fontSize: 11,
+                  fontSize: AppTypography.bodySmall,
                   fontWeight: FontWeight.w700,
                   color: foreground,
                 ),
@@ -563,6 +669,16 @@ class _HeroButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+    if (filled) {
+      return button;
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: button,
       ),
     );
   }

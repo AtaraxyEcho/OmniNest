@@ -64,21 +64,20 @@ void main() {
     expect(find.text('暂无新动态'), findsOneWidget);
     expect(find.text('外观、隐私、存储'), findsOneWidget);
     expect(find.text('刚刚同步完成'), findsOneWidget);
-    expect(find.text('管理账户'), findsOneWidget);
-    // 工作区工具入口行（原型账户表 Workspace tools）。
-    expect(find.text('工作区工具'), findsOneWidget);
+    // 原型账户面板收敛为核心入口 + 顶部三态主题快切（移除独立"管理账户"按钮，点资料行即进设置）。
+    expect(find.text('管理账户'), findsNothing);
     expect(find.text('后台任务'), findsOneWidget);
     expect(find.text('当前没有任务。'), findsOneWidget);
-    expect(find.text('低频管理入口'), findsOneWidget);
+    expect(find.text('工作区工具'), findsNothing);
   });
 
   testWidgets('大字号（1.6x）无溢出', (tester) async {
     await pumpSheet(tester, textScale: 1.6);
     expect(tester.takeException(), isNull);
-    expect(find.text('管理账户'), findsOneWidget);
-    // 面板可滚动：滚动到底部后管理按钮仍可达。
+    expect(find.text('设置'), findsOneWidget);
+    // 面板可滚动：滚动到底部后"设置"入口仍可达。
     await tester.dragUntilVisible(
-      find.text('管理账户'),
+      find.text('设置'),
       find.byType(SingleChildScrollView),
       const Offset(0, -40),
     );

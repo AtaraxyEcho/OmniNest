@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
@@ -33,20 +33,23 @@ class PhotoEditorPage extends ConsumerWidget {
               !photo.isVideo && (photo.hasCover || photo.sourceUrl != null)
                   // 编辑器内部 SafeArea 会把手势导航区让出；外层铺满纯黑，
                   // 避免路由透明背景把 Portal 背景从底栏空隙露出来。
-                  ? Scaffold(
-                    backgroundColor: Colors.black,
-                    body: ProImageEditor.network(
-                      photo.sourceUrl ?? photo.coverUrl!,
-                      configs: buildPhotoEditorConfigs(
-                        AppLocalizations.of(context),
-                        context.env,
-                      ),
-                      callbacks: ProImageEditorCallbacks(
-                        onImageEditingComplete: (bytes) async {
-                          await _saveEditedImage(context, ref, bytes);
-                        },
-                        onCloseEditor:
-                            (_) => context.popOrGo('/photos/$photoId'),
+                  ? AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: SystemUiOverlayStyle.light,
+                    child: Scaffold(
+                      backgroundColor: Colors.black,
+                      body: ProImageEditor.network(
+                        photo.sourceUrl ?? photo.coverUrl!,
+                        configs: buildPhotoEditorConfigs(
+                          AppLocalizations.of(context),
+                          context.env,
+                        ),
+                        callbacks: ProImageEditorCallbacks(
+                          onImageEditingComplete: (bytes) async {
+                            await _saveEditedImage(context, ref, bytes);
+                          },
+                          onCloseEditor:
+                              (_) => context.popOrGo('/photos/$photoId'),
+                        ),
                       ),
                     ),
                   )
@@ -112,9 +115,12 @@ class PhotoEditorPage extends ConsumerWidget {
             ),
           ),
       loading:
-          () => const Scaffold(
-            backgroundColor: Colors.black,
-            body: Center(child: AppLoading()),
+          () => const AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.light,
+            child: Scaffold(
+              backgroundColor: Colors.black,
+              body: Center(child: AppLoading()),
+            ),
           ),
     );
   }

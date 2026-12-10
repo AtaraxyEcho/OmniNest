@@ -835,7 +835,7 @@ void main() {
         });
   }
 
-  testWidgets('开启壁纸时深色保持标题栏与侧栏磨砂透底，浅色保持实体 chrome', (tester) async {
+  testWidgets('开启壁纸时深浅 Glass 模式均保持标题栏与侧栏磨砂透底', (tester) async {
     final asset = AppBackdropAsset(
       id: 'bundled-mountain',
       path: bundledDefaultWallpaperAssetPath,
@@ -907,14 +907,14 @@ void main() {
         of: find.byType(DesktopTitleBar),
         matching: find.byType(DesktopGlassSurface),
       ),
-      findsNothing,
+      findsOneWidget,
     );
     expect(
       find.descendant(
         of: find.byType(DesktopSidebar),
         matching: find.byType(DesktopGlassSurface),
       ),
-      findsNothing,
+      findsOneWidget,
     );
     final lightSkin = DesktopSkin.resolve(
       isDark: false,
@@ -922,11 +922,11 @@ void main() {
     );
     expect(
       findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).color,
-      lightSkin.chrome,
+      lightSkin.shellChromeSurfaceFor(solid: false),
     );
     expect(
       findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).color,
-      lightSkin.chrome,
+      lightSkin.shellChromeSurfaceFor(solid: false),
     );
   });
 
@@ -952,11 +952,11 @@ void main() {
     );
     expect(
       findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).color,
-      lightSkin.chrome,
+      lightSkin.shellChromeSurfaceFor(solid: false),
     );
     expect(
       findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).color,
-      lightSkin.chrome,
+      lightSkin.shellChromeSurfaceFor(solid: false),
     );
   });
 }

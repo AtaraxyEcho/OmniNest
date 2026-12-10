@@ -2,7 +2,9 @@ part of 'profile_page.dart';
 
 /// 天气：共享位置偏好、防抖城市建议、设备定位、实时刷新与温标。
 class _PmWeatherSection extends ConsumerStatefulWidget {
-  const _PmWeatherSection();
+  const _PmWeatherSection({this.embedded = false});
+
+  final bool embedded;
 
   @override
   ConsumerState<_PmWeatherSection> createState() => _PmWeatherSectionState();
@@ -48,9 +50,11 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
     _cityFocus.unfocus();
     ref.read(mobileWeatherSearchProvider.notifier).clear();
     setState(() {
-      _dirty = true;
+      _dirty = false;
       _showSuggestions = false;
     });
+    // 选定候选城市后立即保存，避免用户误以为已生效却漏点保存按钮（对齐 Settings.tsx:177）。
+    unawaited(_save(city.name));
   }
 
   Future<void> _save(String? value) async {
@@ -98,159 +102,165 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
         _city.text = value ?? '';
       }
     });
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      children: [
-        _PmGroupLabel(l10n.weatherSettingsLocation),
-        _PmTextField(
-          label: l10n.weatherSettingsLocation,
-          controller: _city,
-          focusNode: _cityFocus,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.search,
-          maxLength: 120,
-          onChanged: _onCityChanged,
-          validator:
-              (value) =>
-                  value?.trim().isEmpty == true
-                      ? l10n.weatherSettingsLocationHint
-                      : null,
-        ),
-        if (_showSuggestions && _city.text.trim().length >= 2) ...[
-          const SizedBox(height: 8),
-          suggestions.when(
-            loading:
-                () => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    l10n.weatherCitySearching,
-                    style: TextStyle(
-                      fontSize: AppTypography.labelMicro,
-                      color: context.env.inkMuted,
-                    ),
+    final children = <Widget>[
+      if (!widget.embedded) _PmGroupLabel(l10n.weatherSettingsTitle),
+      _PmTextField(
+        label: l10n.weatherSettingsLocation,
+        controller: _city,
+        focusNode: _cityFocus,
+        keyboardType: TextInputType.text,
+        textInputAction: TextInputAction.search,
+        maxLength: 120,
+        onChanged: _onCityChanged,
+        validator:
+            (value) =>
+                value?.trim().isEmpty == true
+                    ? l10n.weatherSettingsLocationHint
+                    : null,
+      ),
+      if (_showSuggestions && _city.text.trim().length >= 2) ...[
+        const SizedBox(height: 8),
+        suggestions.when(
+          loading:
+              () => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  l10n.weatherCitySearching,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelMicro,
+                    color: context.env.inkMuted,
                   ),
                 ),
-            error:
-                (_, _) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    l10n.weatherCitySearchOffline,
-                    style: TextStyle(
-                      fontSize: AppTypography.labelMicro,
-                      color: context.env.statusDanger,
-                    ),
+              ),
+          error:
+              (_, _) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  l10n.weatherCitySearchOffline,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelMicro,
+                    color: context.env.statusDanger,
                   ),
                 ),
-            data:
-                (cities) =>
-                    cities.isEmpty
-                        ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Text(
-                            l10n.weatherCityNoMatches,
-                            style: TextStyle(
-                              fontSize: AppTypography.labelMicro,
-                              color: context.env.inkMuted,
-                            ),
-                          ),
-                        )
-                        : Container(
-                          decoration: BoxDecoration(
-                            color: context.env.surfaceTint,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: context.env.line09),
-                          ),
-                          child: Column(
-                            children: [
-                              for (final city in cities)
-                                InkWell(
-                                  onTap: () => _selectSuggestion(city),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 13,
-                                      vertical: 12,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.location_on_outlined,
-                                          size: 17,
-                                          color: context.env.inkMuted,
-                                        ),
-                                        const SizedBox(width: 9),
-                                        Expanded(
-                                          child: Text(
-                                            city.name,
-                                            style: TextStyle(
-                                              fontSize:
-                                                  AppTypography.labelSmall,
-                                              color: context.env.ink,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
+              ),
+          data:
+              (cities) =>
+                  cities.isEmpty
+                      ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          l10n.weatherCityNoMatches,
+                          style: TextStyle(
+                            fontSize: AppTypography.labelMicro,
+                            color: context.env.inkMuted,
                           ),
                         ),
-          ),
-        ],
-        const SizedBox(height: 14),
-        _PmPrimaryButton(
-          label: l10n.weatherSettingsSaveLocation,
-          onPressed:
-              _saving || !_dirty
-                  ? null
-                  : () => unawaited(_save(_city.text.trim())),
+                      )
+                      : Container(
+                        decoration: BoxDecoration(
+                          color: context.env.surfaceTint,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: context.env.line09),
+                        ),
+                        child: Column(
+                          children: [
+                            for (final city in cities)
+                              InkWell(
+                                onTap: () => _selectSuggestion(city),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 13,
+                                    vertical: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.location_on_outlined,
+                                        size: 17,
+                                        color: context.env.inkMuted,
+                                      ),
+                                      const SizedBox(width: 9),
+                                      Expanded(
+                                        child: Text(
+                                          city.name,
+                                          style: TextStyle(
+                                            fontSize: AppTypography.labelSmall,
+                                            color: context.env.ink,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
         ),
-        const SizedBox(height: 8),
-        _PmSecondaryButton(
-          label: l10n.weatherSettingsUseDevice,
-          onPressed: _saving ? null : () => unawaited(_save(null)),
-        ),
-        const SizedBox(height: 8),
-        _PmSecondaryButton(
-          label: l10n.desktopWeatherRefresh,
-          onPressed:
-              weather.isLoading
-                  ? null
-                  : () {
-                    ref.invalidate(userLocationProvider);
-                    ref.invalidate(realtimeWeatherProvider);
-                  },
-        ),
-        const SizedBox(height: 16),
-        _PmGroupLabel(l10n.desktopSettingsUnits),
-        MobileAppearanceOptions<bool>(
-          values: const [false, true],
-          selected: fahrenheit,
-          semanticLabel: l10n.desktopSettingsUnits,
-          labelBuilder: (value) => value ? '°F' : '°C',
-          onSelected:
-              (value) => unawaited(
-                ref
-                    .read(desktopAppearanceProvider.notifier)
-                    .setWeatherFahrenheit(value),
-              ),
-        ),
-        const SizedBox(height: 18),
-        _PmWeatherStatus(weather: weather, fahrenheit: fahrenheit),
-        if (location.hasError)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              l10n.profileWeatherCitySaveFailed(
-                errorReason(location.error!, l10n),
-              ),
-              style: TextStyle(
-                fontSize: AppTypography.labelMicro,
-                color: context.env.statusDanger,
-              ),
+      ],
+      const SizedBox(height: 14),
+      _PmPrimaryButton(
+        label: l10n.weatherSettingsSaveLocation,
+        onPressed:
+            _saving || !_dirty
+                ? null
+                : () => unawaited(_save(_city.text.trim())),
+      ),
+      const SizedBox(height: 8),
+      _PmSecondaryButton(
+        label: l10n.weatherSettingsUseDevice,
+        onPressed: _saving ? null : () => unawaited(_save(null)),
+      ),
+      const SizedBox(height: 8),
+      _PmSecondaryButton(
+        label: l10n.desktopWeatherRefresh,
+        onPressed:
+            weather.isLoading
+                ? null
+                : () {
+                  ref.invalidate(userLocationProvider);
+                  ref.invalidate(realtimeWeatherProvider);
+                },
+      ),
+      const SizedBox(height: 16),
+      _PmGroupLabel(l10n.desktopSettingsUnits),
+      MobileAppearanceOptions<bool>(
+        values: const [false, true],
+        selected: fahrenheit,
+        semanticLabel: l10n.desktopSettingsUnits,
+        labelBuilder: (value) => value ? '°F' : '°C',
+        onSelected:
+            (value) => unawaited(
+              ref
+                  .read(desktopAppearanceProvider.notifier)
+                  .setWeatherFahrenheit(value),
+            ),
+      ),
+      const SizedBox(height: 18),
+      _PmWeatherStatus(weather: weather, fahrenheit: fahrenheit),
+      if (location.hasError)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(
+            l10n.profileWeatherCitySaveFailed(
+              errorReason(location.error!, l10n),
+            ),
+            style: TextStyle(
+              fontSize: AppTypography.labelMicro,
+              color: context.env.statusDanger,
             ),
           ),
-      ],
+        ),
+    ];
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      children: children,
     );
   }
 }

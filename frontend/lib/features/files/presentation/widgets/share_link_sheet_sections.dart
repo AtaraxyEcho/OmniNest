@@ -161,22 +161,34 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
             ],
           ),
         ),
-        // 纯复制链接与链接行右侧复制 icon 完全重复，已删；
-        // 仅保留“含密码复制”（组合了提取码，功能独立）。
-        if (hasPassword && shareUrl != null) ...[
+        if ((hasPassword && shareUrl != null) ||
+            (hosted && share.shareCode.isNotEmpty)) ...[
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 8,
             children: [
-              _buildCapsuleButton(
-                l10n.filesCopyLinkWithPassword,
-                Icons.copy,
-                // 按钮承诺"含密码"，只复制链接会把提取码丢在剪贴板外。
-                () => _copyToClipboard(
-                  '$shareUrl\n${l10n.filesSharePasswordLabel(share.generatedPassword!)}',
+              if (hasPassword && shareUrl != null)
+                _buildCapsuleButton(
+                  l10n.filesCopyLinkWithPassword,
+                  Icons.copy,
+                  // 按钮承诺"含密码"，只复制链接会把提取码丢在剪贴板外。
+                  () => _copyToClipboard(
+                    '$shareUrl\n${l10n.filesSharePasswordLabel(share.generatedPassword!)}',
+                  ),
                 ),
-              ),
+              if (hosted && share.shareCode.isNotEmpty)
+                _buildCapsuleButton(
+                  Localizations.localeOf(context).languageCode == 'zh'
+                      ? '预览公开页'
+                      : 'Preview public page',
+                  Icons.open_in_new_rounded,
+                  () {
+                    final router = GoRouter.of(context);
+                    Navigator.of(context).pop();
+                    unawaited(router.push('/s/${share.shareCode}'));
+                  },
+                ),
             ],
           ),
         ],
@@ -191,18 +203,22 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
   ) {
     final l10n = AppLocalizations.of(context);
     final busy = shareState.isLoading;
+    final hosted = MobileShellScope.isHosted(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-        Container(height: 1, color: context.filesColors.outlineVariant),
+        Container(
+          height: 1,
+          color: hosted ? context.env.line09 : context.filesColors.outlineVariant,
+        ),
         const SizedBox(height: 14),
         Text(
           l10n.filesShareEditSettings,
           style: TextStyle(
             fontSize: AppTypography.bodyMedium,
             fontWeight: FontWeight.w600,
-            color: context.filesColors.onSurface,
+            color: hosted ? context.env.ink : context.filesColors.onSurface,
           ),
         ),
         const SizedBox(height: 10),
@@ -210,22 +226,40 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
           controller: _maxAccessController,
           keyboardType: TextInputType.number,
           enabled: !busy,
-          decoration: InputDecoration(
-            labelText: l10n.filesMaxAccessCount,
-            hintText: l10n.filesNoLimit,
-            isDense: true,
-            border: const OutlineInputBorder(),
-          ),
+          style:
+              hosted
+                  ? TextStyle(
+                    fontSize: AppTypography.bodySmall,
+                    color: context.env.ink,
+                  )
+                  : null,
+          decoration:
+              hosted
+                  ? _hostedFieldDecoration(
+                    context: context,
+                    label: l10n.filesMaxAccessCount,
+                    hint: l10n.filesNoLimit,
+                  )
+                  : InputDecoration(
+                    labelText: l10n.filesMaxAccessCount,
+                    hintText: l10n.filesNoLimit,
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
         ),
         const SizedBox(height: 8),
         ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          title: Text(l10n.filesExpiryTime),
+          title: Text(
+            l10n.filesExpiryTime,
+            style: hosted ? TextStyle(color: context.env.ink) : null,
+          ),
           subtitle: Text(
             _expiresAt != null
                 ? _formatDateTime(_expiresAt!)
                 : l10n.filesNeverExpire,
+            style: hosted ? TextStyle(color: context.env.inkMuted) : null,
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -233,13 +267,21 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
               if (_expiresAt != null)
                 IconButton(
                   tooltip: l10n.coreClear,
-                  icon: const Icon(Icons.clear, size: 18),
+                  icon: Icon(
+                    Icons.clear,
+                    size: 18,
+                    color: hosted ? context.env.inkMuted : null,
+                  ),
                   onPressed:
                       busy ? null : () => _updateState(() => _expiresAt = null),
                 ),
               IconButton(
                 tooltip: l10n.coreChooseDate,
-                icon: const Icon(Icons.calendar_today, size: 18),
+                icon: Icon(
+                  Icons.calendar_today,
+                  size: 18,
+                  color: hosted ? context.env.ink : null,
+                ),
                 onPressed: busy ? null : _pickExpiryDate,
               ),
             ],
@@ -249,28 +291,69 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
           controller: _passwordController,
           enabled: !busy,
           obscureText: true,
-          decoration: InputDecoration(
-            labelText: l10n.profileChangePassword,
-            hintText: l10n.filesSharePasswordKeepHint,
-            isDense: true,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        CheckboxListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          value: _clearPasswordRequested,
-          onChanged:
-              busy
-                  ? null
-                  : (value) => _updateState(
-                    () => _clearPasswordRequested = value ?? false,
+          style:
+              hosted
+                  ? TextStyle(
+                    fontSize: AppTypography.bodySmall,
+                    color: context.env.ink,
+                  )
+                  : null,
+          decoration:
+              hosted
+                  ? _hostedFieldDecoration(
+                    context: context,
+                    label: l10n.profileChangePassword,
+                    hint: l10n.filesSharePasswordKeepHint,
+                  )
+                  : InputDecoration(
+                    labelText: l10n.profileChangePassword,
+                    hintText: l10n.filesSharePasswordKeepHint,
+                    isDense: true,
+                    border: const OutlineInputBorder(),
                   ),
-          title: Text(l10n.filesSharePasswordClear),
         ),
+        if (hosted)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.filesSharePasswordClear,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodySmall,
+                      color: context.env.ink,
+                    ),
+                  ),
+                ),
+                MobileEnvSwitch(
+                  value: _clearPasswordRequested,
+                  onChanged:
+                      busy
+                          ? null
+                          : (value) => _updateState(
+                            () => _clearPasswordRequested = value,
+                          ),
+                ),
+              ],
+            ),
+          )
+        else
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _clearPasswordRequested,
+            onChanged:
+                busy
+                    ? null
+                    : (value) => _updateState(
+                      () => _clearPasswordRequested = value ?? false,
+                    ),
+            title: Text(l10n.filesSharePasswordClear),
+          ),
         const SizedBox(height: 8),
         _buildSharePolicySection(
-          hosted: MobileShellScope.isHosted(context),
+          hosted: hosted,
           enabled: !busy,
         ),
         if (shareState.hasError) ...[
@@ -284,7 +367,7 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
                 : '',
             style: TextStyle(
               fontSize: AppTypography.bodySmall,
-              color: context.filesColors.error,
+              color: hosted ? context.env.statusDanger : context.filesColors.error,
             ),
           ),
         ],
@@ -293,6 +376,17 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: busy ? null : () => unawaited(_saveShareSettings(share)),
+            style:
+                hosted
+                    ? FilledButton.styleFrom(
+                      backgroundColor: context.env.accent,
+                      foregroundColor: context.env.onAccent,
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    )
+                    : null,
             icon: const Icon(Icons.check, size: 18),
             label: Text(l10n.filesShareSaveSettings),
           ),
@@ -307,6 +401,8 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 工位/内嵌形态沿用布尔密码开关；托管形态走 _HostedCreateSection
+        // 的 Access 三档，不会进到这里。
         if (hosted)
           _HostedToggleRow(
             icon: Icons.key_outlined,

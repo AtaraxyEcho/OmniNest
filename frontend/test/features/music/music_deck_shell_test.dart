@@ -28,7 +28,7 @@ import 'package:omninest/features/music/presentation/widgets/music_playback_cont
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 void main() {
-  testWidgets('移动端查看全部页面经常驻分段条返回首页', (tester) async {
+  testWidgets('移动端查看全部动脉区原型首页三条眉标行动', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -73,19 +73,28 @@ void main() {
     await tester.tap(homeSegment);
     await tester.pump();
 
-    final railActions = find.widgetWithText(TextButton, 'View All');
-    expect(railActions, findsNWidgets(2));
-    // 托管首页两条行动必须可点：曾因只传 actionLabel 未传 onAction 做成死钮。
-    for (var index = 0; index < railActions.evaluate().length; index++) {
+    // 新原型 Home 依次是 Playlists（View All）/ Albums（View All）/ Up next（Play History）三条眉标行动。
+    final viewAllActions = find.text('View All');
+    final historyAction = find.text('Play History');
+    expect(viewAllActions, findsNWidgets(2));
+    expect(historyAction, findsOneWidget);
+    final allActionFinders = <Finder>[
+      viewAllActions.at(0),
+      viewAllActions.at(1),
+      historyAction,
+    ];
+    for (final action in allActionFinders) {
+      final inkWell = find.ancestor(of: action, matching: find.byType(InkWell));
+      expect(inkWell, findsWidgets, reason: '眉标行动不得留空回调');
       expect(
-        tester.widget<TextButton>(railActions.at(index)).onPressed,
+        tester.widget<InkWell>(inkWell.first).onTap,
         isNotNull,
         reason: '眉标行动不得留空回调',
       );
     }
   });
 
-  testWidgets('托管音乐顶栏搜索进入带 music scope 的全局搜索', (tester) async {
+  testWidgets('托管音乐顶栏按原型只保留导入与播放设置两颗动作', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -138,10 +147,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Search'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('search:music'), findsOneWidget);
+    expect(find.byTooltip('Import'), findsOneWidget);
+    expect(find.byTooltip('Playback Settings'), findsOneWidget);
+    expect(find.byTooltip('Search'), findsNothing);
+    expect(find.byTooltip('More'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -328,9 +337,10 @@ void main() {
       reason: '单曲循环档点击后轮换回顺序播放',
     );
     // 图标切换走 160ms 淡入淡出，推进到时序结束后再断言两档图标。
+    // 四态轮换里顺序档用列表序号图标，列表循环档才是 repeat 图标。
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byIcon(Icons.repeat_one_rounded), findsNothing);
-    expect(find.byIcon(Icons.repeat_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.format_list_numbered_rounded), findsOneWidget);
     // 播放队列持久化带 160ms 防抖定时器，推进时钟让它自然落地。
     await tester.pump(const Duration(seconds: 1));
   });

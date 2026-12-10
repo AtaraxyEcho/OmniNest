@@ -6,7 +6,9 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
@@ -24,30 +26,48 @@ class ReaderStatsPage extends ConsumerWidget {
     final ink = hosted ? context.env.ink : rc.onSurface;
     final divider =
         hosted ? context.env.line13 : rc.outlineVariant.withValues(alpha: 0.6);
+    final l10n = AppLocalizations.of(context);
     return ReaderPageScaffold(
       target: ReaderPageTarget.stats,
+      hostedSurface: true,
+      enablePopGuard: false,
       onRefresh: () async {
         ref.invalidate(readerStatsOverviewProvider);
       },
-      header: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            AppLocalizations.of(context).readerStatsTitle,
-            style: TextStyle(
-              color: ink,
-              fontSize: MediaQuery.sizeOf(context).width >= 1024 ? 36 : 30,
-              height: 1.15,
-              fontFamily: kReaderSerifFamily,
-              fontStyle: FontStyle.italic,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(height: 1, color: divider),
-        ],
+      header:
+          hosted
+              ? MobileModuleHeader(
+                title: l10n.readerStatsTitle,
+                subtitle: l10n.readerStatsActivity,
+                onBack:
+                    () => exitDetailRoute(context, fallbackRoute: '/reader'),
+              )
+              : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.readerStatsTitle,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize:
+                          MediaQuery.sizeOf(context).width >= 1024 ? 36 : 30,
+                      height: 1.15,
+                      fontFamily: kReaderSerifFamily,
+                      fontStyle: FontStyle.italic,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(height: 1, color: divider),
+                ],
+              ),
+      headerPadding: hosted ? EdgeInsets.zero : null,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: hosted ? MediaQuery.paddingOf(context).bottom : 0,
+        ),
+        child: const _ReaderStatsOverviewSection(),
       ),
-      child: const _ReaderStatsOverviewSection(),
     );
   }
 }
@@ -134,7 +154,25 @@ class _StatsOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final minutesUnit = l10n.readerStatsMinutes(1).replaceAll('1', '').trim();
+    final booksUnit = isZh ? '本' : 'books';
+    (String, String) formatDurationStat(int minutes) {
+      if (minutes >= 60) {
+        final h = minutes ~/ 60;
+        final m = minutes % 60;
+        final val =
+            isZh
+                ? (m > 0 ? '$h小时$m分' : '$h小时')
+                : (m > 0 ? '${h}h ${m}m' : '${h}h');
+        return (val, '');
+      }
+      return ('$minutes', minutesUnit);
+    }
+
+    final todayStat = formatDurationStat(_todayMinutes(overview));
+    final weekStat = formatDurationStat(_weekMinutes(overview));
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
@@ -146,13 +184,13 @@ class _StatsOverview extends StatelessWidget {
                 final cards = [
                   _StatCard(
                     label: l10n.readerStatsToday,
-                    value: '${_todayMinutes(overview)}',
-                    unit: minutesUnit,
+                    value: todayStat.$1,
+                    unit: todayStat.$2,
                   ),
                   _StatCard(
                     label: l10n.readerStatsWeek,
-                    value: '${_weekMinutes(overview)}',
-                    unit: minutesUnit,
+                    value: weekStat.$1,
+                    unit: weekStat.$2,
                   ),
                   _StatCard(
                     label: l10n.readerStatsStreak,
@@ -162,14 +200,15 @@ class _StatsOverview extends StatelessWidget {
                   _StatCard(
                     label: l10n.readerStatsBooksRead,
                     value: '${overview.completedCount}',
-                    unit: '',
+                    unit: booksUnit,
                   ),
                 ];
-                if (constraints.maxWidth >= 1024) {
+                // 移动端原型为单行 4 列紧凑指标卡；宽屏同样单行 4 列。
+                if (hosted || constraints.maxWidth >= 1024) {
                   return Row(
                     children: [
                       for (var i = 0; i < cards.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 16),
+                        if (i > 0) SizedBox(width: hosted ? 8 : 16),
                         Expanded(child: cards[i]),
                       ],
                     ],
@@ -197,11 +236,13 @@ class _StatsOverview extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 40),
+            SizedBox(height: hosted ? 28 : 40),
             _ActivityChart(overview: overview),
-            const SizedBox(height: 40),
-            _LibraryBreakdown(overview: overview),
-            const SizedBox(height: 40),
+            if (!hosted) ...[
+              const SizedBox(height: 40),
+              _LibraryBreakdown(overview: overview),
+            ],
+            SizedBox(height: hosted ? 28 : 40),
             _InProgressList(items: overview.inProgressItems),
           ],
         ),
@@ -241,12 +282,29 @@ class _StatCard extends StatelessWidget {
     final ink = hosted ? context.env.ink : rc.onSurface;
     final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
     final border = hosted ? context.env.line13 : rc.outlineVariant;
+    final isLightHosted = hosted && context.env.brightness == Brightness.light;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(hosted ? 12 : 16),
       decoration: BoxDecoration(
-        color: hosted ? context.env.line07 : null,
-        borderRadius: hosted ? BorderRadius.circular(14) : null,
-        border: Border.all(color: border),
+        color:
+            hosted
+                ? (isLightHosted
+                    ? context.env.surfaceGlass
+                    : context.env.line07)
+                : null,
+        borderRadius: hosted ? BorderRadius.circular(18) : null,
+        border: Border.all(color: isLightHosted ? context.env.line07 : border),
+        boxShadow:
+            isLightHosted
+                ? [
+                  BoxShadow(
+                    color: context.env.cardGlow,
+                    blurRadius: 16,
+                    spreadRadius: -10,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+                : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,35 +315,42 @@ class _StatCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: muted,
-              // ignore: font_size_whitelist
-              fontSize: 9,
+              fontSize:
+                  hosted ? AppTypography.labelNano : AppTypography.labelMicro,
               height: 1.2,
-              letterSpacing: 2,
+              letterSpacing: hosted ? 1.0 : 2,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: hosted ? 8 : 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(
-                value,
-                style: TextStyle(
-                  color: ink,
-                  fontSize: AppTypography.headlineLarge,
-                  height: 1,
-                  fontFamily: kReaderSerifFamily,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: AppTypography.headlineLarge,
+                    height: 1,
+                    fontFamily: kReaderSerifFamily,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
               if (unit.isNotEmpty) ...[
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Text(
                   unit,
                   style: TextStyle(
                     color: muted,
-                    fontSize: AppTypography.labelSmall,
+                    fontSize:
+                        hosted
+                            ? AppTypography.labelNano
+                            : AppTypography.labelSmall,
                     height: 1.2,
                   ),
                 ),
@@ -308,7 +373,6 @@ class _ActivityChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final hosted = MobileShellScope.isHosted(context);
     final rc = context.readerColors;
-    final ink = hosted ? context.env.ink : rc.onSurface;
     final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
     final track = hosted ? context.env.line13 : rc.outlineVariant;
     final accent = hosted ? context.env.accentInk : rc.reading;
@@ -329,7 +393,7 @@ class _ActivityChart extends StatelessWidget {
                   ? track
                   : isToday
                   ? accent
-                  : ink.withValues(alpha: 0.35);
+                  : accent.withValues(alpha: 0.68);
           return DesktopChartBarItem(
             fraction:
                 day.minutes <= 0
@@ -348,8 +412,7 @@ class _ActivityChart extends StatelessWidget {
     ];
     final axisStyle = TextStyle(
       color: muted,
-      // ignore: font_size_whitelist
-      fontSize: 9,
+      fontSize: AppTypography.labelMicro,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     return Column(
@@ -364,8 +427,7 @@ class _ActivityChart extends StatelessWidget {
               l10n.readerStatsLast14,
               style: TextStyle(
                 color: muted,
-                // ignore: font_size_whitelist
-                fontSize: 9,
+                fontSize: AppTypography.labelMicro,
                 height: 1.2,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -376,9 +438,17 @@ class _ActivityChart extends StatelessWidget {
         DesktopInteractiveBarChart(
           items: items,
           height: 96,
-          barSpacing: 6,
+          barSpacing: hosted ? 4 : 6,
           minFraction: 0.025,
-          barBorderRadius: BorderRadius.zero,
+          barBorderRadius:
+              hosted
+                  ? const BorderRadius.only(
+                    topLeft: Radius.circular(5),
+                    topRight: Radius.circular(5),
+                    bottomLeft: Radius.circular(2),
+                    bottomRight: Radius.circular(2),
+                  )
+                  : BorderRadius.zero,
           animateHeight: false,
           axisStartLabel: days.isNotEmpty ? _formatDay(days.first.date) : null,
           axisEndLabel: days.isNotEmpty ? _formatDay(days.last.date) : null,
@@ -529,61 +599,55 @@ class _InProgressList extends StatelessWidget {
               return InkWell(
                 // 与阅读管理页一致：点正在读的书直接继续阅读。
                 onTap: () => context.push('/reader/items/${item.id}'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 60),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: track)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: AppTypography.bodyMedium,
-                                height: 1.3,
-                                fontWeight: FontWeight.w600,
+                      Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: AppTypography.bodyMedium,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.authorName?.isNotEmpty == true
+                            ? '${item.authorName!} · ${percent.round()}%'
+                            : '${percent.round()}%',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: AppTypography.labelSmall,
+                          height: 1.2,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: SizedBox(
+                          height: 3,
+                          child: ColoredBox(
+                            color: track,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: (percent / 100.0).clamp(0.0, 1.0),
+                                child: ColoredBox(color: accent),
                               ),
                             ),
-                            if (item.authorName?.isNotEmpty == true)
-                              Text(
-                                item.authorName!,
-                                style: TextStyle(
-                                  color: muted,
-                                  fontSize: AppTypography.labelSmall,
-                                  height: 1.2,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 80,
-                        child: Container(
-                          height: 1,
-                          color: track,
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: (percent / 100.0).clamp(0.0, 1.0),
-                            child: Container(height: 1, color: accent),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      SizedBox(
-                        width: 34,
-                        child: Text(
-                          '${percent.round()}%',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            color: muted,
-                            // ignore: font_size_whitelist
-                            fontSize: 10,
-                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),

@@ -77,7 +77,7 @@ DesktopShellMode desktopShellModeForPath(String path) {
   }
   // 单张照片的查看器是满铺覆盖层（样例 `.viewer`），与相册详情那种
   // 多段路径的页面不同：只匹配 `/photos/<id>` 这一段。
-  if (RegExp(r'^/photos/[^/]+$').hasMatch(path)) {
+  if (RegExp(r'^(?:/photos|/library/photo)/[^/]+$').hasMatch(path)) {
     return DesktopShellMode.immersive;
   }
   // 影视详情是内容区里的 `.page.film-page`：样例 `Movies.tsx:15` 把
@@ -155,6 +155,23 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
 
   /// 上一次所在的主模块标识，用于主模块切换时清理详情坞旧状态。
   String? _lastModule;
+  bool _autoFoldedSidebar = false;
+
+  static bool _isDetailAutoFoldRoute(String path) {
+    final routePath = Uri.tryParse(path)?.path ?? path.split('?').first;
+    if (routePath.startsWith('/video/series/')) {
+      return true;
+    }
+    if (routePath.startsWith('/video/') && !routePath.endsWith('/play')) {
+      return true;
+    }
+    if (routePath.startsWith('/reader/items/') &&
+        !routePath.contains('/chapters/') &&
+        !routePath.endsWith('/import-status')) {
+      return true;
+    }
+    return false;
+  }
 
   /// 用独立 ValueNotifier 向下游分发路由变化，避免每次切页在顶层
   /// `_DesktopShellHostState` 调用 `setState` 重建整棵 `Theme` / Scope 树。
@@ -321,6 +338,28 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
           return;
         }
         ref.read(desktopShellProvider.notifier).clearDetail();
+      });
+    }
+    // 对齐原型 DesktopApp.tsx:52-59：进入影视/书籍详情页时自动折叠侧栏，退出时自动恢复。
+    final wantsAutoFold = _isDetailAutoFoldRoute(nextPath);
+    if (wantsAutoFold && !_autoFoldedSidebar) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final shellState = ref.read(desktopShellProvider);
+        if (shellState.sidebarExpanded) {
+          _autoFoldedSidebar = true;
+          ref.read(desktopShellProvider.notifier).setSidebarExpanded(false);
+        }
+      });
+    } else if (!wantsAutoFold && _autoFoldedSidebar) {
+      _autoFoldedSidebar = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        ref.read(desktopShellProvider.notifier).setSidebarExpanded(true);
       });
     }
     if (_historySyncScheduled) {

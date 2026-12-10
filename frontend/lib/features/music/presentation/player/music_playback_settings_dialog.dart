@@ -3,24 +3,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:go_router/go_router.dart';
+import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_local_preferences_controller.dart';
+import 'package:omninest/features/music/application/music_playback_session.dart';
 import 'package:omninest/features/music/application/music_sleep_timer_controller.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
 
 /// 弹出播放设置底部抽屉：定时关闭、播放倍速与在线音质。
 Future<void> showMusicPlaybackSettingsDialog(
   BuildContext context,
-  WidgetRef ref,
-) {
-  return showModalBottomSheet<void>(
+  WidgetRef ref, {
+  VoidCallback? onManageSources,
+}) {
+  final ambience = MobileSheetAmbience.capture(context);
+  return showMobileModalSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder:
-        (context) =>
-            const MobileSheetSemantics(child: MusicPlaybackSettingsSheet()),
+        (context) => ambience.wrap(
+          MobileSheetSemantics(
+            child: MusicPlaybackSettingsSheet(
+              onManageSources: onManageSources,
+            ),
+          ),
+        ),
   );
 }
 
@@ -70,7 +85,10 @@ const List<Duration> _sleepPresets = <Duration>[
 const List<double> _speedPresets = <double>[0.75, 1.0, 1.25, 1.5, 2.0];
 
 class MusicPlaybackSettingsSheet extends ConsumerStatefulWidget {
-  const MusicPlaybackSettingsSheet({super.key});
+  const MusicPlaybackSettingsSheet({this.onManageSources, super.key});
+
+  /// 音乐模块页头把音源/账号管理折叠进播放设置，保持样例只有两颗顶栏按钮。
+  final VoidCallback? onManageSources;
 
   @override
   ConsumerState<MusicPlaybackSettingsSheet> createState() =>
@@ -101,12 +119,306 @@ class _MusicPlaybackSettingsSheetState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
+    final env = context.env;
+    final colors = context.musicColors;
+    final ink = hosted ? env.ink : colors.onSurface;
+    final muted = hosted ? env.inkMuted : colors.onSurfaceVariant;
+    final outline = hosted ? env.line09 : colors.outline;
     final timer = ref.watch(musicSleepTimerControllerProvider);
     final currentQuality =
         ref.watch(musicLocalPreferencesControllerProvider).asData?.value ??
         'exhigh';
     final availableQualities = _availableQualities();
     final qualityLevels = _sortedQualityLevels(availableQualities);
+    final sheetBody = Column(
+      mainAxisSize: hosted ? MainAxisSize.min : MainAxisSize.max,
+      children: [
+        if (hosted) ...[
+          const MobileSheetDragHandle(topMargin: 10, bottomMargin: 2),
+          MobileSheetTitleBar(
+            eyebrow: l10n.moduleMusicTitle,
+            title: l10n.musicPlaybackSettings,
+            padding: const EdgeInsets.fromLTRB(20, 4, 14, 4),
+          ),
+        ] else ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: muted.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 12, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.musicPlaybackSettings,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: AppTypography.titleMedium,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.musicClose,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, size: 19),
+                ),
+              ],
+            ),
+          ),
+        ],
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Divider(color: outline, height: 1),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (hosted) _HostedPlaybackCoreControls(),
+                _SettingsSection(
+                  icon: Icons.nightlight_round,
+                  title: l10n.musicSleepTimer,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _SettingsChip(
+                            label: l10n.musicSleepOffShort,
+                            selected:
+                                timer.remaining == null &&
+                                !timer.stopAfterCurrentTrack,
+                            onTap:
+                                () =>
+                                    ref
+                                        .read(
+                                          musicSleepTimerControllerProvider
+                                              .notifier,
+                                        )
+                                        .cancel(),
+                          ),
+                          for (final preset in _sleepPresets)
+                            _SettingsChip(
+                              label: l10n.musicSleepMinutes(preset.inMinutes),
+                              selected:
+                                  timer.remaining != null &&
+                                  timer.remaining!.inMinutes ==
+                                      preset.inMinutes,
+                              onTap:
+                                  () => ref
+                                      .read(
+                                        musicSleepTimerControllerProvider
+                                            .notifier,
+                                      )
+                                      .start(preset),
+                            ),
+                          _SettingsChip(
+                            label: l10n.musicSleepAfterCurrentTrack,
+                            selected: timer.stopAfterCurrentTrack,
+                            onTap:
+                                () =>
+                                    ref
+                                        .read(
+                                          musicSleepTimerControllerProvider
+                                              .notifier,
+                                        )
+                                        .toggleStopAfterCurrentTrack(),
+                          ),
+                        ],
+                      ),
+                      if (timer.remaining != null) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Icon(Icons.timer_rounded, size: 15, color: muted),
+                            const SizedBox(width: 6),
+                            Text(
+                              l10n.musicSleepRemaining(
+                                timer.remaining!.inMinutes,
+                                timer.remaining!.inSeconds % 60,
+                              ),
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: AppTypography.bodySmall,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed:
+                                  () =>
+                                      ref
+                                          .read(
+                                            musicSleepTimerControllerProvider
+                                                .notifier,
+                                          )
+                                          .cancel(),
+                              child: Text(l10n.musicSleepOff),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _SettingsSection(
+                  icon: Icons.speed_rounded,
+                  title: l10n.musicPlaybackSpeed,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_speedLoading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final preset in _speedPresets)
+                              _SettingsChip(
+                                label: '${_formatSpeed(preset)}x',
+                                selected: (_speed - preset).abs() < 0.001,
+                                onTap: () {
+                                  ref
+                                      .read(
+                                        musicLocalPreferencesControllerProvider
+                                            .notifier,
+                                      )
+                                      .setPlaybackSpeed(preset);
+                                  setState(() => _speed = preset);
+                                },
+                              ),
+                          ],
+                        ),
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.musicSpeedApplyHint,
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: AppTypography.labelSmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _SettingsSection(
+                  icon: Icons.high_quality_rounded,
+                  title: l10n.musicQualityTitle,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.musicQualityHint,
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: AppTypography.labelSmall,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final level in qualityLevels)
+                            _SettingsChip(
+                              label: musicQualityLabel(l10n, level),
+                              selected: level == currentQuality,
+                              onTap:
+                                  availableQualities.isEmpty ||
+                                          availableQualities.contains(level)
+                                      ? () => ref
+                                          .read(
+                                            musicLocalPreferencesControllerProvider
+                                                .notifier,
+                                          )
+                                          .setOnlineQuality(level)
+                                      : () {},
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (widget.onManageSources != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: OmniIcon(
+                icon: OmniIcons.cloud,
+                size: 20,
+                color: ink,
+              ),
+              title: Text(
+                l10n.musicSourcesAndAccounts,
+                style: TextStyle(color: ink, fontSize: AppTypography.bodyMedium),
+              ),
+              trailing: OmniIcon(
+                icon: OmniIcons.chevron,
+                size: 18,
+                color: muted,
+              ),
+              onTap: () {
+                Navigator.of(context).pop();
+                widget.onManageSources!();
+              },
+            ),
+          ),
+      ],
+    );
+
+    if (hosted) {
+      final maxH = MediaQuery.sizeOf(context).height * 0.72;
+      return Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 520, maxHeight: maxH),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(28),
+            ),
+            child: Material(
+              color: env.sheetSolid,
+              child: SafeArea(top: false, child: sheetBody),
+            ),
+          ),
+        ),
+      );
+    }
+
     return FractionallySizedBox(
       heightFactor: 0.62,
       child: Center(
@@ -117,233 +429,7 @@ class _MusicPlaybackSettingsSheetState
             blur: 20,
             borderRadius: 14,
             padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 2),
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: context.musicColors.onSurfaceVariant.withValues(
-                        alpha: 0.35,
-                      ),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.musicPlaybackSettings,
-                          style: TextStyle(
-                            color: context.musicColors.onSurface,
-                            fontSize: AppTypography.titleMedium,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: l10n.musicClose,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close_rounded, size: 19),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Divider(color: context.musicColors.outline, height: 1),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _SettingsSection(
-                          icon: Icons.nightlight_round,
-                          title: l10n.musicSleepTimer,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final preset in _sleepPresets)
-                                    _SettingsChip(
-                                      label: l10n.musicSleepMinutes(
-                                        preset.inMinutes,
-                                      ),
-                                      selected:
-                                          timer.remaining != null &&
-                                          timer.remaining!.inMinutes ==
-                                              preset.inMinutes,
-                                      onTap:
-                                          () => ref
-                                              .read(
-                                                musicSleepTimerControllerProvider
-                                                    .notifier,
-                                              )
-                                              .start(preset),
-                                    ),
-                                  _SettingsChip(
-                                    label: l10n.musicSleepAfterCurrentTrack,
-                                    selected: timer.stopAfterCurrentTrack,
-                                    onTap:
-                                        () =>
-                                            ref
-                                                .read(
-                                                  musicSleepTimerControllerProvider
-                                                      .notifier,
-                                                )
-                                                .toggleStopAfterCurrentTrack(),
-                                  ),
-                                ],
-                              ),
-                              if (timer.remaining != null) ...[
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.timer_rounded,
-                                      size: 15,
-                                      color:
-                                          context.musicColors.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      l10n.musicSleepRemaining(
-                                        timer.remaining!.inMinutes,
-                                        timer.remaining!.inSeconds % 60,
-                                      ),
-                                      style: TextStyle(
-                                        color:
-                                            context
-                                                .musicColors
-                                                .onSurfaceVariant,
-                                        fontSize: AppTypography.bodySmall,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    TextButton(
-                                      style: TextButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                      ),
-                                      onPressed:
-                                          () =>
-                                              ref
-                                                  .read(
-                                                    musicSleepTimerControllerProvider
-                                                        .notifier,
-                                                  )
-                                                  .cancel(),
-                                      child: Text(l10n.musicSleepOff),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        _SettingsSection(
-                          icon: Icons.speed_rounded,
-                          title: l10n.musicPlaybackSpeed,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (_speedLoading)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 10),
-                                  child: SizedBox.square(
-                                    dimension: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                )
-                              else
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    for (final preset in _speedPresets)
-                                      _SettingsChip(
-                                        label: 'x${_formatSpeed(preset)}',
-                                        selected:
-                                            (_speed - preset).abs() < 0.001,
-                                        onTap: () {
-                                          ref
-                                              .read(
-                                                musicLocalPreferencesControllerProvider
-                                                    .notifier,
-                                              )
-                                              .setPlaybackSpeed(preset);
-                                          setState(() => _speed = preset);
-                                        },
-                                      ),
-                                  ],
-                                ),
-                              const SizedBox(height: 10),
-                              Text(
-                                l10n.musicSpeedApplyHint,
-                                style: TextStyle(
-                                  color: context.musicColors.onSurfaceVariant,
-                                  fontSize: AppTypography.labelSmall,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        _SettingsSection(
-                          icon: Icons.high_quality_rounded,
-                          title: l10n.musicQualityTitle,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l10n.musicQualityHint,
-                                style: TextStyle(
-                                  color: context.musicColors.onSurfaceVariant,
-                                  fontSize: AppTypography.labelSmall,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              for (final level in qualityLevels)
-                                _QualityRow(
-                                  label: musicQualityLabel(l10n, level),
-                                  level: level,
-                                  selected: level == currentQuality,
-                                  enabled:
-                                      availableQualities.isEmpty ||
-                                      availableQualities.contains(level),
-                                  onSelected:
-                                      () => ref
-                                          .read(
-                                            musicLocalPreferencesControllerProvider
-                                                .notifier,
-                                          )
-                                          .setOnlineQuality(level),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: sheetBody,
           ),
         ),
       ),
@@ -397,17 +483,31 @@ class _SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = MobileShellScope.isHosted(context);
+    final env = context.env;
+    final colors = context.musicColors;
+    final ink = hosted ? env.ink : colors.onSurface;
+    final muted = hosted ? env.inkMuted : colors.onSurfaceVariant;
+    if (hosted) {
+      // 托管移动端采用原型分组卡（.m-card）承载播放设置项，与设置抽屉视觉统一。
+      return MobileSettingsGroupCard(
+        title: title,
+        padding: const EdgeInsets.all(14),
+        showDividers: false,
+        children: [child],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Icon(icon, size: 16, color: context.musicColors.onSurfaceVariant),
+            Icon(icon, size: 16, color: muted),
             const SizedBox(width: 7),
             Text(
               title,
               style: TextStyle(
-                color: context.musicColors.onSurface,
+                color: ink,
                 fontSize: AppTypography.bodyMedium,
                 fontWeight: FontWeight.w700,
               ),
@@ -435,29 +535,45 @@ class _SettingsChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hosted = MobileShellScope.isHosted(context);
+    final env = context.env;
     final colors = context.musicColors;
+    final bg =
+        hosted
+            ? (selected ? env.accent : env.surfaceTint)
+            : (selected
+                ? colors.primary.withValues(alpha: 0.18)
+                : colors.surfaceContainerHigh.withValues(alpha: 0.45));
+    final borderColor =
+        hosted
+            ? (selected ? Colors.transparent : env.line09)
+            : (selected
+                ? colors.primary.withValues(alpha: 0.65)
+                : colors.outline.withValues(alpha: 0.35));
+    final fg =
+        hosted
+            ? (selected ? env.onAccent : env.ink)
+            : (selected ? colors.primary : colors.onSurface);
     return InkWell(
-      borderRadius: BorderRadius.circular(9),
-      onTap: onTap,
+      borderRadius: BorderRadius.circular(hosted ? 999 : 9),
+      onTap: () {
+        OmniHaptic.tap();
+        onTap();
+      },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        padding: EdgeInsets.symmetric(
+          horizontal: hosted ? 16 : 13,
+          vertical: hosted ? 9 : 7,
+        ),
         decoration: BoxDecoration(
-          color:
-              selected
-                  ? colors.primary.withValues(alpha: 0.18)
-                  : colors.surfaceContainerHigh.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color:
-                selected
-                    ? colors.primary.withValues(alpha: 0.65)
-                    : colors.outline.withValues(alpha: 0.35),
-          ),
+          color: bg,
+          borderRadius: BorderRadius.circular(hosted ? 999 : 9),
+          border: Border.all(color: borderColor),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? colors.primary : colors.onSurface,
+            color: fg,
             fontSize: AppTypography.bodySmall,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           ),
@@ -467,77 +583,126 @@ class _SettingsChip extends StatelessWidget {
   }
 }
 
-/// 音质档位行：左侧档位名与原始等级徽标，右侧选中圆点。
-class _QualityRow extends StatelessWidget {
-  const _QualityRow({
-    required this.label,
-    required this.level,
-    required this.selected,
-    required this.enabled,
-    required this.onSelected,
-  });
+/// 托管态播放设置补齐原型核心控制组：播放顺序 / 音量与静音 / 壁纸库入口（App.tsx:905-937）。
+class _HostedPlaybackCoreControls extends ConsumerStatefulWidget {
+  const _HostedPlaybackCoreControls();
 
-  final String label;
-  final String level;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onSelected;
+  @override
+  ConsumerState<_HostedPlaybackCoreControls> createState() =>
+      _HostedPlaybackCoreControlsState();
+}
+
+class _HostedPlaybackCoreControlsState
+    extends ConsumerState<_HostedPlaybackCoreControls> {
+  double? _localVolume;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.musicColors;
     final l10n = AppLocalizations.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(9),
-      onTap: enabled ? onSelected : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-        child: Row(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color:
-                          enabled
-                              ? colors.onSurface
-                              : colors.onSurfaceVariant.withValues(alpha: 0.55),
-                      fontSize: AppTypography.bodyMedium,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (!enabled)
-                    Text(
-                      l10n.musicQualityUnsupported,
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant.withValues(alpha: 0.55),
-                        fontSize: AppTypography.labelSmall,
-                      ),
-                    ),
-                ],
+    final env = context.env;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final center = ref.watch(musicCenterControllerProvider).asData?.value;
+    final controller = ref.read(musicCenterControllerProvider.notifier);
+    final player = ref.watch(musicPlaybackSessionProvider).player;
+    final playMode = center?.playMode ?? MusicPlayMode.sequential;
+    final volumePct =
+        (_localVolume ?? player.state.volume).clamp(0.0, 100.0).toDouble();
+    final muted = volumePct <= 1.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SettingsSection(
+          icon: Icons.repeat_rounded,
+          title: isZh ? '播放顺序' : 'Play order',
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _SettingsChip(
+                label: isZh ? '顺序播放' : 'Order',
+                selected: playMode == MusicPlayMode.sequential,
+                onTap: () => controller.setPlayMode(MusicPlayMode.sequential),
               ),
-            ),
-            Text(
-              level,
-              style: TextStyle(
-                color: colors.onSurfaceVariant.withValues(alpha: 0.6),
-                fontSize: AppTypography.labelSmall,
+              _SettingsChip(
+                label: isZh ? '列表循环' : 'Loop all',
+                selected: playMode == MusicPlayMode.repeatAll,
+                onTap: () => controller.setPlayMode(MusicPlayMode.repeatAll),
               ),
-            ),
-            const SizedBox(width: 12),
-            Icon(
-              selected
-                  ? Icons.check_circle_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              size: 19,
-              color: selected ? colors.primary : colors.onSurfaceVariant,
-            ),
-          ],
+              _SettingsChip(
+                label: isZh ? '随机播放' : 'Shuffle',
+                selected: playMode == MusicPlayMode.shuffle,
+                onTap: () => controller.setPlayMode(MusicPlayMode.shuffle),
+              ),
+              _SettingsChip(
+                label: isZh ? '单曲循环' : 'Repeat one',
+                selected: playMode == MusicPlayMode.repeatOne,
+                onTap: () => controller.setPlayMode(MusicPlayMode.repeatOne),
+              ),
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 18),
+        _SettingsSection(
+          icon: muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+          title:
+              isZh
+                  ? '音量 · ${volumePct.round()}%'
+                  : 'Volume · ${volumePct.round()}%',
+          child: Row(
+            children: [
+              MobileGlassIconButton(
+                tooltip:
+                    isZh
+                        ? (muted ? '取消静音' : '静音')
+                        : (muted ? 'Unmute' : 'Mute'),
+                icon:
+                    muted
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
+                iconSize: 18,
+                onPressed: () {
+                  final next = muted ? 80.0 : 0.0;
+                  setState(() => _localVolume = next);
+                  player.setVolume(next);
+                },
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Slider(
+                  value: volumePct / 100.0,
+                  activeColor: env.accent,
+                  inactiveColor: env.line15,
+                  onChanged: (value) {
+                    final next = value * 100.0;
+                    setState(() => _localVolume = next);
+                    player.setVolume(next);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          decoration: BoxDecoration(
+            color: env.surfaceTint,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: env.line07),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: MobileFeatureListRow(
+            icon: OmniIcons.image,
+            title: l10n.desktopBackdropLibrary,
+            detail: isZh ? '背景与动态氛围' : 'Wallpapers & ambience',
+            showChevron: true,
+            onTap: () {
+              Navigator.of(context).pop();
+              context.push('/profile?section=backdrop');
+            },
+          ),
+        ),
+        const SizedBox(height: 20),
+      ],
     );
   }
 }

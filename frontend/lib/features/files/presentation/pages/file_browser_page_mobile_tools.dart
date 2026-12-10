@@ -1,104 +1,5 @@
 part of 'file_browser_page.dart';
 
-/// 原型 `.tool-shortcuts`：首页工作区工具入口（外部存储 / 导入任务 /
-/// 上传队列），点击进入对应分区列表态。
-///
-/// 副题只取已加载的真实数据；分区数据要打开该分区才拉取，未加载时
-/// 回退到分区说明文案，不编造计数。
-class _HomeToolShortcuts extends StatelessWidget {
-  const _HomeToolShortcuts({required this.state, required this.onOpenSection});
-
-  final FileBrowserState state;
-  final ValueChanged<FileManagerSection> onOpenSection;
-
-  static bool _isOnlineAccount(ExternalStorageAccount account) {
-    return switch (account.status.toUpperCase()) {
-      'CONNECTED' || 'ONLINE' || 'ACTIVE' => true,
-      _ => false,
-    };
-  }
-
-  static bool _isRunningStatus(String status) {
-    return switch (status.toUpperCase()) {
-      'COMPLETED' || 'FAILED' || 'ERROR' || 'CANCELLED' || 'CANCELED' => false,
-      _ => true,
-    };
-  }
-
-  String _externalSubtitle(AppLocalizations l10n) {
-    final accounts = state.externalAccounts;
-    if (accounts.isEmpty) {
-      return l10n.filesExternalStorageDesc;
-    }
-    final online = accounts.where(_isOnlineAccount).length;
-    return l10n.filesHomeShortcutMountsOnline(online, accounts.length);
-  }
-
-  String _importSubtitle(AppLocalizations l10n) {
-    final active =
-        state.importTasks.where((task) => _isRunningStatus(task.status)).length;
-    return active > 0
-        ? l10n.filesHomeShortcutTasksActive(active)
-        : l10n.filesImportTasksDesc;
-  }
-
-  String _uploadSubtitle(AppLocalizations l10n) {
-    var remaining = 0;
-    for (final task in state.localUploadTasks) {
-      if (!FileBrowserState.isTerminalUploadStatus(task.status)) {
-        remaining += (task.sizeBytes - task.uploadedBytes).clamp(
-          0,
-          task.sizeBytes,
-        );
-      }
-    }
-    for (final item in state.uploadQueue) {
-      if (!FileBrowserState.isTerminalUploadStatus(item.status)) {
-        remaining += (item.sizeBytes * (1 - item.progress)).round();
-      }
-    }
-    return remaining > 0
-        ? l10n.filesHomeShortcutUploadRemaining(formatFileSize(remaining))
-        : l10n.filesUploadQueueDesc;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final entries = <(FileManagerSection, OmniIconsData, String)>[
-      (
-        FileManagerSection.externalStorage,
-        OmniIcons.device,
-        _externalSubtitle(l10n),
-      ),
-      (
-        FileManagerSection.importTasks,
-        OmniIcons.download,
-        _importSubtitle(l10n),
-      ),
-      (FileManagerSection.uploadQueue, OmniIcons.queue, _uploadSubtitle(l10n)),
-    ];
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var index = 0; index < entries.length; index++) ...[
-            if (index > 0) const SizedBox(height: 7),
-            _HomeToolShortcutRow(
-              icon: entries[index].$2,
-              title: entries[index].$1.labelOf(l10n),
-              detail: entries[index].$3,
-              onTap: () => onOpenSection(entries[index].$1),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// 单行工具入口（原型 `.tool-shortcuts > button`：58 高 r15 卡面 +
 /// 酸绿首图标 + 名称/说明 + 弱化箭头）。
 class _HomeToolShortcutRow extends StatelessWidget {
@@ -107,29 +8,52 @@ class _HomeToolShortcutRow extends StatelessWidget {
     required this.title,
     required this.detail,
     required this.onTap,
+    this.hairline = false,
   });
 
   final OmniIconsData icon;
   final String title;
   final String detail;
   final VoidCallback onTap;
+  final bool hairline;
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
     return MobilePressable(
       semanticLabel: title,
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 58),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: context.env.surfaceTint,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: context.env.line07),
+        constraints: BoxConstraints(minHeight: hairline ? 64 : 58),
+        padding: EdgeInsets.symmetric(
+          horizontal: hairline ? 2 : 12,
+          vertical: hairline ? 10 : 8,
         ),
+        decoration:
+            hairline
+                ? BoxDecoration(
+                  border: Border(bottom: BorderSide(color: env.line07)),
+                )
+                : BoxDecoration(
+                  color: env.surfaceTint,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: env.line07),
+                ),
         child: Row(
           children: [
-            OmniIcon(icon: icon, size: 18, color: context.env.accentInk),
+            if (hairline)
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: env.surfaceTint,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                alignment: Alignment.center,
+                child: OmniIcon(icon: icon, size: 18, color: env.accentInk),
+              )
+            else
+              OmniIcon(icon: icon, size: 18, color: env.accentInk),
             const SizedBox(width: 11),
             Expanded(
               child: Column(
@@ -152,7 +76,7 @@ class _HomeToolShortcutRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 9, // ignore: font_size_whitelist
+                      fontSize: AppTypography.labelMicro,
                       color: context.env.inkMuted,
                     ),
                   ),
@@ -172,7 +96,8 @@ class _HomeToolShortcutRow extends StatelessWidget {
   }
 }
 
-/// 目录原地展开态的内联返回上级栏：一级目录回空间根，更深层回上级。
+/// 目录原地展开态的可点击面包屑栏（对齐原型 Files.tsx 面包屑交互）：
+/// 展示 `根目录 > 子目录 A > 子目录 B`，点击任意层级直接跳转。
 class _InlineGoUpBar extends StatelessWidget {
   const _InlineGoUpBar({required this.state, required this.controller});
 
@@ -182,62 +107,85 @@ class _InlineGoUpBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final env = context.env;
     final crumbs = state.breadcrumbs;
-    final atFirstLevel = crumbs.length == 1;
-    final label =
-        atFirstLevel
-            ? (state.spaceType == 'SHARED'
-                ? l10n.filesSharedSpace
-                : l10n.filesHomeTabMyFiles)
-            : crumbs[crumbs.length - 2].name;
+    final rootLabel =
+        state.spaceType == 'SHARED'
+            ? l10n.filesSharedSpace
+            : l10n.filesHomeTabMyFiles;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.env.line07)),
+        border: Border(bottom: BorderSide(color: env.line07)),
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            unawaited(
-              atFirstLevel
-                  ? controller.goToRoot()
-                  : controller.goToBreadcrumb(crumbs.length - 2),
-            );
-          },
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.expand_less_rounded,
-                  size: 20,
-                  color: context.env.accentInk,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  l10n.videoBackToParentNode,
-                  style: TextStyle(
-                    fontSize: 11, // ignore: font_size_whitelist
-                    fontWeight: FontWeight.w600,
-                    color: context.env.ink,
+      child: SizedBox(
+        height: 44,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              InkWell(
+                onTap: () => unawaited(controller.goToRoot()),
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      OmniIcon(
+                        icon: OmniIcons.folder,
+                        size: 14,
+                        color: env.accentInk,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        rootLabel,
+                        style: TextStyle(
+                          fontSize: AppTypography.labelSmall,
+                          fontWeight: FontWeight.w600,
+                          color: env.accentInk,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontSize: 10, // ignore: font_size_whitelist
-                      color: context.env.inkFaint,
+              ),
+              for (var i = 0; i < crumbs.length; i++) ...[
+                OmniIcon(
+                  icon: OmniIcons.chevron,
+                  size: 12,
+                  color: env.inkFaint,
+                ),
+                InkWell(
+                  onTap:
+                      i == crumbs.length - 1
+                          ? null
+                          : () => unawaited(controller.goToBreadcrumb(i)),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    child: Text(
+                      crumbs[i].name,
+                      style: TextStyle(
+                        fontSize: AppTypography.labelSmall,
+                        fontWeight:
+                            i == crumbs.length - 1
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                        color:
+                            i == crumbs.length - 1 ? env.ink : env.inkMuted,
+                      ),
                     ),
                   ),
                 ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -298,106 +246,6 @@ class _MoreSheetRow extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeToolbarTab extends StatelessWidget {
-  const _HomeToolbarTab(
-    this.label, {
-    required this.active,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Center(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: active ? context.env.ink : context.env.inkMuted,
-                    fontSize: AppTypography.bodySmall,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-            AnimatedContainer(
-              duration: MotionToken.reduced(
-                context,
-                const Duration(milliseconds: 190),
-              ),
-              width: active ? 28 : 0,
-              height: 2,
-              color: active ? context.env.accentInk : Colors.transparent,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ToolbarIconButton extends StatelessWidget {
-  const _ToolbarIconButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onTap,
-    this.active = false,
-  });
-  final String tooltip;
-  final OmniIconsData icon;
-  final VoidCallback onTap;
-  final bool active;
-  @override
-  Widget build(BuildContext context) {
-    final foreground = active ? context.env.accentInk : context.env.inkMuted;
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      icon: OmniIcon(icon: icon, size: 19, color: foreground),
-      style: IconButton.styleFrom(
-        foregroundColor: foreground,
-        minimumSize: const Size.square(48),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    );
-  }
-}
-
-class _HomeToolsLabel extends StatelessWidget {
-  const _HomeToolsLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 16, 0, 2),
-      child: Text(
-        label.toUpperCase(),
-        style: TextStyle(
-          fontSize: AppTypography.labelNano,
-          height: 1.45,
-          letterSpacing: 1.5,
-          fontWeight: FontWeight.w700,
-          color: context.env.groupLabelInk,
         ),
       ),
     );

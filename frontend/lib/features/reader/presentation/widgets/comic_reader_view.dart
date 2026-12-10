@@ -649,7 +649,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
       );
     });
     if (_slotTransformControllers.isNotEmpty && mounted) {
-      final slots = _buildSpreadSlots(MediaQuery.sizeOf(context).width);
+      final slots = _buildSpreadSlots(MediaQuery.sizeOf(context));
       _pruneOffscreenSlotTransforms(_slotIndexForPage(slots, index));
     }
     _preloadAdjacent();
@@ -773,12 +773,19 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
       fontSize: AppTypography.titleMedium,
       textScale: MediaQuery.textScalerOf(context).scale(1),
     );
-    final isBookMode = _readingMode == ComicReadingMode.book;
+    final isTabletViewport = viewport.shortestSide >= 600;
+    // 手机横屏的宽度可能超过 700dp，仍应保持单页翻页与手机手势。
+    final effectiveReadingMode =
+        (!isTabletViewport && _readingMode == ComicReadingMode.book)
+            ? ComicReadingMode.page
+            : _readingMode;
+    final isBookMode = effectiveReadingMode == ComicReadingMode.book;
     final useSpread = _displaySettings.resolveDualPage(
       viewportWidth: viewport.width,
-      mode: _modeName(_readingMode),
+      viewportHeight: viewport.height,
+      mode: _modeName(effectiveReadingMode),
     );
-    final slots = _buildSpreadSlots(viewport.width);
+    final slots = _buildSpreadSlots(viewport);
     final activeSlotIndex = _slotIndexForPage(slots, _anchor.pageIndex);
     final activeSlot =
         (activeSlotIndex >= 0 && activeSlotIndex < slots.length)
@@ -835,9 +842,10 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
       }
     });
 
+    // 对齐原型 comic.css:2-6：漫画阅读器恒用暗色影院桌面画布，不继承纸感/护眼浅色纸底。
     final deskBg = controlSettings.bookDeskColor;
-    final pageSurfaceBg = controlSettings.surfaceColor;
-    final stageBg = isBookMode ? deskBg : pageSurfaceBg;
+    final pageSurfaceBg = deskBg;
+    final stageBg = deskBg;
     final topBarVisible = _showControls || _panelCoordinator.isOpen;
     final animationsDisabled = MediaQuery.disableAnimationsOf(context);
 
@@ -882,8 +890,8 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
                 ),
               ),
             ),
-            // Book 模式宽屏（>= 960）左右 48×48 悬浮翻页箭头，与正文阅读器一致。
-            if (isBookMode && viewport.width >= 960 && _totalPages > 0) ...[
+            // 对齐原型 BookFlip.tsx:170 + bookflip.css:44：视口 > 760 显示左右 48×48 悬浮翻页箭头。
+            if (isBookMode && viewport.width > 760 && _totalPages > 0) ...[
               Positioned(
                 left: 20,
                 top: 0,
@@ -924,6 +932,19 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
                   _isPagedMode && useSpread && slots.isNotEmpty
                       ? (idx) => _resolveSpreadPreviewRange(slots, idx)
                       : null,
+              previewThumbnailBuilder:
+                  _pages.isEmpty
+                      ? null
+                      : (idx) {
+                        final safe = idx.clamp(0, _pages.length - 1);
+                        return ComicPageImage(
+                          page: _pages[safe],
+                          itemId: widget.itemId,
+                          surfaceColor: Colors.black,
+                          layout: ComicPageImageLayout.paged,
+                          fit: BoxFit.cover,
+                        );
+                      },
               zoomScale: _isPagedMode ? _currentZoomScale : 1.0,
               onResetZoom: _imageZoomed ? _resetCurrentSlotZoom : null,
               onPrevious:

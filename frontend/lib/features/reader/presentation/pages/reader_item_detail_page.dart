@@ -8,12 +8,18 @@ import 'package:omninest/app/theme/feature/reader_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/confirm_action_dialog.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_book_provider.dart';
+import 'package:omninest/features/reader/application/reader_comic_service.dart';
+import 'package:omninest/features/reader/application/reader_local_progress.dart';
+import 'package:omninest/features/reader/application/reader_progress_snapshot.dart';
+import 'package:omninest/features/reader/application/reader_read_status.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/pages/hosted_comic_detail.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_detail_text_content.dart';
@@ -24,6 +30,7 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_space.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_book_manage_sheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_action_sheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
@@ -85,6 +92,12 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
 
     final detailItem = detailAsync.asData?.value.item;
     final hosted = MobileShellScope.isHosted(context) && detailItem != null;
+    // 书籍空间自带顶栏（返回 + 滚动淡入标题 + 编辑），骨架不再重复挂页头。
+    final usesBookSpace =
+        detailItem != null &&
+        (detailItem.isComic ||
+            MobileShellScope.isHosted(context) ||
+            detailItem.itemType.toUpperCase() == 'PDF');
     return ReaderPageScaffold(
       target: ReaderPageTarget.library,
       enablePopGuard: false,
@@ -92,7 +105,9 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
       hostedSurface: true,
       headerPadding: EdgeInsets.zero,
       header:
-          hosted
+          usesBookSpace
+              ? null
+              : hosted
               ? ReaderDetailHeader(
                 title: AppLocalizations.of(context).bookDetailHeader,
                 onBack: _handleBack,
@@ -114,6 +129,8 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
               progress: detail.progress,
               bookshelfBusy: _bookshelfBusy,
               onToggleBookshelf: _toggleBookshelf,
+              onBack: _handleBack,
+              onOpenMore: () => _openBookActions(item),
             );
           }
           if (MobileShellScope.isHosted(context) ||
@@ -124,6 +141,8 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
               bookshelfBusy: _bookshelfBusy,
               bookshelfAdded: item.addedToBookshelf,
               onToggleBookshelf: _toggleBookshelf,
+              onBack: _handleBack,
+              onOpenMore: () => _openBookActions(item),
               onReadChapter:
                   (chapterId, {required resume, int? charOffset}) =>
                       _openChapterRoute(
@@ -220,13 +239,23 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
   }
 
   Future<void> _reparse() async {
+    final l10n = AppLocalizations.of(context);
     try {
       await ref
           .read(readerCenterControllerProvider.notifier)
           .reparseItem(widget.itemId);
-      if (mounted) {
-        ref.invalidate(readerItemDetailProvider(widget.itemId));
+      if (!mounted) {
+        return;
       }
+      ref.invalidate(readerItemDetailProvider(widget.itemId));
+      showReaderSnackBar(
+        context,
+        l10n.readerDetailReparseQueued,
+        action: SnackBarAction(
+          label: l10n.readerDetailViewTasks,
+          onPressed: () => context.go('/tasks'),
+        ),
+      );
     } on Exception catch (error) {
       if (!mounted) return;
       showReaderSnackBar(
@@ -267,10 +296,69 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
     }
   }
 
-  /// 托管详情页右上角「更多」：面板先收起，再执行被选动作。
-  Future<void> _openBookActions(ReaderItem item) async {
+  /// 详情页动作排的「更多」：面板先收起，再执行被选动作。
+  Future<void> _openBookActions(ReaderItem? item) async {
+    if (item == null) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final localSnapshot =
+        ReaderLocalProgress.isInitialized
+            ? ReaderProgressSnapshot.fromLocal(
+              await ReaderLocalProgress.loadLatest(item.id),
+            )
+            : null;
+    if (!mounted) {
+      return;
+    }
+    final detail =
+        ref.read(readerItemDetailProvider(widget.itemId)).asData?.value;
+    final progress = ReaderProgressSnapshot.displayBookProgress(
+      local: localSnapshot,
+      server: ReaderProgressSnapshot.fromServer(detail?.progress),
+      itemProgress: item.progressPercent,
+    );
+    final chapters = _chaptersFor(item);
+    final completed = progress >= 0.90;
+    final canManageLibrary =
+        ref.read(userCapabilitiesProvider).canManageMediaLibrary;
+    final rows = <ReaderActionRow>[
+      ReaderActionRow(
+        icon: completed ? OmniIcons.eye : OmniIcons.check,
+        label:
+            completed
+                ? l10n.readerDetailMarkUnread
+                : l10n.readerDetailMarkFinished,
+        onTap: () => unawaited(_setReadStatus(item, chapters, !completed)),
+      ),
+      ReaderActionRow(
+        icon: item.addedToBookshelf ? OmniIcons.close : OmniIcons.book,
+        label:
+            item.addedToBookshelf
+                ? l10n.readerRemoveFromBookshelf
+                : l10n.readerAddToBookshelf,
+        onTap: () => unawaited(_toggleBookshelf()),
+      ),
+      ReaderActionRow(
+        icon: OmniIcons.link,
+        label: l10n.filesCopyLink,
+        onTap: () => unawaited(_copyLink(item)),
+      ),
+      ReaderActionRow(
+        icon: OmniIcons.sparkle,
+        label: l10n.readerDetailManageBook,
+        onTap: () => unawaited(_openManageBook(item)),
+      ),
+      if (canManageLibrary)
+        ReaderActionRow(
+          icon: OmniIcons.trash,
+          label: l10n.readerDetailRemoveFromLibrary,
+          danger: true,
+          onTap: () => unawaited(_confirmPermanentDelete(item)),
+        ),
+    ];
     final ambience = MobileSheetAmbience.capture(context);
-    await showModalBottomSheet<void>(
+    await showMobileModalSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       barrierColor: context.env.modalScrim,
@@ -278,22 +366,125 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
           (sheetContext) => MobileSheetSemantics(
             child: ambience.wrap(
               ReaderDetailActionSheet(
-                onEditMetadata: () {
-                  Navigator.of(sheetContext).pop();
-                  showReaderMetadataSheet(context, item.id);
-                },
-                onReparse: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_reparse());
-                },
-                onDelete: () {
-                  Navigator.of(sheetContext).pop();
-                  unawaited(_confirmPermanentDelete(item));
-                },
+                title: item.title,
+                eyebrow:
+                    item.isDisplayedAsComic
+                        ? l10n.desktopBookTypeComic
+                        : l10n.desktopBookTypeBook,
+                rows: rows,
               ),
             ),
           ),
     );
+  }
+
+  /// 文本条目才有章节清单；漫画与 PDF 的进度落点由各自阅读路由负责。
+  List<ReaderChapter> _chaptersFor(ReaderItem item) {
+    if (item.isComic || item.itemType.toUpperCase() == 'PDF') {
+      return const <ReaderChapter>[];
+    }
+    final parsedBook = ref.read(parsedBookProvider(item.id)).asData?.value;
+    final parsed = parsedBook?.chapters;
+    if (parsed == null) {
+      return const <ReaderChapter>[];
+    }
+    return parsed
+        .asMap()
+        .entries
+        .map((entry) => ReaderChapter.fromParsed(entry.key, entry.value))
+        .toList();
+  }
+
+  Future<void> _setReadStatus(
+    ReaderItem item,
+    List<ReaderChapter> chapters,
+    bool completed,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      await setReaderItemReadStatus(
+        ref,
+        item: item,
+        chapters: chapters,
+        completed: completed,
+      );
+      if (!mounted) {
+        return;
+      }
+      showReaderSnackBar(
+        context,
+        completed
+            ? l10n.readerDetailMarkedFinished
+            : l10n.readerDetailResetToUnread,
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showReaderSnackBar(
+        context,
+        describeUserFacingError(error, l10n: l10n).displayMessage,
+      );
+    }
+  }
+
+  Future<void> _copyLink(ReaderItem item) async {
+    final l10n = AppLocalizations.of(context);
+    final url =
+        '${Uri.base.origin}/reader/items/${Uri.encodeComponent(item.id)}';
+    final copied = await copyTextToClipboard(url);
+    if (!mounted) {
+      return;
+    }
+    showReaderSnackBar(
+      context,
+      copied ? l10n.desktopFilesLinkCopied : l10n.clipboardCopyFailed,
+    );
+  }
+
+  /// 「管理书籍」面板：编辑详情 / 重新解析 / 文件信息。
+  Future<void> _openManageBook(ReaderItem item) async {
+    final canEdit = ref.read(mediaWriteCapabilityProvider);
+    final canReparse = ref.read(userCapabilitiesProvider).canManageMediaLibrary;
+    final pageCount = _pageCountFor(item);
+    final ambience = MobileSheetAmbience.capture(context);
+    await showMobileModalSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: context.env.modalScrim,
+      builder:
+          (sheetContext) => MobileSheetSemantics(
+            child: ambience.wrap(
+              ReaderBookManageSheet(
+                item: item,
+                pageCount: pageCount,
+                canEdit: canEdit,
+                canReparse: canReparse,
+                onEditMetadata: () => showReaderMetadataSheet(context, item.id),
+                onReparse: () => unawaited(_reparse()),
+              ),
+            ),
+          ),
+    );
+  }
+
+  int? _pageCountFor(ReaderItem item) {
+    if (item.isComic) {
+      final manifest =
+          ref
+              .read(comicManifestMonitorProvider(item.id))
+              .asData
+              ?.value
+              .manifest;
+      return manifest?.pages.length;
+    }
+    final chapters = _chaptersFor(item);
+    if (chapters.isEmpty) {
+      return null;
+    }
+    return chapters
+        .map((chapter) => chapter.pageCount ?? 0)
+        .fold<int>(0, (sum, value) => sum + value);
   }
 
   /// 永久删除确认：与书库管理区同一套对话框件与文案。

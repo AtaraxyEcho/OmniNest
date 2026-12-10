@@ -16,16 +16,6 @@ class _HostedSeriesBody extends ConsumerStatefulWidget {
 class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
   bool _favoritesOnly = false;
 
-  int _gridColumnsForWidth(double width) {
-    if (width >= 700) {
-      return 5;
-    }
-    if (width >= 500) {
-      return 4;
-    }
-    return 3;
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -90,28 +80,96 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
             )
           else
             SliverLayoutBuilder(
-              builder: (context, constraints) {
-                final columns = _gridColumnsForWidth(
-                  constraints.crossAxisExtent,
-                );
+              builder: (context, _) {
+                final isTablet = MediaQuery.sizeOf(context).width >= 700;
+                final typeLabel =
+                    widget.anime
+                        ? l10n.videoSectionAnime
+                        : l10n.videoSectionSeries;
+                if (isTablet) {
+                  return SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    sliver: SliverGrid(
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 176,
+                            mainAxisSpacing: 18,
+                            crossAxisSpacing: 14,
+                            childAspectRatio: 0.56,
+                          ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final item = effective[index];
+                        return SamplePosterCard(
+                          imageUrl: item.posterUrl,
+                          title: item.title,
+                          subtitle: item.year,
+                          badge: SampleSeriesBadge(label: typeLabel),
+                          onTap:
+                              () =>
+                                  context.push(movieSeriesDetailRoute(item.id)),
+                          onPlay:
+                              () =>
+                                  context.push(movieSeriesDetailRoute(item.id)),
+                        );
+                      }, childCount: effective.length),
+                    ),
+                  );
+                }
                 return SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      mainAxisSpacing: 14,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 0.54,
-                    ),
-                    delegate: SliverChildBuilderDelegate((context, index) {
+                  sliver: SliverList.separated(
+                    itemCount: effective.length,
+                    separatorBuilder: (_, _) => const SizedBox.shrink(),
+                    itemBuilder: (context, index) {
                       final item = effective[index];
-                      return _HostedSeriesPosterTile(
-                        series: item,
-                        anime: widget.anime,
+                      final parts = <String>[
+                        typeLabel,
+                        if (item.year.isNotEmpty) item.year,
+                        if (item.rating != null && item.rating! > 0)
+                          '★ ${item.rating!.toStringAsFixed(1)}',
+                      ];
+                      return SampleFilmRow(
+                        imageUrl: item.posterUrl,
+                        title: item.title,
+                        subtitle: parts.join(' · '),
                         onTap:
                             () => context.push(movieSeriesDetailRoute(item.id)),
+                        trailing: IconButton(
+                          tooltip: l10n.videoMore,
+                          onPressed:
+                              () => unawaited(
+                                showMobileActionSheet(
+                                  context,
+                                  eyebrow: typeLabel,
+                                  title: item.title,
+                                  subtitle: parts.join(' · '),
+                                  actions: [
+                                    MobileActionItem(
+                                      vector: OmniIcons.info,
+                                      label:
+                                          Localizations.localeOf(
+                                                    context,
+                                                  ).languageCode ==
+                                                  'zh'
+                                              ? '查看详情'
+                                              : 'View details',
+                                      onTap:
+                                          () => context.push(
+                                            movieSeriesDetailRoute(item.id),
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          icon: OmniIcon(
+                            icon: OmniIcons.more,
+                            size: 18,
+                            color: context.env.inkFaint,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
                       );
-                    }, childCount: effective.length),
+                    },
                   ),
                 );
               },
@@ -151,108 +209,6 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
               ),
             ),
           const SliverPadding(padding: EdgeInsets.only(bottom: 48)),
-        ],
-      ),
-    );
-  }
-}
-
-class _HostedSeriesPosterTile extends StatelessWidget {
-  const _HostedSeriesPosterTile({
-    required this.series,
-    required this.anime,
-    required this.onTap,
-  });
-
-  final MovieSeries series;
-  final bool anime;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final env = context.env;
-    final l10n = AppLocalizations.of(context);
-    final subtitle = series.firstAirDate?.year.toString() ?? series.year;
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Hero(
-                    tag: 'movie-poster-${series.id}',
-                    child: MoviePosterImage(
-                      imageUrl: series.posterUrl,
-                      cacheKey: 'movie-series-poster:${series.id}',
-                      cacheWidth: MoviePosterImage.decodeWidth(
-                        context,
-                        160,
-                        cap: 420,
-                      ),
-                      fallback: ColoredBox(
-                        color: env.surfaceRaised,
-                        child: Icon(
-                          Icons.tv_outlined,
-                          size: 26,
-                          color: env.inkMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Colors.black.withValues(alpha: 0.42),
-                        ],
-                        stops: const [0.45, 1.0],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 8,
-                    top: 8,
-                    child: SampleSeriesBadge(
-                      label:
-                          anime
-                              ? l10n.videoSectionAnime
-                              : l10n.videoSectionSeries,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            series.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppTypography.bodySmall,
-              fontWeight: FontWeight.w600,
-              color: env.ink,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppTypography.labelNano,
-              color: env.inkMuted,
-            ),
-          ),
         ],
       ),
     );

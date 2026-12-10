@@ -2,7 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
-    show ImportButtonStyle, MediaImportButton, MediaImportButtonBuilder;
+    show
+        ImportButtonStyle,
+        MediaImportButton,
+        MediaImportButtonBuilder,
+        MediaImportCompletionState;
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_import_queue_controller.dart';
 
@@ -49,6 +53,18 @@ class ReaderLibraryImportAction extends ConsumerWidget {
         ref
             .read(readerImportQueueProvider.notifier)
             .enqueue(files, spaceType: spaceType);
+      },
+      onExistingFilesPicked: ({
+        required fileNodeIds,
+        required spaceType,
+        required matchMetadata,
+      }) async {
+        final controller = ref.read(readerCenterControllerProvider.notifier);
+        for (final fileNodeId in fileNodeIds) {
+          await controller.importFile(fileNodeId: fileNodeId);
+          if (!context.mounted) return null;
+        }
+        return MediaImportCompletionState.completed;
       },
       onImportComplete: () {
         ref.read(readerCenterControllerProvider.notifier).refresh();

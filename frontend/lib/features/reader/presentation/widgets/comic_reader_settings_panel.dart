@@ -14,6 +14,8 @@ import 'package:omninest/features/reader/presentation/widgets/reader_reading_pal
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
+part 'comic_reader_settings_panel_label.dart';
+
 /// 漫画阅读器的显示设置面板（对齐统一磨砂抽屉样式，支持背景主题 4 色卡、亮度、护眼暖色、
 /// 自动夜间、漫画缩放、单页旋转 90°、三模式、RTL、单/双页与图片适应模式）。
 class ComicReaderSettingsPanel extends ConsumerWidget {
@@ -89,6 +91,12 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final size = MediaQuery.sizeOf(context);
+    final shortSide = size.width < size.height ? size.width : size.height;
+    // 手机短横屏隐藏「仿真书」模式，仅平板短边 >= 700 或宽桌面 >= 900 开放仿真翻页。
+    final isWide =
+        !(size.height <= 480 && size.width > size.height) &&
+        (shortSide >= 700 || size.width >= 900);
     final inDarkGlass = ReaderPanelSurfaceScope.isDarkGlass(context);
     final fg =
         inDarkGlass
@@ -101,9 +109,10 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
     final showPageMode = pageModeEnabled ?? supportsPageMode;
     final isRtl = effectiveRtl ?? displaySettings.rtlOverride ?? false;
     final isPaged = displaySettings.readingMode != 'scroll';
-    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final viewport = MediaQuery.sizeOf(context);
     final effectiveDualPage = displaySettings.resolveDualPage(
-      viewportWidth: viewportWidth,
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height,
     );
 
     final prefsMap = ref.watch(readerPreferencesProvider).asData?.value;
@@ -144,166 +153,173 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
       shrinkWrap: true,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       children: [
-        // 1. 背景主题 4 色卡（Paper / Sepia / Dusk / Night）
-        _SectionLabel(label: l10n.readerTheme, color: muted),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            for (var i = 0; i < themeChoices.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: _ThemeSwatchCard(
-                  palette: themeChoices[i].$1,
-                  label: themeChoices[i].$2,
-                  selected: activeSettings.paletteId == themeChoices[i].$1.id,
-                  accent: activeSettings.accentColor,
-                  foreground: fg,
-                  onTap: () {
-                    final palette = themeChoices[i].$1;
-                    unawaited(
-                      _savePreferencePatch(ref, hostState, {
-                        'paletteId': palette.id,
-                        'themeIndex': ReaderReadingPalette.legacyIndexFromId(
-                          palette.id,
-                        ),
-                      }),
-                    );
-                  },
+        if (!mobile) ...[
+          // 1. 背景主题 4 色卡（Paper / Sepia / Dusk / Night）
+          _SectionLabel(label: l10n.readerTheme, color: muted),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var i = 0; i < themeChoices.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _ThemeSwatchCard(
+                    palette: themeChoices[i].$1,
+                    label: themeChoices[i].$2,
+                    selected: activeSettings.paletteId == themeChoices[i].$1.id,
+                    accent: activeSettings.accentColor,
+                    foreground: fg,
+                    onTap: () {
+                      final palette = themeChoices[i].$1;
+                      unawaited(
+                        _savePreferencePatch(ref, hostState, {
+                          'paletteId': palette.id,
+                          'themeIndex': ReaderReadingPalette.legacyIndexFromId(
+                            palette.id,
+                          ),
+                        }),
+                      );
+                    },
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
-        ),
-        const SizedBox(height: 18),
-
-        // 2. 亮度（30–100%）
-        _SliderHeader(
-          label: l10n.readerBrightness,
-          valueLabel: '${activeSettings.brightness}%',
-          color: muted,
-          accent: activeSettings.accentColor,
-        ),
-        SliderTheme(
-          data: sliderTheme,
-          child: AppSlider(
-            value: activeSettings.brightness.clamp(30, 100).toDouble(),
-            min: 30,
-            max: 100,
-            divisions: 14,
-            onChanged:
-                (v) => unawaited(
-                  _savePreferencePatch(ref, hostState, {
-                    'brightness': v.round(),
-                  }),
-                ),
           ),
-        ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 18),
 
-        // 3. 护眼暖色（0–60%）
-        _SliderHeader(
-          label: l10n.readerWarmth,
-          valueLabel: '${activeSettings.warmth}%',
-          color: muted,
-          accent: activeSettings.accentColor,
-        ),
-        SliderTheme(
-          data: sliderTheme,
-          child: AppSlider(
-            value: activeSettings.warmth.clamp(0, 60).toDouble(),
-            min: 0,
-            max: 60,
-            divisions: 12,
-            onChanged:
-                (v) => unawaited(
-                  _savePreferencePatch(ref, hostState, {'warmth': v.round()}),
-                ),
+          // 2. 亮度（30–100%）
+          _SliderHeader(
+            label: l10n.readerBrightness,
+            valueLabel: '${activeSettings.brightness}%',
+            color: muted,
+            accent: activeSettings.accentColor,
           ),
-        ),
-        const SizedBox(height: 12),
-
-        // 4. 自动夜间开关
-        _ToggleRow(
-          title: l10n.readerAutoNight,
-          subtitle: l10n.readerAutoNightHint,
-          value: activeSettings.autoNight,
-          foreground: fg,
-          muted: muted,
-          settings: activeSettings,
-          mobile: mobile,
-          onChanged:
-              (v) => unawaited(
-                _savePreferencePatch(ref, hostState, {'autoNight': v}),
-              ),
-        ),
-        const SizedBox(height: 18),
-
-        // 5. 漫画 Zoom（- / 100% / +；Book 与 Swipe 模式均可用，仅 Scroll 模式置灰）
-        Row(
-          children: [
-            Expanded(
-              child: _SectionLabel(label: isZh ? '画面缩放' : 'Zoom', color: muted),
-            ),
-            if (!isPaged)
-              Text(
-                isZh ? '仅翻页模式可用' : 'Paged modes only',
-                style: TextStyle(
-                  color: muted.withValues(alpha: 0.78),
-                  fontSize: AppTypography.labelMicro,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Opacity(
-          opacity: isPaged ? 1.0 : 0.45,
-          alwaysIncludeSemantics: true,
-          child: IgnorePointer(
-            ignoring: !isPaged,
-            child: _ZoomControlRow(
-              zoomScale: effectiveZoom,
-              foreground: fg,
-              accent: activeSettings.accentColor,
-              onZoomOut: handleZoomOut,
-              onResetZoom: handleResetZoom,
-              onZoomIn: handleZoomIn,
+          SliderTheme(
+            data: sliderTheme,
+            child: AppSlider(
+              value: activeSettings.brightness.clamp(30, 100).toDouble(),
+              min: 30,
+              max: 100,
+              divisions: 14,
+              onChanged:
+                  (v) => unawaited(
+                    _savePreferencePatch(ref, hostState, {
+                      'brightness': v.round(),
+                    }),
+                  ),
             ),
           ),
-        ),
-        if (handleRotatePage != null) ...[
-          const SizedBox(height: 14),
-          _ActionRow(
-            title: isZh ? '旋转当前页 90°' : 'Rotate Current Page 90°',
-            badge: '${effectiveTurns * 90}°',
-            icon: Icons.rotate_right_rounded,
+          const SizedBox(height: 10),
+
+          // 3. 护眼暖色（0–60%）
+          _SliderHeader(
+            label: l10n.readerWarmth,
+            valueLabel: '${activeSettings.warmth}%',
+            color: muted,
+            accent: activeSettings.accentColor,
+          ),
+          SliderTheme(
+            data: sliderTheme,
+            child: AppSlider(
+              value: activeSettings.warmth.clamp(0, 60).toDouble(),
+              min: 0,
+              max: 60,
+              divisions: 12,
+              onChanged:
+                  (v) => unawaited(
+                    _savePreferencePatch(ref, hostState, {'warmth': v.round()}),
+                  ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 4. 自动夜间开关
+          _ToggleRow(
+            title: l10n.readerAutoNight,
+            subtitle: l10n.readerAutoNightHint,
+            value: activeSettings.autoNight,
             foreground: fg,
             muted: muted,
-            accent: activeSettings.accentColor,
-            highlighted: effectiveTurns != 0,
-            onTap: handleRotatePage,
+            settings: activeSettings,
+            mobile: mobile,
+            onChanged:
+                (v) => unawaited(
+                  _savePreferencePatch(ref, hostState, {'autoNight': v}),
+                ),
           ),
+          const SizedBox(height: 18),
+
+          // 5. 漫画 Zoom（- / 100% / +；Book 与 Swipe 模式均可用，仅 Scroll 模式置灰）
+          Row(
+            children: [
+              Expanded(
+                child: _SectionLabel(
+                  label: isZh ? '画面缩放' : 'Zoom',
+                  color: muted,
+                ),
+              ),
+              if (!isPaged)
+                Text(
+                  isZh ? '仅翻页模式可用' : 'Paged modes only',
+                  style: TextStyle(
+                    color: muted.withValues(alpha: 0.78),
+                    fontSize: AppTypography.labelMicro,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Opacity(
+            opacity: isPaged ? 1.0 : 0.45,
+            alwaysIncludeSemantics: true,
+            child: IgnorePointer(
+              ignoring: !isPaged,
+              child: _ZoomControlRow(
+                zoomScale: effectiveZoom,
+                foreground: fg,
+                accent: activeSettings.accentColor,
+                onZoomOut: handleZoomOut,
+                onResetZoom: handleResetZoom,
+                onZoomIn: handleZoomIn,
+              ),
+            ),
+          ),
+          if (handleRotatePage != null) ...[
+            const SizedBox(height: 14),
+            _ActionRow(
+              title: isZh ? '旋转当前页 90°' : 'Rotate Current Page 90°',
+              badge: '${effectiveTurns * 90}°',
+              icon: Icons.rotate_right_rounded,
+              foreground: fg,
+              muted: muted,
+              accent: activeSettings.accentColor,
+              highlighted: effectiveTurns != 0,
+              onTap: handleRotatePage,
+            ),
+          ],
+          const SizedBox(height: 20),
         ],
-        const SizedBox(height: 20),
 
         if (showPageMode) ...[
           _SectionLabel(label: l10n.readerReadingMode, color: muted),
           const SizedBox(height: 10),
           _SegmentedPill<String>(
-            value: displaySettings.readingMode,
+            value:
+                !isWide && displaySettings.readingMode == 'book'
+                    ? 'page'
+                    : displaySettings.readingMode,
             accent: activeSettings.accentColor,
             foreground: fg,
             options: [
-              ('book', l10n.readerModeBook, Icons.auto_stories_outlined),
+              if (isWide)
+                ('book', l10n.readerModeBook, Icons.auto_stories_outlined),
               ('page', l10n.readerModeSwipe, Icons.swap_horiz_rounded),
               ('scroll', l10n.readerModeScroll, Icons.view_stream_outlined),
             ],
             onSelected:
-                (mode) =>
-                    onChanged(displaySettings.copyWith(readingMode: mode)),
+                (m) => onChanged(displaySettings.copyWith(readingMode: m)),
           ),
           const SizedBox(height: 20),
         ],
-        // RTL 日漫阅读方向切换
         _ToggleRow(
           title: isZh ? '日漫方向（从右向左）' : 'Right-to-Left (Manga)',
           subtitle:
@@ -862,26 +878,6 @@ class _SegmentedPill<T> extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      label,
-      style: TextStyle(
-        color: color,
-        fontSize: AppTypography.bodySmall,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.3,
       ),
     );
   }

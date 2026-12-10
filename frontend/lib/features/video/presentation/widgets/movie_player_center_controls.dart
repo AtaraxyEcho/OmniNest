@@ -5,6 +5,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 
@@ -17,6 +18,9 @@ class MoviePlayerCenterControls extends StatelessWidget {
     required this.onPlayPause,
     required this.onSeekBackward,
     required this.onSeekForward,
+    this.showEpisodeNav = false,
+    this.onPreviousEpisode,
+    this.onNextEpisode,
     super.key,
   });
 
@@ -26,6 +30,9 @@ class MoviePlayerCenterControls extends StatelessWidget {
   final VoidCallback onPlayPause;
   final VoidCallback onSeekBackward;
   final VoidCallback onSeekForward;
+  final bool showEpisodeNav;
+  final VoidCallback? onPreviousEpisode;
+  final VoidCallback? onNextEpisode;
 
   @override
   Widget build(BuildContext context) {
@@ -43,48 +50,105 @@ class MoviePlayerCenterControls extends StatelessWidget {
                 if (!isMobile && isPlaying) {
                   return const SizedBox.shrink();
                 }
+                Widget circleWrap(Widget child, double size) {
+                  if (!isMobile) return child;
+                  return ClipOval(
+                    child: MobileEnvBlur(
+                      sigma: 12,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.black.withValues(alpha: 0.38),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
+                        ),
+                        child: child,
+                      ),
+                    ),
+                  );
+                }
                 return Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (isMobile && showEpisodeNav) ...[
+                      circleWrap(
+                        MoviePlayerIconButton(
+                          glyph: MoviePlayerGlyphKind.skipPrev,
+                          tooltip:
+                              AppLocalizations.of(context).videoPreviousEpisode,
+                          onPressed: onPreviousEpisode,
+                          size: 48,
+                          iconSize: 22,
+                          filled: true,
+                        ),
+                        48,
+                      ),
+                      const SizedBox(width: 14),
+                    ],
                     if (isMobile) ...[
+                      circleWrap(
+                        MoviePlayerIconButton(
+                          // ±10s 用线性双三角快进/快退字形，秒数由读屏与 tooltip 承担。
+                          glyph: MoviePlayerGlyphKind.seekBack10,
+                          tooltip: AppLocalizations.of(
+                            context,
+                          ).videoSeekBackwardSeconds(10),
+                          onPressed: onSeekBackward,
+                          size: 52,
+                          iconSize: 26,
+                          filled: true,
+                        ),
+                        52,
+                      ),
+                      const SizedBox(width: 20),
+                    ],
+                    circleWrap(
                       MoviePlayerIconButton(
-                        // ±10s 用线性双三角快进/快退字形，秒数由读屏与 tooltip 承担。
-                        glyph: MoviePlayerGlyphKind.seekBack10,
-                        tooltip: AppLocalizations.of(
-                          context,
-                        ).videoSeekBackwardSeconds(10),
-                        onPressed: onSeekBackward,
-                        size: 52,
-                        iconSize: 26,
+                        glyph:
+                            isPlaying
+                                ? MoviePlayerGlyphKind.pause
+                                : MoviePlayerGlyphKind.play,
+                        tooltip:
+                            isPlaying
+                                ? AppLocalizations.of(context).videoPause
+                                : AppLocalizations.of(context).videoPlay,
+                        onPressed: onPlayPause,
+                        size: isMobile ? 74 : 72,
+                        iconSize: isMobile ? 34 : 36,
                         filled: true,
                       ),
-                      const SizedBox(width: 24),
-                    ],
-                    MoviePlayerIconButton(
-                      glyph:
-                          isPlaying
-                              ? MoviePlayerGlyphKind.pause
-                              : MoviePlayerGlyphKind.play,
-                      tooltip:
-                          isPlaying
-                              ? AppLocalizations.of(context).videoPause
-                              : AppLocalizations.of(context).videoPlay,
-                      onPressed: onPlayPause,
-                      size: isMobile ? 68 : 72,
-                      iconSize: isMobile ? 34 : 36,
-                      filled: true,
+                      isMobile ? 74 : 72,
                     ),
                     if (isMobile) ...[
-                      const SizedBox(width: 24),
-                      MoviePlayerIconButton(
-                        glyph: MoviePlayerGlyphKind.seekForward10,
-                        tooltip: AppLocalizations.of(
-                          context,
-                        ).videoSeekForwardSeconds(10),
-                        onPressed: onSeekForward,
-                        size: 52,
-                        iconSize: 26,
-                        filled: true,
+                      const SizedBox(width: 20),
+                      circleWrap(
+                        MoviePlayerIconButton(
+                          glyph: MoviePlayerGlyphKind.seekForward10,
+                          tooltip: AppLocalizations.of(
+                            context,
+                          ).videoSeekForwardSeconds(10),
+                          onPressed: onSeekForward,
+                          size: 52,
+                          iconSize: 26,
+                          filled: true,
+                        ),
+                        52,
+                      ),
+                    ],
+                    if (isMobile && showEpisodeNav) ...[
+                      const SizedBox(width: 14),
+                      circleWrap(
+                        MoviePlayerIconButton(
+                          glyph: MoviePlayerGlyphKind.skipNext,
+                          tooltip:
+                              AppLocalizations.of(context).videoNextEpisode,
+                          onPressed: onNextEpisode,
+                          size: 48,
+                          iconSize: 22,
+                          filled: true,
+                        ),
+                        48,
                       ),
                     ],
                   ],
@@ -149,31 +213,74 @@ class MoviePlayerActionFeedback extends StatelessWidget {
         ],
       ),
     );
-    final pill =
-        isTopOsd
-            ? ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.62),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                    ),
-                  ),
-                  child: content,
+    final isSideSeek =
+        placement == MoviePlayerFeedbackPlacement.left ||
+        placement == MoviePlayerFeedbackPlacement.right;
+    final Widget pill;
+    if (isSideSeek) {
+      // 对齐原型：双指/双击快进退在左右区展示 92×92 圆形毛玻璃盘。
+      pill = ClipOval(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            width: 92,
+            height: 92,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.56),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.16),
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: colors.playerControlForeground,
+                  size: 26,
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: colors.playerControlForeground,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else if (isTopOsd) {
+      pill = ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.16),
               ),
-            )
-            : DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.playerPanelSurface.withValues(alpha: 0.86),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: content,
-            );
+            ),
+            child: content,
+          ),
+        ),
+      );
+    } else {
+      pill = DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.playerPanelSurface.withValues(alpha: 0.86),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: content,
+      );
+    }
     return Positioned.fill(
       child: IgnorePointer(child: Align(alignment: alignment, child: pill)),
     );

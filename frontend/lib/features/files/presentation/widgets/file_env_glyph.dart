@@ -93,8 +93,8 @@ class FileEnvGlyph extends StatelessWidget {
     Color fg(Color dark, Color light) => onPaper ? light : dark;
     if (file.isFolder) {
       return (
-        fg(FileEnvTypeColors.blue, FileEnvTypeColors.blueOnPaper),
-        FileEnvTypeColors.blueBg,
+        fg(FileEnvTypeColors.violet, FileEnvTypeColors.violetOnPaper),
+        FileEnvTypeColors.violetBg,
         OmniIcons.folder,
       );
     }
@@ -127,11 +127,32 @@ class FileEnvGlyph extends StatelessWidget {
         OmniIcons.grid,
       );
     }
+    if (_isTextOrCode(mime, file.name)) {
+      return (
+        fg(FileEnvTypeColors.blue, FileEnvTypeColors.blueOnPaper),
+        FileEnvTypeColors.blueBg,
+        OmniIcons.book,
+      );
+    }
     return (
       fg(FileEnvTypeColors.red, FileEnvTypeColors.redOnPaper),
       FileEnvTypeColors.redBg,
       OmniIcons.book,
     );
+  }
+
+  static bool _isTextOrCode(String mime, String name) {
+    final lower = name.toLowerCase();
+    return mime.startsWith('text/') ||
+        mime.contains('json') ||
+        mime.contains('xml') ||
+        mime.contains('wordprocessingml') ||
+        mime.contains('msword') ||
+        lower.endsWith('.md') ||
+        lower.endsWith('.txt') ||
+        lower.endsWith('.doc') ||
+        lower.endsWith('.docx') ||
+        lower.endsWith('.csv');
   }
 
   static bool _isArchive(String mime) {
@@ -156,6 +177,8 @@ class FileEnvRow extends StatelessWidget {
     this.onLongPress,
     this.onMore,
     this.showChevron = false,
+    this.showBottomBorder = true,
+    this.showSelectionFill = true,
     super.key,
   });
 
@@ -168,6 +191,12 @@ class FileEnvRow extends StatelessWidget {
 
   /// 可进入下一层的行尾箭头：稿子 `.feature-list > button > .icon:last-child`。
   final bool showChevron;
+
+  /// 平板卡片内关闭底边发丝线，避免卡片内出现多余底线。
+  final bool showBottomBorder;
+
+  /// 平板卡片外层已自带选中底色与边框时可关闭内部矩形填色，避免圆角内嵌直角色块。
+  final bool showSelectionFill;
 
   @override
   Widget build(BuildContext context) {
@@ -184,19 +213,28 @@ class FileEnvRow extends StatelessWidget {
       onDoubleTap: onDoubleTap,
       onLongPress: onLongPress,
       child: Container(
-        // 稿子 `.feature-list > button`：min-height 69、上下 6 内边距、
-        // 行间一条 --line 发丝线；标题 11/600、副行 9 muted、间隙 3。
-        constraints: const BoxConstraints(minHeight: 69),
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        // 对齐原型 `files.css:20-26`：min-height 64、发丝底线、标题 14/600、副行 12 muted。
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: EdgeInsets.symmetric(
+          horizontal: selected && showSelectionFill ? 8 : 0,
+          vertical: 6,
+        ),
         decoration: BoxDecoration(
           color:
-              selected ? context.env.accentInk.withValues(alpha: 0.06) : null,
-          border: Border(bottom: BorderSide(color: context.env.line07)),
+              selected && showSelectionFill
+                  ? context.env.accent.withValues(alpha: 0.14)
+                  : null,
+          borderRadius:
+              selected && showSelectionFill ? BorderRadius.circular(14) : null,
+          border:
+              showBottomBorder && !(selected && showSelectionFill)
+                  ? Border(bottom: BorderSide(color: context.env.line07))
+                  : null,
         ),
         child: Row(
           children: [
             FileEnvGlyph(file: file, selected: selected),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -208,7 +246,7 @@ class FileEnvRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: context.env.ink,
-                      fontSize: AppTypography.labelSmall,
+                      fontSize: AppTypography.bodyMedium,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -217,11 +255,9 @@ class FileEnvRow extends StatelessWidget {
                     sub,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    // ignore: font_size_whitelist
                     style: TextStyle(
                       color: context.env.inkMuted,
-                      // ignore: font_size_whitelist
-                      fontSize: 9,
+                      fontSize: AppTypography.labelSmall,
                     ),
                   ),
                 ],
@@ -265,6 +301,7 @@ class FileEnvTile extends StatelessWidget {
     this.onTap,
     this.onDoubleTap,
     this.onLongPress,
+    this.onMore,
     super.key,
   });
 
@@ -274,6 +311,7 @@ class FileEnvTile extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onDoubleTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -289,18 +327,20 @@ class FileEnvTile extends StatelessWidget {
       onDoubleTap: onDoubleTap,
       onLongPress: onLongPress,
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color:
               selected
-                  ? context.env.accentInk.withValues(alpha: 0.06)
-                  : context.env.surfaceTint,
-          borderRadius: BorderRadius.circular(17),
+                  ? context.env.accent.withValues(alpha: 0.14)
+                  : (context.env.brightness == Brightness.light
+                      ? context.env.sheetSolid
+                      : context.env.surfaceTint),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color:
                 selected
-                    ? context.env.accentInk.withValues(alpha: 0.26)
-                    : context.env.line07,
+                    ? context.env.accent.withValues(alpha: 0.45)
+                    : context.env.line09,
           ),
         ),
         child: Column(
@@ -315,6 +355,19 @@ class FileEnvTile extends StatelessWidget {
                     icon: OmniIcons.heart,
                     size: 15,
                     color: context.env.accentInk,
+                  ),
+                if (onMore != null)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onMore,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: OmniIcon(
+                        icon: OmniIcons.more,
+                        size: 16,
+                        color: context.env.inkMuted,
+                      ),
+                    ),
                   ),
               ],
             ),

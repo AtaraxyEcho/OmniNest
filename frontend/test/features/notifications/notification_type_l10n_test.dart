@@ -73,4 +73,60 @@ void main() {
       );
     });
   });
+
+  group('notificationIconFor', () {
+    test('自动导入与扫描完成按文件扩展名与文案细分媒体图标', () {
+      expect(
+        notificationIconFor(
+          _dto(
+            'MEDIA_AUTO_IMPORT_COMPLETED',
+            metadata: const {'fileName': '偏爱.mp3'},
+          ),
+        ),
+        Icons.music_note_rounded,
+      );
+      expect(
+        notificationIconFor(
+          _dto(
+            'MEDIA_AUTO_IMPORT_COMPLETED',
+            metadata: const {'fileName': 'Screenshot_2026-12-02.png'},
+          ),
+        ),
+        Icons.photo_outlined,
+      );
+      expect(
+        notificationIconFor(
+          _dto(
+            'MEDIA_AUTO_IMPORT_COMPLETED',
+            metadata: const {'fileName': '西遊記.epub'},
+          ),
+        ),
+        Icons.menu_book_outlined,
+      );
+      expect(
+        notificationIconFor(
+          _dto(
+            'MEDIA_AUTO_IMPORT_COMPLETED',
+            metadata: const {'fileName': 'holiday.mp4'},
+          ),
+        ),
+        Icons.movie_outlined,
+      );
+      expect(
+        notificationIconFor(
+          _dto('TASK_COMPLETED', title: '音乐扫描完成'),
+        ),
+        Icons.music_note_rounded,
+      );
+      expect(
+        notificationIconFor(
+          _dto(
+            'MEDIA_AUTO_IMPORT_FAILED',
+            metadata: const {'fileName': '偏爱.mp3'},
+          ),
+        ),
+        Icons.error_outline_rounded,
+      );
+    });
+  });
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show Size;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -10,23 +11,70 @@ import 'package:omninest/core/network/api_url_resolver.dart';
 class AuthClient {
   AuthClient(Object client, {String? clientPlatform})
     : _dio = client is ApiClient ? client.dio : client as Dio,
-      _clientPlatform = clientPlatform ?? _defaultPlatform();
+      _clientPlatformOverride = clientPlatform;
 
   final Dio _dio;
-  final String _clientPlatform;
+  final String? _clientPlatformOverride;
+
+  /// 每次请求动态解析平台标识，避免冷启动首帧前 `physicalSize == Size.zero` 将平板永久错判为手机。
+  String get _clientPlatform => _clientPlatformOverride ?? _defaultPlatform();
 
   /// 检测当前平台标识，用于后端同平台会话互斥。
-  /// Web 使用 "web"，原生端使用具体平台名（android/ios/windows/macos/linux）。
+  /// Web 使用 "web"，手机与平板分别上报 android/android-tablet、ios/ios-tablet，
+  /// 使手机和平板作为独立设备互不踢下线。
   static String _defaultPlatform() {
-    if (kIsWeb) return 'web';
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.android => 'android',
-      TargetPlatform.iOS => 'ios',
+    return resolvePlatformFor(
+      isWeb: kIsWeb,
+      targetPlatform: defaultTargetPlatform,
+      isTablet: _isTabletDevice(),
+    );
+  }
+
+  /// 按运行形态解析上报给后端的 `X-Client-Platform` 标识。
+  @visibleForTesting
+  static String resolvePlatformFor({
+    required bool isWeb,
+    required TargetPlatform targetPlatform,
+    required bool isTablet,
+  }) {
+    if (isWeb) return 'web';
+    return switch (targetPlatform) {
+      TargetPlatform.android => isTablet ? 'android-tablet' : 'android',
+      TargetPlatform.iOS => isTablet ? 'ios-tablet' : 'ios',
       TargetPlatform.windows => 'windows',
       TargetPlatform.macOS => 'macos',
       TargetPlatform.linux => 'linux',
       _ => 'native',
     };
+  }
+
+  static bool _isTabletDevice() {
+    final views = PlatformDispatcher.instance.views;
+    if (views.isEmpty) return false;
+    final view = views.first;
+    return isTabletViewport(
+      displaySize: view.display.size,
+      displayDpr: view.display.devicePixelRatio,
+      physicalSize: view.physicalSize,
+      viewDpr: view.devicePixelRatio,
+    );
+  }
+
+  /// 优先采用硬件显示屏逻辑尺寸（冷启动第 0 帧即有值），缺失时回退窗口物理尺寸。
+  @visibleForTesting
+  static bool isTabletViewport({
+    required Size displaySize,
+    required double displayDpr,
+    required Size physicalSize,
+    required double viewDpr,
+  }) {
+    if (!displaySize.isEmpty && displayDpr > 0) {
+      return (displaySize / displayDpr).shortestSide >= 600;
+    }
+    if (!physicalSize.isEmpty && viewDpr > 0) {
+      return (physicalSize / viewDpr).shortestSide >= 600;
+    }
+    return false;
   }
 
   Future<AuthLoginResult> login({

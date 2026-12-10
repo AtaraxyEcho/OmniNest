@@ -23,6 +23,8 @@ class HostedComicDetail extends ConsumerStatefulWidget {
     required this.bookshelfBusy,
     required this.progress,
     required this.onToggleBookshelf,
+    required this.onBack,
+    required this.onOpenMore,
     super.key,
   });
 
@@ -30,6 +32,8 @@ class HostedComicDetail extends ConsumerStatefulWidget {
   final bool bookshelfBusy;
   final ReaderProgress? progress;
   final Future<void> Function() onToggleBookshelf;
+  final VoidCallback onBack;
+  final VoidCallback onOpenMore;
 
   @override
   ConsumerState<HostedComicDetail> createState() => _HostedComicDetailState();
@@ -126,6 +130,8 @@ class _HostedComicDetailState extends ConsumerState<HostedComicDetail> {
       bookshelfBusy: widget.bookshelfBusy,
       bookshelfAdded: widget.item.addedToBookshelf,
       onToggleBookshelf: widget.onToggleBookshelf,
+      onBack: widget.onBack,
+      onOpenMore: widget.onOpenMore,
       onReadChapter: (chapterId, {required resume, int? charOffset}) {
         context.push(
           comicReaderRoute(

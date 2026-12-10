@@ -177,6 +177,7 @@ class _PhotoPeriodPageState extends ConsumerState<PhotoPeriodPage> {
                       return PhotoGridTile(
                         key: ValueKey(photo.id),
                         photo: photo,
+                        enableHero: true,
                         onTap: () {
                           // 浏览范围 = 已加载的该月照片（时间线口径）。
                           ref

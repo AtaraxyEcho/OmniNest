@@ -8,7 +8,7 @@ import 'package:omninest/features/music/data/music_playback_queue_store.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 
-/// 播放模式三态互斥：顺序播放（首尾循环）→ 随机播放 → 单曲循环 → 顺序播放，
+/// 播放模式四态互斥：顺序（播完即停）→ 列表循环 → 随机 → 单曲循环 → 顺序，
 /// 以及与后端快照 off/all/one + shuffleEnabled 字段的互逆映射。
 
 void main() {
@@ -67,12 +67,15 @@ void main() {
     expect(state.playMode, MusicPlayMode.sequential);
   });
 
-  test('单按钮轮换走完三态后回到顺序播放', () async {
+  test('单按钮轮换走完四态后回到顺序播放', () async {
     final container = containerWith(
       stubWith(shuffle: false, repeatMode: 'off'),
     );
     await container.read(musicCenterControllerProvider.future);
     final controller = container.read(musicCenterControllerProvider.notifier);
+
+    controller.cyclePlayMode();
+    expect(stateOf(container).playMode, MusicPlayMode.repeatAll);
 
     controller.cyclePlayMode();
     expect(stateOf(container).playMode, MusicPlayMode.shuffle);
@@ -84,14 +87,16 @@ void main() {
     expect(stateOf(container).playMode, MusicPlayMode.sequential);
   });
 
-  test('旧的 off 与 all 快照都归入顺序播放档', () async {
+  test('off 归入顺序档，all 归入列表循环档', () async {
     expect(
       (await startWith(stubWith(shuffle: false, repeatMode: 'off'))).playMode,
       MusicPlayMode.sequential,
+      reason: 'off = 顺序播完即停',
     );
     expect(
       (await startWith(stubWith(shuffle: false, repeatMode: 'all'))).playMode,
-      MusicPlayMode.sequential,
+      MusicPlayMode.repeatAll,
+      reason: 'all = 列表循环',
     );
   });
 
@@ -121,13 +126,14 @@ void main() {
     await controller.flushPlaybackQueue();
     expect(api.remoteSaves.last.shuffleEnabled, isTrue);
 
+    controller.setPlayMode(MusicPlayMode.repeatAll);
+    await controller.flushPlaybackQueue();
+    expect(api.remoteSaves.last.repeatMode, 'all', reason: '列表循环用 all 位');
+    expect(api.remoteSaves.last.shuffleEnabled, isFalse);
+
     controller.setPlayMode(MusicPlayMode.sequential);
     await controller.flushPlaybackQueue();
-    expect(
-      api.remoteSaves.last.repeatMode,
-      'all',
-      reason: '顺序播放即列表首尾循环，沿用后端 all 位',
-    );
+    expect(api.remoteSaves.last.repeatMode, 'off', reason: '顺序播完即停用 off 位');
     expect(api.remoteSaves.last.shuffleEnabled, isFalse);
   });
 }

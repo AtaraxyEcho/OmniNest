@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -56,6 +57,7 @@ class MusicDeckCoverGrid extends StatelessWidget {
     this.maxTileWidth = 196,
     this.emptyTitle,
     this.emptyMessage,
+    this.leadingTile,
     super.key,
   });
 
@@ -67,9 +69,12 @@ class MusicDeckCoverGrid extends StatelessWidget {
   final String? emptyTitle;
   final String? emptyMessage;
 
+  /// 网格首格前置卡片（如托管歌单的虚线「新建歌单」卡 `.mu-new`）。
+  final Widget? leadingTile;
+
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty && emptyTitle != null) {
+    if (items.isEmpty && leadingTile == null && emptyTitle != null) {
       return _CoverGridEmpty(title: emptyTitle!, message: emptyMessage);
     }
     return LayoutBuilder(
@@ -96,9 +101,16 @@ class MusicDeckCoverGrid extends StatelessWidget {
             mainAxisSpacing: 22,
             childAspectRatio: tileWidth / (tileWidth + 48),
           ),
-          itemCount: items.length,
-          itemBuilder:
-              (context, index) => _MusicDeckCoverTile(item: items[index]),
+          itemCount: items.length + (leadingTile != null ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (leadingTile != null) {
+              if (index == 0) {
+                return leadingTile!;
+              }
+              return _MusicDeckCoverTile(item: items[index - 1]);
+            }
+            return _MusicDeckCoverTile(item: items[index]);
+          },
         );
       },
     );
@@ -239,6 +251,7 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
                         title: item.title,
                         imageUrl: item.imageUrl,
                         icon: item.icon,
+                        borderRadius: mobile ? 18 : 6,
                       ),
                       if (item.overlayPlatformBadge &&
                           item.platform != MusicPlatform.local)
@@ -356,7 +369,7 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
   }
 
   Future<void> _showMobileActions(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showMobileModalSheet<void>(
       context: context,
       backgroundColor: context.musicColors.surfaceContainer,
       showDragHandle: true,

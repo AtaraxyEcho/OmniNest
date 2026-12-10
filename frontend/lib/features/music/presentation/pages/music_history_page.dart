@@ -12,6 +12,7 @@ import 'package:omninest/core/errors/user_facing_error_l10n.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
+import 'package:omninest/core/widgets/mobile_action_sheet.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -43,58 +44,131 @@ class _MusicHistoryPageState extends ConsumerState<MusicHistoryPage> {
     });
   }
 
+  Future<void> _confirmClearHistory(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: isZh ? '清空听歌历史' : 'Clear listening history',
+      message:
+          isZh
+              ? '清空当前显示的播放记录？可随时撤销或重新刷新。'
+              : 'Clear displayed listening history? You can undo right away.',
+      confirmLabel: l10n.coreClear,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final snapshot =
+        ref
+            .read(musicHistoryControllerProvider.notifier)
+            .clearDisplayedHistory();
+    if (!context.mounted) return;
+    showOmniFeedback(
+      context,
+      isZh ? '已清空听歌历史' : 'Listening history cleared',
+      actionLabel: snapshot == null ? null : l10n.desktopUndo,
+      onAction:
+          snapshot == null
+              ? null
+              : () => ref
+                  .read(musicHistoryControllerProvider.notifier)
+                  .restoreHistorySnapshot(snapshot),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final history = ref.watch(musicHistoryControllerProvider);
     final l10n = AppLocalizations.of(context);
     if (MobileShellScope.isHosted(context)) {
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
       return MobilePageSurface(
         backdropOpacity: 0.92,
-        child: MobileConstrainedContent(
-          child: history.when(
-            loading: () => const AppLoading(),
-            error:
-                (error, stackTrace) => _hostedHistoryFailure(
-                  context,
-                  userFacingErrorText(error, l10n: l10n),
-                  l10n,
-                ),
-            data: (state) {
-              if (state.errorMessage != null) {
-                return _hostedHistoryFailure(
-                  context,
-                  l10n.localizeStoredError(state.errorMessage!),
-                  l10n,
-                );
-              }
-              return Column(
-                children: [
-                  MobileModuleHeader(
-                    title: l10n.musicHistoryTitle,
-                    subtitle: l10n.musicDeckTrackCount(
-                      _historyEntryCount(state),
-                    ),
-                    backTooltip:
-                        MaterialLocalizations.of(context).backButtonTooltip,
-                    onBack: () => Navigator.of(context).maybePop(),
+        child: Material(
+          type: MaterialType.transparency,
+          child: MobileConstrainedContent(
+            child: history.when(
+              loading: () => const AppLoading(),
+              error:
+                  (error, stackTrace) => _hostedHistoryFailure(
+                    context,
+                    userFacingErrorText(error, l10n: l10n),
+                    l10n,
                   ),
-                  Expanded(
-                    child:
-                        state.groups.isEmpty
-                            ? ListView(
-                              padding: EdgeInsets.zero,
-                              children: [
-                                EnvEmptyState(
-                                  icon: OmniIcons.clock,
-                                  title: l10n.musicHistoryEmpty,
+              data: (state) {
+                if (state.errorMessage != null) {
+                  return _hostedHistoryFailure(
+                    context,
+                    l10n.localizeStoredError(state.errorMessage!),
+                    l10n,
+                  );
+                }
+                return MobileOverlayScaffold(
+                  title: l10n.musicHistoryTitle,
+                  subtitle: l10n.musicDeckTrackCount(
+                    _historyEntryCount(state),
+                  ),
+                  onBack: () => Navigator.of(context).maybePop(),
+                  actions: [
+                    MobileGlassIconButton(
+                      tooltip: l10n.desktopNavSettings,
+                      vector: OmniIcons.settings,
+                      onPressed:
+                          () => unawaited(
+                            showMobileActionSheet(
+                              context,
+                              title: l10n.musicHistoryTitle,
+                              actions: [
+                                MobileActionItem(
+                                  vector: OmniIcons.refresh,
+                                  label: l10n.coreRetry,
+                                  onTap:
+                                      () => unawaited(
+                                        ref
+                                            .read(
+                                              musicHistoryControllerProvider
+                                                  .notifier,
+                                            )
+                                            .refresh(),
+                                      ),
                                 ),
+                                if (state.groups.isNotEmpty)
+                                  MobileActionItem(
+                                    vector: OmniIcons.trash,
+                                    label:
+                                        isZh
+                                            ? '清空听歌历史'
+                                            : 'Clear listening history',
+                                    destructive: true,
+                                    onTap:
+                                        () => unawaited(
+                                          _confirmClearHistory(context),
+                                        ),
+                                  ),
                               ],
-                            )
-                            : _HistoryList(state: state),
-                  ),
-                ],
-              );
-            },
+                            ),
+                          ),
+                    ),
+                  ],
+                  bodyBuilder:
+                      (context, topInset) => Padding(
+                        padding: EdgeInsets.only(top: topInset),
+                        child:
+                            state.groups.isEmpty
+                                ? ListView(
+                                  padding: EdgeInsets.zero,
+                                  children: [
+                                    EnvEmptyState(
+                                      icon: OmniIcons.clock,
+                                      title: l10n.musicHistoryEmpty,
+                                    ),
+                                  ],
+                                )
+                                : _HistoryList(state: state),
+                      ),
+                );
+              },
+            ),
           ),
         ),
       );
@@ -284,8 +358,8 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
                 tooltip: l10n.coreMore,
                 visualDensity: VisualDensity.compact,
                 onPressed: () => unawaited(_openHostedEntryActions(entry)),
-                icon: Icon(
-                  Icons.more_horiz_rounded,
+                icon: OmniIcon(
+                  icon: OmniIcons.more,
                   size: 19,
                   color: context.env.inkFaint,
                 ),

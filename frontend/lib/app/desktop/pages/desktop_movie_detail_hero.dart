@@ -367,7 +367,21 @@ class _PosterRating extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DesktopChip('★ ${rating.toStringAsFixed(1)}');
+    // 对齐原型 desktop.css:310 `.rate`：恒定深色磨砂底 + 白字，避免浅色模式下对比度失效。
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Text(
+        '★ ${rating.toStringAsFixed(1)}',
+        style: DesktopType.micro(
+          Colors.white,
+        ).copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
   }
 }
 

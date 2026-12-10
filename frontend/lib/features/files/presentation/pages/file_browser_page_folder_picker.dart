@@ -4,15 +4,16 @@ part of 'file_browser_page.dart';
 ///
 /// 返回 `''` 表示个人空间根目录，`null` 表示用户取消。
 Future<String?> showFilesFolderPickerDialog({required BuildContext context}) {
-  return showFilesDialog<String>(
-    context: context,
-    builder: (ctx) => const _FolderPickerDialog(),
-  );
+  return _showFolderPicker(context: context, excludeIds: const {});
 }
 
 class _FolderPickerDialog extends ConsumerStatefulWidget {
-  const _FolderPickerDialog({this.excludeIds = const {}});
+  const _FolderPickerDialog({
+    this.excludeIds = const {},
+    this.mobileSheet = false,
+  });
   final Set<String> excludeIds;
+  final bool mobileSheet;
 
   @override
   ConsumerState<_FolderPickerDialog> createState() =>
@@ -159,6 +160,179 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
     final l10n = AppLocalizations.of(context);
     final currentName =
         _breadcrumbs.isEmpty ? l10n.filesRootDirectory : _breadcrumbs.last.name;
+    if (widget.mobileSheet) {
+      final env = context.env;
+      final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: env.sheetSolid,
+          borderRadius: mobileSheetBorderRadius(context),
+          border:
+              isMobileTabletModal(context)
+                  ? Border.all(color: env.line13)
+                  : Border(top: BorderSide(color: env.line13)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const MobileSheetDragHandle(topMargin: 0, bottomMargin: 10),
+                  MobileSheetTitleBar(
+                    title: l10n.filesSelectTargetFolder,
+                    padding: const EdgeInsets.only(bottom: 10),
+                  ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ActionChip(
+                          label: Text(l10n.filesRootDirectory),
+                          onPressed: () => _goToBreadcrumb(-1),
+                        ),
+                        for (int i = 0; i < _breadcrumbs.length; i++) ...[
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: env.inkMuted,
+                          ),
+                          ActionChip(
+                            label: Text(_breadcrumbs[i].name),
+                            onPressed: () => _goToBreadcrumb(i),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child:
+                        _loading && _folders.isEmpty
+                            ? const Center(child: AppLoading())
+                            : _folders.isEmpty
+                            ? Center(
+                              child: Text(
+                                _error ?? l10n.filesFolderEmpty,
+                                style: TextStyle(color: env.inkMuted),
+                              ),
+                            )
+                            : ListView.separated(
+                              controller: _scrollController,
+                              itemCount: _folders.length,
+                              separatorBuilder:
+                                  (_, _) => Divider(
+                                    height: 1,
+                                    color: env.line07,
+                                  ),
+                              itemBuilder: (context, index) {
+                                final folder = _folders[index];
+                                final excluded = widget.excludeIds.contains(
+                                  folder.id,
+                                );
+                                return InkWell(
+                                  onTap:
+                                      excluded
+                                          ? null
+                                          : () => _enterFolder(folder),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                      horizontal: 4,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        OmniIcon(
+                                          icon: OmniIcons.folder,
+                                          size: 20,
+                                          color:
+                                              excluded
+                                                  ? env.inkFaint
+                                                  : env.folderGlyph,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            folder.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color:
+                                                  excluded
+                                                      ? env.inkFaint
+                                                      : env.ink,
+                                              fontSize: AppTypography.bodyMedium,
+                                            ),
+                                          ),
+                                        ),
+                                        if (!excluded)
+                                          OmniIcon(
+                                            icon: OmniIcons.chevron,
+                                            size: 15,
+                                            color: env.inkFaint,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _createFolder,
+                        icon: OmniIcon(
+                          icon: OmniIcons.plus,
+                          size: 15,
+                          color: env.ink,
+                        ),
+                        label: Text(l10n.filesNewFolder),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: env.ink,
+                          side: BorderSide(color: env.line12),
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed:
+                              () =>
+                                  Navigator.pop(context, _currentParentId ?? ''),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: env.accent,
+                            foregroundColor: env.onAccent,
+                            minimumSize: const Size.fromHeight(44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: Text(
+                            l10n.filesMoveToFolder(currentName),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return FilesDialogFrame(
       title: l10n.filesSelectTargetFolder,
       body: ConstrainedBox(

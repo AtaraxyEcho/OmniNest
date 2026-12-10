@@ -13,7 +13,7 @@ export 'package:omninest/app/appearance/domain/appearance_accent.dart';
 
 const desktopAppearancePreferenceScope = 'desktop_appearance';
 
-/// 跨端外观扩展偏好（强调色、环境光强度、减少动效、紧凑度、动态背景与温标）。
+/// 跨端外观扩展偏好（强调色、环境光强度、移动端表面样式、减少动效、紧凑度、动态背景与温标）。
 @immutable
 class DesktopAppearance {
   const DesktopAppearance({
@@ -21,6 +21,7 @@ class DesktopAppearance {
     this.ambient = 70,
     this.reduceMotion = false,
     this.compact = false,
+    this.mobileChromeSolid = false,
     this.dynamicBg = true,
     this.weatherFahrenheit = false,
   });
@@ -31,6 +32,9 @@ class DesktopAppearance {
   final double ambient;
   final bool reduceMotion;
   final bool compact;
+
+  /// 移动端底栏与迷你播放器是否使用不透明实底。
+  final bool mobileChromeSolid;
 
   /// 随封面变色的动态背景开关（关闭时全站切至纯净 Plain 背景）。
   final bool dynamicBg;
@@ -43,6 +47,7 @@ class DesktopAppearance {
     double? ambient,
     bool? reduceMotion,
     bool? compact,
+    bool? mobileChromeSolid,
     bool? dynamicBg,
     bool? weatherFahrenheit,
   }) {
@@ -51,6 +56,7 @@ class DesktopAppearance {
       ambient: ambient ?? this.ambient,
       reduceMotion: reduceMotion ?? this.reduceMotion,
       compact: compact ?? this.compact,
+      mobileChromeSolid: mobileChromeSolid ?? this.mobileChromeSolid,
       dynamicBg: dynamicBg ?? this.dynamicBg,
       weatherFahrenheit: weatherFahrenheit ?? this.weatherFahrenheit,
     );
@@ -62,6 +68,7 @@ class DesktopAppearance {
     'ambient': ambient,
     'reduceMotion': reduceMotion,
     'compact': compact,
+    'surface': mobileChromeSolid ? 'solid' : 'glass',
     'dynamicBg': dynamicBg,
     'weatherFahrenheit': weatherFahrenheit,
   };
@@ -74,6 +81,7 @@ class DesktopAppearance {
     final ambientRaw = (json['ambient'] as num?)?.toDouble();
     final reduceRaw = json['reduceMotion'];
     final compactRaw = json['compact'];
+    final surfaceRaw = json['surface']?.toString();
     final dynamicBgRaw = json['dynamicBg'];
     final weatherFahrenheitRaw = json['weatherFahrenheit'];
     return DesktopAppearance(
@@ -84,6 +92,12 @@ class DesktopAppearance {
       ambient: (ambientRaw ?? fallback.ambient).clamp(0, 100),
       reduceMotion: reduceRaw is bool ? reduceRaw : fallback.reduceMotion,
       compact: compactRaw is bool ? compactRaw : fallback.compact,
+      mobileChromeSolid:
+          surfaceRaw == 'solid'
+              ? true
+              : surfaceRaw == 'glass'
+              ? false
+              : fallback.mobileChromeSolid,
       dynamicBg: dynamicBgRaw is bool ? dynamicBgRaw : fallback.dynamicBg,
       weatherFahrenheit:
           weatherFahrenheitRaw is bool
@@ -100,6 +114,7 @@ class DesktopAppearance {
           ambient == other.ambient &&
           reduceMotion == other.reduceMotion &&
           compact == other.compact &&
+          mobileChromeSolid == other.mobileChromeSolid &&
           dynamicBg == other.dynamicBg &&
           weatherFahrenheit == other.weatherFahrenheit;
 
@@ -109,6 +124,7 @@ class DesktopAppearance {
     ambient,
     reduceMotion,
     compact,
+    mobileChromeSolid,
     dynamicBg,
     weatherFahrenheit,
   );
@@ -126,6 +142,7 @@ class DesktopAppearanceController extends Notifier<DesktopAppearance> {
   static const _ambientKey = 'omninest.desktop.ambient';
   static const _reduceKey = 'omninest.desktop.reduceMotion';
   static const _compactKey = 'omninest.desktop.compact';
+  static const _mobileChromeSolidKey = 'omninest.desktop.mobileChromeSolid';
   static const _dynamicBgKey = 'omninest.desktop.dynamicBg';
   static const _weatherFahrenheitKey = 'omninest.desktop.weatherFahrenheit';
   static const _syncDebounce = Duration(milliseconds: 250);
@@ -179,6 +196,7 @@ class DesktopAppearanceController extends Notifier<DesktopAppearance> {
         ambient: (prefs.getDouble(_ambientKey) ?? 70).clamp(0, 100),
         reduceMotion: prefs.getBool(_reduceKey) ?? false,
         compact: prefs.getBool(_compactKey) ?? false,
+        mobileChromeSolid: prefs.getBool(_mobileChromeSolidKey) ?? false,
         dynamicBg: prefs.getBool(_dynamicBgKey) ?? true,
         weatherFahrenheit: prefs.getBool(_weatherFahrenheitKey) ?? false,
       );
@@ -224,6 +242,17 @@ class DesktopAppearanceController extends Notifier<DesktopAppearance> {
     await prefs.setBool(_compactKey, value);
     if (!ref.mounted) return;
     _scheduleRemotePatch(<String, dynamic>{'compact': value});
+  }
+
+  Future<void> setMobileChromeSolid(bool value) async {
+    _localModified = true;
+    state = state.copyWith(mobileChromeSolid: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_mobileChromeSolidKey, value);
+    if (!ref.mounted) return;
+    _scheduleRemotePatch(<String, dynamic>{
+      'surface': value ? 'solid' : 'glass',
+    });
   }
 
   Future<void> setDynamicBg(bool value) async {
@@ -385,6 +414,7 @@ class DesktopAppearanceController extends Notifier<DesktopAppearance> {
     await prefs.setDouble(_ambientKey, appearance.ambient);
     await prefs.setBool(_reduceKey, appearance.reduceMotion);
     await prefs.setBool(_compactKey, appearance.compact);
+    await prefs.setBool(_mobileChromeSolidKey, appearance.mobileChromeSolid);
     await prefs.setBool(_dynamicBgKey, appearance.dynamicBg);
     await prefs.setBool(_weatherFahrenheitKey, appearance.weatherFahrenheit);
   }

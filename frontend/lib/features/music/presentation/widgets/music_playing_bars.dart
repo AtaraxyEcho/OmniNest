@@ -30,8 +30,8 @@ class MusicPlayingBars extends StatefulWidget {
 
 class _MusicPlayingBarsState extends State<MusicPlayingBars>
     with TickerProviderStateMixin {
-  static const List<double> _baseHeights = <double>[0.38, 0.72, 0.52];
-  static const List<double> _periodMs = <double>[620, 480, 760];
+  static const List<double> _baseHeights = <double>[0.38, 0.78, 0.52, 0.66];
+  static const List<double> _periodMs = <double>[620, 480, 760, 540];
 
   late final List<AnimationController> _controllers;
   late final List<Animation<double>> _animations;

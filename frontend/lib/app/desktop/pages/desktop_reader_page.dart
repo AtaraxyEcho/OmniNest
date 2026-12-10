@@ -30,6 +30,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/reader/application/reader_progress_sync_service.dart';
+import 'package:omninest/features/reader/application/reader_bookshelf_controller.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
 import 'package:omninest/features/reader/application/reader_import_queue_controller.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart'
@@ -37,6 +38,7 @@ import 'package:omninest/features/reader/application/reader_controller.dart'
 import 'package:omninest/features/files/media_import_ui.dart'
     show ImportButtonStyle;
 import 'package:omninest/features/reader/presentation/widgets/reader_library_import_action.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_series_group.dart';
 
 /// 桌面阅读页（样例 `Reader.tsx`）。
 ///
@@ -51,21 +53,32 @@ part 'desktop_reader_continue_card.dart';
 enum DesktopReaderFilter { all, inProgress, finished, unread }
 
 class DesktopReaderPage extends ConsumerStatefulWidget {
-  const DesktopReaderPage({this.initialLibrary = false, super.key});
+  const DesktopReaderPage({
+    this.initialLibrary = false,
+    this.initialBookshelf = false,
+    super.key,
+  });
 
   /// 书架深链在桌面复用原型的 Library 视图，移动端仍由独立书架页承载。
   final bool initialLibrary;
+
+  /// 书架深链直接进入独立的书架列表视图。
+  final bool initialBookshelf;
 
   @override
   ConsumerState<DesktopReaderPage> createState() => _DesktopReaderPageState();
 }
 
-enum _ReaderView { overview, library }
+enum _ReaderView { overview, bookshelf, library }
 
 class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
   DesktopReaderFilter _filter = DesktopReaderFilter.all;
   late _ReaderView _view =
-      widget.initialLibrary ? _ReaderView.library : _ReaderView.overview;
+      widget.initialBookshelf
+          ? _ReaderView.bookshelf
+          : widget.initialLibrary
+          ? _ReaderView.library
+          : _ReaderView.overview;
   final TextEditingController _librarySearch = TextEditingController();
   _ReaderSort _librarySort = _ReaderSort.recent;
   _ReaderType _libraryType = _ReaderType.all;
@@ -75,9 +88,14 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
   @override
   void didUpdateWidget(covariant DesktopReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialLibrary != widget.initialLibrary) {
+    if (oldWidget.initialLibrary != widget.initialLibrary ||
+        oldWidget.initialBookshelf != widget.initialBookshelf) {
       _view =
-          widget.initialLibrary ? _ReaderView.library : _ReaderView.overview;
+          widget.initialBookshelf
+              ? _ReaderView.bookshelf
+              : widget.initialLibrary
+              ? _ReaderView.library
+              : _ReaderView.overview;
     }
   }
 
@@ -94,6 +112,8 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
     final center = centerAsync.asData?.value;
     final dashboard = center?.dashboard;
     final readingStats = ref.watch(readerStatsProvider).asData?.value;
+    final bookshelfAsync = ref.watch(readerBookshelfControllerProvider);
+    final bookshelfState = bookshelfAsync.asData?.value;
     if (dashboard == null && centerAsync.hasError) {
       return DesktopErrorView(
         message: failureToast(
@@ -119,6 +139,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                 center: center,
                 dashboard: dashboard,
                 readingStats: readingStats,
+                bookshelfState: bookshelfState,
               ),
     );
   }
@@ -129,6 +150,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
     required ReaderCenterState? center,
     required ReaderDashboard dashboard,
     required ReaderReadingStats? readingStats,
+    required ReaderBookshelfState? bookshelfState,
   }) {
     final items = <ReaderItem>[
       ...?center?.items,
@@ -151,28 +173,24 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
     final comics = unique
         .where((item) => item.isDisplayedAsComic)
         .toList(growable: false);
-    final visible = unique.where(_matches).toList();
-    final visibleBooks = visible
-        .where((item) => !item.isDisplayedAsComic)
-        .toList(growable: false);
-    final visibleComics = visible
-        .where((item) => item.isDisplayedAsComic)
-        .toList(growable: false);
+    final recentItems = <String, ReaderItem>{
+      for (final item in [
+        ...dashboard.recentItems,
+        ...dashboard.continueReading,
+      ])
+        item.id: item,
+    }.values.take(6).toList(growable: false);
+    final shelfItems =
+        bookshelfState?.items ??
+        unique.where((item) => item.addedToBookshelf).toList(growable: false);
     final inProgress =
         unique.where((item) {
           final progress = _progressOf(item);
           return progress > 0 && progress < 90;
         }).length;
 
-    final labels = <DesktopReaderFilter, String>{
-      DesktopReaderFilter.all: l10n.desktopFilterAll,
-      DesktopReaderFilter.inProgress: l10n.desktopFilterInProgress,
-      DesktopReaderFilter.finished: l10n.desktopFilterFinished,
-      DesktopReaderFilter.unread: l10n.desktopFilterUnread,
-    };
-
     final libraryQuery = _buildReaderLibraryQuery(
-      items: unique,
+      items: _view == _ReaderView.bookshelf ? shelfItems : unique,
       searchText: _librarySearch.text,
       status: _filter,
       type: _libraryType,
@@ -182,7 +200,14 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        if (_view == _ReaderView.library &&
+        if (_view == _ReaderView.bookshelf &&
+            notification.metrics.extentAfter < 360 &&
+            bookshelfState?.hasMore == true &&
+            bookshelfState?.loadingMore != true) {
+          unawaited(
+            ref.read(readerBookshelfControllerProvider.notifier).loadMore(),
+          );
+        } else if (_view == _ReaderView.library &&
             notification.metrics.extentAfter < 360 &&
             center?.itemsHasMore == true &&
             center?.itemsLoadingMore != true) {
@@ -227,17 +252,19 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                   options: _ReaderView.values,
                   value: _view,
                   labelOf:
-                      (value) =>
-                          value == _ReaderView.overview
-                              ? l10n.desktopReaderOverview
-                              : l10n.desktopReaderLibraryView,
+                      (value) => switch (value) {
+                        _ReaderView.overview => l10n.desktopReaderOverview,
+                        _ReaderView.bookshelf => l10n.readerNavBookshelf,
+                        _ReaderView.library => l10n.desktopReaderLibraryView,
+                      },
                   small: true,
                   onChanged: (value) => setState(() => _view = value),
                 ),
               ],
             ),
           ),
-          if (_view == _ReaderView.library) ...[
+          if (_view == _ReaderView.library ||
+              _view == _ReaderView.bookshelf) ...[
             DesktopStickySliver(
               child: _ReaderLibraryStickyBar(
                 search: _librarySearch,
@@ -275,8 +302,17 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
             SliverToBoxAdapter(
               child: _ReaderLibraryBody(
                 query: libraryQuery,
-                loadingMore: center?.itemsLoadingMore ?? false,
+                loadingMore:
+                    _view == _ReaderView.bookshelf
+                        ? bookshelfState?.loadingMore ?? false
+                        : center?.itemsLoadingMore ?? false,
                 grid: _libraryGrid,
+                bookshelf: _view == _ReaderView.bookshelf,
+                bookshelfEmpty:
+                    _view == _ReaderView.bookshelf &&
+                    (bookshelfState?.totalElements ?? 0) == 0,
+                foldSeries: _librarySearch.text.trim().isEmpty,
+                onBrowse: () => setState(() => _view = _ReaderView.library),
                 onOpen: _openBook,
                 onRead: (item) => unawaited(_openContinueReading(item)),
               ),
@@ -356,58 +392,40 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                 ],
               ),
             ),
-            DesktopStickySliver(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: DesktopSeg<DesktopReaderFilter>(
-                    options: DesktopReaderFilter.values,
-                    value: _filter,
-                    small: true,
-                    labelOf: (value) => labels[value] ?? '',
-                    onChanged: (value) => setState(() => _filter = value),
-                  ),
-                ),
-              ),
-            ),
             SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 8),
-                  if (visible.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 70),
-                      child: Center(
-                        child: Text(
-                          l10n.desktopReaderEmpty,
-                          style: DesktopType.medium(
-                            DesktopSkin.of(context).text3,
-                          ),
-                        ),
-                      ),
-                    )
-                  else ...[
-                    if (visibleBooks.isNotEmpty)
-                      _ShelfSection(
-                        title: l10n.readerSegmentBooks,
-                        items: visibleBooks,
-                        onOpen: _openBook,
-                        onRead: (item) => unawaited(_openContinueReading(item)),
-                        onSeeAll:
-                            () => setState(() => _view = _ReaderView.library),
-                      ),
-                    if (visibleComics.isNotEmpty)
-                      _ShelfSection(
-                        title: l10n.readerSegmentComics,
-                        items: visibleComics,
-                        onOpen: _openBook,
-                        onRead: (item) => unawaited(_openContinueReading(item)),
-                        onSeeAll:
-                            () => setState(() => _view = _ReaderView.library),
-                      ),
-                  ],
+                  if (recentItems.isNotEmpty)
+                    _ShelfSection(
+                      title: l10n.readerRecentTitle,
+                      items: recentItems,
+                      onOpen: _openBook,
+                      onRead: (item) => unawaited(_openContinueReading(item)),
+                      onSeeAll:
+                          () => setState(() => _view = _ReaderView.library),
+                      showAction: false,
+                    ),
+                  _ShelfSection(
+                    title: l10n.readerNavBookshelf,
+                    items: shelfItems,
+                    onOpen: _openBook,
+                    onRead: (item) => unawaited(_openContinueReading(item)),
+                    onSeeAll:
+                        () => setState(() => _view = _ReaderView.bookshelf),
+                    emptyMessage: l10n.readerShelfEmpty,
+                    foldSeries: true,
+                  ),
+                  _ShelfSection(
+                    title: l10n.readerNavLibrary,
+                    items: unique,
+                    onOpen: _openBook,
+                    onRead: (item) => unawaited(_openContinueReading(item)),
+                    onSeeAll: () => setState(() => _view = _ReaderView.library),
+                    emptyMessage: l10n.desktopReaderEmpty,
+                    foldSeries: true,
+                  ),
                 ],
               ),
             ),
@@ -419,16 +437,6 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
 
   double _progressOf(ReaderItem item) =>
       normalizeReaderProgressPercent(item.progressPercent);
-
-  bool _matches(ReaderItem item) {
-    final progress = _progressOf(item);
-    return switch (_filter) {
-      DesktopReaderFilter.all => true,
-      DesktopReaderFilter.inProgress => progress > 0 && progress < 90,
-      DesktopReaderFilter.finished => progress >= 90,
-      DesktopReaderFilter.unread => progress <= 0,
-    };
-  }
 
   /// 样例 `ImportDialog(kind:"book")`：先选目录文件/本机文件与目标空间，
   /// 再按来源分派到阅读导入队列或 `/reader/import`。
@@ -612,6 +620,9 @@ class _ShelfSection extends StatelessWidget {
     required this.onOpen,
     required this.onRead,
     required this.onSeeAll,
+    this.showAction = true,
+    this.emptyMessage,
+    this.foldSeries = false,
   });
 
   final String title;
@@ -619,14 +630,34 @@ class _ShelfSection extends StatelessWidget {
   final ValueChanged<ReaderItem> onOpen;
   final ValueChanged<ReaderItem> onRead;
   final VoidCallback onSeeAll;
+  final bool showAction;
+  final String? emptyMessage;
+  final bool foldSeries;
 
   @override
   Widget build(BuildContext context) {
     return DesktopSection(
       title: title,
-      actionLabel: AppLocalizations.of(context).desktopSeeAll,
-      onAction: onSeeAll,
-      child: _Shelf(items: items, onOpen: onOpen, onRead: onRead),
+      actionLabel:
+          showAction ? AppLocalizations.of(context).desktopSeeAll : null,
+      onAction: showAction ? onSeeAll : null,
+      child:
+          items.isEmpty
+              ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                child: Text(
+                  emptyMessage ??
+                      AppLocalizations.of(context).desktopReaderEmpty,
+                  style: DesktopType.caption(DesktopSkin.of(context).text3),
+                ),
+              )
+              : _Shelf(
+                items: items,
+                onOpen: onOpen,
+                onRead: onRead,
+                foldSeries: foldSeries,
+                maxItems: foldSeries ? 10 : null,
+              ),
     );
   }
 }
@@ -636,14 +667,27 @@ class _Shelf extends StatelessWidget {
     required this.items,
     required this.onOpen,
     required this.onRead,
+    this.foldSeries = false,
+    this.maxItems,
   });
 
   final List<ReaderItem> items;
   final ValueChanged<ReaderItem> onOpen;
   final ValueChanged<ReaderItem> onRead;
+  final bool foldSeries;
+  final int? maxItems;
 
   @override
   Widget build(BuildContext context) {
+    final groups =
+        foldSeries
+            ? groupReaderSeries(items)
+            : [
+              for (final item in items)
+                ReaderSeriesGroup(item: item, volumes: <ReaderItem>[item]),
+            ];
+    final visibleGroups =
+        maxItems == null ? groups : groups.take(maxItems!).toList();
     return LayoutBuilder(
       builder: (context, constraints) {
         final target = (MediaQuery.sizeOf(context).width * 0.12).clamp(
@@ -658,15 +702,16 @@ class _Shelf extends StatelessWidget {
           spacing: 26,
           runSpacing: 30,
           children: [
-            for (var i = 0; i < items.length; i++)
+            for (var i = 0; i < visibleGroups.length; i++)
               SizedBox(
                 width: width,
                 child: DesktopStagger(
                   index: i,
                   child: _BookCard(
-                    item: items[i],
-                    onTap: () => onOpen(items[i]),
-                    onRead: () => onRead(items[i]),
+                    item: visibleGroups[i].item,
+                    volumeCount: visibleGroups[i].volumes.length,
+                    onTap: () => onOpen(visibleGroups[i].item),
+                    onRead: () => onRead(visibleGroups[i].item),
                   ),
                 ),
               ),

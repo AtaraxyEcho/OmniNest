@@ -91,59 +91,35 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
       providerHasError: bookAsync.hasError && parsedBook == null,
     );
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        handleReaderExit();
-      },
-      child: Scaffold(
-        backgroundColor: _settings.readerCanvasColor,
-        body: detailAsync.when(
-          data: (detail) {
-            if (bookAsync.hasError && parsedBook == null) {
-              return AppErrorView(
-                message: AppLocalizations.of(context).readerChapterLoadFailed,
-                onBack: handleReaderExit,
-                onRetry: () {
-                  ref.invalidate(parsedBookProvider(widget.itemId));
-                },
-              );
-            }
-            final content = loadedContent ?? _cachedContent;
+    final lightCanvas = _settings.readerCanvasColor.computeLuminance() > 0.5;
+    final overlayStyle =
+        lightCanvas ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          handleReaderExit();
+        },
+        child: Scaffold(
+          backgroundColor: _settings.readerCanvasColor,
+          body: detailAsync.when(
+            data: (detail) {
+              if (bookAsync.hasError && parsedBook == null) {
+                return AppErrorView(
+                  message: AppLocalizations.of(context).readerChapterLoadFailed,
+                  onBack: handleReaderExit,
+                  onRetry: () {
+                    ref.invalidate(parsedBookProvider(widget.itemId));
+                  },
+                );
+              }
+              final content = loadedContent ?? _cachedContent;
 
-            // 章节正文取到后，排版/分页仍可能失败。这个状态必须优先于正文
-            // 构建，否则用户会得到一整页不可交互的纸面而没有恢复路径。
-            if (_chapterLoadCoordinator.hasFailed(_currentChapterId)) {
-              return AppErrorView(
-                message: chapterLoadErrorMessage(
-                  AppLocalizations.of(context),
-                  _chapterLoadCoordinator.failureReason,
-                ),
-                onBack: handleReaderExit,
-                onRetry: () {
-                  _chapterLoadCoordinator.clearFailure(_currentChapterId);
-                  if (content != null && _contentLoader != null) {
-                    _updateState(() {});
-                    unawaited(loadCurrentChapter(content));
-                    return;
-                  }
-                  _updateState(() {});
-                  if (parsedBook != null) {
-                    unawaited(loadChapterContentIfNeeded(parsedBook));
-                  }
-                },
-              );
-            }
-
-            if (kDebugMode) {
-              readerDebugLog(
-                'ReaderView build: content=${content != null}, _contentLoader=${_contentLoader != null}, _isLoadingChapter=$_isLoadingChapter, chapters=${chapters.length}',
-              );
-            }
-            if (content == null || _contentLoader == null) {
-              if (parsedBook != null &&
-                  _chapterLoadCoordinator.hasFailed(_currentChapterId)) {
+              // 章节正文取到后，排版/分页仍可能失败。这个状态必须优先于正文
+              // 构建，否则用户会得到一整页不可交互的纸面而没有恢复路径。
+              if (_chapterLoadCoordinator.hasFailed(_currentChapterId)) {
                 return AppErrorView(
                   message: chapterLoadErrorMessage(
                     AppLocalizations.of(context),
@@ -152,55 +128,86 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
                   onBack: handleReaderExit,
                   onRetry: () {
                     _chapterLoadCoordinator.clearFailure(_currentChapterId);
+                    if (content != null && _contentLoader != null) {
+                      _updateState(() {});
+                      unawaited(loadCurrentChapter(content));
+                      return;
+                    }
                     _updateState(() {});
-                    unawaited(loadChapterContentIfNeeded(parsedBook));
+                    if (parsedBook != null) {
+                      unawaited(loadChapterContentIfNeeded(parsedBook));
+                    }
                   },
                 );
               }
+
               if (kDebugMode) {
                 readerDebugLog(
-                  'ReaderView: showing skeleton (content=${content != null}, loader=${_contentLoader != null})',
+                  'ReaderView build: content=${content != null}, _contentLoader=${_contentLoader != null}, _isLoadingChapter=$_isLoadingChapter, chapters=${chapters.length}',
                 );
               }
-              if (_isSwitchingChapter && !_showChapterLoadingOverlay) {
-                return ColoredBox(color: _settings.readerCanvasColor);
+              if (content == null || _contentLoader == null) {
+                if (parsedBook != null &&
+                    _chapterLoadCoordinator.hasFailed(_currentChapterId)) {
+                  return AppErrorView(
+                    message: chapterLoadErrorMessage(
+                      AppLocalizations.of(context),
+                      _chapterLoadCoordinator.failureReason,
+                    ),
+                    onBack: handleReaderExit,
+                    onRetry: () {
+                      _chapterLoadCoordinator.clearFailure(_currentChapterId);
+                      _updateState(() {});
+                      unawaited(loadChapterContentIfNeeded(parsedBook));
+                    },
+                  );
+                }
+                if (kDebugMode) {
+                  readerDebugLog(
+                    'ReaderView: showing skeleton (content=${content != null}, loader=${_contentLoader != null})',
+                  );
+                }
+                if (_isSwitchingChapter && !_showChapterLoadingOverlay) {
+                  return ColoredBox(color: _settings.readerCanvasColor);
+                }
+                return _buildReaderSkeleton();
               }
-              return _buildReaderSkeleton();
-            }
 
-            // Provider 数据更新检测：仅在章节加载完成后检查
-            if (!_isLoadingChapter &&
-                _contentLoader!.get(_currentChapterId, _settings) != null) {
-              final latestSnapshot = ReaderProgressSnapshot.fromServer(
-                detailAsync.asData?.value.progress,
-              );
-              final latestTime = latestSnapshot.updatedAt;
-              final shouldApply =
-                  latestSnapshot.chapterId == _currentChapterId &&
-                  latestTime != null &&
-                  (_lastAppliedProgressAt == null ||
-                      latestTime.isAfter(_lastAppliedProgressAt!)) &&
-                  !_isOwnProgressEcho(latestSnapshot);
-              if (shouldApply) {
-                scheduleProgressSnapshotApply(latestSnapshot);
+              // Provider 数据更新检测：仅在章节加载完成后检查
+              if (!_isLoadingChapter &&
+                  _contentLoader!.get(_currentChapterId, _settings) != null) {
+                final latestSnapshot = ReaderProgressSnapshot.fromServer(
+                  detailAsync.asData?.value.progress,
+                );
+                final latestTime = latestSnapshot.updatedAt;
+                final shouldApply =
+                    latestSnapshot.chapterId == _currentChapterId &&
+                    latestTime != null &&
+                    (_lastAppliedProgressAt == null ||
+                        latestTime.isAfter(_lastAppliedProgressAt!)) &&
+                    !_isOwnProgressEcho(latestSnapshot);
+                if (shouldApply) {
+                  scheduleProgressSnapshotApply(latestSnapshot);
+                }
               }
-            }
 
-            return _buildReader(detail, content);
-          },
-          error:
-              (e, _) => AppErrorView(
-                message:
-                    describeUserFacingError(
-                      e,
-                      l10n: AppLocalizations.of(context),
-                    ).displayMessage,
-                onBack: handleReaderExit,
-                onRetry:
-                    () =>
-                        ref.invalidate(readerItemDetailProvider(widget.itemId)),
-              ),
-          loading: _buildReaderSkeleton,
+              return _buildReader(detail, content);
+            },
+            error:
+                (e, _) => AppErrorView(
+                  message:
+                      describeUserFacingError(
+                        e,
+                        l10n: AppLocalizations.of(context),
+                      ).displayMessage,
+                  onBack: handleReaderExit,
+                  onRetry:
+                      () => ref.invalidate(
+                        readerItemDetailProvider(widget.itemId),
+                      ),
+                ),
+            loading: _buildReaderSkeleton,
+          ),
         ),
       ),
     );

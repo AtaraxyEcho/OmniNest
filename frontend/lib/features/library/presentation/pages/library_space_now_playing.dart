@@ -1,12 +1,5 @@
 part of 'library_space_page.dart';
 
-/// 曲目时钟文案：`分:秒`，秒位补零。
-String _formatTrackDuration(Duration duration) {
-  final minutes = duration.inMinutes;
-  final seconds = duration.inSeconds % 60;
-  return '$minutes:${seconds.toString().padLeft(2, '0')}';
-}
-
 /// 正在播放卡：真实播放位置的唯一持有者。
 ///
 /// 播放位置按流自持节流刷新，只重建本卡片。不得把逐 tick 变化的位置写进
@@ -112,14 +105,34 @@ class _LibraryNowPlayingCardState
         total.inMilliseconds <= 0
             ? 0.0
             : (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+    final isPlaying = ref.watch(
+      musicPlaybackSessionProvider.select(
+        (session) => session.player.state.playing,
+      ),
+    );
+    final l10n = AppLocalizations.of(context);
+    final coverUrl = widget.imageUrl?.trim() ?? '';
     return SampleNowPlayingCard(
-      eyebrow: widget.eyebrow,
+      eyebrow: isPlaying ? widget.eyebrow : l10n.spatialResume,
       title: widget.title,
       subtitle: widget.subtitle,
-      imageUrl: widget.imageUrl,
+      imageUrl: coverUrl,
+      artworkBuilder:
+          coverUrl.isNotEmpty
+              ? (_) => PortalMediaThumbnail(
+                imageUrl: coverUrl,
+                cacheHeight: 320,
+                fit: BoxFit.cover,
+                borderRadius: BorderRadius.zero,
+                fallback: ColoredBox(color: MobileEnvPalette.dark.stageSolid),
+              )
+              : null,
       progress: progress,
-      progressText:
-          '${_formatTrackDuration(position)} / ${_formatTrackDuration(total)}',
+      progressText: '',
+      isPlaying: isPlaying,
+      onTogglePlay:
+          () =>
+              unawaited(ref.read(musicPortalActionsProvider).togglePlayback()),
       onTap: widget.onTap,
     );
   }

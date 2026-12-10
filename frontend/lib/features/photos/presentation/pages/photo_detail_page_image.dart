@@ -44,9 +44,23 @@ part of 'photo_detail_page.dart';
 /// 解码宽度档位由 [viewerDecodeWidths] 统一提供，相邻页预取与渲染共用，
 /// 保证图片缓存键一致，预取才能真正命中已解码位图。
 class _ProgressivePhotoImage extends ConsumerStatefulWidget {
-  const _ProgressivePhotoImage({required this.photo});
+  const _ProgressivePhotoImage({
+    required this.photo,
+    this.seedProvider,
+    this.deferSourceImage = false,
+    this.onDecodedAspect,
+  });
 
   final PhotoItem photo;
+
+  /// 来源瓦片的同键缓存 ImageProvider，使进入第 0 帧即同步出图。
+  final ImageProvider? seedProvider;
+
+  /// 共享元素飞行期间延后挂载高清原图，避免飞行中解码大图或触发清晰度跳变。
+  final bool deferSourceImage;
+
+  /// 从已解码位图读取到真实宽高比后回调给舞台锁定几何。
+  final ValueChanged<double>? onDecodedAspect;
 
   @override
   ConsumerState<_ProgressivePhotoImage> createState() =>
@@ -62,6 +76,68 @@ class _ProgressivePhotoImageState
 
   int _retryTick = 0;
   bool _recovering = false;
+  ImageStream? _seedStream;
+  ImageStreamListener? _seedListener;
+  double? _reportedAspect;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveSeedAspect();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProgressivePhotoImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.seedProvider != widget.seedProvider ||
+        oldWidget.photo.id != widget.photo.id) {
+      _detachSeedListener();
+      _reportedAspect = null;
+      _resolveSeedAspect();
+    }
+  }
+
+  @override
+  void dispose() {
+    _detachSeedListener();
+    super.dispose();
+  }
+
+  void _detachSeedListener() {
+    if (_seedStream != null && _seedListener != null) {
+      _seedStream!.removeListener(_seedListener!);
+    }
+    _seedStream = null;
+    _seedListener = null;
+  }
+
+  void _resolveSeedAspect() {
+    final provider = widget.seedProvider;
+    final callback = widget.onDecodedAspect;
+    if (provider == null || callback == null) return;
+    final stream = provider.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener((info, synchronousCall) {
+      final w = info.image.width;
+      final h = info.image.height;
+      if (w <= 0 || h <= 0) return;
+      final aspect = w / h;
+      if (_reportedAspect != null &&
+          (_reportedAspect! - aspect).abs() < 0.005) {
+        return;
+      }
+      _reportedAspect = aspect;
+      if (synchronousCall) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onDecodedAspect?.call(aspect);
+        });
+      } else if (mounted) {
+        widget.onDecodedAspect?.call(aspect);
+      }
+    }, onError: (_, _) {});
+    _seedStream = stream;
+    _seedListener = listener;
+    stream.addListener(listener);
+  }
 
   void _handleImageError() {
     if (_recovering || _retryTick >= _maxRetryTicks) {
@@ -92,42 +168,77 @@ class _ProgressivePhotoImageState
     final sourceDecodeWidth = widths.source;
     final coverDecodeWidth = widths.cover;
 
+    final seedProvider = widget.seedProvider;
+    final seedLayer =
+        seedProvider == null
+            ? null
+            : Image(
+              image: seedProvider,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            );
+
     if (sourceUrl == null || sourceUrl.isEmpty) {
       if (coverUrl == null || coverUrl.isEmpty) {
-        return const SizedBox.shrink();
+        return seedLayer ?? const SizedBox.shrink();
       }
-      return _ViewerNetworkImage(
-        imageUrl: coverUrl,
-        cacheKey: '${photo.coverCacheKey}$retrySuffix',
-        memCacheWidth: sourceDecodeWidth,
-        fadeInDuration: _sourceFadeIn,
-        onError: _handleImageError,
+      if (seedLayer == null) {
+        return _ViewerNetworkImage(
+          imageUrl: coverUrl,
+          cacheKey: '${photo.coverCacheKey}$retrySuffix',
+          memCacheWidth: sourceDecodeWidth,
+          fadeInDuration: _sourceFadeIn,
+          onError: _handleImageError,
+        );
+      }
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          seedLayer,
+          if (!widget.deferSourceImage)
+            _ViewerNetworkImage(
+              imageUrl: coverUrl,
+              cacheKey: '${photo.coverCacheKey}$retrySuffix',
+              memCacheWidth: sourceDecodeWidth,
+              fadeInDuration: _sourceFadeIn,
+              transparentWhilePending: true,
+              hideError: true,
+              onError: _handleImageError,
+            ),
+        ],
       );
     }
 
     final hasCover = coverUrl != null && coverUrl.isNotEmpty;
+    final hasFallback = seedLayer != null || hasCover;
     return Stack(
       fit: StackFit.expand,
       children: [
+        if (seedLayer != null) seedLayer,
         if (hasCover)
           _ViewerNetworkImage(
             imageUrl: coverUrl,
             cacheKey: '${photo.coverCacheKey}$retrySuffix',
             memCacheWidth: coverDecodeWidth,
+            transparentWhilePending: seedLayer != null,
+            hideError: seedLayer != null,
             onError: _handleImageError,
           ),
-        _ViewerNetworkImage(
-          imageUrl: sourceUrl,
-          cacheKey: '${photo.sourceCacheKey}$retrySuffix',
-          memCacheWidth: sourceDecodeWidth,
-          // 封面已在底层：原图加载中不再叠 spinner，失败时保留封面；
-          // 异步就绪后短淡入，把封面→原图的清晰度跳变柔化为交叉过渡
-          //（预取命中的同步加载会被 octo 跳过淡入，仍单帧直出）。
-          fadeInDuration: _sourceFadeIn,
-          transparentWhilePending: hasCover,
-          hideError: hasCover,
-          onError: _handleImageError,
-        ),
+        if (!widget.deferSourceImage)
+          _ViewerNetworkImage(
+            imageUrl: sourceUrl,
+            cacheKey: '${photo.sourceCacheKey}$retrySuffix',
+            memCacheWidth: sourceDecodeWidth,
+            // 封面/种子已在底层：原图加载中不再叠 spinner，失败时保留底层；
+            // 异步就绪后短淡入，把封面→原图的清晰度跳变柔化为交叉过渡
+            //（预取命中的同步加载会被 octo 跳过淡入，仍单帧直出）。
+            fadeInDuration: _sourceFadeIn,
+            transparentWhilePending: hasFallback,
+            hideError: hasFallback,
+            onError: _handleImageError,
+          ),
       ],
     );
   }
@@ -169,14 +280,9 @@ class _ViewerNetworkImage extends StatelessWidget {
           WidgetsBinding.instance.addPostFrameCallback((_) => callback());
         }
       },
-      placeholder:
-          transparentWhilePending
-              ? (context, url) => const SizedBox.shrink()
-              : (context, url) => Center(
-                child: CircularProgressIndicator(
-                  color: context.photosColors.primaryContainer,
-                ),
-              ),
+      // 原型的查看器没有加载指示：封面已在底层铺好，原图异步就绪时
+      // 直接交叉过渡。叠一个转圈会在点开瞬间抢走注意力，观感上像"卡住了"。
+      placeholder: (context, url) => const SizedBox.shrink(),
       errorWidget:
           hideError
               ? (context, url, error) => const SizedBox.shrink()

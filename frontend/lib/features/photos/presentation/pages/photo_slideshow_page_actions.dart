@@ -135,10 +135,15 @@ extension _PhotoSlideshowPageActions on _PhotoSlideshowPageState {
       _isPlaying = !_isPlaying;
       if (_isPlaying) {
         if (_presentationVisible.isCompleted) {
-          _progressController.forward(from: 0);
+          // 暂停恢复时从冻结位置续播，避免进度条归零重跑。
+          if (_progressController.value >= 0.999) {
+            _progressController.forward(from: 0);
+          } else {
+            _progressController.forward();
+          }
         }
       } else {
-        _progressController.reset();
+        _progressController.stop();
         _idleTimer?.cancel();
       }
       _controlsVisible = true;

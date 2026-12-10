@@ -3,6 +3,7 @@
 // `/video?section=` 只认枚举名。
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
@@ -75,16 +76,15 @@ void main() {
     );
 
     expect(find.byType(MobileEnvSectionHeader), findsOneWidget);
-    // 眉标取值来自样例 .section-title > small：9px / 字距 1.5，浅态第 4 层把它
-    // 与 .notif-group 归到同一档淡墨（rgba(26,29,27,.58)），暗态是主墨 43%。
-    // 标题 21，不是卡片区头档的 24。
+    // 眉标随 10px 最小字号下限提升至 labelNano（10px / 字距 1.5），
+    // 标题 21（headlineSection），对齐原型与全局可读性基线。
     final headerTexts = find.descendant(
       of: find.byType(MobileEnvSectionHeader),
       matching: find.byType(Text),
     );
     final eyebrow = tester.widget<Text>(headerTexts.first);
     expect(eyebrow.style?.color, MobileEnvPalette.dark.groupLabelInk);
-    expect(eyebrow.style?.fontSize, 9);
+    expect(eyebrow.style?.fontSize, AppTypography.labelNano);
     expect(eyebrow.style?.letterSpacing, 1.5);
     expect(eyebrow.style?.height, 1.45);
     final sectionTitle = tester.widget<Text>(headerTexts.last);

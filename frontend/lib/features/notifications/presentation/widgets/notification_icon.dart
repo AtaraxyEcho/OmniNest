@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/global_theme_colors.dart';
 import 'package:omninest/core/widgets/hover_scale.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
@@ -36,8 +37,7 @@ class NotificationIcon extends ConsumerWidget {
           label: Text(
             unreadCount > 99 ? '99+' : '$unreadCount',
             style: TextStyle(
-              // ignore: font_size_whitelist
-              fontSize: 9,
+              fontSize: AppTypography.labelMicro,
               fontWeight: FontWeight.w700,
               color: colors.onError,
             ),

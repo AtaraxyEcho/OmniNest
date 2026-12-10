@@ -1,4 +1,5 @@
-import 'dart:ui' show ImageFilter;
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:omninest/core/widgets/app_switch.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
@@ -8,10 +9,17 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/app/theme/mobile_density_metrics.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/app/theme/status_tint_colors.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+
+export 'package:omninest/core/widgets/mobile_floating_glass_chrome.dart';
+export 'package:omninest/core/widgets/mobile_meta_form_kit.dart';
+export 'package:omninest/core/widgets/mobile_sheet_chrome.dart';
+
 part 'mobile_env_widgets.dart';
 
 /// 移动端页面的半透明内容表面。
@@ -42,12 +50,16 @@ class MobilePageSurface extends StatelessWidget {
   }
 
   Widget _surfaceBody(BuildContext context) {
-    // 托管模块页固定环境深底（样例 module-overlay rgba(10,15,14,.94)）：
-    // pageMask 取自主题，浅色主题下为浅色会导致浅字内容不可见。
+    // 托管模块页固定环境深底（样例 module-overlay rgba(10,15,14,.94)）；
+    // Solid 实底模式下切纯色 stageSolid，确保不透出背后壁纸。
     if (MobileShellScope.isHosted(context)) {
+      final solidSurface = LowPerfScope.isSolidSurface(context);
       final double alpha = (backdropOpacity ?? 0.94).clamp(0.0, 1.0).toDouble();
       return ColoredBox(
-        color: context.env.stage.withValues(alpha: alpha),
+        color:
+            solidSurface
+                ? context.env.stageSolid
+                : context.env.stage.withValues(alpha: alpha),
         child: child,
       );
     }
@@ -92,20 +104,19 @@ class MobileConstrainedContent extends StatelessWidget {
   }
 }
 
-/// polarity-stable：危险红底上的白字两极性同值（红底白字 4.35:1），不随极性翻转。
-const Color _dangerForeground = Colors.white;
-
-/// 浅态开关旋钮投影：落在浅灰轨道上靠这层阴影分离。
-const Color _knobShadow = Color(0x401A1D1B);
-
-/// 移动端模块内的一级分段导航。
-class MobileSegmentedControl<T> extends StatelessWidget {
+/// 移动端模块内的一级分段导航（对齐原型 `.segmented.ink` + `kit.tsx:useInk`）。
+///
+/// - 外层统一圆角 16dp 玻璃/实底凹槽包裹内层横向滚动，溢出时左右圆角不裁切；
+/// - 选中项变化时，外层横向滚动条自动平滑居中该选项（溢出标签左/右自然露出邻项）；
+/// - Glass 态使用 `rgba(stage, 0.72)` + `blur(22)` + 滑块投影，Solid 态切纯色卡片底且去模糊去投影。
+class MobileSegmentedControl<T> extends StatefulWidget {
   const MobileSegmentedControl({
     required this.values,
     required this.selected,
     required this.labelBuilder,
     required this.onSelected,
     this.shrinkToFit = false,
+    this.expand = false,
     super.key,
   });
 
@@ -114,95 +125,208 @@ class MobileSegmentedControl<T> extends StatelessWidget {
   final String Function(T value) labelBuilder;
   final ValueChanged<T> onSelected;
 
-  /// 放不下时转等分档：段数多到样例的 `max-content + min-width:66` 超出内容带，
-  /// 就让六段等分吃掉整条内容带，全部可见而不靠横向滚动。
-  ///
-  /// 这是对样例 `.segmented` 的记账式偏离（照片页裁定口径）：等分档下段宽
-  /// (390 - 2×20 - 2×4 - 5×4) / 6 ≈ 53.7dp，低于样例的 66；只在按标签实测
-  /// 装不下的时候才生效，段数少时仍是样例的自适应宽度。
+  /// 放不下时转等分档（默认 false，按原型 `max-content + overflow-x: auto` 自动居中滚动）。
   final bool shrinkToFit;
+
+  /// 强制等分铺满可用宽度（如 Music 4 项满宽分段或平板横屏左侧固定筛选栏）。
+  final bool expand;
+
+  @override
+  State<MobileSegmentedControl<T>> createState() =>
+      _MobileSegmentedControlState<T>();
+}
+
+class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollActiveIntoCenter(animate: false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant MobileSegmentedControl<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected ||
+        oldWidget.values.length != widget.values.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollActiveIntoCenter(animate: true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollActiveIntoCenter({required bool animate}) {
+    if (!mounted || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.maxScrollExtent <= 1.0) return;
+    final selectedIndex = widget.values.indexOf(widget.selected);
+    if (selectedIndex < 0) return;
+    final labels = [for (final v in widget.values) widget.labelBuilder(v)];
+    final centerX = MobileSlidingSegmentRow.segmentCenterOffset(
+      context: context,
+      labels: labels,
+      selectedIndex: selectedIndex,
+    );
+    final target = (centerX - position.viewportDimension / 2).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
+    if ((target - position.pixels).abs() < 1.0) return;
+    final duration = MotionToken.reduced(context, MotionToken.pageSwitch);
+    if (!animate || duration == Duration.zero) {
+      _scrollController.jumpTo(target);
+    } else {
+      _scrollController.animateTo(
+        target,
+        duration: duration,
+        curve: MobileLayoutTokens.motionCurve,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // 样例 .segmented：紧凑胶囊容器（r16·内衬 4·白 9% 描边），选中段是
-    // 酸绿实心 + 墨绿深字 + 投影的单层滑块，切换时滑过去而不是就地换色。
-    // 段数超出可用宽度时默认横向滚动（样例同口径）；照片页六段实测要 431dp，
-    // 而内容带只有 350dp，于是按 shrinkToFit 转等分档。
-    final selectedIndex = values.indexOf(selected);
-    final labels = [for (final value in values) labelBuilder(value)];
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final selectedIndex = widget.values.indexOf(widget.selected);
+    final labels = [
+      for (final value in widget.values) widget.labelBuilder(value),
+    ];
+    final containerBg =
+        solidSurface
+            ? env.sheetSolid
+            : (isLight
+                ? env.sheetSolid.withValues(alpha: 0.86)
+                : env.surfaceTint);
+    final containerBorder =
+        solidSurface ? env.line12 : (isLight ? env.line09 : Colors.transparent);
+    final pillDecoration = BoxDecoration(
+      color: env.accent,
+      borderRadius: BorderRadius.circular(12),
+      boxShadow:
+          solidSurface
+              ? null
+              : [
+                BoxShadow(
+                  color: env.pillGlow,
+                  offset: const Offset(0, 3),
+                  blurRadius: 10,
+                ),
+              ],
+    );
 
-    Widget capsule(double? equalSegmentWidth) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.env.segmentBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: context.env.segmentBorder),
-        ),
-        child: MobileSlidingSegmentRow(
-          labels: labels,
-          selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
-          onTap: (index) => onSelected(values[index]),
-          activeInk: context.env.segmentActiveInk,
-          idleInk: context.env.inkMuted,
-          equalSegmentWidth: equalSegmentWidth,
-          // 样例 `.segmented button.active`：暗态黑 18%、浅态
-          // rgba(26,29,27,.06) 的投影都取自 pillGlow，随极性换档。
-          pill: BoxDecoration(
-            color: context.env.segmentActiveBg,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: context.env.pillGlow,
-                offset: const Offset(0, 3),
-                blurRadius: 10,
-              ),
-            ],
+    Widget buildRow(double? equalSegmentWidth) {
+      return MobileSlidingSegmentRow(
+        labels: labels,
+        selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
+        onTap: (index) => widget.onSelected(widget.values[index]),
+        activeInk: env.onAccentDeep,
+        idleInk: env.inkMuted,
+        equalSegmentWidth: equalSegmentWidth,
+        minimumSegmentWidth: widget.expand ? 0 : 48,
+        pill: pillDecoration,
+      );
+    }
+
+    Widget capsule({required Widget child}) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: MobileEnvBlur(
+          sigma: 22,
+          saturation: 1.0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: containerBg,
+              borderRadius: BorderRadius.circular(16),
+              border:
+                  containerBorder == Colors.transparent
+                      ? null
+                      : Border.all(color: containerBorder),
+            ),
+            child: child,
           ),
         ),
       );
     }
 
-    Widget scrollable(double? equalSegmentWidth) {
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: capsule(equalSegmentWidth),
+    Widget scrollableCapsule(double? equalSegmentWidth) {
+      // 对齐原型 `.segmented { width: max-content; max-width: 100%; }`：
+      // 用 Align(centerLeft) 解除 ListView / SliverToBoxAdapter 的紧宽度约束，
+      // 防止短分段被强行拉满屏宽留出右侧大片空白。
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: capsule(
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: buildRow(equalSegmentWidth),
+          ),
+        ),
       );
     }
 
     return Semantics(
       container: true,
       child:
-          shrinkToFit
+          widget.expand
+              ? LayoutBuilder(
+                builder: (context, constraints) {
+                  if (!constraints.hasBoundedWidth || labels.isEmpty) {
+                    return scrollableCapsule(null);
+                  }
+                  final chrome = 4 * 2 + 4 * (labels.length - 1);
+                  return capsule(
+                    child: buildRow(
+                      (constraints.maxWidth - chrome) / labels.length,
+                    ),
+                  );
+                },
+              )
+              : widget.shrinkToFit
               ? LayoutBuilder(
                 builder: (context, constraints) {
                   if (!constraints.hasBoundedWidth) {
-                    return scrollable(null);
+                    return scrollableCapsule(null);
                   }
                   final natural = MobileSlidingSegmentRow.naturalExtent(
                     context: context,
                     labels: labels,
                   );
                   if (natural <= constraints.maxWidth) {
-                    return scrollable(null);
+                    return scrollableCapsule(null);
                   }
                   final chrome = 4 * 2 + 4 * (labels.length - 1);
-                  return scrollable(
+                  return scrollableCapsule(
                     (constraints.maxWidth - chrome) / labels.length,
                   );
                 },
               )
-              : scrollable(null),
+              : scrollableCapsule(null),
     );
   }
 }
 
-/// 提供统一按压缩放反馈的移动端交互容器。
+/// 提供统一按压缩放、透明度降档与可选桌面悬浮微抬的移动端交互容器（对齐 `foundation.css:28` / `polish.css:28`）。
 class MobilePressable extends StatefulWidget {
   const MobilePressable({
     required this.child,
     required this.onTap,
     this.semanticLabel,
     this.onLongPress,
+    this.pressedScale = 0.985,
+    this.pressedOpacity = 0.72,
+    this.hoverLift = false,
     super.key,
   });
 
@@ -210,6 +334,9 @@ class MobilePressable extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final String? semanticLabel;
+  final double pressedScale;
+  final double pressedOpacity;
+  final bool hoverLift;
 
   @override
   State<MobilePressable> createState() => _MobilePressableState();
@@ -217,34 +344,66 @@ class MobilePressable extends StatefulWidget {
 
 class _MobilePressableState extends State<MobilePressable> {
   bool _pressed = false;
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
+    final enabled = widget.onTap != null || widget.onLongPress != null;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration =
+        reduceMotion ? Duration.zero : MobileLayoutTokens.pressDuration;
+    final scale =
+        !reduceMotion && enabled && _pressed ? widget.pressedScale : 1.0;
+    final opacity = !enabled ? 0.45 : (_pressed ? widget.pressedOpacity : 1.0);
+    final offset =
+        !reduceMotion && enabled && widget.hoverLift && _hovered && !_pressed
+            ? const Offset(0, -2)
+            : Offset.zero;
+
     return Semantics(
       button: widget.onTap != null,
+      enabled: enabled,
       label: widget.semanticLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        onTapDown:
-            widget.onTap == null
-                ? null
-                : (_) => setState(() => _pressed = true),
-        onTapCancel:
-            widget.onTap == null
-                ? null
-                : () => setState(() => _pressed = false),
-        onTapUp:
-            widget.onTap == null
-                ? null
-                : (_) => setState(() => _pressed = false),
-        child: AnimatedScale(
-          scale: reduceMotion || !_pressed ? 1 : 0.985,
-          duration: MobileLayoutTokens.pressDuration,
-          curve: MobileLayoutTokens.motionCurve,
-          child: widget.child,
+      child: MouseRegion(
+        onEnter:
+            enabled && widget.hoverLift
+                ? (_) => setState(() => _hovered = true)
+                : null,
+        onExit:
+            enabled && widget.hoverLift
+                ? (_) => setState(() => _hovered = false)
+                : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
+          onTapDown: !enabled ? null : (_) => setState(() => _pressed = true),
+          onTapCancel: !enabled ? null : () => setState(() => _pressed = false),
+          onTapUp: !enabled ? null : (_) => setState(() => _pressed = false),
+          child: AnimatedOpacity(
+            opacity: opacity,
+            alwaysIncludeSemantics: true,
+            duration: duration,
+            curve: MobileLayoutTokens.motionCurve,
+            child: AnimatedScale(
+              scale: scale,
+              duration: duration,
+              curve: MobileLayoutTokens.motionCurve,
+              child:
+                  widget.hoverLift
+                      ? AnimatedContainer(
+                        duration: duration,
+                        curve: MobileLayoutTokens.motionCurve,
+                        transform: Matrix4.translationValues(
+                          offset.dx,
+                          offset.dy,
+                          0,
+                        ),
+                        child: widget.child,
+                      )
+                      : widget.child,
+            ),
+          ),
         ),
       ),
     );
@@ -298,7 +457,7 @@ class MobileLoadingLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final env = context.env;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: top ? 0 : 12, horizontal: 2),
       child: ClipRRect(
@@ -307,8 +466,8 @@ class MobileLoadingLine extends StatelessWidget {
           height: 2,
           child: LinearProgressIndicator(
             minHeight: 2,
-            backgroundColor: scheme.onSurface.withValues(alpha: 0.07),
-            valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+            backgroundColor: env.ink.withValues(alpha: 0.07),
+            valueColor: AlwaysStoppedAnimation<Color>(env.accent),
           ),
         ),
       ),
@@ -371,17 +530,21 @@ class MobileSettingsGroup extends StatelessWidget {
 /// 移动端设置或个人中心使用的稳定列表行。
 class MobileSettingsTile extends StatelessWidget {
   const MobileSettingsTile({
-    required this.icon,
     required this.title,
+    this.icon,
+    this.vector,
+    this.vectorFilled = false,
     this.subtitle,
     this.trailing,
     this.onTap,
     this.iconColor,
     this.destructive = false,
     super.key,
-  });
+  }) : assert(icon != null || vector != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final OmniIconsData? vector;
+  final bool vectorFilled;
   final String title;
   final String? subtitle;
   final Widget? trailing;
@@ -417,11 +580,21 @@ class MobileSettingsTile extends StatelessWidget {
                         ),
                         borderRadius: BorderRadius.circular(7),
                       ),
-                      child: Icon(
-                        icon,
-                        size: 20,
-                        color: iconColor ?? foreground,
-                      ),
+                      child:
+                          vector != null
+                              ? Center(
+                                child: OmniIcon(
+                                  icon: vector!,
+                                  size: 20,
+                                  color: iconColor ?? foreground,
+                                  filled: vectorFilled,
+                                ),
+                              )
+                              : Icon(
+                                icon!,
+                                size: 20,
+                                color: iconColor ?? foreground,
+                              ),
                     ),
                   ),
                   const SizedBox(width: 12),

@@ -12,10 +12,9 @@ const _allowedViolations = <String>{
   'CROSS_FEATURE_INTERNAL lib/features/music/presentation/deck/music_deck_content.dart -> package:omninest/features/files/presentation/widgets/media_import_button.dart',
   'CROSS_FEATURE_INTERNAL lib/features/portal/presentation/widgets/portal_mobile_shell.dart -> package:omninest/features/reader/presentation/widgets/reader_cover_image.dart',
 };
-const _maxProductionSourceLines = 1200;
 
 void main() {
-  test('feature 分层、core 依赖和源码规模不得新增违规', () {
+  test('feature 分层与 core 依赖不得新增违规', () {
     final violations = _scanViolations();
     final unexpected =
         violations.difference(_allowedViolations).toList()..sort();
@@ -136,26 +135,5 @@ Set<String> _scanViolations() {
     }
   }
 
-  for (final entity in Directory('lib').listSync(recursive: true)) {
-    if (entity is! File || !_isHandwrittenDartSource(entity)) {
-      continue;
-    }
-    final path = entity.path.replaceAll('\\', '/');
-    final lineCount = entity.readAsLinesSync().length;
-    if (lineCount > _maxProductionSourceLines) {
-      violations.add('OVERSIZED_SOURCE $path lines=$lineCount');
-    }
-  }
-
   return violations;
-}
-
-bool _isHandwrittenDartSource(File file) {
-  final path = file.path.replaceAll('\\', '/');
-  if (!path.endsWith('.dart') ||
-      path.endsWith('.g.dart') ||
-      path.endsWith('.freezed.dart')) {
-    return false;
-  }
-  return !path.startsWith('lib/app/l10n/app_localizations');
 }

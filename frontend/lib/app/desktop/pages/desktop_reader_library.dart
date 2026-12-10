@@ -278,6 +278,10 @@ class _ReaderLibraryBody extends StatelessWidget {
     required this.query,
     required this.loadingMore,
     required this.grid,
+    required this.bookshelf,
+    required this.bookshelfEmpty,
+    required this.foldSeries,
+    required this.onBrowse,
     required this.onOpen,
     required this.onRead,
   });
@@ -285,6 +289,10 @@ class _ReaderLibraryBody extends StatelessWidget {
   final _ReaderLibraryQueryResult query;
   final bool loadingMore;
   final bool grid;
+  final bool bookshelf;
+  final bool bookshelfEmpty;
+  final bool foldSeries;
+  final VoidCallback onBrowse;
   final ValueChanged<ReaderItem> onOpen;
   final ValueChanged<ReaderItem> onRead;
 
@@ -298,7 +306,27 @@ class _ReaderLibraryBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 14),
-        if (visible.isEmpty)
+        if (visible.isEmpty && bookshelf && bookshelfEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 48),
+            child: Column(
+              children: [
+                Text(
+                  l10n.readerShelfEmpty,
+                  style: DesktopType.medium(skin.text2),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                DesktopButton(
+                  label: l10n.readerGoToLibrary,
+                  icon: DesktopIcons.book,
+                  variant: DesktopButtonVariant.soft,
+                  onPressed: onBrowse,
+                ),
+              ],
+            ),
+          )
+        else if (visible.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 70),
             child: Center(
@@ -309,7 +337,12 @@ class _ReaderLibraryBody extends StatelessWidget {
             ),
           )
         else if (grid)
-          _Shelf(items: visible, onOpen: onOpen, onRead: onRead)
+          _Shelf(
+            items: visible,
+            onOpen: onOpen,
+            onRead: onRead,
+            foldSeries: foldSeries,
+          )
         else
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

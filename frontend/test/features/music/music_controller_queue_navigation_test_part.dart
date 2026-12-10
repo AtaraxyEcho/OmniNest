@@ -179,7 +179,7 @@ void registerMusicQueueNavigationTests() {
     expect(state.isPlaying, isTrue);
   });
 
-  test('auto advance at the queue end wraps to the queue start', () async {
+  test('顺序档自动播完队尾即停，不回绕（原型 order 语义）', () async {
     final api = _FakeMusicApi();
     final container = ProviderContainer.test(
       overrides: [musicApiProvider.overrideWithValue(api)],
@@ -189,6 +189,26 @@ void registerMusicQueueNavigationTests() {
     final controller = container.read(musicCenterControllerProvider.notifier);
     final items = _fourTrackItems(api);
 
+    await controller.playItems(items, startIndex: 3);
+    await controller.nextTrack(autoAdvance: true);
+
+    final state = container.read(musicCenterControllerProvider).value!;
+    expect(state.playMode, MusicPlayMode.sequential);
+    expect(state.currentItem?.playableKey, 'local:track-4', reason: '停在末曲');
+    expect(state.isPlaying, isFalse, reason: '顺序档播完即停');
+  });
+
+  test('列表循环档自动推进在队尾回绕队首', () async {
+    final api = _FakeMusicApi();
+    final container = ProviderContainer.test(
+      overrides: [musicApiProvider.overrideWithValue(api)],
+    );
+    addTearDown(container.dispose);
+    await container.read(musicCenterControllerProvider.future);
+    final controller = container.read(musicCenterControllerProvider.notifier);
+    final items = _fourTrackItems(api);
+
+    controller.setPlayMode(MusicPlayMode.repeatAll);
     await controller.playItems(items, startIndex: 3);
     await controller.nextTrack(autoAdvance: true);
 

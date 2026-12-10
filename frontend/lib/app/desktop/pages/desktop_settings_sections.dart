@@ -65,10 +65,20 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
     final name = _name.text.trim();
     final email = _email.text.trim();
     final invalidName = name.isEmpty || name.length > 40;
-    final invalidEmail = !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
+    // 未填邮箱时不视为错误，避免初始空邮箱直接标红报错。
+    final invalidEmail =
+        email.isNotEmpty &&
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
+    final roleLabel = switch (widget.role.toUpperCase()) {
+      'SUPER_ADMIN' => l10n.profileRoleSuperAdmin,
+      'ADMIN' => l10n.profileRoleAdmin,
+      'MEMBER' => l10n.profileRoleMember,
+      'GUEST' => l10n.adminRoleGuest,
+      _ => widget.role,
+    };
     final subtitleParts = <String>[
       if (email.isNotEmpty) email,
-      if (widget.role.isNotEmpty) widget.role,
+      if (roleLabel.isNotEmpty) roleLabel,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

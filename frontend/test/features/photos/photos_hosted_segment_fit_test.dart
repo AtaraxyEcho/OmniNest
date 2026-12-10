@@ -50,8 +50,8 @@ const _caps = UserCapabilities(
   canReadActivity: true,
 );
 
-/// 中文六段文案（app_zh.arb）：照片 / 影集 / 收藏 / 时间线 / 地点 / 回收站。
-const _labels = <String>['照片', '影集', '收藏', '时间线', '地点', '回收站'];
+/// 中文五段文案（app_zh.arb）：照片 / 影集 / 地点 / 收藏 / 回收站。
+const _labels = <String>['照片', '影集', '地点', '收藏', '回收站'];
 
 class _FakePhotoCenter extends PhotoCenterController {
   @override
@@ -123,13 +123,13 @@ Future<void> _pumpHostedPhotos(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('六段全部落在 350dp 可视带内且等分', (tester) async {
+  testWidgets('五段全部落在 350dp 可视带内且等分', (tester) async {
     await _pumpHostedPhotos(tester);
 
     final bar = find.byType(MobileSegmentedControl<FrameView>);
     expect(bar, findsOneWidget);
     final segments = find.descendant(of: bar, matching: find.byType(InkWell));
-    expect(segments, findsNWidgets(6));
+    expect(segments, findsNWidgets(5));
 
     final barRect = tester.getRect(bar);
     expect(
@@ -139,7 +139,7 @@ void main() {
     );
 
     double? firstWidth;
-    for (var index = 0; index < 6; index++) {
+    for (var index = 0; index < 5; index++) {
       final rect = tester.getRect(segments.at(index));
       final label = _labels[index];
       expect(rect.left, greaterThanOrEqualTo(20), reason: '$label 段左缘必须在页边距内');

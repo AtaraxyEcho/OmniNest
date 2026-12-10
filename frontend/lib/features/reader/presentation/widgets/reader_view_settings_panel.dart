@@ -28,8 +28,12 @@ class ReaderViewSettingsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ReaderPanelColors.resolve(context, settings.palette);
     final showPageMode = pageModeEnabled ?? supportsPageMode;
+    final isWideViewport = MediaQuery.sizeOf(context).width >= 700;
     final showPageTurn =
-        !colors.isDarkGlass && showPageMode && settings.readingMode == 'page';
+        !colors.isDarkGlass &&
+        (!mobile || isWideViewport) &&
+        showPageMode &&
+        settings.readingMode == 'page';
     final l10n = AppLocalizations.of(context);
     if (colors.isDarkGlass) {
       return _buildDesktopSettingsBody(context, l10n, colors, showPageMode);
@@ -104,99 +108,112 @@ class ReaderViewSettingsPanel extends StatelessWidget {
         ),
       ),
       _buildThemeSection(context, l10n),
-      _SettingSection(
-        settings: settings,
-        label: l10n.readerBrightness,
-        value: '${settings.brightness}%',
-        child: AppSlider(
-          value: settings.brightness.toDouble(),
-          min: 30,
-          max: 100,
-          divisions: 70,
-          onChanged:
-              (v) =>
-                  onSettingsChanged(settings.copyWith(brightness: v.round())),
-        ),
-      ),
-      _SettingSection(
-        settings: settings,
-        label: l10n.readerWarmth,
-        value: '${settings.warmth}%',
-        child: AppSlider(
-          value: settings.warmth.toDouble(),
-          min: 0,
-          max: 60,
-          divisions: 60,
-          onChanged:
-              (v) => onSettingsChanged(settings.copyWith(warmth: v.round())),
-        ),
-      ),
-      _SettingSection(
-        settings: settings,
-        label: l10n.readerAutoNight,
-        child: SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: Text(
-            l10n.readerAutoNightHint,
-            style: TextStyle(
-              color: settings.onSurfaceVariantColor,
-              fontSize: AppTypography.labelSmall,
-            ),
+      if (!mobile) ...[
+        _SettingSection(
+          settings: settings,
+          label: l10n.readerBrightness,
+          value: '${settings.brightness}%',
+          child: AppSlider(
+            value: settings.brightness.toDouble(),
+            min: 30,
+            max: 100,
+            divisions: 70,
+            onChanged:
+                (v) =>
+                    onSettingsChanged(settings.copyWith(brightness: v.round())),
           ),
-          value: settings.autoNight,
-          onChanged: (v) => onSettingsChanged(settings.copyWith(autoNight: v)),
         ),
-      ),
+        _SettingSection(
+          settings: settings,
+          label: l10n.readerWarmth,
+          value: '${settings.warmth}%',
+          child: AppSlider(
+            value: settings.warmth.toDouble(),
+            min: 0,
+            max: 60,
+            divisions: 60,
+            onChanged:
+                (v) => onSettingsChanged(settings.copyWith(warmth: v.round())),
+          ),
+        ),
+        _SettingSection(
+          settings: settings,
+          label: l10n.readerAutoNight,
+          child: SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              l10n.readerAutoNightHint,
+              style: TextStyle(
+                color: settings.onSurfaceVariantColor,
+                fontSize: AppTypography.labelSmall,
+              ),
+            ),
+            value: settings.autoNight,
+            onChanged:
+                (v) => onSettingsChanged(settings.copyWith(autoNight: v)),
+          ),
+        ),
+      ],
       _SettingSection(
         settings: settings,
         label: l10n.readerJustifyLabel,
-        child: SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          title: Text(
-            l10n.readerJustifyHint,
-            style: TextStyle(
-              color: settings.onSurfaceVariantColor,
-              fontSize: AppTypography.labelSmall,
-            ),
-          ),
-          value: settings.justify,
-          onChanged: (v) => onSettingsChanged(settings.copyWith(justify: v)),
-        ),
-      ),
-      _SettingSection(
-        settings: settings,
-        label: l10n.readerMarginLabel,
-        child: _SampleSegmented(
-          settings: settings,
-          labels: [
-            l10n.readerMarginNarrow,
-            l10n.readerMarginStandard,
-            l10n.readerMarginWide,
-          ],
-          selectedIndex: const [
-            'narrow',
-            'standard',
-            'wide',
-          ].indexOf(settings.marginPreset),
-          onChanged:
-              (index) => onSettingsChanged(
-                settings.copyWith(
-                  marginPreset: const ['narrow', 'standard', 'wide'][index],
+        child:
+            mobile
+                ? _buildToggleRow(
+                  context,
+                  icon: Icons.format_align_justify_rounded,
+                  label: l10n.readerJustifyHint,
+                  value: settings.justify,
+                  onChanged:
+                      (v) => onSettingsChanged(settings.copyWith(justify: v)),
+                )
+                : SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(
+                    l10n.readerJustifyHint,
+                    style: TextStyle(
+                      color: settings.onSurfaceVariantColor,
+                      fontSize: AppTypography.labelSmall,
+                    ),
+                  ),
+                  value: settings.justify,
+                  onChanged:
+                      (v) => onSettingsChanged(settings.copyWith(justify: v)),
                 ),
-              ),
+      ),
+      if (!mobile) ...[
+        _SettingSection(
+          settings: settings,
+          label: l10n.readerMarginLabel,
+          child: _SampleSegmented(
+            settings: settings,
+            labels: [
+              l10n.readerMarginNarrow,
+              l10n.readerMarginStandard,
+              l10n.readerMarginWide,
+            ],
+            selectedIndex: const [
+              'narrow',
+              'standard',
+              'wide',
+            ].indexOf(settings.marginPreset),
+            onChanged:
+                (index) => onSettingsChanged(
+                  settings.copyWith(
+                    marginPreset: const ['narrow', 'standard', 'wide'][index],
+                  ),
+                ),
+          ),
         ),
-      ),
-      _SettingSection(
-        settings: settings,
-        label: l10n.readerFollowBookTypesetting,
-        // 开关名比它的实际作用域宽（只管缩进·段距·对齐，字号字体行距恒归读者），
-        // 说明放在段名下而不是开关行里：移动态整行 excludeSemantics，
-        // 挂在行内会被读屏吞掉，作为段的兄弟节点才念得到。
-        hint: l10n.readerFollowBookTypesettingHint,
-        child: _buildFollowBookTypesettingRow(context, l10n),
-      ),
+        _SettingSection(
+          settings: settings,
+          label: l10n.readerFollowBookTypesetting,
+          hint: l10n.readerFollowBookTypesettingHint,
+          child: _buildFollowBookTypesettingRow(context, l10n),
+        ),
+      ],
       if (PlatformCapabilities.current().supportsVolumeKeyPageTurn)
         _SettingSection(
           settings: settings,

@@ -45,28 +45,62 @@ extension _PhotoDetailStage on _PhotoDetailBodyState {
                           onError: _handlePhotoVideoPlayError,
                         ),
                       )
-                      : Hero(
-                        tag: 'photo-cover-${photo.id}',
-                        // Default Material flight + InteractiveViewer
-                        // Transform can leave a diagonal white seam.
-                        // Fly the destination child without extra chrome.
-                        flightShuttleBuilder:
-                            (
-                              flightContext,
-                              animation,
-                              flightDirection,
-                              fromHeroContext,
-                              toHeroContext,
-                            ) => (toHeroContext.widget as Hero).child,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(imageRadius),
-                          clipBehavior: Clip.hardEdge,
-                          child: SizedBox.expand(
-                            child: RotatedBox(
+                      : SizedBox.expand(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final bounds = constraints.biggest;
+                            final scope = PhotoViewerTransitionScope.maybeOf(
+                              context,
+                            );
+                            final isInFlight = scope?.isInFlight ?? false;
+                            final seedProvider =
+                                scope != null &&
+                                        scope.request.photoId == photo.id
+                                    ? scope.request.seedProvider
+                                    : null;
+                            final imageAspect = _resolveStageAspect(
+                              photo: photo,
                               quarterTurns: turns,
-                              child: _ProgressivePhotoImage(photo: photo),
-                            ),
-                          ),
+                              isInFlight: isInFlight,
+                            );
+                            final stageBounds = Rect.fromLTWH(
+                              stagePadding.left,
+                              stagePadding.top,
+                              bounds.width,
+                              bounds.height,
+                            );
+                            final destRect = photoStageImageRect(
+                              stageBounds,
+                              imageAspect,
+                            );
+                            return Center(
+                              child: PhotoFlightTarget(
+                                photoId: photo.id,
+                                destRect: destRect,
+                                destRadius: imageRadius,
+                                child: SizedBox(
+                                  width: destRect.width,
+                                  height: destRect.height,
+                                  child: RotatedBox(
+                                    quarterTurns: turns,
+                                    child: _ProgressivePhotoImage(
+                                      photo: photo,
+                                      seedProvider: seedProvider,
+                                      deferSourceImage:
+                                          isInFlight &&
+                                          scope?.request.photoId == photo.id,
+                                      onDecodedAspect:
+                                          (aspect) => _recordDecodedAspect(
+                                            photo.id,
+                                            aspect,
+                                            isInFlight: isInFlight,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       )
                   : Column(
@@ -96,16 +130,60 @@ extension _PhotoDetailStage on _PhotoDetailBodyState {
       ),
     );
 
+    final ambientUrl = photo.coverUrl ?? photo.sourceUrl;
+    final showAmbient =
+        hosted && !photo.isVideo && ambientUrl != null && ambientUrl.isNotEmpty;
+
+    final ambientBackdrop =
+        showAmbient
+            ? RepaintBoundary(
+              child: ColoredBox(
+                color: viewBackground,
+                child: ClipRect(
+                  child: Transform.scale(
+                    scale: 1.25,
+                    // 使用 TileMode.clamp 消除 Impeller/Skia 边缘透明混合造成的顶/底硬裁缝隙，
+                    // 并提高采样宽与 sigma 使平板端背景呈现柔滑氛围模糊（对齐 .mph-viewer-bg）。
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(
+                        sigmaX: 24,
+                        sigmaY: 24,
+                        tileMode: TileMode.clamp,
+                      ),
+                      child: ColorFiltered(
+                        colorFilter: ColorFilter.mode(
+                          Colors.black.withValues(alpha: 0.65),
+                          BlendMode.darken,
+                        ),
+                        child: PhotoThumbImage(
+                          imageUrl: ambientUrl,
+                          cacheKey:
+                              ambientUrl == photo.coverUrl
+                                  ? photo.coverCacheKey
+                                  : photo.sourceCacheKey,
+                          memCacheWidth: 128,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+            : null;
+
     return Stack(
       children: [
         Positioned.fill(
           child: PhotoDetailGestureStage(
-            key: ValueKey('photo-stage-${photo.id}'),
-            backgroundColor: viewBackground,
+            key: _stageKeyFor(photo.id),
+            backgroundColor: showAmbient ? Colors.transparent : viewBackground,
+            backdrop: ambientBackdrop,
             zoomEnabled: hasImage && !photo.isVideo,
             quarterTurns: turns,
             onTapStage: _toggleChrome,
-            onDismiss: _closeViewer,
+            onDismiss:
+                (snapshot) => unawaited(_closeViewer(snapshot: snapshot)),
             onZoomChanged: _setZoomed,
             onLongPressStart:
                 photo.isMotionReady ? (_) => _setMotionHold(true) : null,
@@ -166,6 +244,7 @@ extension _PhotoDetailStage on _PhotoDetailBodyState {
     required bool hosted,
     required bool actionsVisible,
     required double safeBottom,
+    Animation<double>? chromeAnim,
   }) {
     void onToggleFavorite() => unawaited(_toggleViewerFavorite(photo));
     void onDownload() => unawaited(_downloadPhoto());
@@ -174,60 +253,89 @@ extension _PhotoDetailStage on _PhotoDetailBodyState {
     void onToggleInfo() =>
         ref.read(photoInfoPanelVisibleProvider.notifier).toggle();
 
+    final content = IgnorePointer(
+      ignoring: !_chromeVisible,
+      child: AnimatedSlide(
+        offset: _chromeVisible ? Offset.zero : const Offset(0, 0.12),
+        duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+        curve: MotionToken.curve,
+        child: AnimatedOpacity(
+          opacity: _chromeVisible ? 1 : 0,
+          duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+          alwaysIncludeSemantics: true,
+          child: DecoratedBox(
+            decoration:
+                hosted
+                    ? BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.82),
+                        ],
+                      ),
+                    )
+                    : const BoxDecoration(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_pages.length > 1)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: hosted ? 14 : 0,
+                      bottom: actionsVisible ? 4 : safeBottom + 8,
+                    ),
+                    child: PhotoDetailFilmstrip(
+                      photos: _pages,
+                      currentIndex: _currentPage,
+                      onSelect: (target) => _goToPage(target),
+                    ),
+                  ),
+                if (actionsVisible)
+                  hosted
+                      ? PhotoViewerHostedActions(
+                        photo: photo,
+                        onToggleFavorite: onToggleFavorite,
+                        onShare: _openSharePanel,
+                        onDownload: onDownload,
+                        onEdit: onEdit,
+                        onRotate: _rotateCurrentPhoto,
+                        onAddToAlbum: onAddToAlbum,
+                        onToggleInfo: onToggleInfo,
+                        onDelete: _confirmDelete,
+                        showInfo: _showInfo,
+                      )
+                      : PhotoViewerBottomActions(
+                        photo: photo,
+                        onToggleFavorite: onToggleFavorite,
+                        onShare: _openSharePanel,
+                        onDownload: onDownload,
+                        onEdit: onEdit,
+                        onRotate: _rotateCurrentPhoto,
+                        onAddToAlbum: onAddToAlbum,
+                        onToggleInfo: onToggleInfo,
+                        onDelete: _confirmDelete,
+                        showInfo: _showInfo,
+                      ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
     return Positioned(
       left: 0,
       right: 0,
       bottom: 0,
-      child: IgnorePointer(
-        ignoring: !_chromeVisible,
-        child: AnimatedOpacity(
-          opacity: _chromeVisible ? 1 : 0,
-          duration: MotionToken.reduced(context, MotionToken.fast),
-          alwaysIncludeSemantics: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_pages.length > 1)
-                Padding(
-                  padding: EdgeInsets.only(
-                    bottom: actionsVisible ? 4 : safeBottom + 8,
-                  ),
-                  child: PhotoDetailFilmstrip(
-                    photos: _pages,
-                    currentIndex: _currentPage,
-                    onSelect: (target) => _goToPage(target),
-                  ),
-                ),
-              if (actionsVisible)
-                hosted
-                    ? PhotoViewerHostedActions(
-                      photo: photo,
-                      onToggleFavorite: onToggleFavorite,
-                      onShare: _openSharePanel,
-                      onDownload: onDownload,
-                      onEdit: onEdit,
-                      onRotate: _rotateCurrentPhoto,
-                      onAddToAlbum: onAddToAlbum,
-                      onToggleInfo: onToggleInfo,
-                      onDelete: _confirmDelete,
-                      showInfo: _showInfo,
-                    )
-                    : PhotoViewerBottomActions(
-                      photo: photo,
-                      onToggleFavorite: onToggleFavorite,
-                      onShare: _openSharePanel,
-                      onDownload: onDownload,
-                      onEdit: onEdit,
-                      onRotate: _rotateCurrentPhoto,
-                      onAddToAlbum: onAddToAlbum,
-                      onToggleInfo: onToggleInfo,
-                      onDelete: _confirmDelete,
-                      showInfo: _showInfo,
-                    ),
-            ],
-          ),
-        ),
-      ),
+      child:
+          chromeAnim == null
+              ? content
+              : FadeTransition(
+                opacity: chromeAnim,
+                alwaysIncludeSemantics: true,
+                child: content,
+              ),
     );
   }
 }

@@ -230,6 +230,7 @@ class AdminSessionItem {
     this.deviceName,
     this.revokedAt,
     this.revokeReason,
+    this.current = false,
   });
 
   factory AdminSessionItem.fromJson(Map<String, dynamic> json) {
@@ -246,6 +247,25 @@ class AdminSessionItem {
       lastActiveAt: json['lastActiveAt']?.toString() ?? '',
       revokedAt: json['revokedAt']?.toString(),
       revokeReason: json['revokeReason']?.toString(),
+      current: json['current'] == true,
+    );
+  }
+
+  AdminSessionItem copyWith({bool? current}) {
+    return AdminSessionItem(
+      id: id,
+      userId: userId,
+      username: username,
+      clientPlatform: clientPlatform,
+      deviceId: deviceId,
+      deviceName: deviceName,
+      ipAddress: ipAddress,
+      issuedAt: issuedAt,
+      expiresAt: expiresAt,
+      lastActiveAt: lastActiveAt,
+      revokedAt: revokedAt,
+      revokeReason: revokeReason,
+      current: current ?? this.current,
     );
   }
 
@@ -261,6 +281,7 @@ class AdminSessionItem {
   final String lastActiveAt;
   final String? revokedAt;
   final String? revokeReason;
+  final bool current;
 
   bool get isRevoked => revokedAt != null && revokedAt!.isNotEmpty;
 

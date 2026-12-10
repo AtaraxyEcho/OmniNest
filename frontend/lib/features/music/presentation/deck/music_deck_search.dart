@@ -5,6 +5,8 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/app/theme/global_theme_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_deck_search_controller.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
@@ -198,20 +200,29 @@ class _MusicDeckMobileSearchPageState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final search = ref.watch(musicDeckSearchProvider);
+    final hosted = MobileShellScope.isHosted(context);
+    final bgColor =
+        hosted
+            ? context.env.searchOverlayBg
+            : MusicChromeColors.searchOverlayBg;
+    final inkColor = hosted ? context.env.ink : context.musicColors.onSurface;
+    final mutedColor =
+        hosted ? context.env.inkMuted : context.musicColors.onSurfaceVariant;
     return Scaffold(
-      backgroundColor: MusicChromeColors.searchOverlayBg,
+      backgroundColor: bgColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        foregroundColor: inkColor,
         titleSpacing: 0,
         title: TextField(
           controller: _controller,
           focusNode: _focusNode,
           onChanged: _updateQuery,
-          style: TextStyle(color: context.musicColors.onSurface),
+          style: TextStyle(color: inkColor),
           decoration: InputDecoration(
             hintText: l10n.musicSearchHint,
             border: InputBorder.none,
-            hintStyle: TextStyle(color: context.musicColors.onSurfaceVariant),
+            hintStyle: TextStyle(color: mutedColor),
           ),
         ),
       ),
@@ -252,9 +263,7 @@ class _MusicDeckMobileSearchPageState
                     ? Center(
                       child: Text(
                         l10n.musicDeckSearchPrompt,
-                        style: TextStyle(
-                          color: context.musicColors.onSurfaceVariant,
-                        ),
+                        style: TextStyle(color: mutedColor),
                       ),
                     )
                     : ListView(

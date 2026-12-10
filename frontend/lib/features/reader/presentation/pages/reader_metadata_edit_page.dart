@@ -7,6 +7,7 @@ import 'package:flutter/services.dart'
         LengthLimitingTextInputFormatter,
         TextInputFormatter;
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/widgets/app_dropdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +26,7 @@ import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_image_provider.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_cover_file_picker_dialog.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_book_cover.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_cover_image.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
 
@@ -33,10 +35,12 @@ part 'reader_metadata_edit_cover.dart';
 /// 阅读详情内部的元数据编辑面板。
 Future<void> showReaderMetadataSheet(BuildContext context, String itemId) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<void>(
+  return showMobileModalSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
-    useSafeArea: true,
+    sheetSize: MobileSheetSize.wide,
+    useSafeArea: false,
     backgroundColor: Colors.transparent,
     barrierColor: context.env.modalScrim,
     builder:
@@ -260,6 +264,11 @@ class _ReaderMetadataEditPageState
       if (mounted) {
         final l10n = AppLocalizations.of(context);
         showReaderSnackBar(context, l10n.readerMetadataSaved);
+        // 移动端弹窗保存后立即关闭，避免卡在表单内（对齐 MetaSheets.tsx:30）。
+        if (MobileShellScope.isHosted(context) &&
+            Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
       }
     } on Exception catch (e) {
       if (mounted) {
@@ -360,56 +369,155 @@ class _ReaderMetadataEditPageState
         if (!didPop) unawaited(_handleCloseRequest());
       },
       child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: mobileSheetBorderRadius(context),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: context.env.sheetSolid,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            borderRadius: mobileSheetBorderRadius(context),
+            border: Border(top: BorderSide(color: context.env.line13)),
           ),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.88,
-            child: Column(
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(top: 10, bottom: 4),
-                    decoration: BoxDecoration(
-                      color: context.env.line15,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 12, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          AppLocalizations.of(context).readerEditMetadata,
-                          style: TextStyle(
-                            color: context.env.ink,
-                            fontSize: AppTypography.titleMedium,
-                            fontWeight: FontWeight.w700,
+          child: SafeArea(
+            top: false,
+            bottom: !isMobileTabletModal(context),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.90,
+              child: Column(
+                children: [
+                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 8),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                AppLocalizations.of(
+                                  context,
+                                ).videoMetaEyebrow.toUpperCase(),
+                                style: TextStyle(
+                                  fontFamily: AppTypography.monoFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.monoFamilyFallback,
+                                  fontSize: AppTypography.labelNano,
+                                  letterSpacing: 1.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.env.groupLabelInk,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                AppLocalizations.of(
+                                  context,
+                                ).videoMetaEditDetails,
+                                style: TextStyle(
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  color: context.env.ink,
+                                  fontSize: AppTypography.titleLarge,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: AppLocalizations.of(context).coreClose,
-                        onPressed: () => unawaited(_handleCloseRequest()),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                      FilledButton(
-                        onPressed: _saving ? null : _save,
-                        child: Text(AppLocalizations.of(context).readerSave),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: AppLocalizations.of(context).coreClose,
+                          onPressed: () => unawaited(_handleCloseRequest()),
+                          style: IconButton.styleFrom(
+                            backgroundColor: context.env.surfaceTint,
+                            foregroundColor: context.env.ink,
+                            minimumSize: const Size.square(36),
+                            shape: const CircleBorder(),
+                          ),
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Divider(height: 1, color: context.env.line07),
-                Expanded(child: body),
-              ],
+                  Divider(height: 1, color: context.env.line09),
+                  Expanded(child: body),
+                  Divider(height: 1, color: context.env.line09),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                    child: Row(
+                      children: [
+                        if (original?.hasManualMetadataOverride == true) ...[
+                          TextButton.icon(
+                            onPressed: _saving ? null : _restoreOriginal,
+                            style: TextButton.styleFrom(
+                              foregroundColor: context.env.accentInk,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                            ),
+                            icon: const Icon(Icons.restore_rounded, size: 16),
+                            label: Text(
+                              AppLocalizations.of(
+                                context,
+                              ).readerRestoreOriginalMetadata,
+                              style: const TextStyle(
+                                fontSize: AppTypography.labelSmall,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed:
+                                _saving
+                                    ? null
+                                    : () => unawaited(_handleCloseRequest()),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: context.env.ink,
+                              side: BorderSide(color: context.env.line15),
+                              minimumSize: const Size.fromHeight(46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: Text(
+                              AppLocalizations.of(context).coreCancel,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _titleCtrl,
+                            builder: (context, titleValue, _) {
+                              final canSave =
+                                  !_saving && titleValue.text.trim().isNotEmpty;
+                              return FilledButton(
+                                onPressed: canSave ? _save : null,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: context.env.actionFill,
+                                  foregroundColor: context.env.actionFillInk,
+                                  minimumSize: const Size.fromHeight(46),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: Text(
+                                  _saving
+                                      ? '…'
+                                      : AppLocalizations.of(context).readerSave,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -436,100 +544,150 @@ class _ReaderMetadataEditPageState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildCoverSection(item),
-                if (item.hasManualMetadataOverride) ...[
+                if (MobileShellScope.isHosted(context)) ...[
+                  // 移动端托管抽屉按原型 `MetaSheets.tsx` `BookMetaSheet` 渲染完整核心字段（含类型与封面链接）。
+                  const SizedBox(height: 18),
+                  _buildReaderTypeDropdown(),
+                  const SizedBox(height: 12),
+                  _buildTextField(
+                    controller: _coverImageUrlCtrl,
+                    label: l10n.readerLabelCoverUrl,
+                    validator: _validateCoverImageUrl,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildTextField(
+                    controller: _titleCtrl,
+                    label: l10n.readerLabelTitle,
+                    required: true,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildTextField(
+                    controller: _authorCtrl,
+                    label: l10n.readerLabelAuthor,
+                  ),
+                  const SizedBox(height: 12),
+                  MobileMetaRow(
+                    children: [
+                      _buildTextField(
+                        controller: _seriesCtrl,
+                        label: l10n.readerLabelSeries,
+                      ),
+                      _buildTextField(
+                        controller: _volumeCtrl,
+                        label: l10n.readerLabelVolume,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(3),
+                        ],
+                        validator: _validateVolume,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _buildTextField(
+                    controller: _genresCtrl,
+                    label: l10n.readerLabelGenres,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildTextField(
+                    controller: _descriptionCtrl,
+                    label: l10n.readerLabelDescription,
+                    maxLines: 4,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.videoMetadataScopeNote,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodySmall,
+                      color: context.env.inkMuted,
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 32),
+                  _buildReaderTypeDropdown(),
                   const SizedBox(height: 16),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: _saving ? null : _restoreOriginal,
-                      icon: const Icon(Icons.restore_rounded),
-                      label: Text(l10n.readerRestoreOriginalMetadata),
+                  _buildFieldPair(
+                    first: _buildTextField(
+                      controller: _seriesCtrl,
+                      label: l10n.readerLabelSeries,
+                    ),
+                    second: _buildTextField(
+                      controller: _volumeCtrl,
+                      label: l10n.readerLabelVolume,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(3),
+                      ],
+                      validator: _validateVolume,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTextField(
+                    controller: _titleCtrl,
+                    label: l10n.readerLabelTitle,
+                    required: true,
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTextField(
+                    controller: _authorCtrl,
+                    label: l10n.readerLabelAuthor,
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTextField(
+                    controller: _descriptionCtrl,
+                    label: l10n.readerLabelDescription,
+                    maxLines: 5,
+                  ),
+                  const SizedBox(height: 16),
+                  _buildFieldPair(
+                    first: _buildTextField(
+                      controller: _publisherCtrl,
+                      label: l10n.readerLabelPublisher,
+                    ),
+                    second: _buildTextField(
+                      controller: _releaseDateCtrl,
+                      label: l10n.readerLabelReleaseDate,
+                      validator: _validateReleaseDate,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildFieldPair(
+                    first: _buildTextField(
+                      controller: _ratingCtrl,
+                      label: l10n.readerLabelRating,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      validator: _validateRating,
+                    ),
+                    second: _buildSerialStatusDropdown(),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTextField(
+                    controller: _genresCtrl,
+                    label: l10n.readerLabelGenres,
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTextField(controller: _isbnCtrl, label: 'ISBN'),
+                  const SizedBox(height: 16),
+                  _buildTextField(
+                    controller: _coverImageUrlCtrl,
+                    label: l10n.readerLabelCoverUrl,
+                    validator: _validateCoverImageUrl,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 14),
+                    child: Text(
+                      l10n.readerLabelCoverUrlHint,
+                      style: TextStyle(
+                        color: context.env.inkMuted,
+                        fontSize: AppTypography.bodySmall,
+                      ),
                     ),
                   ),
                 ],
-                const SizedBox(height: 32),
-                _buildReaderTypeDropdown(),
-                const SizedBox(height: 16),
-                _buildFieldPair(
-                  first: _buildTextField(
-                    controller: _seriesCtrl,
-                    label: l10n.readerLabelSeries,
-                  ),
-                  second: _buildTextField(
-                    controller: _volumeCtrl,
-                    label: l10n.readerLabelVolume,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(3),
-                    ],
-                    validator: _validateVolume,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _buildTextField(
-                  controller: _titleCtrl,
-                  label: l10n.readerLabelTitle,
-                  required: true,
-                ),
-                const SizedBox(height: 16),
-                _buildTextField(
-                  controller: _authorCtrl,
-                  label: l10n.readerLabelAuthor,
-                ),
-                const SizedBox(height: 16),
-                _buildTextField(
-                  controller: _descriptionCtrl,
-                  label: l10n.readerLabelDescription,
-                  maxLines: 5,
-                ),
-                const SizedBox(height: 16),
-                _buildFieldPair(
-                  first: _buildTextField(
-                    controller: _publisherCtrl,
-                    label: l10n.readerLabelPublisher,
-                  ),
-                  second: _buildTextField(
-                    controller: _releaseDateCtrl,
-                    label: l10n.readerLabelReleaseDate,
-                    validator: _validateReleaseDate,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _buildFieldPair(
-                  first: _buildTextField(
-                    controller: _ratingCtrl,
-                    label: l10n.readerLabelRating,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    validator: _validateRating,
-                  ),
-                  second: _buildSerialStatusDropdown(),
-                ),
-                const SizedBox(height: 16),
-                _buildTextField(
-                  controller: _genresCtrl,
-                  label: l10n.readerLabelGenres,
-                ),
-                const SizedBox(height: 16),
-                _buildTextField(controller: _isbnCtrl, label: 'ISBN'),
-                const SizedBox(height: 16),
-                _buildTextField(
-                  controller: _coverImageUrlCtrl,
-                  label: l10n.readerLabelCoverUrl,
-                  validator: _validateCoverImageUrl,
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 6, left: 14),
-                  child: Text(
-                    l10n.readerLabelCoverUrlHint,
-                    style: TextStyle(
-                      color: context.env.inkMuted,
-                      fontSize: AppTypography.bodySmall,
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
@@ -600,55 +758,63 @@ class _ReaderMetadataEditPageState
     String? Function(String? value)? validator,
     List<TextInputFormatter>? inputFormatters,
   }) {
-    return TextFormField(
-      controller: controller,
-      maxLines: maxLines,
-      keyboardType: keyboardType,
-      inputFormatters: inputFormatters,
-      style: TextStyle(
-        color: context.env.ink,
-        fontSize: AppTypography.bodyLarge,
-      ),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(
-          color: context.env.inkMuted.withValues(alpha: 0.8),
-          fontSize: AppTypography.bodyMedium,
-        ),
-        filled: true,
-        fillColor: context.env.surfaceTint.withValues(alpha: 0.5),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: context.env.line10.withValues(alpha: 0.3),
+    final env = context.env;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Text(
+            label.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppTypography.labelNano,
+              letterSpacing: 1.3,
+              fontWeight: FontWeight.w700,
+              color: env.groupLabelInk,
+            ),
           ),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: context.env.line10.withValues(alpha: 0.3),
+        TextFormField(
+          controller: controller,
+          maxLines: maxLines,
+          keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
+          style: TextStyle(
+            color: env.ink,
+            fontSize: AppTypography.bodyMedium,
           ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: Theme.of(context).colorScheme.primary,
-            width: 1.5,
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: env.surfaceTint,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.line10),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.line10),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.accentInk, width: 1.5),
+            ),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 13,
+              vertical: AppControlTokens.fieldVerticalPadding,
+            ),
           ),
+          validator: (value) {
+            if (required && (value == null || value.trim().isEmpty)) {
+              return AppLocalizations.of(context).readerFieldRequired(label);
+            }
+            return validator?.call(value);
+          },
         ),
-        // 垂直内边距取全仓输入框 token，与同行的 AppDropdown 闭合态
-        // 严格等高（36/44），避免元数据表单里两套控件度量并存。
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: AppControlTokens.fieldVerticalPadding,
-        ),
-      ),
-      validator: (value) {
-        if (required && (value == null || value.trim().isEmpty)) {
-          return AppLocalizations.of(context).readerFieldRequired(label);
-        }
-        return validator?.call(value);
-      },
+      ],
     );
   }
 

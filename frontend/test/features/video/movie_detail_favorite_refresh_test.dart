@@ -19,6 +19,11 @@ import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 void main() {
   testWidgets('详情页收藏走控制器并触发中心数据回调刷新', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final adapter = _FavoriteApiAdapter();
     await tester.pumpWidget(
       ProviderScope(
@@ -54,6 +59,7 @@ void main() {
     expect(heartFinder, findsOneWidget);
     expect(tester.widget<OmniIcon>(heartFinder).strokeWidth, 1.8);
 
+    await tester.ensureVisible(heartFinder);
     await tester.tap(heartFinder);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 100));

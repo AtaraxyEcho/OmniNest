@@ -6,6 +6,7 @@ import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
+import 'package:omninest/app/navigation/photo_transition_registry.dart';
 
 /// Frame 照片卡片：图片按纵横比自撑高度，悬停/多选/选中时显示遮罩层。
 ///
@@ -50,6 +51,25 @@ class PhotoGridTile extends StatefulWidget {
 
 class _PhotoGridTileState extends State<PhotoGridTile> {
   bool _hovering = false;
+
+  void _openPhoto() {
+    final photo = widget.photo;
+    final imageUrl = photo.coverUrl;
+    if (widget.enableHero &&
+        !widget.isSelectionMode &&
+        !widget.isSelected &&
+        !photo.isVideo &&
+        imageUrl != null &&
+        imageUrl.isNotEmpty) {
+      PhotoTransitionRegistry.capture(
+        context: context,
+        photoId: photo.id,
+        imageUrl: imageUrl,
+        cacheKey: photo.coverCacheKey,
+      );
+    }
+    widget.onTap();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -210,16 +230,13 @@ class _PhotoGridTileState extends State<PhotoGridTile> {
       explicitChildNodes: true,
       button: true,
       label: photo.title,
-      onTap: widget.onTap,
+      onTap: _openPhoto,
       onLongPress: widget.onLongPress,
       child: GestureDetector(
         excludeFromSemantics: true,
-        onTap: widget.onTap,
+        onTap: _openPhoto,
         onLongPress: widget.onLongPress,
-        child:
-            widget.enableHero
-                ? Hero(tag: 'photo-cover-${photo.id}', child: body)
-                : body,
+        child: body,
       ),
     );
 
@@ -230,7 +247,14 @@ class _PhotoGridTileState extends State<PhotoGridTile> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
-      child: card,
+      child:
+          widget.enableHero
+              ? PhotoTransitionSourceVisibility(
+                photoId: photo.id,
+                sourceRadius: 4,
+                child: card,
+              )
+              : card,
     );
   }
 }

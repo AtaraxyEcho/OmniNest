@@ -52,6 +52,7 @@ abstract final class DesktopIcons {
   static const IconData queue = Icons.queue_music_rounded;
   static const IconData shuffle = Icons.shuffle_rounded;
   static const IconData repeat = Icons.repeat_rounded;
+  static const IconData repeatAll = Icons.repeat_rounded;
   static const IconData repeatOne = Icons.repeat_one_rounded;
   static const IconData listOrder = Icons.format_list_numbered_rounded;
   static const IconData rewind = Icons.fast_rewind_rounded;

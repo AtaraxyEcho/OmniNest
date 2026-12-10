@@ -16,6 +16,8 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/features/backdrop/backdrop_ui.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
@@ -200,7 +202,13 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
     final pinnedTopGap = compact ? 24.0 : 40.0;
     final densityDuration = DesktopMotion.of(context, DesktopMotion.soft);
 
-    // 宽度单独做 500ms AnimatedContainer；背景色/描边由内层 Container 直读
+    final backdropActive = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) => async.asData?.value.hasActiveBackdrop ?? false,
+      ),
+    );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    // 宽度单独做 AnimatedContainer；背景色/描边由内层 Container 直读
     // AnimatedTheme 的 skin，消除深浅切换时侧栏滞后 1s+ 发黑/发白的撕裂感。
     final rail = AnimatedContainer(
       duration: DesktopMotion.of(context, DesktopMotion.sidebar),
@@ -209,7 +217,10 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
       child: ClipRect(
         child: Container(
           decoration: BoxDecoration(
-            color: skin.shellChromeSurface,
+            color: skin.shellChromeSurfaceFor(
+              solid: solidSurface,
+              backdropActive: backdropActive,
+            ),
             border: Border(right: BorderSide(color: skin.line)),
           ),
           child: OverflowBox(
@@ -377,14 +388,14 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
         ),
       ),
     );
-    return skin.isDark
-        ? DesktopGlassSurface(
+    return (solidSurface || !backdropActive)
+        ? rail
+        : DesktopGlassSurface(
           borderRadius: BorderRadius.zero,
           blur: 26,
           saturation: 1.4,
           child: rail,
-        )
-        : rail;
+        );
   }
 }
 

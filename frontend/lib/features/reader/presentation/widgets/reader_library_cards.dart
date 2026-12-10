@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
@@ -138,6 +139,7 @@ class ReaderLibraryGridCard extends ConsumerWidget {
     this.onToggleBookshelf,
     this.enableHero = false,
     this.showBookshelfAction = false,
+    this.seriesVolumeCount = 1,
     super.key,
   });
 
@@ -152,6 +154,7 @@ class ReaderLibraryGridCard extends ConsumerWidget {
   /// 两处都用同一个 tag 会直接崩在 Multiple heroes 断言上。
   final bool enableHero;
   final bool showBookshelfAction;
+  final int seriesVolumeCount;
 
   bool get _hasActions => onDelete != null || onToggleBookshelf != null;
 
@@ -192,7 +195,30 @@ class ReaderLibraryGridCard extends ConsumerWidget {
                             zoomOnHover: true,
                           ),
                         ),
-                        if (progress != null && progress > 0 && progress < 1)
+                        if (seriesVolumeCount > 1)
+                          Positioned(
+                            left: 6,
+                            bottom: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.68),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Text(
+                                l10n.readerSeriesVolumeCount(seriesVolumeCount),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: AppTypography.labelMicro,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (progress != null && progress > 0 && progress < 0.90)
                           Positioned(
                             left: 0,
                             right: 0,
@@ -207,7 +233,7 @@ class ReaderLibraryGridCard extends ConsumerWidget {
                               ),
                             ),
                           ),
-                        if (progress != null && progress >= 1)
+                        if (progress != null && progress >= 0.90)
                           Positioned(
                             top: 6,
                             right: 6,
@@ -221,7 +247,35 @@ class ReaderLibraryGridCard extends ConsumerWidget {
                               child: const Icon(
                                 Icons.check_rounded,
                                 size: 11,
+                                // polarity-stable
                                 color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        if (showBookshelfAction &&
+                            (progress == null || progress <= 0))
+                          Positioned(
+                            top: 6,
+                            left: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.62),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                l10n.readerBadgeNew,
+                                style: const TextStyle(
+                                  // polarity-stable
+                                  color: Colors.white,
+                                  fontSize: AppTypography.labelNano,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.6,
+                                  height: 1.1,
+                                ),
                               ),
                             ),
                           ),
@@ -303,7 +357,7 @@ class ReaderLibraryGridCard extends ConsumerWidget {
 
   void _showActionsSheet(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    showModalBottomSheet<void>(
+    showMobileModalSheet<void>(
       context: context,
       builder:
           (sheetContext) => MobileSheetSemantics(

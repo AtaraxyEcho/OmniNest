@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 
@@ -32,7 +33,7 @@ Future<T?> showWorkstationMobileSheet<T>({
   // 根导航路由会逃逸移动壳层的暗色 Theme：在调用点捕获宿主主题并在
   // 面板内重建，保证浅色根主题下 sheet 内容不会翻白。
   final ambientTheme = Theme.of(context);
-  return showModalBottomSheet<T>(
+  return showMobileModalSheet<T>(
     context: context,
     useRootNavigator: useRootNavigator,
     isScrollControlled: true,
@@ -42,37 +43,43 @@ Future<T?> showWorkstationMobileSheet<T>({
     isDismissible: true,
     enableDrag: dismissible,
     backgroundColor: Colors.transparent,
-    barrierColor: MobileEnvPalette.of(context).modalScrim,
     builder: (sheetContext) {
+      final tabletModal = isMobileTabletModal(sheetContext);
       return MobileSheetSemantics(
         child: PopScope(
           canPop: dismissible,
           child: Theme(
             data: ambientTheme,
+            // 平板居中弹窗已由 showMobileModalSheet 统一施加键盘底距与 560dp 居中约束，
+            // 此处仅在手机底部抽屉分支补充 viewInsets，避免平板出现双倍键盘底距与 520 缩窄。
             child: Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+                bottom:
+                    tabletModal
+                        ? 0
+                        : MediaQuery.viewInsetsOf(sheetContext).bottom,
               ),
               child: Align(
-                alignment: Alignment.bottomCenter,
+                alignment:
+                    tabletModal ? Alignment.center : Alignment.bottomCenter,
+                heightFactor: 1.0,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: 520,
+                    maxWidth: tabletModal ? 560 : 520,
                     maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.85,
                   ),
                   child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(28),
-                    ),
+                    borderRadius: mobileSheetBorderRadius(sheetContext),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: context.env.sheetSolid,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(28),
-                        ),
-                        border: Border(
-                          top: BorderSide(color: context.env.line13),
-                        ),
+                        borderRadius: mobileSheetBorderRadius(sheetContext),
+                        border:
+                            isMobileTabletModal(sheetContext)
+                                ? Border.all(color: context.env.line13)
+                                : Border(
+                                  top: BorderSide(color: context.env.line13),
+                                ),
                         boxShadow: [
                           BoxShadow(
                             color: context.env.sheetGlow,
@@ -118,11 +125,14 @@ class WorkstationSheetHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isMobileTabletModal(context)) {
+      return const SizedBox(height: 12);
+    }
     return Center(
       child: Container(
         key: const ValueKey<String>('workstation-sheet-handle'),
-        width: 36,
-        height: 4,
+        width: 40,
+        height: 5,
         margin: const EdgeInsets.only(top: 10, bottom: 14),
         decoration: BoxDecoration(
           color: context.env.line25,

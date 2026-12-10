@@ -9,6 +9,7 @@ import 'package:omninest/features/backdrop/domain/app_backdrop_policy.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_image.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_video_view.dart';
 import 'package:omninest/features/backdrop/presentation/bundled_wallpaper_poster.dart';
+import 'package:omninest/features/backdrop/presentation/live_aurora_backdrop.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/app/theme/backdrop_scrim_colors.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
@@ -95,7 +96,7 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
         shouldBlur
             ? (userBlur > environmentSigma ? userBlur : environmentSigma).clamp(
               0.0,
-              28.0,
+              34.0,
             )
             : 0.0;
     // 只对静态图片做交叉溶解：交叉层放在 ImageFiltered 内部，避免
@@ -175,6 +176,10 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
   ) {
     if (asset == null || asset.missing) {
       return const _AppBackdropFallback();
+    }
+    if (asset.mediaType == AppBackdropMediaType.live ||
+        asset.id == bundledAuroraWallpaperId) {
+      return LiveAuroraBackdrop(paused: !widget.active || !motionAllowed);
     }
     if (asset.isVideo) {
       return _buildVideo(context, ref, asset, fit, motionAllowed);

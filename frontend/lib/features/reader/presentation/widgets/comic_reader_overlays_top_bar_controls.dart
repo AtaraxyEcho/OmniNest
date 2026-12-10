@@ -213,10 +213,12 @@ class _ComicDesktopIconButtonState extends State<_ComicDesktopIconButton> {
                 borderRadius: BorderRadius.circular(radius),
               ),
               child: Center(
-                child: Icon(
-                  widget.icon,
+                child: _buildComicButtonGlyph(
+                  context,
+                  icon: widget.icon,
                   size: widget.large ? 22 : 18,
                   color: fg,
+                  filled: widget.selected,
                 ),
               ),
             ),

@@ -1,13 +1,17 @@
 part of 'series_detail_page.dart';
 
-/// 季集手风琴列表：季级已看统计/进度条、自动展开当前进度季、锚点自动滚动、单集进度与探测/NFO。
+/// 剧集详情「剧集」折叠区块（原型 `SeriesDetail` 的 `.mx-sect.mx-toc`）。
+///
+/// 结构逐值对齐原型：折叠头（眉标 + 衬线标题 + 旋转 chevron）→ 折叠体
+/// （`.mx-eptools` 季按钮与视图切换 → `.mx-ranges` 分页页签 → `.mx-eps` 列表
+/// 或 `.mx-epgrid` 网格）。原型这一段没有卡片包裹，行直接挂在页面内容盒上，
+/// 分隔线是每行底部的发丝线。
 class _SeriesEpisodesTab extends ConsumerStatefulWidget {
   const _SeriesEpisodesTab({
     required this.detail,
     required this.selectedSeasonNumber,
     required this.focusEpisodeId,
     required this.onSelectSeason,
-    super.key,
   });
 
   final MovieSeriesDetail detail;
@@ -20,25 +24,33 @@ class _SeriesEpisodesTab extends ConsumerStatefulWidget {
 }
 
 class _SeriesEpisodesTabState extends ConsumerState<_SeriesEpisodesTab> {
+  /// 原型 `PAGE_EPS`：列表态每页 10 集，超过 10 集才出现列表↔网格切换。
+  static const int _pageSize = 10;
+
   final GlobalKey _anchorRowKey = GlobalKey(
     debugLabel: 'mobile-series-anchor-ep',
   );
-  final Set<int> _expandedSeasons = <int>{};
-  bool _initializedExpanded = false;
+  int? _activeSeasonNumber;
   String? _scrolledAnchorSignature;
+  bool _open = true;
+  bool _grid = false;
+
+  /// 用户显式选中的页；null 表示跟随锚点集所在页（原型打开即定位到下一集）。
+  int? _page;
 
   @override
   void didUpdateWidget(covariant _SeriesEpisodesTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.detail.series.id != widget.detail.series.id) {
-      _expandedSeasons.clear();
-      _initializedExpanded = false;
+      _activeSeasonNumber = null;
       _scrolledAnchorSignature = null;
+      _page = null;
       return;
     }
     if (widget.selectedSeasonNumber != null &&
         widget.selectedSeasonNumber != oldWidget.selectedSeasonNumber) {
-      _expandedSeasons.add(widget.selectedSeasonNumber!);
+      _activeSeasonNumber = widget.selectedSeasonNumber;
+      _page = null;
     }
   }
 
@@ -114,6 +126,66 @@ class _SeriesEpisodesTabState extends ConsumerState<_SeriesEpisodesTab> {
     });
   }
 
+  /// 原型 `toggleEp`：写回播放进度接口的 `completed`，把该集标为已看 / 未看。
+  Future<void> _toggleWatched(MovieVideoItem episode, bool watched) async {
+    final l10n = AppLocalizations.of(context);
+    final duration = episode.runtimeSeconds ?? 0;
+    try {
+      await ref
+          .read(movieEngagementActionsProvider)
+          .setWatched(
+            videoItemId: episode.id,
+            watched: watched,
+            durationSeconds: duration,
+          );
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(movieSeriesHistoryProvider(widget.detail.series.id));
+      ref.invalidate(movieCenterControllerProvider);
+      ref.invalidate(seriesPlayIntentProvider(widget.detail.series.id));
+      showMovieFeedback(
+        context,
+        watched ? l10n.seriesMarkAsWatched : l10n.seriesMarkAsUnwatched,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          failureToast(l10n, l10n.seriesEpisodeWatched, error),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _showSeasonPicker(
+    List<MovieSeason> seasons,
+    MovieSeason activeSeason,
+    Map<int, List<MovieVideoItem>> episodesBySeason,
+    Map<String, MovieWatchHistory> historyByItem,
+    int? nextUpSeasonNumber,
+  ) async {
+    final selected = await showSeriesSeasonPickerSheet(
+      context,
+      seriesTitle: widget.detail.series.title,
+      seasons: seasons,
+      activeSeasonNumber: activeSeason.seasonNumber,
+      episodesBySeason: episodesBySeason,
+      historyByItem: historyByItem,
+      nextUpSeasonNumber: nextUpSeasonNumber,
+    );
+    if (!mounted || selected == null || selected == activeSeason.seasonNumber) {
+      return;
+    }
+    // 原型 `goSeason`：换季后回到锚点所在页（没有锚点即第一页）。
+    setState(() {
+      _activeSeasonNumber = selected;
+      _page = null;
+    });
+    widget.onSelectSeason(selected);
+  }
+
   @override
   Widget build(BuildContext context) {
     final env = context.env;
@@ -171,527 +243,546 @@ class _SeriesEpisodesTabState extends ConsumerState<_SeriesEpisodesTab> {
       preferredSeasonNumber: focusSeasonNumber ?? widget.selectedSeasonNumber,
       resumeSeasonNumber: resumeSeasonNumber,
     );
-    if (!_initializedExpanded) {
-      _initializedExpanded = true;
-      _expandedSeasons.add(initialSeasonNumber);
-    } else if (focusSeasonNumber != null) {
-      _expandedSeasons.add(focusSeasonNumber);
-    }
+    final selectedSeasonNumber =
+        focusSeasonNumber ?? _activeSeasonNumber ?? initialSeasonNumber;
+    final activeSeason =
+        seasons
+            .where((season) => season.seasonNumber == selectedSeasonNumber)
+            .firstOrNull ??
+        seasons.first;
     final historyByItem = <String, MovieWatchHistory>{
       for (final h in historyList) h.videoItemId: h,
     };
+    final seasonAsync = ref.watch(
+      movieSeasonDetailProvider(
+        SeasonKey(
+          seriesId: widget.detail.series.id,
+          seasonNumber: activeSeason.seasonNumber,
+        ),
+      ),
+    );
+    final episodes =
+        seasonAsync.asData?.value.episodes ??
+        allEpisodes
+            .where((ep) => ep.seasonNumber == activeSeason.seasonNumber)
+            .toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < seasons.length; i++)
-          Padding(
-            padding: EdgeInsets.only(bottom: i == seasons.length - 1 ? 0 : 10),
-            child: _SeasonAccordionCard(
-              seriesId: widget.detail.series.id,
-              season: seasons[i],
-              expanded: _expandedSeasons.contains(seasons[i].seasonNumber),
-              isDefaultFocus: seasons[i].seasonNumber == initialSeasonNumber,
-              focusEpisodeId: widget.focusEpisodeId,
-              playIntent: playIntent,
-              historyByItem: historyByItem,
-              allEpisodes: allEpisodes,
-              anchorRowKey: _anchorRowKey,
-              onToggle: () {
-                final seasonNumber = seasons[i].seasonNumber;
-                final willExpand = !_expandedSeasons.contains(seasonNumber);
-                setState(() {
-                  if (willExpand) {
-                    _expandedSeasons.add(seasonNumber);
-                  } else {
-                    _expandedSeasons.remove(seasonNumber);
-                  }
-                });
-                if (willExpand) {
-                  widget.onSelectSeason(seasonNumber);
-                }
-              },
-              onScheduleScroll: _scheduleAnchorScroll,
+    final episodesBySeason = <int, List<MovieVideoItem>>{
+      for (final season in seasons)
+        season.seasonNumber:
+            season.seasonNumber == activeSeason.seasonNumber
+                ? episodes
+                : allEpisodes
+                    .where((ep) => ep.seasonNumber == season.seasonNumber)
+                    .toList(),
+    };
+    final totalCount =
+        allEpisodes.isNotEmpty
+            ? allEpisodes.length
+            : seasons.fold<int>(
+              0,
+              (sum, season) => sum + (season.episodeCount ?? 0),
+            );
+    final nextUpId = _resolveNextUpId(allEpisodes, historyByItem);
+    final nextUpSeasonNumber =
+        allEpisodes.where((ep) => ep.id == nextUpId).firstOrNull?.seasonNumber;
+
+    final scrollAnchorId =
+        (widget.focusEpisodeId != null &&
+                episodes.any((e) => e.id == widget.focusEpisodeId))
+            ? widget.focusEpisodeId!
+            : (playIntent?.kind == SeriesPlayIntentKind.resume &&
+                playIntent?.videoItemId != null &&
+                episodes.any((e) => e.id == playIntent!.videoItemId))
+            ? playIntent!.videoItemId!
+            : null;
+    if (scrollAnchorId != null) {
+      _scheduleAnchorScroll(
+        '${widget.detail.series.id}:${activeSeason.seasonNumber}:$scrollAnchorId',
+      );
+    }
+
+    final pageCount =
+        episodes.isEmpty ? 0 : (episodes.length / _pageSize).ceil();
+    final anchorIndex =
+        scrollAnchorId == null
+            ? -1
+            : episodes.indexWhere((e) => e.id == scrollAnchorId);
+    final page =
+        (pageCount == 0
+            ? 0
+            : (_page ?? (anchorIndex < 0 ? 0 : anchorIndex ~/ _pageSize)).clamp(
+              0,
+              pageCount - 1,
+            ));
+    final seasonDone =
+        episodes.where((ep) => historyByItem[ep.id]?.completed == true).length;
+
+    return Padding(
+      // 原型 `.mx-sect { margin: 0 0 26px }`。
+      padding: const EdgeInsets.only(bottom: 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SeriesEpisodesFoldHeader(
+            open: _open,
+            totalCount: totalCount,
+            seasonCount: seasons.length,
+            onToggle: () => setState(() => _open = !_open),
+          ),
+          // 原型 `.mx-collapse`：grid-template-rows 0fr→1fr + opacity 0→1，
+          // `.mx-collapse > div { overflow: hidden }` —— 这里的 Clip.hardEdge
+          // 同时承担「折叠裁剪」与「分页页签出血被祖先裁掉」两件事。
+          AnimatedSize(
+            duration: MotionToken.slow,
+            curve: MotionToken.easeOutMobile,
+            clipBehavior: Clip.hardEdge,
+            alignment: Alignment.topCenter,
+            child: AnimatedOpacity(
+              opacity: _open ? 1 : 0,
+              duration: MotionToken.normal,
+              alwaysIncludeSemantics: true,
+              child:
+                  _open
+                      ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 原型 `.mx-eptools { margin-top: 4px; gap: 10px }`。
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: _SeriesSeasonButton(
+                                    seasonNumber: activeSeason.seasonNumber,
+                                    watchedCount: seasonDone,
+                                    episodeCount: episodes.length,
+                                    interactive: seasons.length > 1,
+                                    onTap:
+                                        seasons.length > 1
+                                            ? () => unawaited(
+                                              _showSeasonPicker(
+                                                seasons,
+                                                activeSeason,
+                                                episodesBySeason,
+                                                historyByItem,
+                                                nextUpSeasonNumber,
+                                              ),
+                                            )
+                                            : null,
+                                  ),
+                                ),
+                                if (episodes.length > _pageSize) ...[
+                                  const SizedBox(width: 10),
+                                  _SeriesEpisodeViewToggle(
+                                    grid: _grid,
+                                    onChanged:
+                                        (value) =>
+                                            setState(() => _grid = value),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (pageCount > 1 && !_grid)
+                            _SeriesEpisodeRangeTabs(
+                              pageCount: pageCount,
+                              page: page,
+                              total: episodes.length,
+                              pageSize: _pageSize,
+                              onSelected:
+                                  (value) => setState(() => _page = value),
+                            ),
+                          if (seasonAsync.isLoading && episodes.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(20),
+                              child: AppLoading(),
+                            )
+                          else if (_grid)
+                            _SeriesEpisodeGrid(
+                              episodes: episodes,
+                              historyByItem: historyByItem,
+                              nextUpId: nextUpId,
+                            )
+                          else
+                            _SeriesEpisodeList(
+                              episodes: episodes,
+                              page: page,
+                              pageSize: _pageSize,
+                              historyByItem: historyByItem,
+                              anchorId: scrollAnchorId,
+                              anchorRowKey: _anchorRowKey,
+                              posterUrl:
+                                  widget.detail.series.posterImageUrl ??
+                                  widget.detail.series.backdropImageUrl,
+                              seriesId: widget.detail.series.id,
+                              onToggleWatched: _toggleWatched,
+                            ),
+                        ],
+                      )
+                      : const SizedBox(width: double.infinity),
             ),
           ),
-      ],
+        ],
+      ),
+    );
+  }
+
+  /// 原型 `nextAt`：按「季号 → 集号」顺序取第一个未看完的集；全部看完时为 null。
+  String? _resolveNextUpId(
+    List<MovieVideoItem> episodes,
+    Map<String, MovieWatchHistory> historyByItem,
+  ) {
+    if (episodes.isEmpty) {
+      return null;
+    }
+    final ordered = [...episodes]..sort((a, b) {
+      final bySeason = (a.seasonNumber ?? 0).compareTo(b.seasonNumber ?? 0);
+      return bySeason != 0
+          ? bySeason
+          : (a.episodeNumber ?? 0).compareTo(b.episodeNumber ?? 0);
+    });
+    return ordered
+        .where((ep) => historyByItem[ep.id]?.completed != true)
+        .firstOrNull
+        ?.id;
+  }
+}
+
+/// 原型 `.mx-sect-head.mx-fold`：眉标 + 衬线标题 + 旋转 chevron 的折叠头。
+class _SeriesEpisodesFoldHeader extends StatelessWidget {
+  const _SeriesEpisodesFoldHeader({
+    required this.open,
+    required this.totalCount,
+    required this.seasonCount,
+    required this.onToggle,
+  });
+
+  final bool open;
+  final int totalCount;
+  final int seasonCount;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    final title = StringBuffer(l10n.desktopSeriesEpisodesCount(totalCount));
+    if (seasonCount > 1) {
+      title.write(' · ${l10n.seriesSeasonsCount(seasonCount)}');
+    }
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          hoverColor: env.surfaceTint,
+          highlightColor: env.surfaceTint,
+          splashColor: env.surfaceTint,
+          onTap: onToggle,
+          child: Padding(
+            // 原型 `.mx-sect-head { margin-bottom: 12px; align-items: center }`
+            // （`.mx-fold` 把 align-items 覆盖成 center）。
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.seriesEpisodesEyebrow,
+                        style: TextStyle(
+                          fontSize: AppTypography.labelSmall,
+                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w700,
+                          color: env.inkMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        title.toString(),
+                        style: TextStyle(
+                          fontFamily: AppTypography.serifFamily,
+                          fontFamilyFallback: AppTypography.serifFamilyFallback,
+                          fontSize: AppTypography.sectionHeadingLarge,
+                          height: 1.0,
+                          color: env.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // 原型 `.mx-chev`：32×32 r16 + tint .07 底，展开时转 90°。
+                AnimatedRotation(
+                  turns: open ? 0.25 : 0,
+                  duration: MotionToken.modePop,
+                  curve: MotionToken.easeOutMobile,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: env.line07,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: OmniIcon(
+                      icon: OmniIcons.chevron,
+                      size: 18,
+                      color: env.inkMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _SeasonAccordionCard extends ConsumerWidget {
-  const _SeasonAccordionCard({
-    required this.seriesId,
-    required this.season,
-    required this.expanded,
-    required this.isDefaultFocus,
-    required this.focusEpisodeId,
-    required this.playIntent,
-    required this.historyByItem,
-    required this.allEpisodes,
-    required this.anchorRowKey,
-    required this.onToggle,
-    required this.onScheduleScroll,
+/// 原型 `.mx-season`：46 高 / r14 / tint .14 描边的季按钮；单季时是 `.static`
+/// （无描边、无内衬、不可点）。
+class _SeriesSeasonButton extends StatelessWidget {
+  const _SeriesSeasonButton({
+    required this.seasonNumber,
+    required this.watchedCount,
+    required this.episodeCount,
+    required this.interactive,
+    required this.onTap,
   });
 
-  final String seriesId;
-  final MovieSeason season;
-  final bool expanded;
-  final bool isDefaultFocus;
-  final String? focusEpisodeId;
-  final SeriesPlayIntent? playIntent;
-  final Map<String, MovieWatchHistory> historyByItem;
-  final List<MovieVideoItem> allEpisodes;
-  final GlobalKey anchorRowKey;
-  final VoidCallback onToggle;
-  final ValueChanged<String> onScheduleScroll;
+  final int seasonNumber;
+  final int watchedCount;
+  final int episodeCount;
+  final bool interactive;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
-    final canManageLibrary =
-        ref.watch(userCapabilitiesProvider).canManageMediaLibrary &&
-        ref.watch(canAccessAdminConsoleProvider);
-    final AsyncValue<MovieSeasonDetail>? seasonAsync =
-        expanded
-            ? ref.watch(
-              movieSeasonDetailProvider(
-                SeasonKey(
-                  seriesId: seriesId,
-                  seasonNumber: season.seasonNumber,
-                ),
-              ),
-            )
-            : null;
-
-    final loadedEpisodes = seasonAsync?.asData?.value.episodes;
-    final cachedSeasonEpisodes =
-        allEpisodes
-            .where((ep) => ep.seasonNumber == season.seasonNumber)
-            .toList();
-    final statsEpisodes =
-        loadedEpisodes ??
-        (cachedSeasonEpisodes.isNotEmpty
-            ? cachedSeasonEpisodes
-            : const <MovieVideoItem>[]);
-    final totalCount =
-        statsEpisodes.isNotEmpty
-            ? statsEpisodes.length
-            : (season.episodeCount ?? 0);
-    final watchedCount =
-        statsEpisodes
-            .where((ep) => historyByItem[ep.id]?.completed == true)
-            .length;
-    final ratio =
-        totalCount > 0 ? (watchedCount / totalCount).clamp(0.0, 1.0) : 0.0;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: env.surfaceGlass,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color:
-              expanded && isDefaultFocus
-                  ? env.accentInk.withValues(alpha: 0.42)
-                  : env.line10,
+    final label = Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Flexible(
+          child: Text(
+            interactive
+                ? l10n.desktopSeriesSeasonTitle(seasonNumber)
+                : l10n.seriesAllEpisodes,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: AppTypography.bodyLarge, color: env.ink),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          '$watchedCount / $episodeCount',
+          style: TextStyle(
+            fontSize: AppTypography.labelSmall,
+            color: env.inkMuted,
+          ),
+        ),
+      ],
+    );
+    if (!interactive) {
+      return SizedBox(height: 46, child: Center(child: label));
+    }
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: env.ink.withValues(alpha: 0.14)),
+          ),
+          child: Row(
+            children: [
+              Expanded(child: label),
+              OmniIcon(icon: OmniIcons.chevron, size: 15, color: env.inkMuted),
+            ],
+          ),
         ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Material(
-            color: expanded ? env.surfaceTint : Colors.transparent,
-            child: InkWell(
-              onTap: onToggle,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 60,
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: env.surfaceRaised,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: env.line10),
-                      ),
-                      child: MoviePosterImage(
-                        imageUrl: season.posterUrl,
-                        cacheKey: 'season-$seriesId-${season.seasonNumber}',
-                        fallback: Icon(
-                          Icons.tv_outlined,
-                          size: 18,
-                          color: env.inkMuted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  seriesSeasonDisplayLabel(l10n, season),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: AppTypography.bodyLarge,
-                                    fontWeight: FontWeight.w600,
-                                    color: env.ink,
-                                  ),
-                                ),
-                              ),
-                              if (totalCount > 0) ...[
-                                const SizedBox(width: 8),
-                                _SeriesBadge(
-                                  label: l10n.desktopSeriesEpisodesCount(
-                                    totalCount,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              if (season.airDate != null) ...[
-                                Text(
-                                  '${season.airDate!.year}',
-                                  style: TextStyle(
-                                    fontFamily: AppTypography.monoFamily,
-                                    fontFamilyFallback:
-                                        AppTypography.monoFamilyFallback,
-                                    fontSize: AppTypography.labelSmall,
-                                    color: env.inkMuted,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                              if (totalCount > 0) ...[
-                                Text(
-                                  l10n.desktopSeriesSeasonWatched(
-                                    watchedCount,
-                                    totalCount,
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: AppTypography.labelSmall,
-                                    color: env.inkMuted,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(99),
-                                    child: LinearProgressIndicator(
-                                      value: ratio,
-                                      minHeight: 3,
-                                      backgroundColor: env.line10,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        env.accentInk,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      expanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      size: 20,
-                      color: env.inkMuted,
-                    ),
-                  ],
+    );
+  }
+}
+
+/// 原型 `.mx-view`：列表↔网格切换（仅超过 10 集时出现）。
+class _SeriesEpisodeViewToggle extends StatelessWidget {
+  const _SeriesEpisodeViewToggle({required this.grid, required this.onChanged});
+
+  final bool grid;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    Widget button({
+      required bool selected,
+      required OmniIconsData icon,
+      required String label,
+      required VoidCallback onTap,
+    }) {
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: Material(
+          color:
+              selected ? env.ink.withValues(alpha: 0.14) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: 38,
+              child: Center(
+                child: OmniIcon(
+                  icon: icon,
+                  size: 16,
+                  color: selected ? env.ink : env.inkMuted,
                 ),
               ),
             ),
           ),
-          if (expanded && seasonAsync != null)
-            Container(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: env.line09)),
-              ),
-              child: seasonAsync.when(
-                loading:
-                    () => const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: AppLoading(),
-                    ),
-                error:
-                    (error, _) => Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Text(
-                        movieErrorMessage(error, l10n),
-                        style: TextStyle(
-                          fontSize: AppTypography.bodySmall,
-                          color: env.statusDanger,
-                        ),
-                      ),
-                    ),
-                data: (seasonData) {
-                  if (seasonData.episodes.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        l10n.desktopSeriesEpisodesEmpty,
-                        style: TextStyle(
-                          fontSize: AppTypography.bodySmall,
-                          color: env.inkMuted,
-                        ),
-                      ),
-                    );
-                  }
-                  final scrollAnchorId =
-                      (focusEpisodeId != null &&
-                              seasonData.episodes.any(
-                                (e) => e.id == focusEpisodeId,
-                              ))
-                          ? focusEpisodeId!
-                          : (playIntent?.kind == SeriesPlayIntentKind.resume &&
-                              playIntent?.videoItemId != null &&
-                              seasonData.episodes.any(
-                                (e) => e.id == playIntent!.videoItemId,
-                              ))
-                          ? playIntent!.videoItemId!
-                          : null;
-                  if (scrollAnchorId != null) {
-                    onScheduleScroll(
-                      '$seriesId:${season.seasonNumber}:$scrollAnchorId',
-                    );
-                  }
-                  return Column(
-                    children: [
-                      for (var i = 0; i < seasonData.episodes.length; i++) ...[
-                        if (i > 0) Divider(height: 1, color: env.line07),
-                        _EpisodeRow(
-                          key:
-                              seasonData.episodes[i].id == scrollAnchorId
-                                  ? anchorRowKey
-                                  : null,
-                          episode: seasonData.episodes[i],
-                          history: historyByItem[seasonData.episodes[i].id],
-                          isResumeTarget:
-                              seasonData.episodes[i].id == focusEpisodeId ||
-                              (playIntent?.kind ==
-                                      SeriesPlayIntentKind.resume &&
-                                  playIntent?.videoItemId ==
-                                      seasonData.episodes[i].id),
-                          canManageLibrary: canManageLibrary,
-                        ),
-                      ],
-                    ],
-                  );
-                },
-              ),
-            ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: env.line07,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          button(
+            selected: !grid,
+            icon: OmniIcons.list,
+            label: l10n.seriesEpisodesListView,
+            onTap: () => onChanged(false),
+          ),
+          button(
+            selected: grid,
+            icon: OmniIcons.grid,
+            label: l10n.seriesEpisodesGridView,
+            onTap: () => onChanged(true),
+          ),
         ],
       ),
     );
   }
 }
 
-class _EpisodeRow extends StatelessWidget {
-  const _EpisodeRow({
-    super.key,
-    required this.episode,
-    required this.history,
-    required this.isResumeTarget,
-    required this.canManageLibrary,
+/// 原型 `.mx-ranges`：列表态的分页页签「1–10」「11–20」。
+///
+/// `margin: 12px -20px 0; padding: 0 20px` —— 行盒每侧宽出一个页边距出血到
+/// 屏幕边，再用等量内衬把页签拉回内容带；祖先 `.mx-collapse > div` 的
+/// `overflow: hidden` 会把出血裁掉（折叠体的 Clip.hardEdge 即等价物）。
+class _SeriesEpisodeRangeTabs extends StatelessWidget {
+  const _SeriesEpisodeRangeTabs({
+    required this.pageCount,
+    required this.page,
+    required this.total,
+    required this.pageSize,
+    required this.onSelected,
   });
 
-  final MovieVideoItem episode;
-  final MovieWatchHistory? history;
-  final bool isResumeTarget;
-  final bool canManageLibrary;
-
-  String? _unavailableLabel(AppLocalizations l10n) {
-    return switch (episodeUnavailableReason(episode.availabilityStatus)) {
-      EpisodeUnavailableReason.none => null,
-      EpisodeUnavailableReason.fileMissing => l10n.videoEpisodeFileMissing,
-      EpisodeUnavailableReason.fileChanged => l10n.videoEpisodeFileChanged,
-      EpisodeUnavailableReason.sourceUnavailable =>
-        l10n.videoEpisodeSourceUnavailable,
-    };
-  }
+  final int pageCount;
+  final int page;
+  final int total;
+  final int pageSize;
+  final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final l10n = AppLocalizations.of(context);
-    final available = episode.available;
-    final watched = history?.completed == true;
-    final progress =
-        history != null && history!.durationSeconds > 0
-            ? (history!.positionSeconds / history!.durationSeconds).clamp(
-              0.0,
-              1.0,
-            )
-            : 0.0;
-    final unavailableLabel = _unavailableLabel(l10n);
-
-    return Material(
-      color:
-          isResumeTarget
-              ? env.accentInk.withValues(alpha: 0.10)
-              : Colors.transparent,
-      child: InkWell(
-        onTap:
-            available ? () => context.push(moviePlayRoute(episode.id)) : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 96,
-                height: 54,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Opacity(
-                        opacity: available ? 1.0 : 0.65,
-                        alwaysIncludeSemantics: true,
-                        child: MoviePosterImage(
-                          imageUrl:
-                              episode.backdropImageUrl ??
-                              episode.posterImageUrl,
-                          cacheKey: 'movie-episode-poster:${episode.id}',
-                          fallback: ColoredBox(
-                            color: env.surfaceRaised,
-                            child: Icon(
-                              Icons.movie_outlined,
-                              size: 20,
-                              color: env.inkMuted,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (progress > 0.02 && !watched)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 3,
-                            backgroundColor: env.line15,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              env.accentInk,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final bleed = MobileShellScope.isHosted(context) ? 16.0 : 20.0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: SizedBox(
+        // 原型页签高 32；OverflowBox 必须同时给出高度，否则子级拿到无界高度。
+        height: 32,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth + bleed * 2;
+            return OverflowBox(
+              alignment: Alignment.center,
+              minWidth: width,
+              maxWidth: width,
+              minHeight: 32,
+              maxHeight: 32,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: bleed),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          'E${(episode.episodeNumber ?? 0).toString().padLeft(2, '0')}',
-                          style: TextStyle(
-                            fontFamily: AppTypography.monoFamily,
-                            fontFamilyFallback:
-                                AppTypography.monoFamilyFallback,
-                            fontSize: AppTypography.labelSmall,
-                            fontWeight: FontWeight.w700,
-                            color:
-                                isResumeTarget ? env.accentInk : env.inkMuted,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            episode.cleanEpisodeTitle ?? episode.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppTypography.bodyLarge,
-                              fontWeight: FontWeight.w600,
-                              color: available ? env.ink : env.inkMuted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (unavailableLabel != null) ...[
-                      const SizedBox(height: 3),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          Text(
-                            unavailableLabel,
-                            style: TextStyle(
-                              fontSize: AppTypography.bodySmall,
-                              color: env.statusDanger,
-                            ),
-                          ),
-                          if (canManageLibrary)
-                            InkWell(
-                              onTap: () => context.go('/admin/storage'),
+                    for (var index = 0; index < pageCount; index++) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Semantics(
+                        button: true,
+                        selected: index == page,
+                        child: Material(
+                          color:
+                              index == page ? env.accent : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => onSelected(index),
+                            child: Container(
+                              height: 32,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 13,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color:
+                                      index == page ? env.accent : env.line12,
+                                ),
+                              ),
                               child: Text(
-                                l10n.videoEpisodeCheckLibrarySource,
+                                '${index * pageSize + 1}–'
+                                '${(index + 1) * pageSize < total ? (index + 1) * pageSize : total}',
                                 style: TextStyle(
                                   fontSize: AppTypography.bodySmall,
-                                  color: env.accentInk,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight:
+                                      index == page
+                                          ? FontWeight.w700
+                                          : FontWeight.w400,
+                                  color:
+                                      index == page
+                                          ? env.onAccent
+                                          : env.inkMuted,
+                                  fontFeatures: const <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-                    ] else if (episode.overview != null &&
-                        episode.overview!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        episode.overview!.trim(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppTypography.bodySmall,
-                          color: env.inkMuted,
+                          ),
                         ),
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              if (isResumeTarget)
-                _SeriesBadge(
-                  label: l10n.desktopSeriesContinue,
-                  foreground: env.accentInk,
-                  background: env.accentInk.withValues(alpha: 0.14),
-                )
-              else if (watched)
-                Icon(Icons.check_circle_rounded, size: 18, color: env.accentInk)
-              else
-                Icon(
-                  Icons.play_arrow_rounded,
-                  size: 20,
-                  color: available ? env.ink : env.inkMuted,
-                ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

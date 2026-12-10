@@ -15,9 +15,15 @@ import java.util.Set;
  */
 public final class ClientPlatform {
 
-    /** 允许的客户端平台标识（小写）。 */
+    /**
+     * 允许的客户端平台标识（小写）。
+     *
+     * <p>手机（{@code android}/{@code ios}）与平板（{@code android-tablet}/{@code ios-tablet}）
+     * 属于不同设备形态，各自拥有独立的同平台互斥桶，互不踢下线。</p>
+     */
     private static final Set<String> KNOWN_PLATFORMS = Set.of(
-            "web", "android", "ios", "windows", "macos", "linux", "native");
+            "web", "android", "android-tablet", "ios", "ios-tablet",
+            "windows", "macos", "linux", "native");
 
     /** 未识别平台归入的档位，与请求头缺省值一致。 */
     public static final String DEFAULT_PLATFORM = "native";

@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
+import 'package:omninest/app/navigation/photo_transition_registry.dart';
+import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
@@ -82,7 +85,7 @@ class PhotoHostedToolbarRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 9, // ignore: font_size_whitelist
+                      fontSize: AppTypography.labelMicro,
                       color: context.env.inkMuted,
                     ),
                   ),
@@ -164,7 +167,7 @@ class PhotoHostedPillButton extends StatelessWidget {
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: 9, // ignore: font_size_whitelist
+                    fontSize: AppTypography.labelMicro,
                     color: context.env.ink,
                   ),
                 ),
@@ -201,7 +204,11 @@ class PhotoHostedAddTile extends StatelessWidget {
           border: Border.all(color: context.env.line25),
         ),
         child: Center(
-          child: Icon(Icons.add_rounded, size: 22, color: context.env.inkFaint),
+          child: OmniIcon(
+            icon: OmniIcons.plus,
+            size: 22,
+            color: context.env.inkFaint,
+          ),
         ),
       ),
     );
@@ -219,6 +226,7 @@ class PhotoHostedSquareTile extends StatelessWidget {
     this.onLongPress,
     this.pickMode = false,
     this.picked = false,
+    this.enableHero = false,
     super.key,
   });
 
@@ -227,62 +235,124 @@ class PhotoHostedSquareTile extends StatelessWidget {
   final VoidCallback? onLongPress;
   final bool pickMode;
   final bool picked;
+  final bool enableHero;
 
   @override
   Widget build(BuildContext context) {
     final tileOpacity = pickMode ? (picked ? 1.0 : 0.55) : 1.0;
     return MobilePressable(
       semanticLabel: photo.title,
-      onTap: onTap,
+      onTap: () {
+        if (enableHero && !pickMode && !photo.isVideo && photo.hasCover) {
+          PhotoTransitionRegistry.capture(
+            context: context,
+            photoId: photo.id,
+            imageUrl: photo.coverUrl!,
+            cacheKey: photo.coverCacheKey,
+            sourceRadius: 0,
+          );
+        }
+        onTap();
+      },
       onLongPress: onLongPress,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Opacity(
-            opacity: tileOpacity,
-            alwaysIncludeSemantics: true,
-            child:
-                photo.hasCover
-                    ? PhotoThumbImage(
-                      imageUrl: photo.coverUrl!,
-                      cacheKey: photo.coverCacheKey,
-                    )
-                    : const ColoredBox(color: FramePalette.placeholder),
-          ),
-          if (pickMode && picked)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: context.env.accentInk, width: 2),
-                  ),
-                ),
+      child: _buildTileContent(context, tileOpacity),
+    );
+  }
+
+  Widget _buildTileContent(BuildContext context, double tileOpacity) {
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        Opacity(
+          opacity: tileOpacity,
+          alwaysIncludeSemantics: true,
+          child:
+              photo.hasCover
+                  ? PhotoThumbImage(
+                    imageUrl: photo.coverUrl!,
+                    cacheKey: photo.coverCacheKey,
+                  )
+                  : const ColoredBox(color: FramePalette.placeholder),
+        ),
+        if (!pickMode && photo.favorite)
+          Positioned(
+            left: 6,
+            bottom: 6,
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.48),
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: OmniIcon(
+                icon: OmniIcons.heart,
+                size: 11,
+                filled: true,
+                color: PhotosChromeColors.likedCoral,
               ),
             ),
-          if (pickMode && picked)
-            Positioned(
-              right: 7,
-              top: 7,
+          ),
+        if (!pickMode && photo.isVideo)
+          Positioned(
+            right: 6,
+            bottom: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.56),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OmniIcon(
+                    icon: OmniIcons.play,
+                    size: 9,
+                    filled: true,
+                    color: MobileEnvPalette.dark.ink,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (pickMode && picked)
+          Positioned.fill(
+            child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: context.env.accent,
-                  shape: BoxShape.circle,
+                  border: Border.all(color: context.env.accentInk, width: 2),
                 ),
-                child: SizedBox.square(
-                  dimension: 24,
-                  child: Center(
-                    child: OmniIcon(
-                      icon: OmniIcons.check,
-                      size: 14,
-                      color: context.env.onAccent,
-                    ),
+              ),
+            ),
+          ),
+        if (pickMode && picked)
+          Positioned(
+            right: 7,
+            top: 7,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: context.env.accent,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox.square(
+                dimension: 24,
+                child: Center(
+                  child: OmniIcon(
+                    icon: OmniIcons.check,
+                    size: 14,
+                    color: context.env.onAccent,
                   ),
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
+    return enableHero
+        ? PhotoTransitionSourceVisibility(photoId: photo.id, child: content)
+        : content;
   }
 }
 
@@ -303,16 +373,28 @@ class PhotoHostedPhotoGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final isTablet = width >= 700;
+    final resolvedPadding =
+        padding == const EdgeInsets.fromLTRB(20, 0, 20, 24) && isTablet
+            ? EdgeInsets.fromLTRB(
+              (width * 0.036).clamp(24.0, 56.0),
+              0,
+              (width * 0.036).clamp(24.0, 56.0),
+              24,
+            )
+            : padding;
+    final spacing = isTablet ? 4.0 : 3.0;
     return Padding(
-      padding: padding,
+      padding: resolvedPadding,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
         child: GridView.builder(
           padding: EdgeInsets.zero,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            mainAxisSpacing: 5,
-            crossAxisSpacing: 5,
+            mainAxisSpacing: spacing,
+            crossAxisSpacing: spacing,
           ),
           itemCount: itemCount,
           itemBuilder: itemBuilder,

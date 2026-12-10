@@ -9,8 +9,10 @@ import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_group.dart';
 import 'package:omninest/features/photos/domain/photo_repository.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_locations_view.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_grid_tile.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_places_globe.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 class _MockPhotoRepository extends Mock implements PhotoRepository {}
@@ -62,8 +64,12 @@ Widget _materialApp(Widget child) {
   );
 }
 
-Future<void> _pumpView(WidgetTester tester, Widget child) async {
-  tester.view.physicalSize = const Size(1280, 800);
+Future<void> _pumpView(
+  WidgetTester tester,
+  Widget child, {
+  Size viewportSize = const Size(1280, 800),
+}) async {
+  tester.view.physicalSize = viewportSize;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -160,7 +166,19 @@ void main() {
     required List<PhotoGroup> groups,
     List<PhotoItem>? photos,
     _MockPhotoRepository? repository,
+    bool hosted = false,
+    Size viewportSize = const Size(1280, 800),
   }) {
+    Widget view = FrameLocationsView(
+      onOpenPhoto: (_) {},
+      onToggleFavorite: (_) {},
+    );
+    if (hosted) {
+      view = MediaQuery(
+        data: MediaQueryData(size: viewportSize, disableAnimations: true),
+        child: MobileShellScope(hosted: true, child: view),
+      );
+    }
     return ProviderScope(
       overrides: [
         photoRepositoryProvider.overrideWithValue(
@@ -170,9 +188,7 @@ void main() {
           () => _SeededPhotoCenterController(photos ?? window()),
         ),
       ],
-      child: _materialApp(
-        FrameLocationsView(onOpenPhoto: (_) {}, onToggleFavorite: (_) {}),
-      ),
+      child: _materialApp(view),
     );
   }
 
@@ -396,5 +412,37 @@ void main() {
     expect(find.byType(PhotoGridTile), findsNWidgets(1));
     // 详情使用服务端真实总数；已渲染但未翻到第二页时数量与卡片一致。
     expect(find.text('2 张照片'), findsOneWidget);
+  });
+
+  testWidgets('托管 Places 在手机与平板断点下均不溢出', (tester) async {
+    final originalErrorHandler = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('RenderFlex overflowed')) {
+        debugPrint(details.toString());
+      }
+      originalErrorHandler?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = originalErrorHandler);
+    for (final viewportSize in const <Size>[
+      Size(390, 844),
+      Size(768, 1024),
+      Size(1180, 820),
+    ]) {
+      await _pumpView(
+        tester,
+        harness(
+          groups: serverGroups(),
+          hosted: true,
+          viewportSize: viewportSize,
+        ),
+        viewportSize: viewportSize,
+      );
+
+      expect(
+        find.byType(PhotoPlacesGlobe),
+        viewportSize.width >= 700 ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull, reason: 'viewport $viewportSize');
+    }
   });
 }

@@ -45,21 +45,47 @@ void main() {
       OmniIcons.repeat,
       OmniIcons.sparkle,
       OmniIcons.check,
+      OmniIcons.pin,
+      OmniIcons.eye,
+      OmniIcons.type,
+      OmniIcons.highlight,
+      OmniIcons.rotate,
+      OmniIcons.info,
+      OmniIcons.undo,
+      OmniIcons.select,
+      OmniIcons.link,
+      OmniIcons.front,
+      OmniIcons.user,
+      OmniIcons.users,
+      OmniIcons.shield,
+      OmniIcons.key,
+      OmniIcons.refresh,
+      OmniIcons.logout,
+      OmniIcons.edit,
+      OmniIcons.move,
+      OmniIcons.upload,
+      OmniIcons.rewind,
+      OmniIcons.forward,
+      OmniIcons.captions,
+      OmniIcons.audio,
+      OmniIcons.expand,
+      OmniIcons.star,
+      OmniIcons.globe,
     ];
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData.dark(),
-        home: Column(
+        home: Wrap(
           children: [
-            for (final icon in icons)
-              OmniIcon(key: ValueKey(icon.hashCode), icon: icon, size: 22),
+            for (var index = 0; index < icons.length; index++)
+              OmniIcon(key: ValueKey<int>(index), icon: icons[index], size: 22),
           ],
         ),
       ),
     );
     expect(tester.takeException(), isNull);
-    for (final icon in icons) {
-      final size = tester.getSize(find.byKey(ValueKey(icon.hashCode)));
+    for (var index = 0; index < icons.length; index++) {
+      final size = tester.getSize(find.byKey(ValueKey<int>(index)));
       expect(size, const Size(22, 22));
     }
   });

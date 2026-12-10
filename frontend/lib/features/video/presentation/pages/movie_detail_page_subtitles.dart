@@ -185,18 +185,19 @@ class _SubtitleTrackRow extends StatelessWidget {
 }
 
 class _CastAvatar extends StatelessWidget {
-  const _CastAvatar({required this.name, this.profileUrl});
+  const _CastAvatar({required this.name, this.profileUrl, this.size = 40.0});
 
   final String name;
   final String? profileUrl;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final env = context.env;
     final url = profileUrl;
     return Container(
-      width: 40,
-      height: 40,
+      width: size,
+      height: size,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -229,10 +230,11 @@ class _CastInitials extends StatelessWidget {
       child: Text(
         initial,
         style: TextStyle(
-          fontFamily: AppTypography.monoFamily,
-          fontFamilyFallback: AppTypography.monoFamilyFallback,
-          fontSize: AppTypography.bodyLarge,
-          fontWeight: FontWeight.w600,
+          fontFamily: AppTypography.serifFamily,
+          fontFamilyFallback: AppTypography.serifFamilyFallback,
+          // ignore: font_size_whitelist
+          fontSize: 20,
+          fontWeight: FontWeight.w400,
           color: env.accentInk,
         ),
       ),

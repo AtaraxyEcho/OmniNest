@@ -142,6 +142,26 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
     }
   }
 
+  void _toggleSubtitleDirect(PlaybackPlan plan) {
+    if (_activeSubtitleId != null) {
+      _disableSubtitle();
+      return;
+    }
+    if (plan.subtitles.isNotEmpty) {
+      _selectSubtitle(plan.subtitles.first);
+      return;
+    }
+    if (_availableEmbeddedSubtitles.isNotEmpty) {
+      _selectEmbeddedSubtitle(_availableEmbeddedSubtitles.first);
+      return;
+    }
+    if (_importedSubtitle != null) {
+      _selectEmbeddedSubtitle(_importedSubtitle!);
+      return;
+    }
+    _showSubtitlePanel(plan);
+  }
+
   void _disableSubtitle() {
     _subtitleGeneration++;
     _updateState(() {

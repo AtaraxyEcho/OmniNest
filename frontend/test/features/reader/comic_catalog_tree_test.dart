@@ -75,18 +75,18 @@ Future<void> _pumpCatalog(
         supportedLocales: AppLocalizations.supportedLocales,
         theme: OmniNestTheme.light(),
         home: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              BookDetailComicCatalog(
-                manifest: ComicManifest(
-                  itemId: 'comic-1',
-                  sources: const [],
-                  catalog: catalog,
-                  pages: const [],
-                ),
-                currentPageId: null,
+          body: SingleChildScrollView(
+            child: BookDetailComicCatalog(
+              manifest: ComicManifest(
+                itemId: 'comic-1',
+                sources: const [],
+                catalog: catalog,
+                pages: const [],
               ),
-            ],
+              currentPageId: null,
+              eyebrow: 'PLATES',
+              heading: 'Plates',
+            ),
           ),
         ),
       ),
@@ -177,7 +177,7 @@ void main() {
     });
   });
 
-  testWidgets('千章目录由 SliverList 按需构建', (tester) async {
+  testWidgets('千章目录按需构建', (tester) async {
     await _pumpCatalog(tester, _thousandChapterFixture());
 
     final builtRows =
@@ -193,8 +193,11 @@ void main() {
     expect(builtRows, lessThan(200));
     expect(find.text('Chapter 999'), findsNothing);
 
-    final position =
-        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    final innerList = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(innerList.first).position;
     position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(find.text('Chapter 999'), findsOneWidget);

@@ -30,7 +30,6 @@ extension _MusicImmersiveLyricPosition on _MusicImmersiveLyricsState {
     Duration? lineDuration,
   ) {
     if (!settings.wordFillEnabled ||
-        !widget.player.state.playing ||
         (line.words.isEmpty && lineDuration == null)) {
       return null;
     }
@@ -64,16 +63,22 @@ extension _MusicImmersiveLyricPosition on _MusicImmersiveLyricsState {
     final line = widget.lyrics[activeIndex];
     final settings = widget.lyricSettings ?? PortalLyricVisualSettings.defaults;
     final lineSpan = _lineDurationFor(activeIndex);
-    final fillable =
+    final supportsFill =
         settings.wordFillEnabled &&
-        widget.player.state.playing &&
         (line.words.isNotEmpty || lineSpan != null);
-    if (!fillable) {
+    if (!supportsFill) {
       if (_fillController.isAnimating) {
         _fillController.stop();
       }
       if (_fillActive) {
         _updateState(() => _fillActive = false);
+      }
+      return;
+    }
+    if (!widget.player.state.playing) {
+      // 暂停时原地冻结当前逐字填充进度，不清空已唱高亮（对齐 App.tsx:393-395）。
+      if (_fillController.isAnimating) {
+        _fillController.stop();
       }
       return;
     }

@@ -56,6 +56,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('失败'));
+    await tester.pumpAndSettle();
     expect(find.text('TRANSCODE'), findsOneWidget);
     expect(find.text('上传队列'), findsNothing);
     await tester.tap(find.text('TRANSCODE'));

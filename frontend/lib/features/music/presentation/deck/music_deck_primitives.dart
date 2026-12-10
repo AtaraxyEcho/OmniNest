@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +7,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/music/application/music_cover_artwork.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
@@ -45,8 +45,8 @@ class MusicDeckGlass extends StatelessWidget {
             : colors.outline.a;
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+      child: MobileEnvBlur(
+        sigma: blur,
         child: Material(
           color: resolvedFillColor.withValues(alpha: fillAlpha),
           shape: RoundedRectangleBorder(

@@ -454,7 +454,11 @@ void main() {
     expect(find.byTooltip('顺序播放'), findsOneWidget);
 
     controller.random = math.Random(11);
+    // 四态轮换：顺序 → 列表循环 → 随机，进入随机档要点两次。
     await tester.tap(find.byTooltip('顺序播放'));
+    await tester.pump();
+    expect(find.byTooltip('循环播放'), findsOneWidget);
+    await tester.tap(find.byTooltip('循环播放'));
     await tester.pump();
     expect(find.byTooltip('随机播放'), findsOneWidget);
     expect(find.byIcon(Icons.shuffle_rounded), findsOneWidget);

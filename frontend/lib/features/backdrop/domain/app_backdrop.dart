@@ -2,7 +2,8 @@
 enum AppBackdropMediaType {
   image('image'),
   gif('gif'),
-  video('video');
+  video('video'),
+  live('live');
 
   const AppBackdropMediaType(this.value);
 
@@ -43,6 +44,9 @@ bool isBackdropAllowedFileName(String fileName) {
 
 /// 内置默认壁纸的稳定素材 ID,三端一致且不受服务端素材库影响。
 const String bundledDefaultWallpaperId = 'bundled-default-wallpaper-v2';
+
+/// 内置实时极光壁纸的稳定标识，用于主背景管线挂接 [LiveAuroraBackdrop]。
+const String bundledAuroraWallpaperId = 'bundled-live-aurora-v1';
 
 /// 内置默认壁纸的打包资产地址。
 ///

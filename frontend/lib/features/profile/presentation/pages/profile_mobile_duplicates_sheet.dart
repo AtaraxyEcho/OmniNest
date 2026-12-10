@@ -3,7 +3,7 @@ part of 'profile_page.dart';
 /// 重复文件清理底部面板：分页展示重复组、标注原件默认不勾选、安全移入回收站。
 Future<bool?> _showMobileDuplicatesSheet(BuildContext context) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<bool>(
+  return showMobileModalSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -160,11 +160,15 @@ class _PmDuplicatesSheetState extends ConsumerState<_PmDuplicatesSheet> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: env.sheetSolid,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          border: Border(top: BorderSide(color: env.line09)),
+          borderRadius: mobileSheetBorderRadius(context),
+          border:
+              isMobileTabletModal(context)
+                  ? Border.all(color: env.line09)
+                  : Border(top: BorderSide(color: env.line09)),
         ),
         child: SafeArea(
           top: false,
+          bottom: !isMobileTabletModal(context),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,17 +178,7 @@ class _PmDuplicatesSheetState extends ConsumerState<_PmDuplicatesSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: env.line15,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    const MobileSheetDragHandle(topMargin: 0, bottomMargin: 10),
                     Row(
                       children: [
                         Expanded(

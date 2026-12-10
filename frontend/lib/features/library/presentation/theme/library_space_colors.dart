@@ -9,8 +9,8 @@ abstract final class LibrarySpaceColors {
   static const Color bannerGradientStart = Color(0xC7050A09);
   static const Color bannerGradientEnd = Color(0x14050A09);
 
-  /// 横幅底部压色，保证标题在亮照片上仍可读。
-  static const Color bannerBottomStart = Color(0x8C040807);
+  /// 横幅底部压色（92%），保证标题在亮照片上清晰可读（对齐原型 media.css:5）。
+  static const Color bannerBottomStart = Color(0xEB040807);
 
   /// 影像上的眉标字色。
   static const Color eyebrowOnImage = Color(0xA1FFFFFF);
@@ -23,4 +23,11 @@ abstract final class LibrarySpaceColors {
 
   /// 影像上的半透明控件底。
   static const Color controlFill = Color(0x3DFFFFFF);
+
+  /// 影院 Hero 主按钮白纸底与深墨文字（对齐原型 `media.css:24` `.mx-cta`）。
+  static const Color heroPrimaryBg = Color(0xFFF6F6F1);
+  static const Color heroPrimaryInk = Color(0xFF141A18);
+
+  /// 评分金星色（对齐原型 `media.css:71` `#e9c87c`）。
+  static const Color ratingStar = Color(0xFFE9C87C);
 }

@@ -46,7 +46,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('编辑'));
+      await tester.tap(find.byTooltip('编辑'));
       await tester.pump();
 
       expect(find.byType(TextField), findsWidgets);
@@ -86,15 +86,50 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // 原型详情页没有「文件 / 字幕」这一行 chip，两个管理入口收在「更多」面板里。
+    final moreButton = find.byTooltip('更多操作');
+    expect(moreButton, findsOneWidget);
+    await tester.tap(moreButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('管理媒体'));
+    await tester.pumpAndSettle();
+    expect(find.text('文件'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('文件'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('文件'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('暂无媒体文件'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.close_rounded).last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('字幕').first);
+
+    await tester.tap(moreButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('管理媒体'));
+    await tester.pumpAndSettle();
+    // 模态 sheet 自身可滚，必须滚 sheet 内的 Scrollable 才能访问较后的行。
+    final sheetScrollable =
+        find
+            .descendant(
+              of: find.byType(BottomSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+    // 按组件定位磁贴：sheet 内可能存在其它「字幕」文本，按文本取 first 会点错。
+    final subtitlesTile = find.text('字幕');
+    expect(subtitlesTile, findsOneWidget);
+    await tester.scrollUntilVisible(
+      subtitlesTile,
+      120,
+      scrollable: sheetScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(subtitlesTile);
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('暂无字幕'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

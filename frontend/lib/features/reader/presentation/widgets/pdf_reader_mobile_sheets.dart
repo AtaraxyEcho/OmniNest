@@ -498,27 +498,15 @@ class _SheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                color: colors.onSurface,
-                fontSize: AppTypography.titleMedium,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: AppLocalizations.of(context).coreClose,
-            icon: Icon(Icons.close_rounded, color: colors.onSurfaceVariant),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
-      ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const MobileSheetDragHandle(topMargin: 10, bottomMargin: 6),
+        MobileSheetTitleBar(
+          title: title,
+          padding: const EdgeInsets.fromLTRB(20, 4, 14, 10),
+        ),
+      ],
     );
   }
 }

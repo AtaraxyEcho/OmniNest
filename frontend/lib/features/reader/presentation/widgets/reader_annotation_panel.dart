@@ -21,6 +21,8 @@ class ReaderAnnotationPanel extends StatefulWidget {
     this.bookmarks = const [],
     this.onSelectBookmark,
     this.onDeleteBookmark,
+    this.onAddBookmark,
+    this.isBookmarked = false,
     this.onDelete,
     this.onEdit,
     this.onSelect,
@@ -45,6 +47,11 @@ class ReaderAnnotationPanel extends StatefulWidget {
   final List<ReaderBookmark> bookmarks;
   final ValueChanged<ReaderBookmark>? onSelectBookmark;
   final ValueChanged<ReaderBookmark>? onDeleteBookmark;
+
+  /// 加入/取消当前页书签。原型页脚没有操作条，书签入口收进本书签页签，
+  /// 与既有「删除书签」同处一个语义面。
+  final VoidCallback? onAddBookmark;
+  final bool isBookmarked;
 
   @override
   State<ReaderAnnotationPanel> createState() => _ReaderAnnotationPanelState();
@@ -124,79 +131,142 @@ class _ReaderAnnotationPanelState extends State<ReaderAnnotationPanel> {
 
   Widget _buildBookmarksList(ReaderPanelColors colors) {
     final l10n = AppLocalizations.of(context);
-    if (widget.bookmarks.isEmpty) {
-      return Center(
-        child: Text(
-          l10n.readerNoBookmarks,
-          style: TextStyle(
-            color: colors.onSurfaceVariant,
-            fontSize: AppTypography.bodyMedium,
-          ),
-        ),
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-      itemCount: widget.bookmarks.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final bm = widget.bookmarks[index];
-        final title = _chapterTitle(bm.chapterId);
-        final pct = (bm.progressPercent * 100).round();
-        return Material(
-          color: colors.cardSurface,
-          borderRadius: BorderRadius.circular(11),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(11),
-            onTap: () => widget.onSelectBookmark?.call(bm),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(Icons.bookmark_rounded, size: 16, color: colors.accent),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    final addRow =
+        widget.onAddBookmark == null
+            ? const SizedBox.shrink()
+            : Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Material(
+                color: colors.cardSurface,
+                borderRadius: BorderRadius.circular(11),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(11),
+                  onTap: widget.onAddBookmark,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    child: Row(
                       children: [
+                        Icon(
+                          widget.isBookmarked
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          size: 17,
+                          color: colors.accent,
+                        ),
+                        const SizedBox(width: 10),
                         Text(
-                          title.isNotEmpty
-                              ? title
-                              : l10n.readerBookmarkFallback(index + 1),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          widget.isBookmarked
+                              ? l10n.readerRemoveBookmark
+                              : l10n.readerAddBookmark,
                           style: TextStyle(
                             color: colors.onSurface,
                             fontSize: AppTypography.bodyMedium,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        Text(
-                          '$pct%',
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: AppTypography.bodySmall,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (widget.onDeleteBookmark != null)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 16,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      onPressed: () => widget.onDeleteBookmark?.call(bm),
-                    ),
-                ],
+                ),
+              ),
+            );
+    if (widget.bookmarks.isEmpty) {
+      return Column(
+        children: [
+          addRow,
+          Expanded(
+            child: Center(
+              child: Text(
+                l10n.readerNoBookmarks,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: AppTypography.bodyMedium,
+                ),
               ),
             ),
           ),
-        );
-      },
+        ],
+      );
+    }
+    return Column(
+      children: [
+        addRow,
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            itemCount: widget.bookmarks.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final bm = widget.bookmarks[index];
+              final title = _chapterTitle(bm.chapterId);
+              final pct = (bm.progressPercent * 100).round();
+              return Material(
+                color: colors.cardSurface,
+                borderRadius: BorderRadius.circular(11),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(11),
+                  onTap: () => widget.onSelectBookmark?.call(bm),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.bookmark_rounded,
+                          size: 16,
+                          color: colors.accent,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title.isNotEmpty
+                                    ? title
+                                    : l10n.readerBookmarkFallback(index + 1),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: colors.onSurface,
+                                  fontSize: AppTypography.bodyMedium,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              Text(
+                                '$pct%',
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: AppTypography.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (widget.onDeleteBookmark != null)
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            onPressed: () => widget.onDeleteBookmark?.call(bm),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

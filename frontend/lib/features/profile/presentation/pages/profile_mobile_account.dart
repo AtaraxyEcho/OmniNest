@@ -112,6 +112,18 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
   Future<void> _removeAvatar() async {
     if (_removingAvatar) return;
     final l10n = AppLocalizations.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.profileRemoveAvatar,
+      message:
+          isZh
+              ? '确认移除当前头像并恢复默认首字母头像？'
+              : 'Remove your current avatar and revert to initials?',
+      confirmLabel: l10n.profileRemoveAvatar,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _removingAvatar = true);
     try {
       await ref.read(profileCommandServiceProvider).removeAvatar();
@@ -188,96 +200,324 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
     final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
     final displayName =
         user?.displayName ?? user?.username ?? l10n.profileUnknownUser;
+    final env = context.env;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final roleLabel =
+        user?.role.toUpperCase() == 'SUPER_ADMIN' ||
+                user?.role.toUpperCase() == 'ADMIN'
+            ? l10n.profileRoleAdmin
+            : (isZh ? '成员' : 'Member');
+    final emailText = _email.text.trim();
     return Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         children: [
-          Center(
+          // 对齐原型 Settings.tsx:100-141 & profile.css:3-41：
+          // r28 玻璃卡 + 顶部强调色径向光晕 + 104px 头像 + 32px Serif 姓名 + 邮箱 + 角色/在线双胶囊。
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+            decoration: BoxDecoration(
+              color: env.surfaceTint,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: env.line09),
+              gradient: RadialGradient(
+                center: const Alignment(0, -1.05),
+                radius: 1.15,
+                colors: [env.accent.withValues(alpha: 0.16), env.surfaceTint],
+              ),
+            ),
             child: Column(
               children: [
                 Semantics(
                   button: true,
                   label: l10n.profileChangeAvatar,
                   child: GestureDetector(
-                    onTap: _pickAvatar,
-                    child: _ProfileAvatarChip(
-                      avatarUrl: avatarUrl,
-                      name: displayName,
-                      size: 76,
+                    onTap: _removingAvatar ? null : _pickAvatar,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        _ProfileAvatarChip(
+                          avatarUrl: avatarUrl,
+                          name: displayName,
+                          size: 104,
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: env.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: env.sheetSolid,
+                                width: 2.5,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.camera_alt_rounded,
+                              size: 16,
+                              color: env.onAccent,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
+                const SizedBox(height: 14),
+                Text(
+                  displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize: 32, // ignore: font_size_whitelist
+                    fontWeight: FontWeight.w400,
+                    color: env.ink,
+                    height: 1.12,
+                  ),
+                ),
+                if (emailText.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    emailText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      color: env.inkMuted,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Wrap(
-                  spacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
                   children: [
-                    TextButton(
-                      onPressed: _removingAvatar ? null : _pickAvatar,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: env.accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: env.accent.withValues(alpha: 0.28),
+                        ),
+                      ),
                       child: Text(
-                        l10n.profileChangeAvatar,
+                        roleLabel,
                         style: TextStyle(
-                          fontSize: AppTypography.labelMicro,
-                          fontWeight: FontWeight.w600,
-                          color: context.env.accentInk,
+                          fontSize: AppTypography.labelNano,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: env.accentInk,
                         ),
                       ),
                     ),
-                    if (hasAvatar)
-                      TextButton(
-                        onPressed:
-                            _removingAvatar
-                                ? null
-                                : () => unawaited(_removeAvatar()),
-                        style: TextButton.styleFrom(
-                          foregroundColor: context.env.statusDanger,
-                        ),
-                        child: Text(
-                          l10n.profileRemoveAvatar,
-                          style: const TextStyle(
-                            fontSize: AppTypography.labelMicro,
-                            fontWeight: FontWeight.w600,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: env.line07,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: env.line10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: env.accent,
+                              shape: BoxShape.circle,
+                            ),
                           ),
+                          const SizedBox(width: 6),
+                          Text(
+                            isZh ? '已连接' : 'Connected',
+                            style: TextStyle(
+                              fontSize: AppTypography.labelNano,
+                              fontWeight: FontWeight.w600,
+                              color: env.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (hasAvatar) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed:
+                        _removingAvatar
+                            ? null
+                            : () => unawaited(_removeAvatar()),
+                    style: TextButton.styleFrom(
+                      foregroundColor: env.statusDanger,
+                    ),
+                    child: Text(
+                      l10n.profileRemoveAvatar,
+                      style: const TextStyle(
+                        fontSize: AppTypography.labelMicro,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+            decoration: BoxDecoration(
+              color: env.surfaceTint,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: env.line09),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _PmTextField(
+                  label: l10n.profileDisplayNameField,
+                  controller: _name,
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.next,
+                  maxLength: ProfileEditDialog.displayNameMaxLength,
+                  autofocus: false,
+                  validator:
+                      (value) =>
+                          ProfileEditDialog.validateDisplayName(context, value),
+                ),
+                const SizedBox(height: 14),
+                _PmTextField(
+                  label: l10n.profileEmailField,
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.done,
+                  maxLength: ProfileEditDialog.emailMaxLength,
+                  validator:
+                      (value) =>
+                          ProfileEditDialog.validateEmail(context, value),
+                ),
+                const SizedBox(height: 14),
+                Divider(height: 1, color: env.line07),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: env.line07,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.lock_outline_rounded,
+                        size: 16,
+                        color: env.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.profileServerAddress,
+                            style: TextStyle(
+                              fontSize: AppTypography.labelNano,
+                              color: env.inkMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ref.watch(appEnvironmentProvider)?.apiBaseUrl ??
+                                '-',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppTypography.bodySmall,
+                              color: env.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Divider(height: 1, color: env.line07),
+                const SizedBox(height: 12),
+                // 对齐原型 profile.css `.pf-save`：卡片内底栏集成脏状态圆点 + 横排 Reset / Save。
+                Row(
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: _isDirty ? env.statusWarning : env.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        _isDirty
+                            ? (isZh ? '有未保存更改' : 'Unsaved changes')
+                            : (isZh ? '已保存全部更改' : 'All changes saved'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTypography.labelMicro,
+                          color: env.inkMuted,
                         ),
                       ),
+                    ),
+                    TextButton(
+                      onPressed: _saving || !_isDirty ? null : _reset,
+                      child: Text(l10n.profileResetChanges),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton(
+                      onPressed:
+                          _saving || !_isDirty
+                              ? null
+                              : () => unawaited(_save()),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: env.accent,
+                        foregroundColor: env.onAccent,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                      ),
+                      child: Text(l10n.profileSaveChanges),
+                    ),
                   ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 22),
-          _PmTextField(
-            label: l10n.profileDisplayNameField,
-            controller: _name,
-            keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.next,
-            maxLength: ProfileEditDialog.displayNameMaxLength,
-            // 分区进入不自动聚焦：该视图还承担头像更换，软键盘会遮住首屏。
-            autofocus: false,
-            validator:
-                (value) =>
-                    ProfileEditDialog.validateDisplayName(context, value),
-          ),
           const SizedBox(height: 14),
-          _PmTextField(
-            label: l10n.profileEmailField,
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.done,
-            maxLength: ProfileEditDialog.emailMaxLength,
-            validator:
-                (value) => ProfileEditDialog.validateEmail(context, value),
-          ),
-          const SizedBox(height: 22),
-          _PmPrimaryButton(
-            label: l10n.profileSaveChanges,
-            onPressed: _saving || !_isDirty ? null : () => unawaited(_save()),
-          ),
-          const SizedBox(height: 8),
           _PmSecondaryButton(
-            label: l10n.profileResetChanges,
-            onPressed: _saving || !_isDirty ? null : _reset,
+            label: l10n.profileSwitchServer,
+            onPressed:
+                () => unawaited(_confirmAndChangeServer(context, ref, l10n)),
           ),
         ],
       ),

@@ -325,10 +325,21 @@ void main() {
         ),
       ],
     );
-    expect(find.text('天气'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('刷新天气'),
+      240,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Hangzhou'), findsOneWidget);
     expect(find.text('使用设备位置'), findsOneWidget);
     expect(find.text('刷新天气'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('°F'),
+      160,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('°C'), findsOneWidget);
     expect(find.text('°F'), findsOneWidget);
     expect(tester.takeException(), isNull);

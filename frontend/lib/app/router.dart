@@ -25,6 +25,7 @@ import 'package:omninest/app/desktop/pages/desktop_photo_viewer_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_photos_page.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/mobile_shell/mobile_app_shell.dart';
 import 'package:omninest/app/phone_form_factor.dart';
@@ -58,6 +59,8 @@ import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_album_detail_page.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_album_photo_picker_page.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_detail_page.dart';
+import 'package:omninest/app/navigation/photo_transition_registry.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_viewer_shared_transition.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_editor_page.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_groups_page.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_shared_album_page.dart';
@@ -90,6 +93,7 @@ import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 export 'package:omninest/app/route/auth_gate.dart';
 
 part 'router_desktop_transitions.dart';
+part 'router_library_photo_transition.dart';
 part 'router_mobile_transitions.dart';
 
 /// 根 Navigator 键：复用 `desktopCloseNavigatorKey`，确保窗口关闭确认弹窗与
@@ -100,6 +104,27 @@ final GlobalKey<NavigatorState> rootNavigatorKey = desktopCloseNavigatorKey;
 /// 与根 Navigator 分层隔离，使沉浸页推入根层时底层工作区零卸载、零重排。
 final GlobalKey<NavigatorState> _desktopWorkspaceNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'desktop-workspace');
+
+/// 四个移动壳层分支各自的 Navigator 键。显式声明而非让 go_router 自动生成，
+/// 避免 `GlobalObjectKey(navigatorKey.hashCode)` 在配置重建/分支切换时因
+/// 自动生成的键被替换而与旧分支双挂载（Duplicate GlobalKey 断言）。
+final GlobalKey<NavigatorState> _portalBranchNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-portal');
+final GlobalKey<NavigatorState> _libraryBranchNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-library');
+final GlobalKey<NavigatorState> _readerBranchNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-reader');
+final GlobalKey<NavigatorState> _filesBranchNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-files');
+
+/// 供回归测试断言分支 Navigator 键唯一且稳定。
+@visibleForTesting
+List<GlobalKey<NavigatorState>> get mobileBranchNavigatorKeys => [
+  _portalBranchNavigatorKey,
+  _libraryBranchNavigatorKey,
+  _readerBranchNavigatorKey,
+  _filesBranchNavigatorKey,
+];
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final authRefreshListenable = installBootGate(ref);
@@ -130,16 +155,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) => _redirect(ref, state),
     routes: [
       GoRoute(path: '/', redirect: (context, state) => '/portal'),
-      _animatedRoute('/boot', (state) => const DesktopBootSwitch()),
-      _animatedRoute('/setup', (state) => const DesktopSetupSwitch()),
+      _animatedRoute(
+        '/boot',
+        (state) => const DesktopBootSwitch(),
+        mobileKind: _MobileRouteTransitionKind.soft,
+      ),
+      _animatedRoute(
+        '/setup',
+        (state) => const DesktopSetupSwitch(),
+        mobileKind: _MobileRouteTransitionKind.soft,
+      ),
       _animatedRoute(
         '/login',
         (state) => const DesktopFormSwitch(
           desktop: DesktopLoginPage(),
           mobile: LoginPage(),
         ),
+        mobileKind: _MobileRouteTransitionKind.soft,
       ),
-      _animatedRoute('/server-setup', (state) => const ServerSetupPage()),
+      _animatedRoute(
+        '/server-setup',
+        (state) => const ServerSetupPage(),
+        mobileKind: _MobileRouteTransitionKind.soft,
+      ),
       GoRoute(
         path: '/profile/notifications',
         // 通知偏好并入新个人中心的移动形态二级视图；桌面壳层经
@@ -249,6 +287,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             navigatorContainerBuilder: _buildSemanticsSafeBranchContainer,
             branches: [
               StatefulShellBranch(
+                navigatorKey: _portalBranchNavigatorKey,
                 routes: [
                   _animatedRoute(
                     '/portal',
@@ -260,14 +299,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 ],
               ),
               StatefulShellBranch(
+                navigatorKey: _libraryBranchNavigatorKey,
                 routes: [
                   _animatedRoute(
                     '/library',
                     (state) => const LibrarySpacePage(),
+                    routes: [_libraryPhotoViewerRoute()],
                   ),
                 ],
               ),
               StatefulShellBranch(
+                navigatorKey: _readerBranchNavigatorKey,
                 routes: [
                   _readerRoute(
                     '/reader',
@@ -279,21 +321,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   _readerRoute(
                     '/reader/bookshelf',
                     (state) => const DesktopFormSwitch(
-                      desktop: DesktopReaderPage(initialLibrary: true),
+                      desktop: DesktopReaderPage(initialBookshelf: true),
                       mobile: ReaderBookshelfPage(),
                     ),
-                  ),
-                  _readerRoute(
-                    '/reader/stats',
-                    (state) => const ReaderStatsPage(),
-                  ),
-                  _readerRoute(
-                    '/reader/admin',
-                    (state) => const ReaderAdminPage(),
                   ),
                 ],
               ),
               StatefulShellBranch(
+                navigatorKey: _filesBranchNavigatorKey,
                 routes: [
                   _animatedRoute(
                     '/files',
@@ -327,6 +362,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 fileId: state.pathParameters['fileId']!,
               ),
             ),
+            mobileKind: _MobileRouteTransitionKind.push,
           ),
           // 全局搜索：跨内容类型的统一查找覆盖层，不属于一级导航。
           // 覆盖层自带近乎实底的深色底，因此包 hosted 作用域并列入壳层自有路径，
@@ -340,6 +376,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 ),
               ),
             ),
+            mobileKind: _MobileRouteTransitionKind.soft,
           ),
           // 音乐/照片/影视不再占据一级导航，作为全屏模块页从 Library 或
           // 深链进入；移动壳层启用时经 MobileHostedRoute 补挂 scope，模块
@@ -359,7 +396,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   state.uri.queryParameters['section'],
                 ),
               ),
-              mobile: const MobileHostedRoute(child: PhotosPage()),
+              mobile: MobileHostedRoute(child: photosPageFromRoute(state)),
             ),
           ),
           _animatedRoute(
@@ -415,10 +452,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _desktopDetailRoute(
             '/music/history',
             (_) => const MobileHostedRoute(child: MusicHistoryPage()),
+            mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
             '/music/scan',
             (_) => const MobileHostedRoute(child: MusicScanPage()),
+            mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
             '/photos/albums/:albumId',
@@ -427,6 +466,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 albumId: state.pathParameters['albumId']!,
               ),
             ),
+            mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
             '/photos/albums/:albumId/add',
@@ -435,10 +475,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 albumId: state.pathParameters['albumId']!,
               ),
             ),
+            mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
             '/photos/groups',
             (_) => const MobileHostedRoute(child: PhotoGroupsPage()),
+            mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
             '/photos/period/:year/:month',
@@ -448,9 +490,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 month: int.tryParse(state.pathParameters['month'] ?? '') ?? 0,
               ),
             ),
+            mobileKind: _MobileRouteTransitionKind.push,
           ),
-          // 书本详情桌面端统一走 `_desktopRoutePage()`，移动端保留既有详情页。
-          _desktopDetailRoute('/reader/items/:itemId', buildReaderItemRoute),
+          // 书本详情、统计与管理：桌面端走工作区路由（保持 ReaderPageScaffold 侧栏导航），
+          // 移动端挂 MobileHostedRoute 作为顶层二级页，避免叠入壳层顶/底栏。
+          _desktopDetailRoute(
+            '/reader/stats',
+            (_) => const MobileHostedRoute(child: ReaderStatsPage()),
+            mobileKind: _MobileRouteTransitionKind.push,
+          ),
+          _desktopDetailRoute(
+            '/reader/admin',
+            (_) => const MobileHostedRoute(child: ReaderAdminPage()),
+            mobileKind: _MobileRouteTransitionKind.push,
+          ),
+          _desktopDetailRoute(
+            '/reader/items/:itemId',
+            buildReaderItemRoute,
+            mobileKind: _MobileRouteTransitionKind.push,
+          ),
           _desktopDetailRoute('/reader/items/:itemId/import-status', (state) {
             final args = state.extra as ComicImportConfirmArgs?;
             final itemId = state.pathParameters['itemId']!;
@@ -472,14 +530,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           }),
           // Admin 作为 Portal 之上的独立路由节点（push 进入、pop 返回）。
           // 两条路由共用固定 pageKey 保证跨分区跳转原地更新；桌面端统一走
-          // `_desktopRoutePage()`，消除移动端 MaterialPage 侧滑过渡。
+          // `_desktopRoutePage()`，移动端经 MobileHostedRoute 触发 AdminMobileLitePage。
           GoRoute(
             path: '/admin',
             pageBuilder:
                 (context, state) => _desktopRoutePage(
                   context,
                   state,
-                  routeSurface('/admin', const AdminDashboardPage()),
+                  routeSurface(
+                    '/admin',
+                    const MobileHostedRoute(child: AdminDashboardPage()),
+                  ),
                   pageKey: _adminPageKey,
                 ),
           ),
@@ -491,8 +552,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   state,
                   routeSurface(
                     '/admin/:section',
-                    AdminDashboardPage(
-                      initialSectionSegment: state.pathParameters['section'],
+                    MobileHostedRoute(
+                      child: AdminDashboardPage(
+                        initialSectionSegment: state.pathParameters['section'],
+                      ),
                     ),
                   ),
                   pageKey: _adminPageKey,
@@ -508,9 +571,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           videoItemId: state.pathParameters['videoId'] ?? '',
           fromStart: state.uri.queryParameters['fromStart'] == '1',
         ),
-        duration: DesktopMotion.fade,
-        reverseDuration: DesktopMotion.videoExit,
+        duration: DesktopMotion.videoEnter,
+        reverseDuration: DesktopMotion.readerExit,
         pureFade: true,
+        videoMode: true,
         parentNavigatorKey: rootNavigatorKey,
       ),
       _desktopNowPlayingRoute(
@@ -549,15 +613,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return _immersiveTransitionPage(
             context,
             state,
-            AppRouteSurface.environmental(
-              owner: 'route:photos-slideshow',
-              routePath: '/photos/slideshow',
-              child: PhotoSlideshowPage(
-                photos: photos,
-                source: source,
-                sourceKey: sourceKey,
-                initialIndex: initialIndex,
-                initialPhotoId: initialPhotoId,
+            routeSurface(
+              '/photos/slideshow',
+              DesktopFormSwitch(
+                desktop: PhotoSlideshowPage(
+                  photos: photos,
+                  source: source,
+                  sourceKey: sourceKey,
+                  initialIndex: initialIndex,
+                  initialPhotoId: initialPhotoId,
+                ),
+                mobile: MobileHostedRoute(
+                  child: PhotoSlideshowPage(
+                    photos: photos,
+                    source: source,
+                    sourceKey: sourceKey,
+                    initialIndex: initialIndex,
+                    initialPhotoId: initialPhotoId,
+                  ),
+                ),
               ),
             ),
             duration: DesktopMotion.photoViewerEnter,
@@ -566,22 +640,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       _desktopViewerRoute(
         '/photos/:photoId',
-        (state) {
-          final photoId = state.pathParameters['photoId']!;
-          // GoRouter 对同模式的 path 参数变化可能复用同一个 StatefulWidget。
-          // 没有 id key 时查看器 `_currentId` 仍停在第一次长按/打开的照片，
-          // 表现为「取消长按后点另一张，却打开前一张」。
-          return DesktopFormSwitch(
-            desktop: DesktopPhotoViewerPage(
-              key: ValueKey<String>('desktop-photo-viewer-$photoId'),
-              photoId: photoId,
-            ),
-            mobile: PhotoDetailPage(
-              key: ValueKey<String>('mobile-photo-detail-$photoId'),
-              photoId: photoId,
-            ),
-          );
-        },
+        _buildPhotoViewerContent,
         duration: DesktopMotion.photoViewerEnter,
         parentNavigatorKey: rootNavigatorKey,
         photoTransitionIdBuilder: (state) => state.pathParameters['photoId']!,
@@ -604,7 +663,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             state.uri.queryParameters['offset'] ?? '',
           ),
         ),
-        duration: DesktopMotion.immersiveViewerEnter,
+        duration: DesktopMotion.readerEnter,
+        reverseDuration: DesktopMotion.readerExit,
+        readerMode: true,
         parentNavigatorKey: rootNavigatorKey,
       ),
       _desktopViewerRoute(
@@ -614,7 +675,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           initialCatalogNodeId: state.uri.queryParameters['catalogNodeId'],
           fromStart: state.uri.queryParameters['fromStart'] == '1',
         ),
-        duration: DesktopMotion.immersiveViewerEnter,
+        duration: DesktopMotion.readerEnter,
+        reverseDuration: DesktopMotion.readerExit,
+        readerMode: true,
         parentNavigatorKey: rootNavigatorKey,
       ),
       _desktopViewerRoute(
@@ -623,7 +686,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           itemId: state.pathParameters['itemId']!,
           fromStart: state.uri.queryParameters['fromStart'] == '1',
         ),
-        duration: DesktopMotion.immersiveViewerEnter,
+        duration: DesktopMotion.readerEnter,
+        reverseDuration: DesktopMotion.readerExit,
+        readerMode: true,
         parentNavigatorKey: rootNavigatorKey,
       ),
     ],
@@ -699,8 +764,9 @@ bool _isDesktopRouteContext(BuildContext context) {
 
 GoRoute _desktopDetailRoute(
   String path,
-  Widget Function(GoRouterState state) builder,
-) {
+  Widget Function(GoRouterState state) builder, {
+  _MobileRouteTransitionKind mobileKind = _MobileRouteTransitionKind.rise,
+}) {
   return GoRoute(
     path: path,
     pageBuilder:
@@ -708,6 +774,7 @@ GoRoute _desktopDetailRoute(
           context,
           state,
           routeSurface(path, builder(state)),
+          mobileKind: mobileKind,
         ),
   );
 }
@@ -743,8 +810,10 @@ Widget buildReaderItemRoute(GoRouterState state) {
 
 GoRoute _animatedRoute(
   String path,
-  Widget Function(GoRouterState state) builder,
-) {
+  Widget Function(GoRouterState state) builder, {
+  List<RouteBase> routes = const <RouteBase>[],
+  _MobileRouteTransitionKind mobileKind = _MobileRouteTransitionKind.push,
+}) {
   return GoRoute(
     path: path,
     pageBuilder:
@@ -755,7 +824,9 @@ GoRoute _animatedRoute(
           desktopNoTransition:
               desktopShellModeForPath(state.uri.path) ==
               DesktopShellMode.chrome,
+          mobileKind: mobileKind,
         ),
+    routes: routes,
   );
 }
 
@@ -779,6 +850,7 @@ Page<void> _materialTransition(
   Widget child, {
   LocalKey? pageKey,
   bool desktopNoTransition = false,
+  _MobileRouteTransitionKind mobileKind = _MobileRouteTransitionKind.push,
 }) {
   final key = pageKey ?? state.pageKey;
   if (_isDesktopRouteContext(context)) {
@@ -787,7 +859,7 @@ Page<void> _materialTransition(
     }
     return buildAppRoutePage(key: key, child: child);
   }
-  return _mobileSecondaryTransitionPage(context, key, child);
+  return _mobileSecondaryTransitionPage(context, key, child, kind: mobileKind);
 }
 
 /// 构建由 Navigator 管理生命周期和平台过渡的应用页面。

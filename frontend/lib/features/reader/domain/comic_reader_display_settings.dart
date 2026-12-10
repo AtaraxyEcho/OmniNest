@@ -83,9 +83,23 @@ class ComicReaderDisplaySettings {
   final String imageFit;
 
   /// 解析当前模式与视口宽度下是否实际启用双页跨页显示。
-  bool resolveDualPage({required double viewportWidth, String? mode}) {
+  bool resolveDualPage({
+    required double viewportWidth,
+    double? viewportHeight,
+    String? mode,
+  }) {
     final effectiveMode = mode ?? readingMode;
-    if (effectiveMode == 'scroll' || viewportWidth < 720) {
+    final shortSide =
+        viewportHeight == null
+            ? viewportWidth
+            : (viewportWidth < viewportHeight ? viewportWidth : viewportHeight);
+    final isShortPhoneLandscape =
+        viewportHeight != null &&
+        viewportHeight <= 480 &&
+        viewportWidth > viewportHeight;
+    final supportsDual =
+        !isShortPhoneLandscape && (shortSide >= 700 || viewportWidth >= 900);
+    if (effectiveMode == 'scroll' || !supportsDual) {
       return false;
     }
     if (dualPageOverride != null) {

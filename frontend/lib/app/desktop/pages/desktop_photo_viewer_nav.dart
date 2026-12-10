@@ -31,12 +31,38 @@ class _NavButton extends StatelessWidget {
             duration: DesktopMotion.of(context, DesktopMotion.pane),
             curve: DesktopMotion.ease,
             padding: EdgeInsets.symmetric(horizontal: horizontalInset),
-            child: DesktopIconButton(
-              icon: icon,
-              size: 52,
-              iconSize: 26,
-              tooltip: tooltip,
-              onPressed: onPressed,
+            // 对齐原型 desktop.css:350 `.vw-nav`：52×52 圆形半透毛玻璃底、静息 0.5 透明、悬停 1.1× 放大。
+            child: DesktopHover(
+              cursor: SystemMouseCursors.click,
+              builder:
+                  (context, hovered) => AnimatedScale(
+                    scale: hovered ? 1.1 : 1.0,
+                    duration: DesktopMotion.of(context, DesktopMotion.fast),
+                    curve: DesktopMotion.ease,
+                    child: AnimatedOpacity(
+                      opacity: hovered ? 1.0 : 0.5,
+                      duration: DesktopMotion.of(context, DesktopMotion.fast),
+                      alwaysIncludeSemantics: true,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(
+                            alpha: hovered ? 0.20 : 0.12,
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
+                        ),
+                        child: DesktopIconButton(
+                          icon: icon,
+                          size: 52,
+                          iconSize: 26,
+                          tooltip: tooltip,
+                          onPressed: onPressed,
+                        ),
+                      ),
+                    ),
+                  ),
             ),
           ),
         ),

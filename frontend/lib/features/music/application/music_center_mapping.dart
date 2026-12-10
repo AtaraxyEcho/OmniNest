@@ -17,10 +17,10 @@ extension _MusicCenterMapping on MusicCenterController {
 }
 
 /// 播放模式与持久化快照字段的解码：后端契约仍是 `repeatMode`（off/all/one）
-/// 加 `shuffleEnabled` 两个字段，三态互斥只在应用层收敛。
+/// 加 `shuffleEnabled` 两个字段，四态互斥只在应用层收敛。
 ///
-/// 随机优先于循环位；旧的 `off`（顺序且到队尾停播）与 `all` 统一归入
-/// [MusicPlayMode.sequential]，因为顺序档现在恒为列表首尾循环。
+/// 随机优先于循环位；`off` 是"顺序播完即停"，`all` 是列表循环 —— 两者
+/// 不再是同一档（原型 `order` 与 `loop` 是两个独立状态）。
 MusicPlayMode _playModeFromSnapshotFields({
   required String repeatMode,
   required bool shuffleEnabled,
@@ -30,6 +30,7 @@ MusicPlayMode _playModeFromSnapshotFields({
   }
   return switch (repeatMode) {
     'one' => MusicPlayMode.repeatOne,
+    'all' => MusicPlayMode.repeatAll,
     _ => MusicPlayMode.sequential,
   };
 }
@@ -39,8 +40,9 @@ MusicPlayMode _playModeFromSnapshotFields({
   MusicPlayMode playMode,
 ) {
   return switch (playMode) {
-    MusicPlayMode.sequential => ('all', false),
-    MusicPlayMode.shuffle => ('off', true),
+    MusicPlayMode.sequential => ('off', false),
+    MusicPlayMode.repeatAll => ('all', false),
+    MusicPlayMode.shuffle => ('all', true),
     MusicPlayMode.repeatOne => ('one', false),
   };
 }

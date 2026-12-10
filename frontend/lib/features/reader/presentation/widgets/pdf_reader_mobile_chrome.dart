@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -6,7 +7,9 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/reader/domain/reader_bookmark.dart';
 import 'package:omninest/features/reader/presentation/widgets/pdf_reader_desktop_chrome.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_comfort_filter.dart';
@@ -170,7 +173,7 @@ class PdfMobileReaderScaffold extends StatelessWidget {
 
   void _showOutlineSheet(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    showModalBottomSheet<void>(
+    showMobileModalSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -191,7 +194,7 @@ class PdfMobileReaderScaffold extends StatelessWidget {
   }
 
   void _showBookmarksSheet(BuildContext context) {
-    showModalBottomSheet<void>(
+    showMobileModalSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -217,7 +220,7 @@ class PdfMobileReaderScaffold extends StatelessWidget {
     if (searcher == null) {
       return;
     }
-    showModalBottomSheet<void>(
+    showMobileModalSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -266,78 +269,106 @@ class _PdfMobileTopBar extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final foreground = settings.onSurfaceColor;
     final muted = settings.onSurfaceVariantColor;
-    return Material(
-      color: settings.controlSurfaceColor.withValues(alpha: 0.94),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: foreground.withValues(alpha: 0.08)),
-          ),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: SizedBox(
-            height: 56,
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: Icon(Icons.arrow_back_rounded, color: foreground),
-                  onPressed: onBack,
-                ),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final topColor =
+        solidSurface ? settings.controlSurfaceColor : settings.glassColor;
+    return ClipRect(
+      child: MobileEnvBlur(
+        sigma: solidSurface ? 0 : 22,
+        child: Material(
+          color: topColor,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: settings.lineColor)),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: SizedBox(
+                height: 58,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
                     children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                      IconButton(
+                        tooltip:
+                            MaterialLocalizations.of(context).backButtonTooltip,
+                        icon: OmniIcon(
+                          icon: OmniIcons.arrow,
+                          size: 20,
                           color: foreground,
-                          fontSize: AppTypography.bodyLarge,
-                          fontWeight: FontWeight.w600,
+                        ),
+                        onPressed: onBack,
+                      ),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: foreground,
+                                fontSize: AppTypography.bodyLarge,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (totalPages > 0)
+                              Text(
+                                l10n.readerPdfPageIndicator(
+                                  currentPage,
+                                  totalPages,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: AppTypography.labelSmall,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      if (totalPages > 0)
-                        Text(
-                          l10n.readerPdfPageIndicator(currentPage, totalPages),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: AppTypography.labelSmall,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                      IconButton(
+                        tooltip: l10n.readerSearchInBook,
+                        icon: OmniIcon(
+                          icon: OmniIcons.search,
+                          size: 19,
+                          color: foreground,
                         ),
+                        onPressed: onSearch,
+                      ),
+                      IconButton(
+                        tooltip:
+                            isBookmarked
+                                ? l10n.readerRemoveBookmark
+                                : l10n.readerAddBookmark,
+                        icon: OmniIcon(
+                          icon: OmniIcons.bookmark,
+                          size: 19,
+                          filled: isBookmarked,
+                          color:
+                              isBookmarked ? settings.accentColor : foreground,
+                        ),
+                        onPressed: onToggleBookmark,
+                      ),
+                      IconButton(
+                        tooltip: l10n.readerPdfResetZoom,
+                        icon: OmniIcon(
+                          icon: OmniIcons.expand,
+                          size: 19,
+                          color: foreground,
+                        ),
+                        onPressed: viewerReady ? onZoomReset : null,
+                      ),
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: l10n.readerSearchInBook,
-                  icon: Icon(Icons.search_rounded, color: foreground),
-                  onPressed: onSearch,
-                ),
-                IconButton(
-                  tooltip:
-                      isBookmarked
-                          ? l10n.readerRemoveBookmark
-                          : l10n.readerAddBookmark,
-                  icon: Icon(
-                    isBookmarked
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    color: isBookmarked ? settings.accentColor : foreground,
-                  ),
-                  onPressed: onToggleBookmark,
-                ),
-                IconButton(
-                  tooltip: l10n.readerPdfResetZoom,
-                  icon: Icon(Icons.fit_screen_rounded, color: foreground),
-                  onPressed: viewerReady ? onZoomReset : null,
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -398,15 +429,23 @@ class _PdfMobileBottomBarState extends State<_PdfMobileBottomBar> {
             ? 0
             : (_dragPage?.round() ?? widget.currentPage).clamp(1, total);
 
-    return Material(
-      color: widget.settings.controlSurfaceColor.withValues(alpha: 0.94),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: foreground.withValues(alpha: 0.08)),
-          ),
-        ),
-        child: SafeArea(
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final bottomColor =
+        solidSurface
+            ? widget.settings.controlSurfaceColor
+            : widget.settings.glassColor;
+    return ClipRect(
+      child: MobileEnvBlur(
+        sigma: solidSurface ? 0 : 22,
+        child: Material(
+          color: bottomColor,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: widget.settings.lineColor),
+              ),
+            ),
+            child: SafeArea(
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
@@ -524,6 +563,8 @@ class _PdfMobileBottomBarState extends State<_PdfMobileBottomBar> {
               ],
             ),
           ),
+        ),
+      ),
         ),
       ),
     );

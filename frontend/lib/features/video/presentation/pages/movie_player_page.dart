@@ -8,6 +8,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/platform/android/pip_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +34,7 @@ import 'package:omninest/features/video/presentation/widgets/movie_player_behavi
 import 'package:omninest/features/video/presentation/widgets/movie_player_center_controls.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_bottom_bar.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_player_mobile_settings_sheet.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_sheets.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_status_overlay.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_autoplay_notice.dart';
@@ -173,7 +175,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   VoidCallback? _pipListenerDisposer;
   bool _isInPipMode = false;
 
-  static const _hideDelay = Duration(milliseconds: 2600);
+  static const _hideDelay = Duration(milliseconds: 3200);
   static const _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   /// 手动方向锁：null=跟随系统；true=锁横屏；false=锁竖屏。
@@ -426,6 +428,14 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     );
   }
 
+  /// 对齐原型 `Movies.tsx:374`：移动平台、托管壳层或视口 <1200dp 均走触控播放器样式，
+  /// 不再用 `isMobilePlatform` 一刀切屏蔽平板或移动 Web。
+  bool _useMobilePlayerChrome(BuildContext context) {
+    return isMobilePlatform ||
+        MobileShellScope.isHosted(context) ||
+        MediaQuery.sizeOf(context).width < 1200;
+  }
+
   Widget _buildPlayer(
     PlaybackPlan plan, {
     required bool isFullscreen,
@@ -516,7 +526,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                 cues: _subtitleCues,
                 activeCueIndex: _activeCueIndex,
                 controlsVisible: _showControls && !_isInPipMode,
-                isMobile: isMobilePlatform,
+                isMobile: _useMobilePlayerChrome(context),
                 fontScale: _subtitleScale,
               ),
             // Web 端转码模式提示
@@ -548,16 +558,19 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                           offset:
                               _showControls
                                   ? Offset.zero
-                                  : const Offset(0, -0.2),
+                                  : const Offset(0, -0.14),
                           duration: MotionToken.reduced(
                             context,
-                            MotionToken.fast,
+                            MotionToken.spring,
                           ),
                           curve: MotionToken.curve,
                           child: MoviePlayerTopBar(
                             title: title,
                             subtitle: subtitle,
-                            isMobile: isMobilePlatform,
+                            playbackSpeed: _playbackSpeed,
+                            isMuted: _isMuted,
+                            onToggleMute: _toggleMute,
+                            isMobile: _useMobilePlayerChrome(context),
                             onBack: _exitPlayer,
                             onEpisodesTap:
                                 currentItem?.seriesId != null &&
@@ -565,7 +578,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                                     ? () => _showEpisodesPanel(currentItem!)
                                     : null,
                             onInfoTap:
-                                isMobilePlatform
+                                _useMobilePlayerChrome(context)
                                     ? () => _showSettingsPanel(plan)
                                     : () => _showInfoPanel(plan),
                           ),
@@ -585,10 +598,10 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                                   offset:
                                       _showControls
                                           ? Offset.zero
-                                          : const Offset(0, 0.2),
+                                          : const Offset(0, 0.14),
                                   duration: MotionToken.reduced(
                                     context,
-                                    MotionToken.fast,
+                                    MotionToken.spring,
                                   ),
                                   curve: MotionToken.curve,
                                   child: MoviePlayerBottomBar(
@@ -640,7 +653,9 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                                             ? () => _showAudioPanel(plan)
                                             : null,
                                     onSubtitleTap:
-                                        () => _showSubtitlePanel(plan),
+                                        _useMobilePlayerChrome(context)
+                                            ? () => _toggleSubtitleDirect(plan)
+                                            : () => _showSubtitlePanel(plan),
                                     onSpeedTap: _showSpeedPanel,
                                     onSettingsTap:
                                         () => _showSettingsPanel(plan),
@@ -654,24 +669,35 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                                     onSeekBackward:
                                         () => _seekWithFeedback(-10),
                                     onSeekForward: () => _seekWithFeedback(10),
-                                    isMobile: isMobilePlatform,
+                                    isMobile: _useMobilePlayerChrome(context),
                                     onRotateTap:
                                         _rotateSupported
                                             ? _toggleOrientation
                                             : null,
                                     isLandscapeOrientation: _effectiveLandscape,
+                                    onSpeedCycle:
+                                        _useMobilePlayerChrome(context)
+                                            ? _cyclePlaybackSpeed
+                                            : null,
+                                    onAspectRatioCycle:
+                                        _useMobilePlayerChrome(context)
+                                            ? _cycleAspectRatio
+                                            : null,
+                                    currentRatioLabel: _currentRatioLabel,
                                     onPreviousEpisode:
-                                        previousEpisode == null
-                                            ? null
-                                            : () => unawaited(
+                                        !_useMobilePlayerChrome(context) &&
+                                                previousEpisode != null
+                                            ? () => unawaited(
                                               _playEpisode(previousEpisode),
-                                            ),
+                                            )
+                                            : null,
                                     onNextEpisode:
-                                        nextEpisode == null
-                                            ? null
-                                            : () => unawaited(
+                                        !_useMobilePlayerChrome(context) &&
+                                                nextEpisode != null
+                                            ? () => unawaited(
                                               _playEpisode(nextEpisode),
-                                            ),
+                                            )
+                                            : null,
                                   ),
                                 );
                               },
@@ -683,10 +709,22 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                         MoviePlayerCenterControls(
                           playing: _player.stream.playing,
                           initialPlaying: _isPlaying,
-                          isMobile: isMobilePlatform,
+                          isMobile: _useMobilePlayerChrome(context),
                           onPlayPause: () => unawaited(_requestPlayPause()),
                           onSeekBackward: () => _seekWithFeedback(-10),
                           onSeekForward: () => _seekWithFeedback(10),
+                          showEpisodeNav:
+                              currentItem?.seriesId != null &&
+                              currentItem?.seasonNumber != null,
+                          onPreviousEpisode:
+                              previousEpisode == null
+                                  ? null
+                                  : () =>
+                                      unawaited(_playEpisode(previousEpisode)),
+                          onNextEpisode:
+                              nextEpisode == null
+                                  ? null
+                                  : () => unawaited(_playEpisode(nextEpisode)),
                         ),
                     ],
                   ),

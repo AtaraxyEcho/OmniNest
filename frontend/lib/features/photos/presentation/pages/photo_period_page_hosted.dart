@@ -88,6 +88,7 @@ extension _PhotoPeriodPageHosted on _PhotoPeriodPageState {
                 return PhotoHostedSquareTile(
                   key: ValueKey(photo.id),
                   photo: photo,
+                  enableHero: true,
                   onTap: () => _openHostedPhoto(context, state, photo),
                 );
               },

@@ -1,22 +1,80 @@
 part of 'mobile_ui.dart';
 
-/// 玻璃面的高斯模糊层。
+/// 玻璃面的高斯模糊与色彩提饱和层（对齐 CSS `backdrop-filter: blur(N) saturate(S)`）。
 ///
 /// 两态都需要：样例的 `.bottom-nav`、`.mini-player` 在浅态仍是半透明白
-/// 加 `backdrop-filter`，模糊是这一档表面的一部分，不是暗态专属。
+/// 加 `backdrop-filter: blur(22px) saturate(1.6)`，暗态为 `blur(22px) saturate(1.45)`；
+/// 仅做裸高斯模糊会把背景像素均值化成灰泥，提饱和才能还原通透玻璃色泽。
+/// 开启低性能模式（`LowPerfScope`）时自动跳过模糊；窄屏（≤360dp）上限按 [narrowMaxSigma] 降档。
 class MobileEnvBlur extends StatelessWidget {
-  const MobileEnvBlur({required this.sigma, required this.child, super.key});
+  const MobileEnvBlur({
+    required this.sigma,
+    required this.child,
+    this.saturation = 1.0,
+    this.narrowMaxSigma = 12.0,
+    super.key,
+  });
 
   final double sigma;
+  final double saturation;
+  final double narrowMaxSigma;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-      child: child,
+    if (LowPerfScope.disablesBlur(context) || sigma <= 0) {
+      return child;
+    }
+    final width = MediaQuery.sizeOf(context).width;
+    final effectiveSigma =
+        width <= 360 && sigma > narrowMaxSigma ? narrowMaxSigma : sigma;
+    final blurFilter = ImageFilter.blur(
+      sigmaX: effectiveSigma,
+      sigmaY: effectiveSigma,
+      tileMode: TileMode.clamp,
     );
+    // 与浏览器 CSS `blur() saturate()` 合成顺序一致：先模糊再提饱和，
+    // 饱和度为 1 时避免额外的 compose 离屏开销。
+    final filter =
+        (saturation - 1.0).abs() < 1e-3
+            ? blurFilter
+            : ImageFilter.compose(
+              outer: ColorFilter.matrix(_mobileSaturationMatrix(saturation)),
+              inner: blurFilter,
+            );
+    // BackdropFilter 无裁剪边界时会向上扩散模糊整屏内容；
+    // 内置 ClipRect 将模糊严格限定在当前组件矩形内，防止任意调用点漏包裁剪。
+    return ClipRect(child: BackdropFilter(filter: filter, child: child));
   }
+}
+
+List<double> _mobileSaturationMatrix(double s) {
+  final inv = 1.0 - s;
+  final r = 0.2126 * inv;
+  final g = 0.7152 * inv;
+  final b = 0.0722 * inv;
+  return <double>[
+    r + s,
+    g,
+    b,
+    0,
+    0,
+    r,
+    g + s,
+    b,
+    0,
+    0,
+    r,
+    g,
+    b + s,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
 }
 
 /// 模块全屏页的玻璃圆动作钮（样例 .icon-button：48px 圆、深绿玻璃底、
@@ -27,6 +85,8 @@ class MobileGlassIconButton extends StatelessWidget {
     required this.tooltip,
     this.icon,
     this.vector,
+    this.iconSize = 20,
+    this.backgroundColor,
     required this.onPressed,
     super.key,
   }) : assert(icon != null || vector != null, '图标二选一');
@@ -34,14 +94,25 @@ class MobileGlassIconButton extends StatelessWidget {
   final String tooltip;
   final IconData? icon;
   final OmniIconsData? vector;
+  final double iconSize;
+
+  /// 浅色玻璃底可覆写；默认沿用 env.iconButtonGlass 以保持既有极性基线。
+  final Color? backgroundColor;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final glyph =
         vector != null
-            ? OmniIcon(icon: vector!, size: 20, color: context.env.ink)
-            : Icon(icon, size: 20, color: context.env.ink);
+            ? OmniIcon(icon: vector!, size: iconSize, color: context.env.ink)
+            : Icon(icon, size: iconSize, color: context.env.ink);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final fill =
+        backgroundColor ??
+        (solidSurface
+            ? context.env.surfaceRaised
+            : context.env.iconButtonGlass);
+    final borderColor = solidSurface ? context.env.line12 : context.env.line10;
     return SizedBox.square(
       dimension: 48,
       child: Tooltip(
@@ -50,9 +121,9 @@ class MobileGlassIconButton extends StatelessWidget {
           onPressed: onPressed,
           icon: glyph,
           style: IconButton.styleFrom(
-            backgroundColor: context.env.iconButtonGlass,
+            backgroundColor: fill,
             foregroundColor: context.env.ink,
-            side: BorderSide(color: context.env.line10),
+            side: BorderSide(color: borderColor),
             minimumSize: const Size.square(48),
             shape: const CircleBorder(),
           ),
@@ -67,14 +138,16 @@ class MobileGlassIconButton extends StatelessWidget {
 class MobileEnvInlineIconButton extends StatelessWidget {
   const MobileEnvInlineIconButton({
     required this.tooltip,
-    required this.icon,
     required this.onTap,
+    this.icon,
+    this.vector,
     this.iconSize = 18,
     super.key,
-  });
+  }) : assert(icon != null || vector != null);
 
   final String tooltip;
-  final IconData icon;
+  final IconData? icon;
+  final OmniIconsData? vector;
   final VoidCallback onTap;
   final double iconSize;
 
@@ -90,10 +163,81 @@ class MobileEnvInlineIconButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           child: SizedBox.square(
             dimension: 48,
-            child: Icon(icon, size: iconSize, color: context.env.inkMuted),
+            child:
+                vector != null
+                    ? Center(
+                      child: OmniIcon(
+                        icon: vector!,
+                        size: iconSize,
+                        color: context.env.inkMuted,
+                      ),
+                    )
+                    : Icon(icon!, size: iconSize, color: context.env.inkMuted),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 移动端悬浮顶栏滚动过渡壳（对齐原型 `polish.css:86,169,174`）：
+/// 静止态完全透明且不挂 BackdropFilter；滚动后在 300ms `Curves.ease` 内
+/// 同步平滑插值背景色、底边发丝线与毛玻璃模糊半径（`0 -> 24`，饱和度 `1.0 -> 1.4`）；
+/// Solid 模式或低性能模式下仅平滑插值纯色实底与底边线，全程零模糊。
+class MobileScrolledBarChrome extends StatelessWidget {
+  const MobileScrolledBarChrome({
+    required this.scrolled,
+    required this.child,
+    this.solidOverride = false,
+    super.key,
+  });
+
+  final bool scrolled;
+  final Widget child;
+  final bool solidOverride;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
+    final solidSurface = solidOverride || LowPerfScope.isSolidSurface(context);
+    final disableBlur = solidSurface || LowPerfScope.disablesBlur(context);
+    final targetBg =
+        solidSurface
+            ? env.stageSolid
+            : (isLight
+                ? env.stageSolid.withValues(alpha: 0.66)
+                : env.stage.withValues(alpha: 0.52));
+    final targetBorder =
+        solidSurface ? env.line12 : (isLight ? Colors.transparent : env.line09);
+    final duration = MotionToken.reduced(context, MotionToken.normal);
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: scrolled ? 1.0 : 0.0),
+      duration: duration,
+      curve: Curves.ease,
+      child: child,
+      builder: (context, progress, barChild) {
+        final bg = Color.lerp(Colors.transparent, targetBg, progress)!;
+        final border = Color.lerp(Colors.transparent, targetBorder, progress)!;
+        final decorated = DecoratedBox(
+          decoration: BoxDecoration(
+            color: bg,
+            border: Border(bottom: BorderSide(color: border, width: 1)),
+          ),
+          child: barChild,
+        );
+        if (disableBlur || progress <= 0.005) {
+          return decorated;
+        }
+        return ClipRect(
+          child: MobileEnvBlur(
+            sigma: 24.0 * progress,
+            saturation: 1.0 + 0.4 * progress,
+            child: decorated,
+          ),
+        );
+      },
     );
   }
 }
@@ -108,6 +252,7 @@ class MobileModuleHeader extends StatelessWidget {
     required this.onBack,
     this.backTooltip,
     this.actions = const <Widget>[],
+    this.scrolled = false,
     super.key,
   });
 
@@ -116,62 +261,213 @@ class MobileModuleHeader extends StatelessWidget {
   final VoidCallback onBack;
   final String? backTooltip;
   final List<Widget> actions;
+  final bool scrolled;
+
+  /// 按当前窗口形态返回模块顶栏不含状态栏安全区的内容高度（横屏矮屏 60 / 常规 84）。
+  static double preferredHeight(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final shortLandscape =
+        size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+        size.width > size.height;
+    return shortLandscape ? 60.0 : 84.0;
+  }
 
   @override
   Widget build(BuildContext context) {
+    return MobileScrolledBarChrome(
+      scrolled: scrolled,
+      child: _buildHeaderContent(context),
+    );
+  }
+
+  Widget _buildHeaderContent(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final shortLandscape =
+        size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+        size.width > size.height;
+    final barHeight = shortLandscape ? 60.0 : 84.0;
+    final barPadding =
+        shortLandscape
+            ? const EdgeInsets.fromLTRB(14, 6, 14, 6)
+            : const EdgeInsets.fromLTRB(14, 18, 14, 8);
+    // 严格三列居中：左右两侧均按动作槽宽度保留对称内边距，避免 2 个动作钮把标题挤偏。
+    final rightSlotWidth =
+        actions.isEmpty ? 56.0 : (actions.length * 56.0).clamp(56.0, 124.0);
+    final sideReserve = rightSlotWidth;
     return SafeArea(
       bottom: false,
       child: Container(
-        height: 90,
-        padding: const EdgeInsets.fromLTRB(14, 18, 14, 7),
-        child: Center(
-          child: Row(
-            children: [
-              MobileGlassIconButton(
+        height: barHeight,
+        padding: barPadding,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: MobileGlassIconButton(
                 tooltip:
                     backTooltip ??
                     MaterialLocalizations.of(context).backButtonTooltip,
                 vector: OmniIcons.chevronLeft,
                 onPressed: onBack,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: context.env.ink,
-                      ),
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: sideReserve),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w700,
+                      color: context.env.ink,
                     ),
+                  ),
+                  if (subtitle.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 9,
+                        fontSize: AppTypography.labelSmall,
                         color: context.env.inkMuted,
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+            if (actions.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < actions.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      actions[i],
+                    ],
+                  ],
                 ),
               ),
-              for (final action in actions) ...[
-                const SizedBox(width: 8),
-                action,
-              ],
-              // 样例页头是 [48 返回][中列][48 动作] 三列网格；无动作的页面
-              // 缺右列会把中列整体右移 28px，补等宽占位保持标题居中。
-              if (actions.isEmpty) const SizedBox(width: 48),
-            ],
-          ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+/// 模块全屏覆盖层统一脚手架（对齐原型 `.module-overlay` + `topbar.ts`）：
+/// - `<header>` 绝对定位悬浮于顶部，静止态全透明，内容下滑 `> 4px` 后自动切换为
+///   玻璃模糊态（`blur(24px) saturate(1.4)`）或实底纯色态（`--solid-bar`）；
+/// - `<main>` 满高通屏渲染，通过 `bodyBuilder(context, topInset)` 获得顶部安全区 +
+///   顶栏高度 + 8px 留白，使分段条与列表内容自然从顶栏下方穿过并被实时模糊；
+/// - 同时追踪 `depth == 0` 与内层滚动偏移，兼容单层 `ListView` 与 `NestedScrollView`。
+class MobileOverlayScaffold extends StatefulWidget {
+  const MobileOverlayScaffold({
+    required this.title,
+    required this.subtitle,
+    required this.onBack,
+    required this.bodyBuilder,
+    this.backTooltip,
+    this.actions = const <Widget>[],
+    this.scrollResetKey,
+    this.bottomOverlay,
+    super.key,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onBack;
+  final String? backTooltip;
+  final List<Widget> actions;
+  final Object? scrollResetKey;
+  final Widget Function(BuildContext context, double topInset) bodyBuilder;
+  final Widget? bottomOverlay;
+
+  @override
+  State<MobileOverlayScaffold> createState() => _MobileOverlayScaffoldState();
+}
+
+class _MobileOverlayScaffoldState extends State<MobileOverlayScaffold> {
+  final ValueNotifier<bool> _scrolled = ValueNotifier<bool>(false);
+  double _outerPixels = 0;
+  double _innerPixels = 0;
+
+  @override
+  void didUpdateWidget(covariant MobileOverlayScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollResetKey != widget.scrollResetKey) {
+      _outerPixels = 0;
+      _innerPixels = 0;
+      if (_scrolled.value) {
+        _scrolled.value = false;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrolled.dispose();
+    super.dispose();
+  }
+
+  bool _handleScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (notification.depth == 0) {
+      _outerPixels = notification.metrics.pixels;
+    } else {
+      _innerPixels = notification.metrics.pixels;
+    }
+    final next = _outerPixels > 4 || _innerPixels > 4;
+    if (_scrolled.value != next) {
+      _scrolled.value = next;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset =
+        MediaQuery.paddingOf(context).top +
+        MobileModuleHeader.preferredHeight(context) +
+        8;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _handleScroll,
+            child: widget.bodyBuilder(context, topInset),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _scrolled,
+            builder:
+                (context, scrolled, _) => MobileModuleHeader(
+                  title: widget.title,
+                  subtitle: widget.subtitle,
+                  onBack: widget.onBack,
+                  backTooltip: widget.backTooltip,
+                  actions: widget.actions,
+                  scrolled: scrolled,
+                ),
+          ),
+        ),
+        if (widget.bottomOverlay != null) widget.bottomOverlay!,
+      ],
     );
   }
 }
@@ -181,102 +477,402 @@ class MobileModuleHeader extends StatelessWidget {
 /// 实底白字，常规动作为酸绿实底深字。
 ///
 /// 托管态所有二次确认统一走本入口，替代工位直角确认窗。
+/// 移动端统一模态抽屉路由：在原生 `ModalBottomSheetRoute` 的遮罩层上叠加全屏
+/// `BackdropFilter(blur: 8)`（低开销模式下回退纯暗遮罩），确保状态栏区域无断层、
+/// 点击遮罩任意处均可关闭且保留原生下滑手势与语义。
+class _MobileBlurredSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _MobileBlurredSheetRoute({
+    required super.builder,
+    required this.blurSigma,
+    super.capturedThemes,
+    super.barrierLabel,
+    super.barrierOnTapHint,
+    super.backgroundColor,
+    super.elevation,
+    super.shape,
+    super.clipBehavior,
+    super.constraints,
+    super.modalBarrierColor,
+    super.isDismissible = true,
+    super.enableDrag = true,
+    super.showDragHandle,
+    required super.isScrollControlled,
+    super.scrollControlDisabledMaxHeightRatio,
+    super.settings,
+    super.requestFocus,
+    super.transitionAnimationController,
+    super.anchorPoint,
+    super.useSafeArea = false,
+    super.sheetAnimationStyle,
+  });
+
+  final double blurSigma;
+
+  @override
+  Widget buildModalBarrier() {
+    final barrier = super.buildModalBarrier();
+    if (blurSigma <= 0 || offstage) {
+      return barrier;
+    }
+    final routeAnim = animation;
+    if (routeAnim == null) {
+      return BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: barrier,
+      );
+    }
+    return AnimatedBuilder(
+      animation: routeAnim,
+      builder: (context, child) {
+        final t = barrierCurve.transform(routeAnim.value.clamp(0.0, 1.0));
+        final sigma = blurSigma * t;
+        if (sigma <= 0.05) {
+          return child!;
+        }
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+          child: child,
+        );
+      },
+      child: barrier,
+    );
+  }
+}
+
+/// 移动端抽屉/平板弹窗宽度规格（对齐原型 `tablet.css:117-128`：标准 560 / 紧凑 400 / 宽幅 760）。
+enum MobileSheetSize { standard, compact, wide }
+
+/// 移动端统一底部抽屉入口（对齐原型 `.modal-layer`：`rgba(0,0,0,.45)` + `blur(8px)`）。
+///
+/// 使用 `useSafeArea: false` 让模糊遮罩完整铺到状态栏背后，同时通过默认 `constraints`
+/// 防止抽屉顶边侵入状态栏；平板形态（`shortestSide >= 700`）按原型 `tablet.css:117-128`
+/// 自动转为居中全圆角（32dp）浮层对话框；点击遮罩任意位置均可可靠关闭。
+Future<T?> showMobileModalSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  Color? backgroundColor,
+  Color? barrierColor,
+  double? elevation,
+  ShapeBorder? shape,
+  Clip? clipBehavior,
+  BoxConstraints? constraints,
+  MobileSheetSize sheetSize = MobileSheetSize.standard,
+  bool isScrollControlled = true,
+  bool useRootNavigator = false,
+  bool isDismissible = true,
+  bool enableDrag = true,
+  bool? showDragHandle,
+  bool useSafeArea = false,
+  RouteSettings? routeSettings,
+  AnimationController? transitionAnimationController,
+  Offset? anchorPoint,
+  AnimationStyle? sheetAnimationStyle,
+  bool? requestFocus,
+  double? blurSigma,
+}) {
+  assert(debugCheckHasMediaQuery(context));
+  assert(debugCheckHasMaterialLocalizations(context));
+
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final localizations = MaterialLocalizations.of(context);
+  final disableBlur = LowPerfScope.disablesBlur(context);
+  final effectiveBlur = disableBlur ? 0.0 : (blurSigma ?? 8.0);
+  final env = context.env;
+  final effectiveBarrierColor =
+      barrierColor ??
+      (disableBlur ? env.modalScrim.withValues(alpha: 0.62) : env.modalScrim);
+  final media = MediaQuery.of(navigator.context);
+  final defaultMaxWidth = switch (sheetSize) {
+    MobileSheetSize.compact => 400.0,
+    MobileSheetSize.standard => 560.0,
+    MobileSheetSize.wide => 760.0,
+  };
+  // 对齐原型 tablet.css:3, 117：以根窗口尺寸判定平板（宽 >= 700 且高 >= 540）转为居中圆角 32 弹窗。
+  final isTablet = media.size.width >= 700 && media.size.height >= 540;
+  if (isTablet) {
+    final maxDialogHeight = math.min(
+      math.max(240.0, media.size.height - 56.0),
+      880.0,
+    );
+    final dialogMaxWidth =
+        constraints?.maxWidth.isFinite == true
+            ? constraints!.maxWidth
+            : defaultMaxWidth;
+    final capturedThemes = InheritedTheme.capture(
+      from: context,
+      to: navigator.context,
+    );
+    final duration = MotionToken.reduced(context, MotionToken.sheetEnter);
+    return navigator.push<T>(
+      RawDialogRoute<T>(
+        settings: routeSettings,
+        barrierDismissible: isDismissible,
+        barrierLabel: localizations.scrimLabel,
+        barrierColor: effectiveBarrierColor,
+        transitionDuration: duration,
+        pageBuilder: (dialogContext, _, _) {
+          return capturedThemes.wrap(
+            Center(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  28,
+                  24,
+                  28 + media.viewInsets.bottom,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: dialogMaxWidth,
+                    maxHeight: maxDialogHeight,
+                  ),
+                  child: Material(
+                    color: backgroundColor ?? Colors.transparent,
+                    elevation: elevation ?? 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(32),
+                    ),
+                    clipBehavior: clipBehavior ?? Clip.antiAlias,
+                    child: Builder(builder: builder),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+        transitionBuilder: (dialogContext, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: MotionToken.curve,
+            reverseCurve: MotionToken.curveIn,
+          );
+          final animatedChild = FadeTransition(
+            opacity: curved,
+            alwaysIncludeSemantics: true,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.025),
+                end: Offset.zero,
+              ).animate(curved),
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+                child: child,
+              ),
+            ),
+          );
+          if (effectiveBlur <= 0) {
+            return animatedChild;
+          }
+          return AnimatedBuilder(
+            animation: curved,
+            child: animatedChild,
+            builder: (context, modalChild) {
+              final sigma = effectiveBlur * curved.value;
+              if (sigma <= 0.05) {
+                return modalChild!;
+              }
+              return BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                child: modalChild,
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+  final availableHeight = media.size.height - media.padding.top - 12;
+  final effectiveConstraints =
+      constraints ??
+      (availableHeight > 0
+          ? BoxConstraints(
+            maxWidth: defaultMaxWidth,
+            maxHeight: availableHeight,
+          )
+          : BoxConstraints(maxWidth: defaultMaxWidth));
+
+  final effectiveShape =
+      shape ??
+      const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      );
+  return navigator.push(
+    _MobileBlurredSheetRoute<T>(
+      builder: (routeContext) => Builder(builder: builder),
+      blurSigma: effectiveBlur,
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      isScrollControlled: isScrollControlled,
+      barrierLabel: localizations.scrimLabel,
+      barrierOnTapHint: localizations.scrimOnTapHint(
+        localizations.bottomSheetLabel,
+      ),
+      backgroundColor: backgroundColor ?? Colors.transparent,
+      elevation: elevation ?? 0,
+      shape: effectiveShape,
+      clipBehavior: clipBehavior,
+      constraints: effectiveConstraints,
+      isDismissible: isDismissible,
+      modalBarrierColor: effectiveBarrierColor,
+      enableDrag: enableDrag,
+      showDragHandle: showDragHandle,
+      settings: routeSettings,
+      transitionAnimationController: transitionAnimationController,
+      anchorPoint: anchorPoint,
+      useSafeArea: useSafeArea,
+      // 对齐原型 photos.css:5-6 / polish.css:25-27：手机底抽屉 280ms 入 / 250ms 出，
+      // 且在开启减弱动效时彻底关闭抽屉动画。
+      sheetAnimationStyle:
+          sheetAnimationStyle ??
+          (MotionToken.prefersReduced(context)
+              ? AnimationStyle.noAnimation
+              : const AnimationStyle(
+                duration: MotionToken.sheetEnter,
+                reverseDuration: MotionToken.sheetExit,
+              )),
+      requestFocus: requestFocus,
+    ),
+  );
+}
+
 Future<bool> showMobileConfirmSheet(
   BuildContext context, {
   required String title,
   required String message,
+  String? eyebrow,
   String? confirmLabel,
   String? cancelLabel,
   bool destructive = false,
 }) async {
   final l10n = MaterialLocalizations.of(context);
-  // 弹窗挂在 Root Navigator 上，builder 重建时底层页面可能已因实时刷新被卸载；
-  // 预先取出 env，避免在 builder 内解引用失效的 context。
+  final ambience = MobileSheetAmbience.capture(context);
   final env = context.env;
-  final result = await showModalBottomSheet<bool>(
+  final result = await showMobileModalSheet<bool>(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
+    sheetSize: MobileSheetSize.compact,
     backgroundColor: env.sheetSolid,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (sheetContext) {
+      final size = MediaQuery.sizeOf(sheetContext);
+      final isTablet = size.width >= 700 && size.height >= 540;
       return MobileSheetSemantics(
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color:
-                        destructive
-                            ? StatusTintColors.dangerFill
-                            : env.accentInk.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(17),
-                  ),
-                  child: OmniIcon(
-                    icon: destructive ? OmniIcons.close : OmniIcons.check,
-                    size: 22,
-                    color: destructive ? env.statusDanger : env.accentInk,
-                  ),
-                ),
-                const SizedBox(height: 13),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    // ignore: font_size_whitelist
-                    fontSize: 23,
-                    height: 1.0,
-                    fontWeight: FontWeight.w400,
-                    color: env.ink,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 9, // ignore: font_size_whitelist
-                    height: 1.55,
-                    color: env.inkMuted,
-                  ),
-                ),
-                const SizedBox(height: 17),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _MobileConfirmButton(
-                        label: cancelLabel ?? l10n.cancelButtonLabel,
-                        background: env.line07,
-                        foreground: env.ink,
-                        onTap: () => Navigator.of(sheetContext).pop(false),
+        child: ambience.wrap(
+          SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, isTablet ? 20 : 10, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!isTablet)
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 5,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: env.line25,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _MobileConfirmButton(
-                        label: confirmLabel ?? l10n.okButtonLabel,
-                        background:
-                            destructive
-                                ? StatusTintColors.dangerInk
-                                : env.actionFill,
-                        foreground:
-                            destructive ? _dangerForeground : env.actionFillInk,
-                        onTap: () => Navigator.of(sheetContext).pop(true),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (eyebrow != null && eyebrow.isNotEmpty)
+                              Text(
+                                eyebrow.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppTypography.labelFloor,
+                                  letterSpacing: 1.4,
+                                  fontWeight: FontWeight.w700,
+                                  color: env.accentInk,
+                                ),
+                              ),
+                            if (eyebrow != null && eyebrow.isNotEmpty)
+                              const SizedBox(height: 3),
+                            Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTypography.serifFamily,
+                                fontFamilyFallback:
+                                    AppTypography.serifFamilyFallback,
+                                fontSize: AppTypography.headlineSection,
+                                height: 1.08,
+                                fontWeight: FontWeight.w400,
+                                color: env.ink,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 12),
+                      MobileGlassIconButton(
+                        tooltip:
+                            MaterialLocalizations.of(
+                              sheetContext,
+                            ).closeButtonTooltip,
+                        onPressed: () => Navigator.of(sheetContext).pop(false),
+                        vector: OmniIcons.close,
+                        iconSize: 18,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    message,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodySmall,
+                      height: 1.55,
+                      color: env.inkMuted,
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MobileConfirmButton(
+                          label: cancelLabel ?? l10n.cancelButtonLabel,
+                          background: env.line09,
+                          foreground: env.ink,
+                          onTap: () => Navigator.of(sheetContext).pop(false),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _MobileConfirmButton(
+                          label: confirmLabel ?? l10n.okButtonLabel,
+                          background:
+                              destructive
+                                  ? const Color(0xFFD98080)
+                                  : env.actionFill,
+                          foreground:
+                              destructive
+                                  ? const Color(0xFF2A1010)
+                                  : env.actionFillInk,
+                          bold: true,
+                          onTap: () => Navigator.of(sheetContext).pop(true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -286,38 +882,42 @@ Future<bool> showMobileConfirmSheet(
   return result ?? false;
 }
 
-/// 确认面板底部按钮：45 高、r13、10px 标签（原型 `.danger-confirm button`）。
+/// 确认面板底部按钮：48 高、r14、12px 标签（对齐原型 `.m-sheet-foot .m-btn`）。
 class _MobileConfirmButton extends StatelessWidget {
   const _MobileConfirmButton({
     required this.label,
     required this.background,
     required this.foreground,
     required this.onTap,
+    this.bold = false,
   });
 
   final String label;
   final Color background;
   final Color foreground;
   final VoidCallback onTap;
+  final bool bold;
 
   @override
   Widget build(BuildContext context) {
     return MobilePressable(
       semanticLabel: label,
+      pressedScale: 0.96,
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 45),
+        constraints: const BoxConstraints(minHeight: 48),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: background,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(14),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Text(
           label,
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 10, // ignore: font_size_whitelist
+            fontSize: AppTypography.bodySmall,
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
             color: foreground,
           ),
         ),
@@ -326,10 +926,7 @@ class _MobileConfirmButton extends StatelessWidget {
   }
 }
 
-/// 移动端胶囊开关：与工位 `WorkstationSwitch` 共用同一套几何
-/// （`AppSwitchTrack`，36×20 轨道 + 14px 圆点）。
-///
-/// 颜色由调用方给出：环境面板取极性表，阅读调色板用自己的实底。
+/// 移动端胶囊开关（对齐原型 `settings.css .m-switch`：52×32 轨道 + 26px 白圆点 + 250ms 弹簧）。
 class MobilePillSwitch extends StatelessWidget {
   const MobilePillSwitch({
     required this.value,
@@ -339,6 +936,9 @@ class MobilePillSwitch extends StatelessWidget {
     required this.knobOn,
     required this.knobOff,
     this.knobShadow,
+    this.width = 52,
+    this.height = 32,
+    this.thumbDiameter = 26,
     super.key,
   });
 
@@ -349,6 +949,9 @@ class MobilePillSwitch extends StatelessWidget {
   final Color knobOn;
   final Color knobOff;
   final List<BoxShadow>? knobShadow;
+  final double width;
+  final double height;
+  final double thumbDiameter;
 
   @override
   Widget build(BuildContext context) {
@@ -365,45 +968,62 @@ class MobilePillSwitch extends StatelessWidget {
           thumbOn: knobOn,
           thumbOff: knobOff,
           thumbShadow: knobShadow,
+          width: width,
+          height: height,
+          thumbDiameter: thumbDiameter,
+          duration: MotionToken.spring,
+          curve: MotionToken.springCurve,
         ),
       ),
     );
   }
 }
 
-/// 环境面板用的样例 .env-switch：关=白 14% 轨道 + 墨白旋钮，
-/// 开=酸绿轨道 + 深墨旋钮；浅态旋钮是白的，靠投影与浅灰轨道分离。
+/// 环境面板用的 `.m-switch`：52×32 轨道 + 26px 纯白弹簧滑块 + 浅/暗分离投影。
 class MobileEnvSwitch extends StatelessWidget {
   const MobileEnvSwitch({
     required this.value,
     required this.onChanged,
+    this.width = 52,
+    this.height = 32,
+    this.thumbDiameter = 26,
     super.key,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final double width;
+  final double height;
+  final double thumbDiameter;
 
   @override
   Widget build(BuildContext context) {
     return MobilePillSwitch(
       value: value,
-      onChanged: onChanged,
+      onChanged:
+          onChanged == null
+              ? null
+              : (next) {
+                OmniHaptic.tap();
+                onChanged!(next);
+              },
       trackOn: context.env.switchOn,
       trackOff: context.env.switchOff,
       knobOn: context.env.switchKnobOn,
       knobOff: context.env.switchKnobOff,
-      // 浅态旋钮是白的，落在 16% 的浅灰轨道上必须靠投影分离；
-      // 暗态旋钮本来就是浅色实底配深色轨道，不加这层。
-      knobShadow:
-          context.env.brightness == Brightness.light
-              ? const [
-                BoxShadow(
-                  color: _knobShadow,
-                  offset: Offset(0, 1),
-                  blurRadius: 3,
-                ),
-              ]
-              : null,
+      width: width,
+      height: height,
+      thumbDiameter: thumbDiameter,
+      knobShadow: [
+        BoxShadow(
+          color:
+              context.env.brightness == Brightness.light
+                  ? const Color(0x4D121814)
+                  : const Color(0x59000000),
+          offset: const Offset(0, 1),
+          blurRadius: 4,
+        ),
+      ],
     );
   }
 }
@@ -579,7 +1199,7 @@ class MobileFeatureListRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppTypography.bodySmall,
                         fontWeight: FontWeight.w600,
                         color: context.env.ink,
                       ),
@@ -590,7 +1210,7 @@ class MobileFeatureListRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 9, // ignore: font_size_whitelist
+                        fontSize: AppTypography.labelFloor,
                         color: context.env.inkMuted,
                       ),
                     ),

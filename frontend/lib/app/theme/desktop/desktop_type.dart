@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 abstract final class DesktopType {
   static const String uiFamily = 'Inter';
   static const String serifFamily = 'Newsreader';
-  static const String monoFamily = 'JetBrainsMono';
+  static const String monoFamily = 'Consolas';
 
   /// 西文缺字时的中文回落，顺序对应样例 `desktop.css:5` 的 `--ui` 链。
   ///
@@ -31,9 +31,13 @@ abstract final class DesktopType {
     'Georgia',
   ];
 
-  /// 等宽回落：样例 `desktop.css:481` 的 `ui-monospace, Consolas, monospace`。
-  /// 主族仍是随包分发的 JetBrains Mono（`ui-monospace` 在 Flutter 里无对应）。
-  static const List<String> monoFallback = <String>['SF Mono', 'Consolas'];
+  /// 等宽回落：对齐原型 `desktop.css:481` 的 `ui-monospace, Consolas, monospace`。
+  static const List<String> monoFallback = <String>[
+    'SF Mono',
+    'NotoSansSC',
+    'NotoSerifSC',
+    'monospace',
+  ];
 
   // ── 字号阶梯（样例实测值 + quiet.css 静谧排版档）───────────────────
   static const double sizeQuietMicro = 7.5;

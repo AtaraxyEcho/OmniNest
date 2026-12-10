@@ -577,5 +577,6 @@ String _kindLabel(AppLocalizations l10n, AppBackdropAsset asset) {
     AppBackdropMediaType.video => l10n.desktopBackdropKindVideo,
     AppBackdropMediaType.gif => l10n.desktopBackdropKindGif,
     AppBackdropMediaType.image => l10n.desktopBackdropKindImage,
+    AppBackdropMediaType.live => l10n.musicBackdropAmbientGlow,
   };
 }

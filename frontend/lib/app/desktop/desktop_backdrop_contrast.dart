@@ -188,10 +188,27 @@ class DesktopBackdropContrastStyle {
     final baseBottomAlpha = math.max(baseBottom.a, 0.0001);
     final contrastBoost = math
         .max(1.0, requiredAlpha / baseBottomAlpha)
-        .clamp(1.0, 2.2);
-    final bottomAlpha = (baseBottomAlpha * contrastBoost).clamp(0.0, 0.56);
-    final midAlpha = (baseMid.a * contrastBoost).clamp(0.0, 0.24);
-    final topAlpha = (baseTop.a * contrastBoost).clamp(0.0, 0.48);
+        .clamp(1.0, lightForeground ? 2.2 : 3.2);
+    // 浅色主题遇深色壁纸（如松林）时，中/下段不能被 0.24 压死，需按 4.5:1 所需
+    // alpha 抬升浅色纸面薄纱，确保页面吸顶栏与眉标清晰可读。
+    final bottomAlpha =
+        lightForeground
+            ? (baseBottomAlpha * contrastBoost).clamp(0.0, 0.56)
+            : math
+                .max(baseBottomAlpha * contrastBoost, requiredAlpha * 0.90)
+                .clamp(0.0, 0.78);
+    final midAlpha =
+        lightForeground
+            ? (baseMid.a * contrastBoost).clamp(0.0, 0.24)
+            : math
+                .max(baseMid.a * contrastBoost, requiredAlpha * 0.82)
+                .clamp(0.0, 0.68);
+    final topAlpha =
+        lightForeground
+            ? (baseTop.a * contrastBoost).clamp(0.0, 0.48)
+            : math
+                .max(baseTop.a * contrastBoost, requiredAlpha * 0.72)
+                .clamp(0.0, 0.62);
     return DesktopBackdropContrastStyle(
       polarity: polarity,
       veil: veil,

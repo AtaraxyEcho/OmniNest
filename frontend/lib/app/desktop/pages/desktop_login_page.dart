@@ -349,7 +349,7 @@ class _CredentialsCard extends ConsumerWidget {
           obscure: obscure,
           onSubmitted: onSubmit,
           trailing: DesktopIconButton(
-            icon: obscure ? DesktopIcons.eye : DesktopIcons.lock,
+            icon: obscure ? DesktopIcons.eye : DesktopIcons.eyeOff,
             size: 28,
             iconSize: 15,
             tooltip: l10n.desktopPassword,

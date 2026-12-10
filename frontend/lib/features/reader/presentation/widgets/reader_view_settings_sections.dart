@@ -210,9 +210,8 @@ class _FontSizeRange extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 存档允许 12..32，稿子滑杆只有 16..26：越界的历史值按端点显示，
-    // 用户一动滑杆就回到稿子档位。
-    final clamped = value.clamp(16.0, 26.0);
+    // 原型字号范围 13..24px（历史存档允许更宽，拖动即落入标准范围）。
+    final clamped = value.clamp(13.0, 24.0);
     return Row(
       children: [
         SizedBox(
@@ -248,9 +247,9 @@ class _FontSizeRange extends StatelessWidget {
             child: AppSlider(
               key: const Key('readerFontSizeSlider'),
               value: clamped,
-              min: 16,
-              max: 26,
-              divisions: 10,
+              min: 13,
+              max: 24,
+              divisions: 11,
               onChanged: onChanged,
             ),
           ),
@@ -287,61 +286,80 @@ class _FontAndLineHeightGrid extends StatelessWidget {
   final ReaderViewSettings settings;
   final ValueChanged<ReaderViewSettings> onSettingsChanged;
 
-  static const List<double> _lineHeights = <double>[1.6, 1.85, 2.1];
   static const List<String> _familyValues = <String>['serif', 'sans', 'system'];
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // 存档里可能是三档之外的旧值（例如 1.7）：按最近的一档显示选中，
-    // 点选即归到稿子档位。
-    var nearest = 0;
-    for (var i = 1; i < _lineHeights.length; i++) {
-      if ((settings.lineHeight - _lineHeights[i]).abs() <
-          (settings.lineHeight - _lineHeights[nearest]).abs()) {
-        nearest = i;
-      }
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final lineHeight = settings.lineHeight.clamp(1.3, 2.1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          flex: 82,
-          child: _GridField(
+        _GridField(
+          settings: settings,
+          label: l10n.readerFontFamily,
+          child: _SampleSegmented(
             settings: settings,
-            label: l10n.readerFontFamily,
-            child: _SampleSegmented(
-              settings: settings,
-              dense: true,
-              labels: [
-                l10n.readerFontSerif,
-                l10n.readerFontSans,
-                l10n.readerFontSystem,
-              ],
-              selectedIndex: _familyValues.indexOf(settings.fontFamily),
-              onChanged:
-                  (index) => onSettingsChanged(
-                    settings.copyWith(fontFamily: _familyValues[index]),
-                  ),
-            ),
+            dense: true,
+            labels: [
+              l10n.readerFontSerif,
+              l10n.readerFontSans,
+              l10n.readerFontSystem,
+            ],
+            selectedIndex: _familyValues.indexOf(settings.fontFamily),
+            onChanged:
+                (index) => onSettingsChanged(
+                  settings.copyWith(fontFamily: _familyValues[index]),
+                ),
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          flex: 118,
-          child: _GridField(
-            settings: settings,
-            label: l10n.readerLineHeight,
-            child: _SampleSegmented(
-              settings: settings,
-              dense: true,
-              labels: const ['1.6', '1.85', '2.1'],
-              selectedIndex: nearest,
-              onChanged:
-                  (index) => onSettingsChanged(
-                    settings.copyWith(lineHeight: _lineHeights[index]),
-                  ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.readerLineHeight,
+                style: TextStyle(
+                  color: settings.onSurfaceColor,
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
+            Text(
+              lineHeight.toStringAsFixed(2),
+              style: TextStyle(
+                color: settings.accentColor,
+                fontSize: AppTypography.labelMicro,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SliderTheme(
+          data: SliderThemeData(
+            trackHeight: 4,
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+            activeTrackColor: settings.accentColor,
+            inactiveTrackColor: settings.onSurfaceColor.withValues(alpha: 0.12),
+            thumbColor: settings.accentColor,
+            overlayColor: settings.accentColor.withValues(alpha: 0.18),
+            activeTickMarkColor: Colors.transparent,
+            inactiveTickMarkColor: Colors.transparent,
+          ),
+          child: AppSlider(
+            value: lineHeight,
+            min: 1.3,
+            max: 2.1,
+            divisions: 16,
+            onChanged:
+                (v) => onSettingsChanged(
+                  settings.copyWith(
+                    lineHeight: double.parse(v.toStringAsFixed(2)),
+                  ),
+                ),
           ),
         ),
       ],
@@ -434,16 +452,18 @@ class _ThemeOption extends StatelessWidget {
                         ? [BoxShadow(color: theme.accentSoft, spreadRadius: 3)]
                         : null,
               ),
-              child:
-                  selected
-                      ? Center(
-                        child: Icon(
-                          Icons.check_rounded,
-                          color: theme.accent,
-                          size: 16,
-                        ),
-                      )
-                      : null,
+              child: Center(
+                child: Text(
+                  'Aa',
+                  style: TextStyle(
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize: AppTypography.titleSmall,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? theme.accent : theme.onSurface,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 6),
             Text(

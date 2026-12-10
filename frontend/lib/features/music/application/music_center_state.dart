@@ -10,10 +10,15 @@ enum MusicSection {
   artistDetail,
 }
 
-/// 播放模式：三态互斥，播放详情页与移动端播放页共用单按钮轮换。
+/// 播放模式：四态互斥，单按钮按 [values] 顺序轮换（对齐原型
+/// `App.tsx:270` 的 `order → loop → shuffle → one`）。
 ///
-/// [sequential] 是默认档，按队列顺序播放且首尾循环；[repeatOne] 只重复当前曲目。
-enum MusicPlayMode { sequential, shuffle, repeatOne }
+/// [sequential] 是默认档：按队列顺序播到队尾即停（原型的 `order`）；
+/// [repeatAll] 是列表循环（原型的 `loop`）；[repeatOne] 只重复当前曲目。
+///
+/// 与后端快照的映射见 `music_center_mapping.dart`：`sequential → off`、
+/// `repeatAll → all`、`repeatOne → one`，随机由 `shuffleEnabled` 位表达。
+enum MusicPlayMode { sequential, repeatAll, shuffle, repeatOne }
 
 /// 播放域视图：刷新链路整体携带播放状态，避免逐字段穿参遗漏导致队列被静默重置。
 class MusicPlaybackView {

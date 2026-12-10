@@ -2,10 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
 import 'package:omninest/features/admin/domain/admin_section.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_group_pages.dart';
+import 'package:omninest/features/admin/presentation/pages/admin_mobile_lite_page.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_shell.dart';
 
 /// 管理控制台主页面。
@@ -86,6 +88,9 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (MobileShellScope.isHosted(context)) {
+      return const AdminMobileLitePage();
+    }
     final permissions =
         ref.watch(authSessionProvider).value?.user?.permissions ??
         const <String>{};

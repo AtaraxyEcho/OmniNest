@@ -18,6 +18,7 @@ import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/errors/user_facing_error_l10n.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/download_url_opener.dart';
@@ -29,7 +30,10 @@ import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/hosted_touch_canvas.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
+import 'package:omninest/core/widgets/mobile_action_sheet.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
 import 'package:omninest/core/widgets/mobile_status_kit.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -201,6 +205,12 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage> {
     ref.read(fileBrowserControllerProvider.notifier).setMobileSubpage(true);
   }
 
+  /// 首页页签切换只更新列表内容，不把页签导航压入子页历史。
+  void _selectMobileHomeSection(FileManagerSection section) {
+    _lastSection = section;
+    ref.read(fileBrowserControllerProvider.notifier).loadSection(section);
+  }
+
   /// 从首页内联列表直接进入工作区（不切换分区，保留当前列表态）。
   void _enterMobileWorkspace() {
     ref.read(fileBrowserControllerProvider.notifier).setMobileSubpage(true);
@@ -267,6 +277,7 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage> {
             onBack: _onBack,
             mobileHomeOpen: !(state.mobileSubpage || _deepLinkedSubpage),
             onOpenMobileSection: _openMobileSection,
+            onSelectMobileHomeSection: _selectMobileHomeSection,
             onEnterMobileWorkspace: _enterMobileWorkspace,
           );
         },
@@ -291,6 +302,7 @@ class _FileManagerShell extends ConsumerStatefulWidget {
     required this.onBack,
     required this.mobileHomeOpen,
     required this.onOpenMobileSection,
+    required this.onSelectMobileHomeSection,
     required this.onEnterMobileWorkspace,
   });
 
@@ -300,6 +312,7 @@ class _FileManagerShell extends ConsumerStatefulWidget {
   /// 移动首页态与其打开分区的回调。
   final bool mobileHomeOpen;
   final void Function(FileManagerSection) onOpenMobileSection;
+  final void Function(FileManagerSection) onSelectMobileHomeSection;
   final VoidCallback onEnterMobileWorkspace;
 
   @override
@@ -344,7 +357,10 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
         backgroundColor: Colors.transparent,
         body: HostedTouchCanvas(
           hosted: true,
-          maxContentWidth: MobileLayoutTokens.chromeMaxWidth,
+          maxContentWidth:
+              MediaQuery.sizeOf(context).width >= 700
+                  ? 1180.0
+                  : MobileLayoutTokens.chromeMaxWidth,
           child: Column(
             children: [
               if (!widget.mobileHomeOpen) ...[
@@ -364,6 +380,23 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
                         state.section == FileManagerSection.sharedSpace) &&
                     state.breadcrumbs.isNotEmpty)
                   _MobileGoUpBar(
+                    rootLabel:
+                        state.section == FileManagerSection.sharedSpace ||
+                                state.spaceType == 'SHARED'
+                            ? AppLocalizations.of(context).filesSharedSpace
+                            : AppLocalizations.of(context).filesHomeTabMyFiles,
+                    breadcrumbs: state.breadcrumbs,
+                    onTapRoot:
+                        () => unawaited(
+                          _runFileAction(context, controller.goToRoot),
+                        ),
+                    onTapBreadcrumb:
+                        (index) => unawaited(
+                          _runFileAction(
+                            context,
+                            () => controller.goToBreadcrumb(index),
+                          ),
+                        ),
                     parentName:
                         state.breadcrumbs.length > 1
                             ? state
@@ -420,6 +453,7 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
                         ? _FileMobileHome(
                           state: state,
                           onOpenSection: widget.onOpenMobileSection,
+                          onSelectSection: widget.onSelectMobileHomeSection,
                           onEnterWorkspace: widget.onEnterMobileWorkspace,
                         )
                         : RefreshIndicator(
@@ -479,17 +513,22 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
     // 面板经根导航器呈现，默认落在壳层 Theme 与 MobileShellScope 之外；
     // 在宿主上下文捕获环境后在面板子树内重放。
     final ambience = MobileSheetAmbience.capture(context);
-    await showModalBottomSheet<void>(
+    await showMobileModalSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
+      useSafeArea: false,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.6),
+      barrierColor: context.env.modalScrim,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width),
       builder: (sheetContext) {
+        final isTablet = isMobileTabletModal(sheetContext);
+        final sheetRadius =
+            isTablet
+                ? BorderRadius.circular(32)
+                : const BorderRadius.vertical(top: Radius.circular(28));
         return MobileSheetSemantics(
           child: ambience.wrap(
             Consumer(
@@ -509,31 +548,51 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
                   recycle: state.section == FileManagerSection.recycleBin,
                   favorites: favorites,
                 );
-                return Container(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-                  ),
-                  margin: EdgeInsets.only(
-                    bottom: MediaQuery.viewInsetsOf(context).bottom,
-                  ),
-                  decoration: BoxDecoration(
-                    // 托管态环境重绑后的 surfaceContainer 是玻璃半透明，
-                    // 贴底抽屉需实底（样例 glass-sheet #171E1C）。
-                    color: context.env.sheetSolid,
-                    border: Border(
-                      top: BorderSide(
-                        color: context.filesColors.selectedBorder,
-                      ),
+                return ClipRRect(
+                  borderRadius: sheetRadius,
+                  child: Container(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.85,
                     ),
-                  ),
-                  child: FileInspectorPanel(
-                    file: node,
-                    actions: actions,
-                    onClose:
-                        () =>
-                            sheetRef
-                                .read(fileBrowserControllerProvider.notifier)
-                                .clearInspection(),
+                    margin: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    decoration: BoxDecoration(
+                      // 托管态环境重绑后的 surfaceContainer 是玻璃半透明，
+                      // 贴底抽屉需实底（样例 glass-sheet #171E1C）。
+                      color: context.env.sheetSolid,
+                      borderRadius: sheetRadius,
+                      border:
+                          isTablet
+                              ? Border.all(color: context.env.line13)
+                              : Border(
+                                top: BorderSide(color: context.env.line13),
+                              ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: FileInspectorPanel(
+                            file: node,
+                            actions: actions,
+                            // 版本历史只在个人空间可用：回收站与共享空间不提供。
+                            loadVersions:
+                                (state.section ==
+                                            FileManagerSection.recycleBin ||
+                                        state.spaceType == 'SHARED')
+                                    ? null
+                                    : (fileId) => sheetRef
+                                        .read(
+                                          fileBrowserControllerProvider
+                                              .notifier,
+                                        )
+                                        .listFileVersions(fileId),
+                            onClose: () => Navigator.of(sheetContext).pop(),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },

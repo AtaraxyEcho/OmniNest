@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
 
 /// 显示播放、缓冲和拖动位置，并在指针悬停时提供时间预览。
@@ -19,6 +20,7 @@ class MoviePlayerProgressBar extends StatefulWidget {
     required this.onSeekEnd,
     required this.onMouseActivity,
     required this.formatDuration,
+    this.isMobile = false,
     this.previewFrameUrlTemplate,
     super.key,
   });
@@ -35,6 +37,7 @@ class MoviePlayerProgressBar extends StatefulWidget {
   final void Function(double) onSeekEnd;
   final VoidCallback onMouseActivity;
   final String Function(Duration) formatDuration;
+  final bool isMobile;
 
   @override
   State<MoviePlayerProgressBar> createState() => _MoviePlayerProgressBarState();
@@ -92,6 +95,7 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
                       displayValue: displayValue,
                       bufferProgress: widget.bufferProgress,
                       isActive: widget.isSeeking || _hoverFraction != null,
+                      isMobile: widget.isMobile,
                       onSeekStart: widget.onSeekStart,
                       onSeeking: widget.onSeeking,
                       onSeekEnd: widget.onSeekEnd,
@@ -130,6 +134,7 @@ class _TimelineTrack extends StatelessWidget {
     required this.displayValue,
     required this.bufferProgress,
     required this.isActive,
+    required this.isMobile,
     required this.onSeekStart,
     required this.onSeeking,
     required this.onSeekEnd,
@@ -139,6 +144,7 @@ class _TimelineTrack extends StatelessWidget {
   final double displayValue;
   final ValueListenable<double> bufferProgress;
   final bool isActive;
+  final bool isMobile;
   final void Function(double) onSeekStart;
   final void Function(double) onSeeking;
   final void Function(double) onSeekEnd;
@@ -148,7 +154,10 @@ class _TimelineTrack extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.videoColors;
     final desktopSkin = DesktopSkin.maybeOf(context);
-    final playedColor = desktopSkin?.accent ?? colors.playerTimelinePlayed;
+    final playedColor =
+        isMobile
+            ? context.env.accent
+            : (desktopSkin?.accent ?? colors.playerTimelinePlayed);
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final animDuration =
         reducedMotion ? Duration.zero : const Duration(milliseconds: 180);
@@ -226,12 +235,12 @@ class _TimelineTrack extends StatelessWidget {
                   onChangeEnd: onSeekEnd,
                 ),
               ),
-              // 14px 弹簧圆点滑块：默认 scale(0)，hover/drag 弹至 scale(1)。
+              // 14px 弹簧圆点滑块：移动端常显 1.0 倍，拖拽时弹至 1.5 倍；桌面端默认隐身。
               Positioned(
                 left: thumbLeft,
                 child: IgnorePointer(
                   child: AnimatedScale(
-                    scale: isActive ? 1.0 : 0.0,
+                    scale: isActive ? (isMobile ? 1.5 : 1.0) : (isMobile ? 1.0 : 0.0),
                     duration:
                         reducedMotion
                             ? Duration.zero

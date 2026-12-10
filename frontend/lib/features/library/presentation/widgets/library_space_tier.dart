@@ -54,8 +54,8 @@ class LibrarySpaceTier {
   /// 原型 `.album` 方形封面边长（145 / 168）。
   final double albumSize;
 
-  /// 马赛克总高：两行加 5px 间隙（原型 grid gap）。
-  double get mosaicHeight => mosaicRowHeight * 2 + 5;
+  /// 马赛克总高：两行加 6px 间隙（原型 `.lb-bento` gap 6）。
+  double get mosaicHeight => mosaicRowHeight * 2 + 6;
 
   /// 海报轨的媒体高度。
   double get posterMediaHeight => posterHeight;
@@ -63,18 +63,36 @@ class LibrarySpaceTier {
   /// 专辑轨的媒体高度（方形封面）。
   double get albumMediaHeight => albumSize;
 
-  /// 按当前视口宽度解析档位。
+  /// 按当前视口尺寸解析档位；手机短横屏下压缩 Hero 高度，避免播放钮与悬浮迷你播放器重叠。
   static LibrarySpaceTier resolve(BuildContext context) {
-    return resolveWidth(MediaQuery.sizeOf(context).width);
+    final size = MediaQuery.sizeOf(context);
+    final base = resolveWidth(size.width);
+    final shortLandscape =
+        size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+        size.width > size.height;
+    if (!shortLandscape) {
+      return base;
+    }
+    return LibrarySpaceTier(
+      width: base.width,
+      contentMaxWidth: base.contentMaxWidth,
+      horizontalPadding: 16,
+      featureHeight: 164,
+      mosaicRowHeight: base.mosaicRowHeight,
+      posterWidth: base.posterWidth,
+      posterHeight: base.posterHeight,
+      albumSize: base.albumSize,
+    );
   }
 
   /// 按给定宽度解析档位；与 Widget 树无关，便于测试与 LayoutBuilder 复用。
   static LibrarySpaceTier resolveWidth(double width) {
     if (width >= ResponsiveBreakpoints.tabletRail) {
+      // 平板横屏（≥980）对齐首页与阅读空间的 1180 宽舞台与 34px 边距，避免在宽画布中退化为居中窄栏。
       return LibrarySpaceTier(
         width: width,
-        contentMaxWidth: ResponsiveBreakpoints.moduleMainWideMaxWidth,
-        horizontalPadding: MobileLayoutTokens.tabletHorizontalPadding,
+        contentMaxWidth: 1180,
+        horizontalPadding: 34,
         featureHeight: 420,
         mosaicRowHeight: 140,
         posterWidth: 165,
@@ -83,11 +101,10 @@ class LibrarySpaceTier {
       );
     }
     if (width >= ResponsiveBreakpoints.stageFrame) {
-      // 720-979 档：轨道已放大，但内容主栏沿用 650 基线——该档的
-      // `.app-frame` 限宽 760 大于内容栏，不构成额外约束。
+      // 平板竖屏（720-979）对齐 index.css `.content-scroll { max-width: 880px }`。
       return LibrarySpaceTier(
         width: width,
-        contentMaxWidth: ResponsiveBreakpoints.moduleMainMaxWidth,
+        contentMaxWidth: 880,
         horizontalPadding: MobileLayoutTokens.tabletHorizontalPadding,
         featureHeight: 370,
         mosaicRowHeight: 120,
@@ -102,7 +119,7 @@ class LibrarySpaceTier {
         contentMaxWidth: ResponsiveBreakpoints.moduleMainMaxWidth,
         horizontalPadding: MobileLayoutTokens.tabletHorizontalPadding,
         featureHeight: 300,
-        mosaicRowHeight: 88,
+        mosaicRowHeight: 84,
         posterWidth: 136,
         posterHeight: 187,
         albumSize: 145,
@@ -113,7 +130,7 @@ class LibrarySpaceTier {
       contentMaxWidth: ResponsiveBreakpoints.moduleMainMaxWidth,
       horizontalPadding: MobileLayoutTokens.horizontalPadding,
       featureHeight: 300,
-      mosaicRowHeight: 88,
+      mosaicRowHeight: 84,
       posterWidth: 136,
       posterHeight: 187,
       albumSize: 145,

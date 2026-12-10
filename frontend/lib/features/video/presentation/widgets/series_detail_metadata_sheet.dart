@@ -22,10 +22,11 @@ Future<bool?> showSeriesMetadataSheet(
   required List<MovieCastMember> cast,
 }) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<bool>(
+  return showMobileModalSheet<bool>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    sheetSize: MobileSheetSize.wide,
     backgroundColor: Colors.transparent,
     barrierColor: context.env.modalScrim,
     builder: (sheetContext) {
@@ -41,14 +42,17 @@ Future<bool?> showSeriesMetadataSheet(
 /// 剧集详情“更多操作”底部玻璃动作面板。
 Future<void> showSeriesDetailActionsSheet(
   BuildContext context, {
+  required bool canEdit,
   required bool scraped,
   required VoidCallback onEditDetails,
   required VoidCallback onMatch,
   required VoidCallback onReprobe,
   required VoidCallback onExportNfo,
+  required VoidCallback onFiles,
+  required VoidCallback onSubtitles,
 }) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<void>(
+  return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
     backgroundColor: Colors.transparent,
@@ -61,63 +65,84 @@ Future<void> showSeriesDetailActionsSheet(
           child: Container(
             decoration: BoxDecoration(
               color: env.sheetSolid,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              border: Border(top: BorderSide(color: env.line13)),
+              borderRadius: mobileSheetBorderRadius(sheetContext),
+              border:
+                  isMobileTabletModal(sheetContext)
+                      ? Border.all(color: env.line13)
+                      : Border(top: BorderSide(color: env.line13)),
             ),
             child: SafeArea(
               top: false,
+              bottom: !isMobileTabletModal(sheetContext),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: env.line25,
-                        borderRadius: BorderRadius.circular(99),
+                // 条目增多后必须可滚：原型 `.m-sheet` 限高、`m-sheet-body` 可滚，
+                // 否则矮屏上靠后的条目点不到。
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const MobileSheetDragHandle(
+                        topMargin: 0,
+                        bottomMargin: 12,
                       ),
-                    ),
-                    MobileSettingsTile(
-                      icon: Icons.edit_outlined,
-                      title: l10n.desktopMoviesEditDetails,
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        onEditDetails();
-                      },
-                    ),
-                    MobileSettingsTile(
-                      icon: Icons.auto_awesome_outlined,
-                      title:
-                          scraped
-                              ? l10n.desktopMoviesRematchMetadata
-                              : l10n.desktopMoviesMatchMetadata,
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        onMatch();
-                      },
-                    ),
-                    MobileSettingsTile(
-                      icon: Icons.refresh_rounded,
-                      title: l10n.desktopMoviesReprobe,
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        onReprobe();
-                      },
-                    ),
-                    MobileSettingsTile(
-                      icon: Icons.download_outlined,
-                      title: l10n.desktopMoviesExportNfo,
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        onExportNfo();
-                      },
-                    ),
-                  ],
+                      // 原型剧集详情页是单列滚动，没有「文件 / 字幕」这一行 chip；
+                      // 这两个管理入口按「以原型为准」收进本面板，功能不删只改入口。
+                      MobileSettingsTile(
+                        icon: Icons.folder_outlined,
+                        title: l10n.desktopSeriesFiles,
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          onFiles();
+                        },
+                      ),
+                      MobileSettingsTile(
+                        icon: Icons.subtitles_outlined,
+                        title: l10n.desktopSeriesSubtitles,
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          onSubtitles();
+                        },
+                      ),
+                      if (canEdit) ...[
+                        MobileSettingsTile(
+                          icon: Icons.edit_outlined,
+                          title: l10n.desktopMoviesEditDetails,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onEditDetails();
+                          },
+                        ),
+                        MobileSettingsTile(
+                          icon: Icons.auto_awesome_outlined,
+                          title:
+                              scraped
+                                  ? l10n.desktopMoviesRematchMetadata
+                                  : l10n.desktopMoviesMatchMetadata,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onMatch();
+                          },
+                        ),
+                        MobileSettingsTile(
+                          icon: Icons.refresh_rounded,
+                          title: l10n.desktopMoviesReprobe,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onReprobe();
+                          },
+                        ),
+                        MobileSettingsTile(
+                          icon: Icons.download_outlined,
+                          title: l10n.desktopMoviesExportNfo,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onExportNfo();
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -424,36 +449,30 @@ class _SeriesMetadataSheetBodyState
         padding: EdgeInsets.only(bottom: bottomInset),
         child: Align(
           alignment: Alignment.bottomCenter,
+          heightFactor: 1.0,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 620, maxHeight: maxHeight),
             child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
+              borderRadius: mobileSheetBorderRadius(context),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: env.sheetSolid,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                  border: Border(top: BorderSide(color: env.line13)),
+                  borderRadius: mobileSheetBorderRadius(context),
+                  border:
+                      isMobileTabletModal(context)
+                          ? Border.all(color: env.line13)
+                          : Border(top: BorderSide(color: env.line13)),
                 ),
                 child: SafeArea(
                   top: false,
+                  bottom: !isMobileTabletModal(context),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(
-                        child: Container(
-                          width: 38,
-                          height: 4,
-                          margin: const EdgeInsets.only(top: 10, bottom: 8),
-                          decoration: BoxDecoration(
-                            color: env.line25,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ),
+                      const MobileSheetDragHandle(
+                        topMargin: 10,
+                        bottomMargin: 8,
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
@@ -489,23 +508,55 @@ class _SeriesMetadataSheetBodyState
                                 ],
                               ),
                             ),
-                            if (_canRestoreOriginal)
-                              TextButton.icon(
-                                onPressed: _saving ? null : _restoreOriginal,
-                                icon: Icon(
-                                  Icons.restore_rounded,
-                                  size: 16,
-                                  color: env.accentInk,
-                                ),
-                                label: Text(
-                                  l10n.readerRestoreOriginalMetadata,
-                                  style: TextStyle(
-                                    fontSize: AppTypography.bodySmall,
-                                    color: env.accentInk,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                            const SizedBox(width: 6),
+                            IconButton(
+                              tooltip: l10n.coreClose,
+                              onPressed:
+                                  _saving
+                                      ? null
+                                      : () async {
+                                        final dirty =
+                                            _pickedPoster != null ||
+                                            _clearPoster ||
+                                            _title.text.trim() !=
+                                                widget.series.title ||
+                                            _posterUrl.text.trim() !=
+                                                _initialPosterUrl;
+                                        if (dirty) {
+                                          final isZh =
+                                              Localizations.localeOf(
+                                                context,
+                                              ).languageCode ==
+                                              'zh';
+                                          final discard =
+                                              await showMobileConfirmSheet(
+                                                context,
+                                                title:
+                                                    isZh
+                                                        ? '放弃未保存的修改？'
+                                                        : 'Discard unsaved changes?',
+                                                message:
+                                                    isZh
+                                                        ? '当前编辑的元数据尚未保存，离开后修改将会丢失。'
+                                                        : 'Your metadata edits have not been saved yet.',
+                                                confirmLabel:
+                                                    isZh ? '放弃' : 'Discard',
+                                                destructive: true,
+                                              );
+                                          if (!discard || !context.mounted) {
+                                            return;
+                                          }
+                                        }
+                                        Navigator.of(context).pop(false);
+                                      },
+                              style: IconButton.styleFrom(
+                                backgroundColor: env.surfaceTint,
+                                foregroundColor: env.ink,
+                                minimumSize: const Size.square(36),
+                                shape: const CircleBorder(),
                               ),
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                            ),
                           ],
                         ),
                       ),
@@ -629,6 +680,30 @@ class _SeriesMetadataSheetBodyState
                         padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
                         child: Row(
                           children: [
+                            if (_canRestoreOriginal) ...[
+                              TextButton.icon(
+                                onPressed: _saving ? null : _restoreOriginal,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: env.accentInk,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.restore_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  l10n.readerRestoreOriginalMetadata,
+                                  style: const TextStyle(
+                                    fontSize: AppTypography.labelSmall,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
                             Expanded(
                               child: OutlinedButton(
                                 onPressed:

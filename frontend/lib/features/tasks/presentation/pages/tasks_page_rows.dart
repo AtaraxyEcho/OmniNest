@@ -2,69 +2,99 @@ part of 'tasks_page.dart';
 
 Future<void> _showTaskDetails(BuildContext context, TaskRecord task) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<void>(
+  final env = context.env;
+  return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    barrierColor: context.env.modalScrim,
+    barrierColor: env.modalScrim,
     builder:
         (sheetContext) => ambience.wrap(
           MobileSheetSemantics(
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppLocalizations.of(context).adminTaskDetailTitle,
-                      style: TextStyle(
-                        fontSize: AppTypography.titleLarge,
-                        color: context.env.ink,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: env.sheetSolid,
+                borderRadius: mobileSheetBorderRadius(sheetContext),
+                border:
+                    isMobileTabletModal(sheetContext)
+                        ? Border.all(color: env.line13)
+                        : Border(
+                          top: BorderSide(color: env.line13),
+                        ),
+                boxShadow: [
+                  BoxShadow(
+                    color: env.sheetGlow,
+                    blurRadius: 48,
+                    offset: const Offset(0, -16),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const MobileSheetDragHandle(
+                        topMargin: 0,
+                        bottomMargin: 12,
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    _TaskDetailField(
-                      label: AppLocalizations.of(context).adminTaskIdColumn,
-                      value: task.id,
-                    ),
-                    _TaskDetailField(
-                      label: AppLocalizations.of(context).adminFilterTaskType,
-                      value: task.taskType,
-                    ),
-                    _TaskDetailField(
-                      label: AppLocalizations.of(context).adminTaskCreatedAt,
-                      value: MaterialLocalizations.of(
-                        context,
-                      ).formatMediumDate(task.createdAt),
-                    ),
-                    if (task.phase?.isNotEmpty == true)
+                      MobileSheetTitleBar(
+                        title:
+                            AppLocalizations.of(
+                              sheetContext,
+                            ).adminTaskDetailTitle,
+                        padding: const EdgeInsets.fromLTRB(0, 0, 0, 14),
+                      ),
+                      _TaskDetailField(
+                        label:
+                            AppLocalizations.of(sheetContext).adminTaskIdColumn,
+                        value: task.id,
+                      ),
                       _TaskDetailField(
                         label:
                             AppLocalizations.of(
-                              context,
-                            ).videoTaskProgressDialog,
-                        value: '${task.phase} · ${task.progress}%',
+                              sheetContext,
+                            ).adminFilterTaskType,
+                        value: task.taskType,
                       ),
-                    if (task.result?.trim().isNotEmpty == true)
                       _TaskDetailField(
                         label:
                             AppLocalizations.of(
-                              context,
-                            ).desktopTaskStatusCompleted,
-                        value: task.result!,
+                              sheetContext,
+                            ).adminTaskCreatedAt,
+                        value: MaterialLocalizations.of(
+                          sheetContext,
+                        ).formatMediumDate(task.createdAt),
                       ),
-                    if (task.errorMessage?.trim().isNotEmpty == true)
-                      _TaskDetailField(
-                        label:
-                            AppLocalizations.of(
-                              context,
-                            ).desktopTaskStatusFailed,
-                        value: userFacingErrorText(task.errorMessage!),
-                      ),
-                  ],
+                      if (task.phase?.isNotEmpty == true)
+                        _TaskDetailField(
+                          label:
+                              AppLocalizations.of(
+                                sheetContext,
+                              ).videoTaskProgressDialog,
+                          value: '${task.phase} · ${task.progress}%',
+                        ),
+                      if (task.result?.trim().isNotEmpty == true)
+                        _TaskDetailField(
+                          label:
+                              AppLocalizations.of(
+                                sheetContext,
+                              ).desktopTaskStatusCompleted,
+                          value: task.result!,
+                        ),
+                      if (task.errorMessage?.trim().isNotEmpty == true)
+                        _TaskDetailField(
+                          label:
+                              AppLocalizations.of(
+                                sheetContext,
+                              ).desktopTaskStatusFailed,
+                          value: userFacingErrorText(task.errorMessage!),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -112,22 +142,65 @@ class MobileTaskRow extends StatelessWidget {
     required this.task,
     required this.onRetry,
     this.onCancel,
+    this.onDismiss,
+    this.grouped = false,
+    this.showBottomDivider = false,
     super.key,
   });
 
   final TaskRecord task;
   final VoidCallback onRetry;
   final VoidCallback? onCancel;
+  final VoidCallback? onDismiss;
+
+  /// 是否位于原型 `.mt-list` 分组卡片内；为 true 时不自绘外框，只渲染内部发丝底线。
+  final bool grouped;
+  final bool showBottomDivider;
+
+  static String _formatTaskTitle(TaskRecord task, bool isZh) {
+    final type = task.taskType.trim().toUpperCase();
+    final localized = switch (type) {
+      'PHOTO_AI_ANALYSIS' => isZh ? '照片 AI 分析' : 'Photo AI Analysis',
+      'THUMBNAIL' => isZh ? '缩略图生成' : 'Thumbnail Generation',
+      'MEDIA_AUTO_IMPORT' => isZh ? '媒体自动导入' : 'Media Auto Import',
+      'FILE_SECURITY_SCAN' => isZh ? '文件安全扫描' : 'File Security Scan',
+      'COMIC_PARSE' => isZh ? '漫画解析' : 'Comic Parse',
+      'MUSIC_SCAN' => isZh ? '音乐库扫描' : 'Music Library Scan',
+      'VIDEO_SCAN' => isZh ? '影视库扫描' : 'Video Library Scan',
+      'VIDEO_TRANSCODE' => isZh ? '视频转码' : 'Video Transcode',
+      'BOOK_PARSE' => isZh ? '电子书解析' : 'Book Parse',
+      'STORAGE_RECALCULATE' => isZh ? '存储用量重算' : 'Storage Recalculation',
+      _ =>
+        type.isEmpty
+            ? (isZh ? '后台任务' : 'Background Task')
+            : type
+                .toLowerCase()
+                .split('_')
+                .where((s) => s.isNotEmpty)
+                .map((s) => '${s[0].toUpperCase()}${s.substring(1)}')
+                .join(' '),
+    };
+    final raw = task.result?.trim() ?? '';
+    // 后端任务结果常为 JSON 负载，绝不把原始 JSON 串直接当作任务标题展示。
+    if (raw.isNotEmpty && !raw.startsWith('{') && !raw.startsWith('[')) {
+      return raw;
+    }
+    return localized;
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final isRetryWaiting = task.status == 'RETRY_WAIT';
     final tone =
         task.isFailed
             ? env.statusDanger
-            : task.isCompleted
+            : isRetryWaiting
             ? env.statusWarning
+            : task.isCompleted
+            ? env.accentInk
             : task.isRunning
             ? env.accentInk
             : env.inkMuted;
@@ -138,50 +211,67 @@ class MobileTaskRow extends StatelessWidget {
             ? l10n.desktopTaskStatusCompleted
             : task.isRunning
             ? l10n.desktopTaskStatusRunning
+            : isRetryWaiting
+            ? l10n.adminTaskStatusRetryWait
             : task.isCancelled
             ? l10n.desktopTaskStatusCancelled
             : l10n.desktopTaskStatusQueued;
-    final title =
-        task.result?.trim().isNotEmpty == true ? task.result! : task.taskType;
-    return MobilePressable(
-      semanticLabel: title,
-      onTap: () => unawaited(_showTaskDetails(context, task)),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: env.surfaceTint,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: env.line07),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final title = _formatTaskTitle(task, isZh);
+    final createdLabel = MaterialLocalizations.of(
+      context,
+    ).formatShortDate(task.createdAt);
+    final subtitleText =
+        task.errorMessage?.trim().isNotEmpty == true
+            ? userFacingErrorText(task.errorMessage!)
+            : '${task.taskType.toLowerCase().replaceAll('_', ' ')} · $createdLabel';
+    final content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      decoration:
+          grouped
+              ? BoxDecoration(
+                border:
+                    showBottomDivider
+                        ? Border(bottom: BorderSide(color: env.line09))
+                        : null,
+              )
+              : BoxDecoration(
+                color: env.surfaceTint,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: env.line09),
+              ),
+      child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Container(
-              width: 36,
-              height: 36,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
-                color: tone.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+                color: tone.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(11),
               ),
-              child: Icon(
-                task.isCompleted
-                    ? Icons.check_rounded
-                    : task.isFailed
-                    ? Icons.info_outline_rounded
-                    : Icons.schedule_rounded,
-                size: 18,
-                color: tone,
+              child: Center(
+                child: OmniIcon(
+                  icon:
+                      task.isRunning
+                          ? OmniIcons.refresh
+                          : task.isCompleted
+                          ? OmniIcons.check
+                          : task.isFailed
+                          ? OmniIcons.info
+                          : OmniIcons.clock,
+                  size: 17,
+                  color: tone,
+                ),
               ),
             ),
-            const SizedBox(width: 11),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: AppTypography.bodyMedium,
@@ -189,81 +279,156 @@ class MobileTaskRow extends StatelessWidget {
                       color: env.ink,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
-                    status,
+                    subtitleText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: AppTypography.labelSmall,
-                      color: tone,
+                      color:
+                          task.errorMessage?.trim().isNotEmpty == true
+                              ? env.statusDanger
+                              : env.inkMuted,
                     ),
                   ),
-                  if (task.errorMessage?.trim().isNotEmpty == true) ...[
-                    const SizedBox(height: 5),
-                    Text(
-                      userFacingErrorText(task.errorMessage!),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppTypography.bodySmall,
-                        color: env.statusDanger,
-                      ),
-                    ),
-                  ],
                   if (task.isRunning) ...[
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: (task.progress / 100).clamp(0.0, 1.0),
-                        minHeight: 4,
-                        color: env.accent,
-                        backgroundColor: env.line12,
-                      ),
-                    ),
-                  ],
-                  if (task.canRetry ||
-                      (task.canCancel && onCancel != null)) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
+                    const SizedBox(height: 6),
+                    Row(
                       children: [
-                        if (task.canRetry)
-                          OutlinedButton(
-                            onPressed: onRetry,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: env.ink,
-                              side: BorderSide(color: env.line13),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(3),
+                            child: LinearProgressIndicator(
+                              value: (task.progress / 100).clamp(0.0, 1.0),
+                              minHeight: 3,
+                              color: env.accent,
+                              backgroundColor: env.line12,
                             ),
-                            child: Text(l10n.desktopRetry),
                           ),
-                        if (task.canCancel && onCancel != null)
-                          OutlinedButton(
-                            onPressed: onCancel,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: env.statusDanger,
-                              side: BorderSide(
-                                color: env.statusDanger.withValues(alpha: 0.42),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: Text(l10n.adminTaskCancel),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${task.progress.clamp(0, 100)}%',
+                          style: TextStyle(
+                            fontSize: AppTypography.labelNano,
+                            fontWeight: FontWeight.w700,
+                            color: env.accentInk,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
+                        ),
                       ],
                     ),
                   ],
                 ],
               ),
             ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: tone.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                status,
+                style: TextStyle(
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: FontWeight.w700,
+                  color: tone,
+                ),
+              ),
+            ),
+            if (task.canRetry) ...[
+              const SizedBox(width: 6),
+              MobilePressable(
+                semanticLabel: l10n.desktopRetry,
+                onTap: onRetry,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: env.accent,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Text(
+                    l10n.desktopRetry,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      fontWeight: FontWeight.w700,
+                      color: env.onAccent,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (task.canCancel && onCancel != null) ...[
+              const SizedBox(width: 6),
+              MobilePressable(
+                semanticLabel: l10n.adminTaskCancel,
+                onTap: onCancel,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: env.line09,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Text(
+                    l10n.adminTaskCancel,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      fontWeight: FontWeight.w700,
+                      color: env.ink,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (onDismiss != null) ...[
+              const SizedBox(width: 6),
+              MobilePressable(
+                semanticLabel:
+                    Localizations.localeOf(context).languageCode == 'zh'
+                        ? '忽略'
+                        : 'Dismiss',
+                onTap: onDismiss,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: env.line09,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: OmniIcon(
+                    icon: OmniIcons.close,
+                    size: 14,
+                    color: env.inkMuted,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
-      ),
     );
+    final pressable = MobilePressable(
+      semanticLabel: title,
+      onTap: () => unawaited(_showTaskDetails(context, task)),
+      child: content,
+    );
+    if (grouped) {
+      return pressable;
+    }
+    return Padding(padding: const EdgeInsets.only(bottom: 10), child: pressable);
   }
 }
 
@@ -295,21 +460,37 @@ class MobileMediaImportTaskRow extends StatelessWidget {
         task.isFailed
             ? env.statusDanger
             : task.status == MediaImportQueueStatus.completed
-            ? env.statusWarning
+            ? env.accentInk
             : task.isActive
             ? env.accentInk
             : env.inkMuted;
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 12),
       decoration: BoxDecoration(
-        color: env.surfaceTint,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: env.line07),
+        border: Border(bottom: BorderSide(color: env.line07)),
       ),
       child: Row(
         children: [
-          Icon(Icons.upload_file_outlined, size: 22, color: tone),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: tone.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Center(
+              child: OmniIcon(
+                icon:
+                    task.status == MediaImportQueueStatus.completed
+                        ? OmniIcons.check
+                        : task.isFailed
+                        ? OmniIcons.info
+                        : OmniIcons.upload,
+                size: 17,
+                color: tone,
+              ),
+            ),
+          ),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
@@ -354,7 +535,11 @@ class MobileMediaImportTaskRow extends StatelessWidget {
             IconButton(
               tooltip: l10n.desktopCancel,
               onPressed: onCancel,
-              icon: Icon(Icons.close_rounded, size: 20, color: env.inkMuted),
+              icon: OmniIcon(
+                icon: OmniIcons.close,
+                size: 18,
+                color: env.inkMuted,
+              ),
             ),
         ],
       ),

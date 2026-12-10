@@ -506,7 +506,44 @@ class AdminOperationsApi {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/admin/sessions',
     );
-    return AdminSessionManagementView.fromJson(parseData(response.data));
+    final view = AdminSessionManagementView.fromJson(parseData(response.data));
+    // /admin/sessions 面向全员不带 current 标记，补充比对 /me/sessions 精确识别当前设备会话，
+    // 防止移动端管理台按列表下标误伤管理员自身会话。
+    if (view.items.any((item) => item.current)) {
+      return view;
+    }
+    try {
+      final meResponse = await apiClient.dio.get<Map<String, dynamic>>(
+        '/me/sessions',
+      );
+      final raw = parseEnvelope(meResponse.data)['data'];
+      final currentIds = <String>{};
+      if (raw is List) {
+        for (final entry in raw.whereType<Map<String, dynamic>>()) {
+          if (entry['current'] == true) {
+            final id = entry['id']?.toString();
+            if (id != null && id.isNotEmpty) {
+              currentIds.add(id);
+            }
+          }
+        }
+      }
+      if (currentIds.isEmpty) {
+        return view;
+      }
+      return AdminSessionManagementView(
+        items: view.items
+            .map(
+              (item) =>
+                  currentIds.contains(item.id)
+                      ? item.copyWith(current: true)
+                      : item,
+            )
+            .toList(growable: false),
+      );
+    } on Object {
+      return view;
+    }
   }
 
   Future<AdminPage<AdminSessionItem>> sessionPage({

@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui show Gradient;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -72,6 +72,7 @@ class MusicImmersiveLyrics extends StatefulWidget {
     this.trackOffsetMs,
     this.onAdjustLyricOffset,
     this.lyricsLoadFailed = false,
+    this.lineWidthFactor = 1.0,
     super.key,
   });
 
@@ -112,6 +113,9 @@ class MusicImmersiveLyrics extends StatefulWidget {
   /// 字体回退族（与 [fontFamily] 同源）：衬线体不含中日韩字形，中文歌词
   /// 必须回退到内置衬线中文字体，否则缺字形。
   final List<String>? fontFamilyFallback;
+
+  /// 文字测量宽度相对歌词视口的比例；移动原型为 94%，为在读行放大留边。
+  final double lineWidthFactor;
 
   /// 歌词补拉失败标记：空歌词时区分「加载失败」与「暂无歌词」。
   final bool lyricsLoadFailed;
@@ -300,7 +304,9 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
             // 排版度量必须先于行槽高度：行槽要按最长一行的折行数预留。
             _layout.syncMetrics(
               lyrics: widget.lyrics,
-              availableWidth: constraints.maxWidth,
+              availableWidth:
+                  constraints.maxWidth *
+                  widget.lineWidthFactor.clamp(0.5, 1.0).toDouble(),
               scrollMode: widget.scrollMode,
               fontSizePx: settings.fontSizePx,
               currentFontSizePx: settings.currentFontSizePx,

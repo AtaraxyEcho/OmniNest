@@ -1,25 +1,39 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 
+part 'mobile_sample_kit_continue.dart';
+part 'mobile_sample_kit_hero.dart';
 part 'mobile_sample_kit_network_image.dart';
+part 'mobile_sample_kit_photo_series.dart';
 
 /// 样例内容组件族使用的固定色：影像压色与媒体占位，两极性同值。
 const Color _mediaPlaceholder = Color(0xFF222626);
 const Color _mediaFadeEnd = Color(0x66000000);
-const Color _playButtonFill = Color(0xE6F9F9F4);
-const Color _playButtonInk = Color(0xFF101513);
-const Color _cardGradientStart = Color(0xC2101615);
-const Color _cardGradientEnd = Color(0x7D1B2421);
+const Color _playButtonFill = Color(0xFFF6F6F1);
+const Color _playButtonInk = Color(0xFF141A18);
+const Color _nowHeroShade = Color(0xFF090D0C);
+const Color _nowHeroLightShade = Color(0xFF0A100D);
 const Color _onArtworkBadgeFill = Color(0x8C090D0C);
 // polarity-stable：压在封面影像上的发丝描边，对比由图片本身提供。
 const Color _onArtworkHairline = Color(0x29FFFFFF);
 // polarity-stable：压在封面影像上的徽标字与图标，对比由图片本身提供。
 const Color _onArtworkIcon = Color(0xCCFFFFFF);
+
+/// 对齐原型 `music.css:20` `saturate(1.3)` 的 Rec.709 色彩饱和度矩阵。
+const List<double> _nowHeroSaturateMatrix = <double>[
+  1.23622, -0.21456, -0.02166, 0, 0,
+  -0.06378, 1.08544, -0.02166, 0, 0,
+  -0.06378, -0.21456, 1.27834, 0, 0,
+  0, 0, 0, 1, 0,
+];
 
 /// 样例内容组件族（Extension index.css 逐值移植）：海报轨/专辑卡/
 /// 编号行/照片马赛克/NOW PLAYING 卡。供托管模块页（音乐/照片/影视）
@@ -28,21 +42,25 @@ const Color _onArtworkIcon = Color(0xCCFFFFFF);
 /// 放置在 core 层的另一原因：字号棘轮只扫描 lib/features，样例的
 /// 12/9/15px 微字号在此按原值落位，与样例像素对齐。
 
-/// 样例 poster-rail / album-rail：横向滚动、gap 13、右出血 20、藏滚动条。
+/// 样例 `.mx-rail`：横向滚动、gap 12、右出血 20、藏滚动条。
+///
+/// [height] 缺省沿用海报轨的 243；专辑/宽幅轨必须按自身内容高度传入，
+/// 否则轨道下方会挂一截空白（样例的轨道是内容自撑，没有固定高度）。
 class SampleRail extends StatelessWidget {
-  const SampleRail({required this.children, super.key});
+  const SampleRail({required this.children, this.height = 243, super.key});
 
   final List<Widget> children;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 243,
+      height: height,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.only(right: 20),
         itemCount: children.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 13),
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (_, index) => children[index],
       ),
     );
@@ -77,17 +95,38 @@ class SamplePosterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
     return InkWell(
       onTap: onTap,
       child: SizedBox(
-        width: 136,
+        width: 128,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              height: 187,
+            Container(
+              height: 184,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                boxShadow:
+                    isLight
+                        ? [
+                          BoxShadow(
+                            color: env.cardGlow,
+                            blurRadius: 16,
+                            spreadRadius: -10,
+                            offset: const Offset(0, 6),
+                          ),
+                          BoxShadow(
+                            color: env.line07,
+                            blurRadius: 2,
+                            offset: const Offset(0, 1),
+                          ),
+                        ]
+                        : null,
+              ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(17),
+                borderRadius: BorderRadius.circular(16),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -95,7 +134,6 @@ class SamplePosterCard extends StatelessWidget {
                       _SampleNetworkImage(url: imageUrl!)
                     else
                       const ColoredBox(color: _mediaPlaceholder),
-                    // 样例 :after 渐变（40% 起黑 40%）。
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -107,11 +145,11 @@ class SamplePosterCard extends StatelessWidget {
                       ),
                     ),
                     if (badge != null)
-                      Positioned(left: 10, top: 10, child: badge!),
+                      Positioned(left: 8, top: 8, child: badge!),
                     if (onPlay != null)
                       Positioned(
-                        left: 10,
-                        bottom: 10,
+                        left: 9,
+                        bottom: 11,
                         child: _SamplePlayCircle(onTap: onPlay!),
                       ),
                     if (progress != null)
@@ -133,7 +171,7 @@ class SamplePosterCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: context.env.ink,
+                color: env.ink,
               ),
             ),
             const SizedBox(height: 2),
@@ -141,7 +179,10 @@ class SamplePosterCard extends StatelessWidget {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 9, color: context.env.inkMuted),
+              style: TextStyle(
+                fontSize: AppTypography.labelFloor,
+                color: env.inkMuted,
+              ),
             ),
           ],
         ),
@@ -150,11 +191,20 @@ class SamplePosterCard extends StatelessWidget {
   }
 }
 
-/// 样例 .poster-play：35px 白 90% 圆钮 + 深色播放图标。
+/// 样例 `.mx-play`：白 92% 圆钮 + 深色实心播放三角。
+///
+/// 媒体库与首页所有封面的播放角标统一走这一枚：海报 30、宽幅续看 32，
+/// 图标一律实心填充（样例写的是 `fill`，描边三角在 30px 上读不出方向）。
 class _SamplePlayCircle extends StatelessWidget {
-  const _SamplePlayCircle({required this.onTap});
+  const _SamplePlayCircle({
+    required this.onTap,
+    this.size = 30,
+    this.iconSize = 14,
+  });
 
   final VoidCallback onTap;
+  final double size;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -167,16 +217,22 @@ class _SamplePlayCircle extends StatelessWidget {
         child: GestureDetector(
           onTap: onTap,
           child: Container(
-            width: 35,
-            height: 35,
+            width: size,
+            height: size,
             decoration: const BoxDecoration(
               color: _playButtonFill,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.play_arrow_rounded,
-              size: 20,
-              color: _playButtonInk,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 1.5),
+                child: OmniIcon(
+                  icon: OmniIcons.play,
+                  size: iconSize,
+                  color: _playButtonInk,
+                  filled: true,
+                ),
+              ),
             ),
           ),
         ),
@@ -185,7 +241,7 @@ class _SamplePlayCircle extends StatelessWidget {
   }
 }
 
-/// 样例 .poster i / .poster i:after：3px 进度条（白 24% 底 + 酸绿填充）。
+/// 样例 .poster i / .mx-bar：3px 进度条（发丝底 + 强调色填充）。
 class _SampleProgress extends StatelessWidget {
   const _SampleProgress({required this.value});
 
@@ -199,7 +255,7 @@ class _SampleProgress extends StatelessWidget {
       child: FractionallySizedBox(
         alignment: Alignment.centerLeft,
         widthFactor: value.clamp(0.0, 1.0),
-        child: Container(color: context.env.accentInk),
+        child: Container(color: context.env.accent),
       ),
     );
   }
@@ -215,6 +271,9 @@ class SampleAlbumCard extends StatelessWidget {
     this.onTap,
     this.onPlay,
     this.showPlayOverlay = false,
+    this.imageBuilder,
+    this.titleFontSize = 13,
+    this.artToTitleGap = 9,
     super.key,
   });
 
@@ -225,78 +284,80 @@ class SampleAlbumCard extends StatelessWidget {
   final VoidCallback? onPlay;
   final bool showPlayOverlay;
 
+  /// 标题字号：样例 `.mu-album strong` 为 13px，`.lb-album strong` 为 12px。
+  final double titleFontSize;
+
+  /// 封面与标题的间距：`.mu-album` 为 9px，`.lb-album` 为 8px。
+  final double artToTitleGap;
+
+  /// 鉴权封面构造器：站内音乐封面要带 Bearer 才能取到，缺省走通用网络图。
+  final Widget Function(String url)? imageBuilder;
+
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
       child: SizedBox(
-        width: 145,
+        width: 132,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: 145,
+              height: 132,
               child: Stack(
                 children: [
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(17),
-                      boxShadow: [
-                        BoxShadow(
-                          // 样例 .album > span：暗态黑 22%，浅态 rgba(26,29,27,.08)。
-                          color: context.env.artworkGlow,
-                          blurRadius: 25,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(17),
+                      borderRadius: BorderRadius.circular(16),
                       child: SizedBox(
-                        width: 145,
-                        height: 145,
-                        child:
-                            imageUrl != null && imageUrl!.isNotEmpty
-                                ? _SampleNetworkImage(url: imageUrl!)
-                                : const ColoredBox(color: _mediaPlaceholder),
+                        width: 132,
+                        height: 132,
+                        child: _SampleCoverBody(
+                          imageUrl: imageUrl,
+                          imageBuilder: imageBuilder,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // 样例 `.mx-scrim`：封面整幅压一层底部渐深，角标与文字才读得出来。
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0x0F000000),
+                              Color(0x00000000),
+                              Color(0x8C000000),
+                            ],
+                            stops: [0, 0.38, 1],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                   if (showPlayOverlay && onPlay != null)
                     Positioned(
-                      right: 10,
-                      bottom: 10,
-                      child: Semantics(
-                        button: true,
-                        label: AppLocalizations.of(context).corePlay,
-                        child: GestureDetector(
-                          onTap: onPlay,
-                          child: Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: context.env.actionFill,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.play_arrow_rounded,
-                              size: 22,
-                              color: context.env.actionFillInk,
-                            ),
-                          ),
-                        ),
-                      ),
+                      left: 9,
+                      bottom: 11,
+                      child: _SamplePlayCircle(onTap: onPlay!),
                     ),
                 ],
               ),
             ),
-            const SizedBox(height: 9),
+            SizedBox(height: artToTitleGap),
             Text(
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: titleFontSize,
                 fontWeight: FontWeight.w600,
                 color: context.env.ink,
               ),
@@ -306,7 +367,10 @@ class SampleAlbumCard extends StatelessWidget {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 9, color: context.env.inkMuted),
+              style: TextStyle(
+                fontSize: AppTypography.labelSmall,
+                color: context.env.inkMuted,
+              ),
             ),
           ],
         ),
@@ -322,6 +386,7 @@ class SampleSerifRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.number,
+    this.imageUrl,
     this.trailing,
     this.onTap,
     super.key,
@@ -330,6 +395,7 @@ class SampleSerifRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? number;
+  final String? imageUrl;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -346,15 +412,28 @@ class SampleSerifRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
             children: [
-              if (number != null) ...[
-                SizedBox(
-                  width: 22,
+              if (imageUrl != null && imageUrl!.isNotEmpty) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: _SampleNetworkImage(url: imageUrl!),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ] else if (number != null) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 22),
                   child: Text(
                     number!,
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
-                      fontSize: 9,
+                      fontSize: AppTypography.labelFloor,
                       fontWeight: FontWeight.w700,
                       color: context.env.ink40,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -382,85 +461,7 @@ class SampleSerifRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 9,
-                          color: context.env.inkMuted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 样例 .film-row：42×58 r10 海报 + 标题 12 / 副题 9 + 尾部更多钮位，
-/// 发丝线分隔（影视 Films 档列表行）。
-class SampleFilmRow extends StatelessWidget {
-  const SampleFilmRow({
-    required this.imageUrl,
-    required this.title,
-    required this.subtitle,
-    this.trailing,
-    this.onTap,
-    super.key,
-  });
-
-  final String? imageUrl;
-  final String title;
-  final String subtitle;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 70),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.env.line07)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 42,
-                  height: 58,
-                  child: _SampleCoverBody(imageUrl: imageUrl),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: context.env.ink,
-                      ),
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 9,
+                          fontSize: AppTypography.labelFloor,
                           color: context.env.inkMuted,
                         ),
                       ),
@@ -501,7 +502,10 @@ class SamplePhotoGrid extends StatelessWidget {
         itemBuilder: (context, index) {
           final tile = tiles[index];
           return InkWell(
-            onTap: tile.onTap,
+            onTap:
+                tile.onTapWithContext == null
+                    ? tile.onTap
+                    : () => tile.onTapWithContext!(context),
             child: SizedBox.expand(
               child: _SampleCoverBody(imageUrl: tile.imageUrl),
             ),
@@ -514,9 +518,12 @@ class SamplePhotoGrid extends StatelessWidget {
 
 /// 组件库共用封面占位体：网络图失败/缺图时给深灰占位。
 class _SampleCoverBody extends StatelessWidget {
-  const _SampleCoverBody({this.imageUrl});
+  const _SampleCoverBody({this.imageUrl, this.imageBuilder});
 
   final String? imageUrl;
+
+  /// 鉴权封面构造器；缺省走通用网络图。
+  final Widget Function(String url)? imageBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -524,16 +531,25 @@ class _SampleCoverBody extends StatelessWidget {
     if (url == null || url.isEmpty) {
       return const ColoredBox(color: _mediaPlaceholder);
     }
+    final builder = imageBuilder;
+    if (builder != null) {
+      return builder(url);
+    }
     return _SampleNetworkImage(url: url);
   }
 }
 
 /// [SamplePhotoGrid] 的瓦片。
 class SamplePhotoTile {
-  const SamplePhotoTile({required this.imageUrl, this.onTap});
+  const SamplePhotoTile({
+    required this.imageUrl,
+    this.onTap,
+    this.onTapWithContext,
+  });
 
   final String? imageUrl;
   final VoidCallback? onTap;
+  final ValueChanged<BuildContext>? onTapWithContext;
 }
 
 /// 样例 .music-hero（NOW PLAYING 卡）：92 高玻璃卡 + 68 封面 + 眉标 +
@@ -545,7 +561,10 @@ class SampleNowPlayingCard extends StatelessWidget {
     required this.subtitle,
     required this.imageUrl,
     required this.progressText,
+    this.artworkBuilder,
     this.progress = 0,
+    this.isPlaying = false,
+    this.onTogglePlay,
     this.onTap,
     super.key,
   });
@@ -555,287 +574,225 @@ class SampleNowPlayingCard extends StatelessWidget {
   final String subtitle;
   final String? imageUrl;
   final String progressText;
+
+  /// 可选鉴权封面构建器：供音乐等需要 Bearer/Dio 缓存管理器的模块传入封面组件。
+  final WidgetBuilder? artworkBuilder;
   final double progress;
+  final bool isPlaying;
+  final VoidCallback? onTogglePlay;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 92),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [_cardGradientStart, _cardGradientEnd],
+    final env = context.env;
+    final photo = MobileEnvPalette.dark;
+    final isLight = env.brightness == Brightness.light;
+    final hasImage =
+        artworkBuilder != null || (imageUrl != null && imageUrl!.isNotEmpty);
+    Widget buildCover() =>
+        artworkBuilder != null
+            ? artworkBuilder!(context)
+            : _SampleNetworkImage(url: imageUrl!);
+    // 对齐原型 `Library.tsx:108-117` + `music.css:19-28,72-73` `.mu-now`：
+    // 176dp 高、28dp 圆角、-20dp 溢出模糊饱和封面底 + `.mx-scrim.strong` 四段渐变 +
+    // 底部 18dp 锚定 84×84 封面与 26px Serif 标题 + 52×52 实白播放键 + 3dp 通栏进度条。
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color:
+                isLight
+                    ? env.heroGlow
+                    : Colors.black.withValues(alpha: 0.30),
+            blurRadius: isLight ? 40 : 44,
+            spreadRadius: isLight ? -20 : 0,
+            offset: const Offset(0, 20),
           ),
-          border: Border.all(color: context.env.line15),
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: SizedBox(
-                width: 68,
-                height: 68,
-                child:
-                    imageUrl != null && imageUrl!.isNotEmpty
-                        ? _SampleNetworkImage(url: imageUrl!)
-                        : const ColoredBox(color: _mediaPlaceholder),
-              ),
-            ),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Material(
+          color: photo.stage,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 176,
+              child: Stack(
                 children: [
-                  Text(
-                    eyebrow.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 8,
-                      letterSpacing: 1.3,
-                      fontWeight: FontWeight.w700,
-                      color: context.env.accentInk,
+                  if (hasImage)
+                    Positioned(
+                      left: -20,
+                      right: -20,
+                      top: -20,
+                      bottom: -20,
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                        child: ColorFiltered(
+                          colorFilter: const ColorFilter.matrix(
+                            _nowHeroSaturateMatrix,
+                          ),
+                          child: buildCover(),
+                        ),
+                      ),
+                    ),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          stops:
+                              isLight
+                                  ? const [0.0, 0.45, 0.78, 1.0]
+                                  : const [0.0, 0.42, 0.78, 1.0],
+                          colors:
+                              isLight
+                                  ? [
+                                    _nowHeroLightShade.withValues(alpha: 0.80),
+                                    _nowHeroLightShade.withValues(alpha: 0.35),
+                                    _nowHeroLightShade.withValues(alpha: 0.0),
+                                    _nowHeroLightShade.withValues(alpha: 0.0),
+                                  ]
+                                  : [
+                                    _nowHeroShade.withValues(alpha: 0.94),
+                                    _nowHeroShade.withValues(alpha: 0.55),
+                                    _nowHeroShade.withValues(alpha: 0.08),
+                                    _nowHeroShade.withValues(alpha: 0.28),
+                                  ],
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: context.env.ink,
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 18,
+                    child: Row(
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.40),
+                                blurRadius: 24,
+                                offset: const Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: SizedBox(
+                              width: 84,
+                              height: 84,
+                              child:
+                                  hasImage
+                                      ? buildCover()
+                                      : const ColoredBox(
+                                        color: _mediaPlaceholder,
+                                      ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                eyebrow.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppTypography.labelMicro,
+                                  letterSpacing: 1.4,
+                                  fontWeight: FontWeight.w700,
+                                  color: photo.accent,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  // ignore: font_size_whitelist
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.05,
+                                  color: photo.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppTypography.bodySmall,
+                                  color: photo.inkMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (onTogglePlay != null) ...[
+                          const SizedBox(width: 12),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onTogglePlay,
+                            child: Container(
+                              width: 52,
+                              height: 52,
+                              decoration: const BoxDecoration(
+                                color: _playButtonFill,
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: OmniIcon(
+                                icon:
+                                    isPlaying
+                                        ? OmniIcons.pause
+                                        : OmniIcons.play,
+                                size: 22,
+                                filled: true,
+                                color: _playButtonInk,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: context.env.white52),
-                  ),
-                  const SizedBox(height: 7),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          height: 2,
-                          color: context.env.line15,
-                          child: FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: progress.clamp(0.0, 1.0),
-                            child: Container(color: context.env.accentInk),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 3,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: photo.line15),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: progress.clamp(0.0, 1.0),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: photo.accent),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        progressText,
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: context.env.inkMuted,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 样例 .photo-mosaic：1.45fr 1fr 1fr 三列 × 两行 120、gap 5、圆角 19；
-/// 首格跨两行特写、第四格跨两列；tiles 恰为 4 张，多余由调用方截断。
-class SamplePhotoMosaic extends StatelessWidget {
-  const SamplePhotoMosaic({required this.tiles, super.key});
-
-  /// 恰取 4 条：(url, overlay 可选如 +N, onTap)。
-  final List<({String? url, Widget? overlay, VoidCallback? onTap})> tiles;
-
-  @override
-  Widget build(BuildContext context) {
-    final list = tiles.take(4).toList();
-    Widget tile(int index, {double? width, double? height}) {
-      final data = list.length > index ? list[index] : null;
-      return InkWell(
-        onTap: data?.onTap,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (data?.url != null && data!.url!.isNotEmpty)
-              _SampleNetworkImage(url: data.url!)
-            else
-              const ColoredBox(color: _mediaPlaceholder),
-            if (data?.overlay != null) Positioned.fill(child: data!.overlay!),
-          ],
-        ),
-      );
-    }
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(19),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const gap = 5.0;
-          const rowHeight = 120.0;
-          // 1.45fr : 2fr 用 flex 表达并交给布局引擎分配：手算宽度在
-          // 浮点累加下会溢出数像素（Row overflowed 5px 的根因）。
-          return SizedBox(
-            height: rowHeight * 2 + gap,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 145,
-                  child: SizedBox(height: rowHeight * 2 + gap, child: tile(0)),
-                ),
-                const SizedBox(width: gap),
-                Expanded(
-                  flex: 200,
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: rowHeight,
-                        child: Row(
-                          children: [
-                            Expanded(child: tile(1)),
-                            const SizedBox(width: gap),
-                            Expanded(child: tile(2)),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: gap),
-                      SizedBox(height: rowHeight, child: tile(3)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// 样例 .series-badge：左上角玻璃胶囊 mono 徽标（7px 语义档·字距 1）。
-class SampleSeriesBadge extends StatelessWidget {
-  const SampleSeriesBadge({required this.label, super.key});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-      decoration: BoxDecoration(
-        color: _onArtworkBadgeFill,
-        borderRadius: BorderRadius.circular(7),
-        // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-        border: Border.all(color: _onArtworkHairline),
-      ),
-      child: Text(
-        label.toUpperCase(),
-        style: const TextStyle(
-          fontSize: 7,
-          letterSpacing: 1,
-          fontWeight: FontWeight.w700,
-          // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-          color: _onArtworkIcon,
-        ),
-      ),
-    );
-  }
-}
-
-/// 样例 `.feature-hero`：次级分区页的身份块。54×54 r17 图标舱 + 衬线 24 标题
-/// + 9px 说明，压在 115° 渐变、r21、酸绿 16% 描边的面板上（`.feature-hero` 的
-/// min-height 104 / padding 14 / margin 2 0 17）。
-class SampleFeatureHero extends StatelessWidget {
-  const SampleFeatureHero({
-    required this.icon,
-    required this.title,
-    required this.detail,
-    this.trailing,
-    super.key,
-  });
-
-  final OmniIconsData icon;
-  final String title;
-  final String detail;
-
-  /// 尾部状态位；无真实状态时不占位（样例的 HEALTHY/READY 是写死的演示值）。
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final env = context.env;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 104),
-      margin: const EdgeInsets.only(top: 2, bottom: 17),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        // 样例 background: linear-gradient(115deg, start, end)。
-        gradient: LinearGradient(
-          begin: const Alignment(-0.9, -0.42),
-          end: const Alignment(0.9, 0.42),
-          colors: [env.featureHeroStart, env.featureHeroEnd],
-        ),
-        borderRadius: BorderRadius.circular(21),
-        border: Border.all(color: env.featureHeroLine),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: env.featureHeroIconBg,
-              borderRadius: BorderRadius.circular(17),
-            ),
-            child: OmniIcon(icon: icon, size: 25, color: env.accentInk),
           ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    fontSize: 24,
-                    color: env.ink,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  detail,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 9, color: env.inkMuted),
-                ),
-              ],
-            ),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 13), trailing!],
-        ],
+        ),
       ),
     );
   }

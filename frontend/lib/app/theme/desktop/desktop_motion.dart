@@ -119,8 +119,15 @@ abstract final class DesktopMotion {
   /// `--spring` 的悬停缩放。
   static const Duration springHover = Duration(milliseconds: 250);
 
-  /// `.sidebar` 的宽度收展（`quiet.css:223`）。
-  static const Duration sidebar = Duration(milliseconds: 500);
+  /// 沉浸式阅读器入场 / 退场（原型 `motion.css:123-126` `--motion-t-slow: .5s` / `--motion-t-fast: .3s`）。
+  static const Duration readerEnter = Duration(milliseconds: 500);
+  static const Duration readerExit = Duration(milliseconds: 300);
+
+  /// 桌面视频播放器入场（原型 `motion.css:118-119` `--motion-t-slow: .5s`）与退场（`--motion-t-fast: .3s`）。
+  static const Duration videoEnter = Duration(milliseconds: 500);
+
+  /// `.sidebar` 的宽度收展（`quiet.css:223` `--motion-t-fast: .3s`）。
+  static const Duration sidebar = Duration(milliseconds: 300);
 
   /// `.sidebar` 标签收展延迟与时长（`quiet.css:228-235`）。
   static const Duration sidebarLabelIn = Duration(milliseconds: 220);

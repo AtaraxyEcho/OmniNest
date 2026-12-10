@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/admin_colors.dart';
 import 'package:omninest/app/theme/feature/files_colors.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
@@ -21,10 +22,19 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 abstract final class MobileAppTheme {
   static const GlobalThemeColors _lightColors = AppThemePalette.light;
 
-  /// 根据根主题返回移动端局部主题。
+  /// 根据根主题返回移动端局部主题（两极均切换至移动端无衬线字体 DM Sans）。
   static ThemeData resolve(ThemeData source, {MobileEnvPalette? envPalette}) {
     if (source.brightness == Brightness.dark) {
-      return source;
+      return source.copyWith(
+        textTheme: source.textTheme.apply(
+          fontFamily: AppTypography.mobileFontFamily,
+          fontFamilyFallback: AppTypography.fontFamilyFallback,
+        ),
+        primaryTextTheme: source.primaryTextTheme.apply(
+          fontFamily: AppTypography.mobileFontFamily,
+          fontFamilyFallback: AppTypography.fontFamilyFallback,
+        ),
+      );
     }
     final colors = _lightColors;
     final palette = envPalette ?? MobileEnvPalette.light;
@@ -63,10 +73,14 @@ abstract final class MobileAppTheme {
       cardColor: colors.surfaceContainerLow,
       dividerColor: colors.outlineVariant,
       textTheme: source.textTheme.apply(
+        fontFamily: AppTypography.mobileFontFamily,
+        fontFamilyFallback: AppTypography.fontFamilyFallback,
         bodyColor: colors.onSurface,
         displayColor: colors.onSurface,
       ),
       primaryTextTheme: source.primaryTextTheme.apply(
+        fontFamily: AppTypography.mobileFontFamily,
+        fontFamilyFallback: AppTypography.fontFamilyFallback,
         bodyColor: colors.onSurface,
         displayColor: colors.onSurface,
       ),

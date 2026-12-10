@@ -103,17 +103,26 @@ class AppBackdropHost extends ConsumerWidget {
       asset: asset,
       settings: backdropState.settings,
       policy: effectivePolicy,
-      environmentBlurSigma: presentation?.blurSigma ?? 0.0,
+      environmentBlurSigma:
+          presentation?.blurSigmaFor(light: lightPolarity) ?? 0.0,
       active:
           enabled && policy.playbackMode == AppBackdropPlaybackMode.continuous,
     );
-    // 浅态摄影档对照片本身做 saturate/contrast/brightness（样例
-    // `[data-mode="immersive"] .environment > img`），画布档照片直接不显示。
+    // 浅态摄影/媒体档对照片本身做 saturate/contrast/brightness；暗态工作/媒体/阅读档按档位降饱和度。
     if (presentation != null &&
         lightPolarity &&
         presentation.hasLightPhotoFilter) {
       surface = ColorFiltered(
         colorFilter: ColorFilter.matrix(_lightPhotoMatrix(presentation)),
+        child: surface,
+      );
+    } else if (presentation != null &&
+        !lightPolarity &&
+        presentation.darkPhotoSaturate != null) {
+      surface = ColorFiltered(
+        colorFilter: ColorFilter.matrix(
+          _photoColorMatrix(saturate: presentation.darkPhotoSaturate!),
+        ),
         child: surface,
       );
     }
@@ -158,7 +167,7 @@ class AppBackdropHost extends ConsumerWidget {
             alwaysIncludeSemantics: true,
             child: _AdaptiveContrastScrim(
               lightSurface:
-                  !mobileShell &&
+                  lightPolarity ||
                   Theme.of(context).brightness == Brightness.light,
             ),
           ),
@@ -250,11 +259,26 @@ class _EnvironmentModeScrim extends StatelessWidget {
     if (env != null && env.brightness == Brightness.light) {
       return IgnorePointer(child: _LightEnvironmentWash(mode: mode));
     }
-    // 余下分支只服务暗态：黑色压暗，不做亮度双分叉。
+    // 余下分支只服务暗态：使用原型 `--shade`（env.stage）压暗，避免纯黑偏冷硬。
+    final shade = env?.stage ?? Colors.black;
     Widget scrim;
     switch (mode) {
       case AppEnvironmentMode.immersive:
-        scrim = const SizedBox.shrink();
+        // 对齐原型 index.css:15 `.environment-color`：暗态沉浸保留 12% -> 30% -> 82% 底部暗渐变托底文字与底栏。
+        scrim = DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                shade.withValues(alpha: 0.12),
+                shade.withValues(alpha: 0.30),
+                shade.withValues(alpha: 0.82),
+              ],
+              stops: const <double>[0.0, 0.45, 1.0],
+            ),
+          ),
+        );
       case AppEnvironmentMode.ambient:
         // 两段式：顶部轻压 28%，32% 处即入深底，内容区快速可读。
         scrim = DecoratedBox(
@@ -263,23 +287,23 @@ class _EnvironmentModeScrim extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: <Color>[
-                Colors.black.withValues(alpha: 0.28),
-                Colors.black.withValues(alpha: 0.89),
+                shade.withValues(alpha: 0.28),
+                shade.withValues(alpha: 0.89),
               ],
               stops: const <double>[0, 0.32],
             ),
           ),
         );
       case AppEnvironmentMode.focus:
-        scrim = ColoredBox(color: Colors.black.withValues(alpha: 0.78));
+        scrim = ColoredBox(color: shade.withValues(alpha: 0.78));
       case AppEnvironmentMode.utility:
-        scrim = ColoredBox(color: Colors.black.withValues(alpha: 0.91));
+        scrim = ColoredBox(color: shade.withValues(alpha: 0.91));
     }
     return IgnorePointer(child: scrim);
   }
 }
 
-/// 浅态纸色洗色：按环境模式取样例 `.environment-color` 的最终生效配方。
+/// 浅态纸色洗色：按环境模式取原型 `light.css` 的 `.environment-color` 配方。
 class _LightEnvironmentWash extends StatelessWidget {
   const _LightEnvironmentWash({required this.mode});
 
@@ -298,19 +322,13 @@ class _LightEnvironmentWash extends StatelessWidget {
               BackdropStageColors.lightImmersiveMid,
               BackdropStageColors.lightImmersiveEnd,
             ],
-            stops: <double>[0, 0.42, 1],
+            stops: <double>[0.0, 0.55, 1.0],
           ),
         ),
       ),
-      AppEnvironmentMode.ambient => const ColoredBox(
-        color: BackdropStageColors.lightPaperWash,
-      ),
-      AppEnvironmentMode.focus => const ColoredBox(
-        color: BackdropStageColors.lightPaperWash,
-      ),
-      AppEnvironmentMode.utility => const ColoredBox(
-        color: BackdropStageColors.lightPaperWash,
-      ),
+      AppEnvironmentMode.ambient ||
+      AppEnvironmentMode.focus ||
+      AppEnvironmentMode.utility => const SizedBox.shrink(),
     };
   }
 }
@@ -320,25 +338,34 @@ class _LightEnvironmentWash extends StatelessWidget {
 /// 三步都是逐通道仿射，合成后线性部分是 diag(b*c)·S(saturate)，
 /// 偏移是 b*0.5*(1-c)：对比度绕 0.5 旋转，亮度直接乘。
 List<double> _lightPhotoMatrix(AppEnvironmentPresentation presentation) {
-  final s = presentation.lightPhotoSaturate ?? 1;
-  final c = presentation.lightPhotoContrast ?? 1;
-  final b = presentation.lightPhotoBrightness ?? 1;
-  final gain = b * c;
-  final offset = b * 0.5 * (1 - c);
+  return _photoColorMatrix(
+    saturate: presentation.lightPhotoSaturate ?? 1,
+    contrast: presentation.lightPhotoContrast ?? 1,
+    brightness: presentation.lightPhotoBrightness ?? 1,
+  );
+}
+
+List<double> _photoColorMatrix({
+  required double saturate,
+  double contrast = 1,
+  double brightness = 1,
+}) {
+  final gain = brightness * contrast;
+  final offset = brightness * 0.5 * (1 - contrast);
   return <double>[
-    gain * (0.213 + 0.787 * s),
-    gain * (0.715 - 0.715 * s),
-    gain * (0.072 - 0.072 * s),
+    gain * (0.213 + 0.787 * saturate),
+    gain * (0.715 - 0.715 * saturate),
+    gain * (0.072 - 0.072 * saturate),
     0,
     offset,
-    gain * (0.213 - 0.213 * s),
-    gain * (0.715 + 0.285 * s),
-    gain * (0.072 - 0.072 * s),
+    gain * (0.213 - 0.213 * saturate),
+    gain * (0.715 + 0.285 * saturate),
+    gain * (0.072 - 0.072 * saturate),
     0,
     offset,
-    gain * (0.213 - 0.213 * s),
-    gain * (0.715 - 0.715 * s),
-    gain * (0.072 + 0.928 * s),
+    gain * (0.213 - 0.213 * saturate),
+    gain * (0.715 - 0.715 * saturate),
+    gain * (0.072 + 0.928 * saturate),
     0,
     offset,
     0,

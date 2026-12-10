@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/browser_theme_color.dart';
+import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 
 /// 把浏览器界面栏配色绑到当前主题的页面底色上。
 ///
@@ -23,7 +26,20 @@ class _BrowserThemeColorBindingState extends State<BrowserThemeColorBinding> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final surface = Theme.of(context).scaffoldBackgroundColor;
+    final theme = Theme.of(context);
+    final mobileShell = shouldUseResponsiveMobileShell(
+      mobilePlatform: isMobilePlatform,
+      width: MediaQuery.sizeOf(context).width,
+    );
+    final Color surface;
+    if (mobileShell) {
+      surface =
+          theme.brightness == Brightness.light
+              ? MobileEnvPalette.light.stageSolid
+              : MobileEnvPalette.dark.stage;
+    } else {
+      surface = theme.scaffoldBackgroundColor;
+    }
     if (_applied == surface) {
       return;
     }

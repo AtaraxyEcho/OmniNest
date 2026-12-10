@@ -138,7 +138,7 @@ void main() {
 
     await tester.tap(find.text('媒体'));
     await tester.pump();
-    await tester.tap(find.text('全部'));
+    await tester.tap(find.text('媒体'));
     await tester.pump();
 
     await _typeQuery(tester, 'mirage');
@@ -188,8 +188,8 @@ void main() {
     expect(find.text('媒体'), findsOneWidget);
     expect(find.text('照片'), findsNothing);
     expect(find.text('书籍'), findsNothing);
-    // 第六格是复位档「全部」，不是样例里没有取数来源的「命令」。
-    expect(find.text('全部'), findsOneWidget);
+    // 第六格对齐原型为「命令」入口。
+    expect(find.text('命令'), findsOneWidget);
   });
 
   testWidgets('结果行走来源自带的直达路由', (tester) async {

@@ -28,7 +28,7 @@ MobileEnvPalette applyMobileEnvAccent(
       segmentActiveInk: c.onAccent,
       settingIconBg: c.accent.withValues(alpha: 0.08),
       switchOn: c.accent,
-      switchKnobOn: c.onAccent,
+      switchKnobOn: const Color(0xFFFFFFFF),
       featureHeroStart: c.accent.withValues(alpha: 0.10),
       featureHeroLine: c.accent.withValues(alpha: 0.16),
       featureHeroIconBg: c.accent.withValues(alpha: 0.09),
@@ -38,23 +38,24 @@ MobileEnvPalette applyMobileEnvAccent(
   }
   final c = spec.light;
   return base.withOverrides(
-    eyebrowInk: photographic ? null : c.ink,
+    eyebrowInk: c.ink,
     accent: c.fill,
     accentInk: c.ink,
     onAccent: c.onFill,
     onAccentDeep: c.onFill,
-    actionFill: photographic ? c.fill : c.strongFill,
-    actionFillInk: photographic ? c.onPastel : c.onStrongFill,
+    actionFill: c.fill,
+    actionFillInk: c.onFill,
+    segmentActiveBg: c.fill,
     settingIconBg: c.fill.withValues(alpha: 0.34),
-    segmentActiveInk: c.onPastel,
+    segmentActiveInk: c.onFill,
     switchOn: c.switchOn,
     featureHeroStart: spec.dark.accent.withValues(alpha: 0.10),
     featureHeroLine: c.ink.withValues(alpha: 0.16),
     featureHeroIconBg: spec.dark.accent.withValues(alpha: 0.09),
     selectionBar: c.fill,
-    onSelectionBar: c.onPastel,
-    buttonInk: c.fill,
-    onButtonInk: c.onPastel,
+    onSelectionBar: c.onFill,
+    buttonInk: const Color(0xFFFFFFFF),
+    onButtonInk: const Color(0xFF121814),
   );
 }
 
@@ -74,19 +75,13 @@ class _LightAccentColors {
   const _LightAccentColors({
     required this.fill,
     required this.onFill,
-    required this.onPastel,
     required this.ink,
-    required this.strongFill,
-    required this.onStrongFill,
     required this.switchOn,
   });
 
   final Color fill;
   final Color onFill;
-  final Color onPastel;
   final Color ink;
-  final Color strongFill;
-  final Color onStrongFill;
   final Color switchOn;
 }
 
@@ -95,50 +90,41 @@ typedef _AccentSpec = ({_DarkAccentColors dark, _LightAccentColors light});
 const Map<DesktopAccent, _AccentSpec> _specs = {
   DesktopAccent.mist: (
     dark: _DarkAccentColors(
-      accent: Color(0xFFA9C6E8),
+      accent: Color(0xFF8FB2D6),
       onAccent: Color(0xFF101924),
-      selectionBar: Color(0xFFB6CFF0),
+      selectionBar: Color(0xFF8FB2D6),
     ),
     light: _LightAccentColors(
-      fill: Color(0xFFC8DCF2),
-      onFill: Color(0xFF13202E),
-      onPastel: Color(0xFF132B45),
+      fill: Color(0xFF8FB2D6),
+      onFill: Color(0xFF101924),
       ink: Color(0xFF265380),
-      strongFill: Color(0xFF224E79),
-      onStrongFill: Color(0xFFF5F8FC),
-      switchOn: Color(0xFF2E6191),
+      switchOn: Color(0xFF8FB2D6),
     ),
   ),
   DesktopAccent.copper: (
     dark: _DarkAccentColors(
-      accent: Color(0xFFE2B68E),
+      accent: Color(0xFFD6A67A),
       onAccent: Color(0xFF24160B),
-      selectionBar: Color(0xFFE8C19C),
+      selectionBar: Color(0xFFD6A67A),
     ),
     light: _LightAccentColors(
-      fill: Color(0xFFEED4BC),
-      onFill: Color(0xFF2A190C),
-      onPastel: Color(0xFF361C06),
+      fill: Color(0xFFD6A67A),
+      onFill: Color(0xFF24160B),
       ink: Color(0xFF7D4514),
-      strongFill: Color(0xFF753F10),
-      onStrongFill: Color(0xFFFCF8F4),
-      switchOn: Color(0xFF874D1B),
+      switchOn: Color(0xFFD6A67A),
     ),
   ),
   DesktopAccent.iris: (
     dark: _DarkAccentColors(
-      accent: Color(0xFFC2B6E8),
-      onAccent: Color(0xFF18132B),
-      selectionBar: Color(0xFFCCC2EE),
+      accent: Color(0xFFA99BD8),
+      onAccent: Color(0xFF151026),
+      selectionBar: Color(0xFFA99BD8),
     ),
     light: _LightAccentColors(
-      fill: Color(0xFFDCD5F4),
-      onFill: Color(0xFF1E1833),
-      onPastel: Color(0xFF251B4D),
+      fill: Color(0xFFA99BD8),
+      onFill: Color(0xFF151026),
       ink: Color(0xFF523FA0),
-      strongFill: Color(0xFF4C3A96),
-      onStrongFill: Color(0xFFF8F7FD),
-      switchOn: Color(0xFF5C49AC),
+      switchOn: Color(0xFFA99BD8),
     ),
   ),
 };

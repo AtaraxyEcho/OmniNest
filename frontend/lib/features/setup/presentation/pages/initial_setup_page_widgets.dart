@@ -14,6 +14,9 @@ class _SetupTopBar extends ConsumerWidget {
 }
 
 /// 紧凑语言切换：文字按钮 + 菜单，体量小于表单字段，避免喧宾夺主。
+///
+/// 这是**界面语言**（安装期间无需登录即可切换），与表单里的实例默认语言
+/// 分段器是两件事；原型 `OwnerSetupScreen` 的 `.segmented` 指的是后者。
 class _LanguageSwitch extends ConsumerStatefulWidget {
   const _LanguageSwitch();
 
@@ -220,14 +223,16 @@ class _SetupSummary extends StatelessWidget {
 }
 
 class _SetupUnavailable extends StatelessWidget {
-  const _SetupUnavailable({required this.onRetry});
+  const _SetupUnavailable({required this.mode, required this.onRetry});
 
+  final AuthViewportMode mode;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return _SetupCenteredMessage(
+      mode: mode,
       icon: Icons.key_off_outlined,
       title: l10n.setupUnavailableTitle,
       message: l10n.setupUnavailableMessage,
@@ -238,14 +243,16 @@ class _SetupUnavailable extends StatelessWidget {
 }
 
 class _SetupStatusError extends StatelessWidget {
-  const _SetupStatusError({required this.onRetry});
+  const _SetupStatusError({required this.mode, required this.onRetry});
 
+  final AuthViewportMode mode;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return _SetupCenteredMessage(
+      mode: mode,
       icon: Icons.cloud_off_outlined,
       title: l10n.setupStatusFailed,
       message: l10n.loginConnectionError,
@@ -257,6 +264,7 @@ class _SetupStatusError extends StatelessWidget {
 
 class _SetupCenteredMessage extends StatelessWidget {
   const _SetupCenteredMessage({
+    required this.mode,
     required this.icon,
     required this.title,
     required this.message,
@@ -264,6 +272,7 @@ class _SetupCenteredMessage extends StatelessWidget {
     required this.onAction,
   });
 
+  final AuthViewportMode mode;
   final IconData icon;
   final String title;
   final String message;
@@ -272,33 +281,58 @@ class _SetupCenteredMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final mobile = mode.isMobileForm;
+    final card = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Icon(
+          icon,
+          size: 40,
+          color: mobile ? env.inkMuted : null,
+        ),
+        const SizedBox(height: 18),
+        if (mobile)
+          AuthCardTitle(label: title, mode: mode)
+        else
+          Text(
+            title,
+            style: Theme.of(context).textTheme.headlineMedium,
+            textAlign: TextAlign.center,
+          ),
+        const SizedBox(height: 10),
+        if (mobile)
+          AuthCardDescription(label: message, mode: mode)
+        else
+          Text(message, textAlign: TextAlign.center),
+        const SizedBox(height: 22),
+        if (mobile)
+          AuthPrimaryButton(
+            label: actionLabel,
+            onPressed: onAction,
+            mode: mode,
+            icon: OmniIcons.check,
+          )
+        else
+          FilledButton.tonal(
+            onPressed: onAction,
+            child: Text(actionLabel),
+          ),
+      ],
+    );
+    if (mode.isTabletLandscape) {
+      // 分栏形态由 AuthSplitLayout 提供滚动容器与栏位。
+      return AuthCardSurface(mode: mode, child: card);
+    }
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: WorkbenchPanel(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 40),
-                const SizedBox(height: 18),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 10),
-                Text(message, textAlign: TextAlign.center),
-                const SizedBox(height: 22),
-                FilledButton.tonal(
-                  onPressed: onAction,
-                  child: Text(actionLabel),
-                ),
-              ],
-            ),
-          ),
+          child: mobile
+              ? AuthCardSurface(mode: mode, child: card)
+              : WorkbenchPanel(padding: const EdgeInsets.all(28), child: card),
         ),
       ),
     );

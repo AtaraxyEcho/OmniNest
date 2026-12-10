@@ -126,6 +126,12 @@ Future<void> _openSheet(
   await tester.pumpAndSettle();
 }
 
+/// 原型 `Files.tsx:260`：未分享文件默认 Off，必须先选一档 Access 才能创建。
+Future<void> _selectAccess(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tapCreate(WidgetTester tester) async {
   await tester.tap(find.text('创建分享链接'));
   await tester.pumpAndSettle();
@@ -152,6 +158,13 @@ void main() {
     final repository = _MockFileRepository();
     _stubCreate(repository, link: _link());
     await _openSheet(tester, repository);
+    // Access 三档：默认 Off 时策略区收起，选 Anyone 后展开。
+    expect(find.text('访问范围'), findsOneWidget);
+    expect(find.text('已关闭'), findsOneWidget);
+    expect(find.text('任何人可访问'), findsOneWidget);
+    expect(find.text('口令访问'), findsOneWidget);
+    expect(find.text('过期时间'), findsNothing, reason: 'Off 档不展示策略');
+    await _selectAccess(tester, '任何人可访问');
 
     expect(tester.takeException(), isNull);
     // 有效期是原型 `.segmented` 三档，而不是桌面日期选择器。
@@ -167,15 +180,15 @@ void main() {
       find.byWidgetPredicate((widget) => widget is MobileSegmentedControl),
       findsAtLeastNWidgets(1),
     );
-    // 图片分享会展示媒体策略三件套，加口令开关共四个原型开关。
-    expect(find.byType(MobileEnvSwitch), findsNWidgets(4));
-    for (final title in const <String>['设置密码', '允许下载', '原始画质', '包含位置信息']) {
+    // 口令从独立开关收进 Access 三档，只剩媒体/下载三个原型开关。
+    expect(find.byType(MobileEnvSwitch), findsNWidgets(3));
+    for (final title in const <String>['允许下载', '原始画质', '包含位置信息']) {
       expect(_hostedSwitch(title), findsOneWidget, reason: title);
     }
     expect(
       find.byType(WorkstationToggle),
       findsNothing,
-      reason: '托管态口令开关换成原型 .notif-toggle-row',
+      reason: '托管态口令走 Access 分段，不出现工位开关',
     );
   });
 
@@ -184,8 +197,7 @@ void main() {
     _stubCreate(repository, link: _link());
     await _openSheet(tester, repository);
 
-    await tester.tap(_hostedSwitch('设置密码'));
-    await tester.pumpAndSettle();
+    await _selectAccess(tester, '口令访问');
     expect(find.text('提取码'), findsOneWidget);
     expect(find.text('随机生成'), findsOneWidget);
     expect(find.text('自定义密码'), findsOneWidget);
@@ -203,6 +215,7 @@ void main() {
     final repository = _MockFileRepository();
     _stubCreate(repository, link: _link(generatedPassword: 'XK3F'));
     await _openSheet(tester, repository);
+    await _selectAccess(tester, '任何人可访问');
 
     await _tapCreate(tester);
 
@@ -225,6 +238,7 @@ void main() {
       ),
     );
     await _openSheet(tester, repository);
+    await _selectAccess(tester, '任何人可访问');
 
     await _tapCreate(tester);
 

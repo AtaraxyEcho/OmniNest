@@ -35,6 +35,7 @@ class MobileSlidingSegmentRow extends StatelessWidget {
     this.labelSize = 12,
     this.cornerRadius = 12,
     this.equalSegmentWidth,
+    this.idleItemDecoration,
     super.key,
   });
 
@@ -73,6 +74,47 @@ class MobileSlidingSegmentRow extends StatelessWidget {
   /// 就放不下（照片六段实测需要 431dp，可用只有 350dp），此时按内容带等分，
   /// 段宽低于样例的 66。只在调用点确认放不下之后才传值。
   final double? equalSegmentWidth;
+
+  /// 可选未选中段独立底壳（对齐原型 `.mf-segs button:not(.on)` 独立圆角胶囊）。
+  /// 绘制在滑块层之下，使滑动胶囊在独立芯片间平滑穿梭。
+  final BoxDecoration? idleItemDecoration;
+
+  /// 计算指定选中段中心在行内的横向偏移，供外层横向滚动容器自动居中（对齐原型 `kit.tsx:useInk`）。
+  static double segmentCenterOffset({
+    required BuildContext context,
+    required List<String> labels,
+    required int selectedIndex,
+    double gap = 4,
+    double containerPadding = 4,
+    double minimumSegmentWidth = 66,
+    double labelPadding = 14,
+    double labelSize = 12,
+    double? equalSegmentWidth,
+  }) {
+    if (labels.isEmpty) return 0;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final clamped = selectedIndex.clamp(0, labels.length - 1);
+    var cursor = containerPadding;
+    for (var i = 0; i < labels.length; i++) {
+      final width =
+          equalSegmentWidth ??
+          math.max(
+            minimumSegmentWidth,
+            _labelExtent(
+                  context,
+                  labels[i],
+                  textScaler,
+                  labelSize,
+                ).ceilToDouble() +
+                labelPadding * 2,
+          );
+      if (i == clamped) {
+        return cursor + width / 2;
+      }
+      cursor += width + gap;
+    }
+    return cursor;
+  }
 
   /// 该行按样例内容自适应时的固有宽度，供调用点判断要不要转等分档。
   static double naturalExtent({
@@ -144,6 +186,29 @@ class MobileSlidingSegmentRow extends StatelessWidget {
 
     return Stack(
       children: [
+        if (idleItemDecoration != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: EdgeInsets.all(containerPadding),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var index = 0; index < labels.length; index++) ...[
+                        Container(
+                          width: widths[index],
+                          height: segmentHeight,
+                          decoration: idleItemDecoration,
+                        ),
+                        if (index != last) SizedBox(width: gap),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         // 滑块在段之下：横向位置由页码或选中段决定，竖向固定在段带上。
         if (continuous != null)
           Positioned(
@@ -279,15 +344,19 @@ class _MobileSegment extends StatelessWidget {
             borderRadius: BorderRadius.circular(cornerRadius),
             onTap: onTap,
             child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
+              child: AnimatedDefaultTextStyle(
+                duration: MotionToken.reduced(context, MotionToken.normal),
+                curve: Curves.ease,
                 style: TextStyle(
                   color: selected ? activeInk : idleInk,
                   fontSize: labelSize,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                 ),
               ),
             ),

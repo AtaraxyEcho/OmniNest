@@ -141,21 +141,51 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
           ? 0.0
           : ((1.0 - ambientOpacity) / 0.45).clamp(0.0, 1.0);
 
-  /// 标题栏与侧边栏统一背景色：深色按 `polish.css:657` 保持 38% 透底以承接
-  /// 角落光池与壁纸，浅色按 `quiet.css:185` 保持暖白实体（含壁纸开启态）。
-  Color get shellChromeSurface {
-    final t = lightProgress;
-    if (t == 0.0) {
-      return bg.withValues(alpha: 0.38);
-    }
-    if (t == 1.0) {
+  /// 标题栏与侧边栏统一背景色（玻璃模式默认）：深色 38% 透底磨砂，浅色 54% 暖白透底磨砂。
+  Color get shellChromeSurface => shellChromeSurfaceFor(solid: false);
+
+  /// 按玻璃 / 实底表面模式与壁纸开关返回标题栏与侧边栏底色。
+  ///
+  /// 对齐原型 `quiet.css:18,25` 与 `glassbar.css:53-55`：无壁纸或实底时保持不透明，
+  /// 开启壁纸且非实底时深浅均退让为 38% 透底磨砂。
+  Color shellChromeSurfaceFor({
+    required bool solid,
+    bool backdropActive = true,
+  }) {
+    if (solid || !backdropActive) {
       return chrome;
     }
-    return Color.lerp(bg.withValues(alpha: 0.38), chrome, t)!;
+    final darkGlass = bg.withValues(alpha: 0.38);
+    final lightGlass = bg.withValues(alpha: 0.38);
+    final t = lightProgress;
+    if (t == 0.0) {
+      return darkGlass;
+    }
+    if (t == 1.0) {
+      return lightGlass;
+    }
+    return Color.lerp(darkGlass, lightGlass, t)!;
   }
 
-  /// 浮动播放条玻璃表面色（`motion.css:55`: `panel-solid @ 88%`）。
-  Color get playerBarSurface => panelSolid.withValues(alpha: 0.88);
+  /// 浮动播放条玻璃表面色：深色 56% / 浅色 62% 透底磨砂（对齐 `glassbar.css` v2）。
+  Color get playerBarSurface => playerBarSurfaceFor(solid: false);
+
+  /// 按玻璃 / 实底表面模式与壁纸开关返回浮动播放条底色。
+  Color playerBarSurfaceFor({required bool solid, bool backdropActive = true}) {
+    if (solid || !backdropActive) {
+      return panelSolid;
+    }
+    final darkGlass = panelSolid.withValues(alpha: 0.56);
+    final lightGlass = panelSolid.withValues(alpha: 0.62);
+    final t = lightProgress;
+    if (t == 0.0) {
+      return darkGlass;
+    }
+    if (t == 1.0) {
+      return lightGlass;
+    }
+    return Color.lerp(darkGlass, lightGlass, t)!;
+  }
 
   /// 样例反复出现的 `color-mix(in oklab, var(--accent) N%, transparent)`。
   Color accentWash(double fraction) => accent.withValues(alpha: fraction);

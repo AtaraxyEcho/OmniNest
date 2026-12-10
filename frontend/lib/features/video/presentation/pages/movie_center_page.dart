@@ -16,10 +16,12 @@ import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
+import 'package:omninest/features/video/application/movie_engagement_actions.dart';
 import 'package:omninest/features/video/domain/movie_detail_routes.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
 import 'package:omninest/features/video/presentation/widgets/redesign/movie_redesign_mobile_chips.dart';
+import 'package:omninest/core/widgets/mobile_action_sheet.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
@@ -70,6 +72,9 @@ class _MovieCenterPageState extends ConsumerState<MovieCenterPage> {
       MovieSection.movies,
       MovieSection.tvShows,
       MovieSection.anime,
+      MovieSection.favorites,
+      MovieSection.watchlist,
+      MovieSection.history,
     };
     return hostedMainSections.contains(entry) ? null : entry;
   }
@@ -234,6 +239,19 @@ class _MovieContent extends ConsumerWidget {
             ? () {
               final snapshot = List<MovieWatchHistory>.of(state.watchHistory);
               unawaited(() async {
+                final confirmed =
+                    MobileShellScope.isHosted(context)
+                        ? await showMobileConfirmSheet(
+                          context,
+                          title: l10n.videoClearHistory,
+                          message: l10n.videoClearHistory,
+                          confirmLabel: l10n.coreClear,
+                          destructive: true,
+                        )
+                        : true;
+                if (!confirmed || !context.mounted) {
+                  return;
+                }
                 try {
                   await historyController.clearHistory();
                   if (!context.mounted) {

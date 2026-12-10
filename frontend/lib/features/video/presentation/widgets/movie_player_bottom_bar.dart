@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/video/domain/movie_models.dart'
     hide SubtitleTrack;
@@ -48,6 +49,9 @@ class MoviePlayerBottomBar extends StatelessWidget {
     this.onSeekForward,
     this.onRotateTap,
     this.isLandscapeOrientation = false,
+    this.onSpeedCycle,
+    this.onAspectRatioCycle,
+    this.currentRatioLabel,
     super.key,
   });
 
@@ -90,6 +94,11 @@ class MoviePlayerBottomBar extends StatelessWidget {
   /// 当前生效方向（手动锁或设备方向），驱动旋转钮图标状态。
   final bool isLandscapeOrientation;
 
+  /// 移动端行内倍速循环与画面比例循环（与原型底栏工具行对齐）。
+  final VoidCallback? onSpeedCycle;
+  final VoidCallback? onAspectRatioCycle;
+  final String? currentRatioLabel;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -98,13 +107,24 @@ class MoviePlayerBottomBar extends StatelessWidget {
         final controlMaxWidth = constraints.maxWidth;
         final density = _resolveDensity(controlMaxWidth, textScale);
         final animationsDisabled = MediaQuery.disableAnimationsOf(context);
-        // 样例 `.v-bar` 的左右内距固定 28px；移动端沿用比例内距，
-        // 窄屏上 28px 会把两枚时间挤掉。
+        final mediaQuery = MediaQuery.of(context);
         final horizontalPadding =
-            isMobile ? (controlMaxWidth * 0.012).clamp(12.0, 22.0) : 28.0;
+            isMobile
+                ? (controlMaxWidth >= 700
+                    ? 28.0
+                    : (controlMaxWidth * 0.012).clamp(14.0, 22.0))
+                : 28.0;
+        // 手机横屏下左右刘海/挖孔安全区必须纳入底栏内距，防止首尾按钮贴边被遮（对齐 media.css:268-276）。
+        final leftInset =
+            isMobile
+                ? horizontalPadding + mediaQuery.viewPadding.left
+                : horizontalPadding;
+        final rightInset =
+            isMobile
+                ? horizontalPadding + mediaQuery.viewPadding.right
+                : horizontalPadding;
         // 桌面无边框/全屏贴底：不再按窗口高度百分比抬升（4K 下会把
         // 底栏浮到离屏幕底很远）。系统安全区仅在非全屏时参与。
-        final mediaQuery = MediaQuery.of(context);
         final systemBottom = isFullscreen ? 0.0 : mediaQuery.viewPadding.bottom;
         final bottomInset =
             switch ((isFullscreen, isMobile)) {
@@ -141,9 +161,9 @@ class MoviePlayerBottomBar extends StatelessWidget {
                       : const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
+                leftInset,
                 topPadding,
-                horizontalPadding,
+                rightInset,
                 _bottomPaddingFor(density) + bottomInset,
               ),
               child: Column(
@@ -162,6 +182,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
                     onSeekEnd: onSeekEnd,
                     onMouseActivity: onMouseActivity,
                     formatDuration: formatDuration,
+                    isMobile: isMobile,
                   ),
                   const SizedBox(height: 6),
                   AnimatedSwitcher(
@@ -258,98 +279,87 @@ class MoviePlayerBottomBar extends StatelessWidget {
       );
     }
     final l10n = AppLocalizations.of(context);
-    final targetSize = 48.0;
-    // 样例紧凑形态：进度条下挂双端时间，再下面是单行工具行——剧集左前/后集、
-    // 右 字幕/设置/旋转；播放交给中央键组，音轨/倍速收进设置面板。
-    return Column(
-      key: const Key('moviePlayerControlsCompact'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildEdgeTimes(context),
-        SizedBox(
-          height: targetSize,
-          child: Row(
-            children: [
-              if (onPreviousEpisode != null)
-                MoviePlayerIconButton(
-                  glyph: MoviePlayerGlyphKind.skipPrev,
-                  tooltip: l10n.videoPreviousEpisode,
-                  onPressed: onPreviousEpisode,
-                  size: targetSize,
-                ),
-              if (onNextEpisode != null)
-                MoviePlayerIconButton(
-                  glyph: MoviePlayerGlyphKind.skipNext,
-                  tooltip: l10n.videoNextEpisode,
-                  onPressed: onNextEpisode,
-                  size: targetSize,
-                ),
-              const Spacer(),
-              MoviePlayerIconButton(
-                glyph:
-                    activeSubtitleId != null
-                        ? MoviePlayerGlyphKind.subtitles
-                        : MoviePlayerGlyphKind.subtitlesOff,
-                tooltip: l10n.videoSubtitle,
-                selected: activeSubtitleId != null,
-                onPressed: onSubtitleTap,
-                size: targetSize,
-              ),
-              MoviePlayerIconButton(
-                glyph: MoviePlayerGlyphKind.settings,
-                tooltip: l10n.videoPlaybackSettings,
-                onPressed: onSettingsTap,
-                size: targetSize,
-              ),
-              if (onRotateTap != null)
-                MoviePlayerIconButton(
-                  glyph: MoviePlayerGlyphKind.rotate,
-                  tooltip: l10n.videoToggleOrientation,
-                  onPressed: onRotateTap,
-                  selected: isLandscapeOrientation,
-                  size: targetSize,
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 进度条两端时间：左=当前（拖动中跟随拖动值），右=总时长。
-  Widget _buildEdgeTimes(BuildContext context) {
     final colors = context.videoColors;
-    final style = TextStyle(
-      color: colors.playerControlMuted,
-      fontSize: AppTypography.labelSmall,
-      fontWeight: FontWeight.w600,
-      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-    );
-    return ValueListenableBuilder<Duration>(
-      valueListenable: polledPosition,
-      builder: (context, polledPosition, _) {
-        final duration =
-            plan.durationSeconds > 0
-                ? Duration(seconds: plan.durationSeconds)
-                : playerDuration;
-        final position =
-            isSeeking
-                ? Duration(
-                  milliseconds: (seekValue * duration.inMilliseconds).round(),
-                )
-                : polledPosition;
-        return Padding(
-          key: const Key('moviePlayerEdgeTimes'),
-          padding: const EdgeInsets.fromLTRB(2, 0, 2, 6),
-          child: Row(
-            children: [
-              Text(formatDuration(position), style: style),
-              const Spacer(),
-              Text(formatDuration(duration), style: style),
-            ],
+    final targetSize = 42.0;
+    // 对齐原型 `.mxp-row`：单行底栏，左为 `current / total`，右为 `[倍速][CC][比例][旋转]`
+    // （上/下集已在中键组，设置已在顶栏，不再重复堆砌）。
+    return SizedBox(
+      key: const Key('moviePlayerControlsCompact'),
+      height: 44,
+      child: Row(
+        children: [
+          ValueListenableBuilder<Duration>(
+            valueListenable: polledPosition,
+            builder: (context, currentPolled, _) {
+              final total =
+                  plan.durationSeconds > 0
+                      ? Duration(seconds: plan.durationSeconds)
+                      : playerDuration;
+              final current =
+                  isSeeking
+                      ? Duration(
+                        milliseconds:
+                            (seekValue * total.inMilliseconds).round(),
+                      )
+                      : currentPolled;
+              return RichText(
+                key: const Key('moviePlayerEdgeTimes'),
+                text: TextSpan(
+                  style: TextStyle(
+                    color: colors.playerControlForeground,
+                    fontSize: AppTypography.bodySmall,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                  children: [
+                    TextSpan(text: formatDuration(current)),
+                    TextSpan(
+                      text: ' / ${formatDuration(total)}',
+                      style: TextStyle(
+                        color: colors.playerControlForeground.withValues(
+                          alpha: 0.55,
+                        ),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-        );
-      },
+          const Spacer(),
+          if (onSpeedCycle != null)
+            SpeedButton(speed: playbackSpeed, onTap: onSpeedCycle!),
+          MoviePlayerIconButton(
+            glyph:
+                activeSubtitleId != null
+                    ? MoviePlayerGlyphKind.subtitles
+                    : MoviePlayerGlyphKind.subtitlesOff,
+            tooltip: l10n.videoSubtitle,
+            selected: activeSubtitleId != null,
+            selectedColor: context.env.accent,
+            onPressed: onSubtitleTap,
+            size: targetSize,
+          ),
+          if (onAspectRatioCycle != null)
+            MoviePlayerIconButton(
+              icon: Icons.aspect_ratio_rounded,
+              iconSize: 20,
+              tooltip: l10n.videoAspectRatio,
+              onPressed: onAspectRatioCycle,
+              size: targetSize,
+            ),
+          if (onRotateTap != null)
+            MoviePlayerIconButton(
+              glyph: MoviePlayerGlyphKind.rotate,
+              tooltip: l10n.videoToggleOrientation,
+              onPressed: onRotateTap,
+              selected: isLandscapeOrientation,
+              selectedColor: context.env.accent,
+              size: targetSize,
+            ),
+        ],
+      ),
     );
   }
 

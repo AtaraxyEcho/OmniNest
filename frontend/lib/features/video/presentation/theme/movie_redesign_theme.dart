@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 
 /// Movies 模块新版设计令牌。
 ///
@@ -122,6 +123,8 @@ abstract final class MovieOverlayColors {
   static const Color eyebrowOnImage = Color(0xA1FFFFFF);
   static const Color secondaryButtonFill = Color(0x8C121817);
   static const Color secondaryButtonBorder = Color(0x38FFFFFF);
+  static const Color coralHeart = Color(0xFFEF8E8E);
+  static const Color ratingGold = Color(0xFFE9C87C);
 }
 
 /// 新版三字体排版：衬线展示、正文与等宽数据。
@@ -166,7 +169,7 @@ class MovieRedesignText {
     double? height,
   }) {
     return TextStyle(
-      fontFamily: 'JetBrainsMono',
+      fontFamily: AppTypography.monoFamily,
       fontFamilyFallback: const ['NotoSansSC'],
       fontSize: size,
       height: height,
@@ -225,7 +228,7 @@ class MovieDetailTheme {
     double letterSpacing = 0,
   }) {
     return TextStyle(
-      fontFamily: 'JetBrainsMono',
+      fontFamily: AppTypography.monoFamily,
       fontFamilyFallback: const ['NotoSansSC'],
       fontSize: size,
       height: height,

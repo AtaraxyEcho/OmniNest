@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,7 @@ Future<bool?> showMusicMetadataEditMobileSheet({
   MusicTrack? initialTrack,
 }) {
   final env = context.env;
-  return showModalBottomSheet<bool>(
+  return showMobileModalSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -164,18 +165,19 @@ class _MusicMetadataEditMobileSheetState
         ),
       );
     }
-    return SafeArea(
-      top: false,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 560,
-            maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-          ),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: Material(color: env.sheetSolid, child: body),
+    return Align(
+      alignment: Alignment.bottomCenter,
+      heightFactor: 1.0,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 560,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        ),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: Material(
+            color: env.sheetSolid,
+            child: SafeArea(top: false, child: body),
           ),
         ),
       ),
@@ -377,6 +379,36 @@ class _MobileMetadataEditFormState
     }
   }
 
+  bool get _isDirty {
+    return _titleController.text.trim() != widget.track.title.trim() ||
+        _artistController.text.trim() != widget.track.artistName.trim() ||
+        _albumController.text.trim() != widget.track.albumTitle.trim() ||
+        _coverUrlController.text.trim() !=
+            (widget.track.coverUrl ?? '').trim() ||
+        _lyricsEdited;
+  }
+
+  Future<void> _confirmClose() async {
+    if (!_isDirty) {
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final discard = await showMobileConfirmSheet(
+      context,
+      title: isZh ? '放弃未保存的更改？' : 'Discard unsaved changes?',
+      message:
+          isZh
+              ? '当前曲目信息尚未保存，关闭后修改将丢失。'
+              : 'Your edits to this track have not been saved yet.',
+      confirmLabel: isZh ? '放弃' : 'Discard',
+      destructive: true,
+    );
+    if (discard && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -384,17 +416,9 @@ class _MobileMetadataEditFormState
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(height: 10),
-        Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: env.line25,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
+        const MobileSheetDragHandle(topMargin: 10, bottomMargin: 0),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+          padding: const EdgeInsets.fromLTRB(20, 10, 16, 12),
           child: Row(
             children: [
               SizedBox.square(
@@ -402,7 +426,7 @@ class _MobileMetadataEditFormState
                 child: MusicDeckArtwork(
                   title: widget.track.title,
                   imageUrl: widget.track.listCoverUrl,
-                  borderRadius: 8,
+                  borderRadius: 10,
                 ),
               ),
               const SizedBox(width: 12),
@@ -411,23 +435,28 @@ class _MobileMetadataEditFormState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n.musicEditMetadata,
+                      l10n.videoMetaEyebrow.toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: env.ink,
-                        fontSize: AppTypography.titleMedium,
+                        fontFamily: AppTypography.monoFamily,
+                        fontFamilyFallback: AppTypography.monoFamilyFallback,
+                        fontSize: AppTypography.labelNano,
+                        letterSpacing: 1.5,
                         fontWeight: FontWeight.w700,
+                        color: env.groupLabelInk,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      widget.track.qualityText,
+                      l10n.musicEditMetadata,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: env.inkMuted,
-                        fontSize: AppTypography.labelSmall,
+                        fontFamily: AppTypography.serifFamily,
+                        fontFamilyFallback: AppTypography.serifFamilyFallback,
+                        color: env.ink,
+                        fontSize: AppTypography.titleLarge,
                       ),
                     ),
                   ],
@@ -436,13 +465,20 @@ class _MobileMetadataEditFormState
               if (widget.track.hasManualOverride)
                 TextButton(
                   onPressed: _saving ? null : _restoreOriginal,
-                  style: TextButton.styleFrom(foregroundColor: env.inkMuted),
+                  style: TextButton.styleFrom(foregroundColor: env.accentInk),
                   child: Text(l10n.musicRestoreOriginal),
                 ),
+              const SizedBox(width: 4),
               IconButton(
                 tooltip: l10n.musicClose,
-                onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                icon: Icon(Icons.close_rounded, color: env.inkMuted, size: 20),
+                onPressed: _saving ? null : () => unawaited(_confirmClose()),
+                style: IconButton.styleFrom(
+                  backgroundColor: env.surfaceTint,
+                  foregroundColor: env.ink,
+                  minimumSize: const Size.square(36),
+                  shape: const CircleBorder(),
+                ),
+                icon: const Icon(Icons.close_rounded, size: 18),
               ),
             ],
           ),
@@ -493,6 +529,48 @@ class _MobileMetadataEditFormState
                   maxLines: 5,
                   minLines: 3,
                   onChanged: (_) => _lyricsEdited = true,
+                ),
+                const SizedBox(height: 12),
+                // 对齐原型 MetaSheets.tsx:160-169：展示只读音频文件规格信息。
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: env.surfaceTint,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: env.line07),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        Localizations.localeOf(context).languageCode == 'zh'
+                            ? '文件信息'
+                            : 'FILE DETAILS',
+                        style: TextStyle(
+                          color: env.eyebrowInk,
+                          fontSize: AppTypography.labelNano,
+                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        [
+                          widget.track.durationText,
+                          if (widget.track.format.isNotEmpty)
+                            widget.track.format.toUpperCase(),
+                          if ((widget.track.bitrate ?? 0) > 0)
+                            '${widget.track.bitrate} kbps',
+                          if ((widget.track.fileSize ?? 0) > 0)
+                            '${(widget.track.fileSize! / (1024 * 1024)).toStringAsFixed(1)} MB',
+                        ].join(' · '),
+                        style: TextStyle(
+                          color: env.inkMuted,
+                          fontSize: AppTypography.labelSmall,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -573,40 +651,60 @@ class _EnvTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    return TextField(
-      controller: controller,
-      enabled: enabled,
-      keyboardType: keyboardType,
-      maxLines: maxLines,
-      minLines: minLines,
-      onChanged: onChanged,
-      style: TextStyle(color: env.ink, fontSize: AppTypography.bodyMedium),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hintText,
-        labelStyle: TextStyle(
-          color: env.inkMuted,
-          fontSize: AppTypography.bodySmall,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Text(
+            label.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppTypography.labelNano,
+              letterSpacing: 1.3,
+              fontWeight: FontWeight.w700,
+              color: env.groupLabelInk,
+            ),
+          ),
         ),
-        hintStyle: TextStyle(
-          color: env.inkFaint,
-          fontSize: AppTypography.bodySmall,
+        TextField(
+          controller: controller,
+          enabled: enabled,
+          keyboardType: keyboardType,
+          maxLines: maxLines,
+          minLines: minLines,
+          onChanged: onChanged,
+          style: TextStyle(color: env.ink, fontSize: AppTypography.bodyMedium),
+          decoration: InputDecoration(
+            hintText: hintText,
+            hintStyle: TextStyle(
+              color: env.inkFaint,
+              fontSize: AppTypography.bodySmall,
+            ),
+            filled: true,
+            fillColor: env.surfaceTint,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 13,
+              vertical: 12,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.line10),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.line10),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: BorderSide(color: env.accentInk),
+            ),
+          ),
         ),
-        filled: true,
-        fillColor: env.surfaceRaised,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: env.line12),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: env.line12),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: env.accentInk),
-        ),
-      ),
+      ],
     );
   }
 }

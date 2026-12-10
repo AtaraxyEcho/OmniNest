@@ -1,11 +1,9 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
-import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
@@ -30,8 +28,10 @@ class ReaderViewBottomBar extends StatelessWidget {
     this.onProgressSeek,
     this.chapterIndex,
     this.chapterCount,
+    this.chapterTitle,
     this.currentPage,
     this.totalPages,
+    this.bookTitle,
     this.sampleChrome = false,
     this.desktopPrototypeChrome = false,
     super.key,
@@ -59,8 +59,12 @@ class ReaderViewBottomBar extends StatelessWidget {
   /// 当前章序号（1-based）；与 [chapterCount] 同时提供时展示章节位置。
   final int? chapterIndex;
   final int? chapterCount;
+  final String? chapterTitle;
   final int? currentPage;
   final int? totalPages;
+
+  /// 书名：移动端页脚在进度行上方居中展示，避免顶栏与刘海区争抢空间。
+  final String? bookTitle;
 
   /// 样例 ReaderFocus 页脚皮肤（移动壳层玻璃 chrome）。
   final bool sampleChrome;
@@ -483,10 +487,13 @@ class _ReaderDockButton extends StatelessWidget {
   }
 }
 
-/// 样例 `.reader-bottombar`：进度行在上（章节计数 + 3px 轨道 + 百分比），
-/// 五槽玻璃控制条在下（min-height 62、r22、`--glass` 底 + blur 22、
-/// 投影 0 14 38）。稿子没有进度滑杆，跳转一律走目录面板，所以这条不接
-/// [ReaderViewBottomBar.onProgressSeek]。
+/// 样例 `.mr-read footer`：严格三段式 ——
+/// 「章节名 + 百分比」一行、3px 进度轨、书名一行；没有操作条。
+///
+/// 稿子把书名、章节与百分比全部收进底栏，顶栏只留返回 + 三圆钮；此前多出的
+/// 五槽玻璃动作条（上一章/目录/Aa/书签/下一章）与原型不一致，已移除：
+/// 目录、笔记、排版入口在顶栏，章节前后翻由滑动/点击边缘承担，书签迁入
+/// 笔记面板的书签页签。
 class _ReaderSampleBottomBar extends StatelessWidget {
   const _ReaderSampleBottomBar({required this.bar});
 
@@ -494,140 +501,112 @@ class _ReaderSampleBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final settings = bar.settings;
-    // 稿子首末槽是 changeChapter(±1)，并在章首/章末落 `:disabled`。
-    // 章节位置没给（懒加载未就绪）时按可点处理，不让整条灰掉。
-    final position = bar.chapterIndex;
-    final total = bar.chapterCount;
-    final canStepBack = position == null || total == null || position > 1;
-    final canStepAhead = position == null || total == null || position < total;
     final percent = (bar.progress.clamp(0.0, 1.0) * 100).round();
     final hasChapters = bar.chapterIndex != null && bar.chapterCount != null;
-    // 稿子整条页脚铺 `linear-gradient(to bottom, transparent, --page 30%)`：
-    // 9px 的章节计数与 13% 墨色的轨道都要落在纸面上才读得清，
-    // 直接压在壁纸上就是"进度条显示不清晰"。
+    final chapterLabel =
+        hasChapters
+            ? l10nChapterLabel(context, bar.chapterIndex!, bar.chapterCount!)
+            : null;
+    final deskMode = settings.usesBookDesk;
+    final footerBg =
+        deskMode ? Colors.black.withValues(alpha: 0.56) : settings.surfaceColor;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            settings.surfaceColor.withValues(alpha: 0),
-            settings.surfaceColor,
-          ],
+          colors: [footerBg.withValues(alpha: 0), footerBg],
           stops: const [0.0, 0.3],
         ),
       ),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 30, 20, 0),
-              child: Center(
-                child: ConstrainedBox(
-                  // 稿子 `.progress-row`：width min(100%, 680px)、内缩 6。
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Row(
-                      children: [
-                        if (hasChapters) ...[
-                          SizedBox(
-                            width: 44,
-                            child: Text(
-                              '${bar.chapterIndex} / ${bar.chapterCount}',
-                              style: TextStyle(
-                                color: settings.onSurfaceVariantColor,
-                                fontSize: AppTypography.labelNano,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                        ],
-                        Expanded(
-                          child: _ReaderSampleProgressTrack(
-                            settings: settings,
-                            progress: bar.progress,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        SizedBox(
-                          width: 29,
-                          child: Text(
-                            '$percent%',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              color: settings.onSurfaceColor,
-                              fontSize: AppTypography.labelMicro,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+        child: Builder(
+          builder: (context) {
+            final viewport = MediaQuery.sizeOf(context);
+            final shortLandscape =
+                viewport.height <= 480 && viewport.width > viewport.height;
+            return Padding(
+              // 稿子 `.mr-read footer`：padding 8 20 max(16, inset)，手机短横屏收紧纵距。
+              padding: EdgeInsets.fromLTRB(
+                20,
+                shortLandscape ? 4 : 8,
+                20,
+                shortLandscape ? 8 : 16,
+              ),
+              child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // `.mr-meta`：章节名（左，600 称重、单行省略）+ 百分比
+              // （右，60% 不透明、等宽数字）。
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      (bar.chapterTitle?.trim().isNotEmpty == true)
+                          ? bar.chapterTitle!.trim()
+                          : (chapterLabel ??
+                              (bar.bookTitle?.isNotEmpty == true
+                                  ? bar.bookTitle!
+                                  : '')),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: settings.onSurfaceColor,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-              child: _ReaderSampleActionStrip(
-                settings: settings,
-                children: [
-                  _ReaderSampleFooterButton(
-                    icon: OmniIcons.previous,
-                    label: l10n.readerPreviousChapter,
-                    tooltip: l10n.readerPreviousChapter,
-                    settings: settings,
-                    onTap: canStepBack ? bar.onPreviousChapter : null,
-                  ),
-                  _ReaderSampleFooterButton(
-                    icon: OmniIcons.list,
-                    label: l10n.readerTableOfContents,
-                    tooltip: l10n.readerTableOfContents,
-                    settings: settings,
-                    onTap: bar.onShowContents,
-                  ),
-                  _ReaderSampleFooterButton(
-                    icon: OmniIcons.settings,
-                    label: l10n.readerSettingsTitle,
-                    tooltip: l10n.readerSettingsTitle,
-                    settings: settings,
-                    onTap: bar.onShowSettings,
-                    markLabel: 'Aa',
-                  ),
-                  _ReaderSampleFooterButton(
-                    icon: OmniIcons.bookmark,
-                    label: l10n.readerAddBookmark,
-                    tooltip: l10n.readerAddBookmark,
-                    settings: settings,
-                    onTap: bar.onAddBookmark,
-                  ),
-                  _ReaderSampleFooterButton(
-                    icon: OmniIcons.next,
-                    label: l10n.readerNextChapter,
-                    tooltip: l10n.readerNextChapter,
-                    settings: settings,
-                    onTap: canStepAhead ? bar.onNextChapter : null,
+                  const SizedBox(width: 12),
+                  Text(
+                    '$percent%',
+                    style: TextStyle(
+                      color: settings.onSurfaceVariantColor,
+                      fontSize: AppTypography.bodySmall,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              _ReaderSampleProgressTrack(
+                settings: settings,
+                progress: bar.progress,
+              ),
+              // `.mr-sub`：书名，10px、60% 不透明、紧贴进度轨。
+              if (bar.bookTitle != null && bar.bookTitle!.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  bar.bookTitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: settings.onSurfaceVariantColor.withValues(
+                      alpha: 0.6,
+                    ),
+                    fontSize: AppTypography.labelMicro,
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ],
+          ),
+            );
+          },
         ),
       ),
     );
   }
+}
+
+/// 章节位置文案：稿子 `chapters[ch]` 只显示章节名，序号由调用方组合，
+/// 这里给「第 N / M 章」的紧凑口径，避免纯数字在页脚失去语义。
+String l10nChapterLabel(BuildContext context, int index, int total) {
+  return AppLocalizations.of(context).readerChapterPosition(index, total);
 }
 
 /// 样例 `.progress-track`：3px 轨道（前景 13% 铺底）+ 强调色填充。
@@ -662,125 +641,6 @@ class _ReaderSampleProgressTrack extends StatelessWidget {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-/// 样例 `.reader-actions`：五等分玻璃条。
-class _ReaderSampleActionStrip extends StatelessWidget {
-  const _ReaderSampleActionStrip({
-    required this.settings,
-    required this.children,
-  });
-
-  final ReaderViewSettings settings;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: settings.glassColor,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: settings.lineColor),
-            boxShadow: [
-              BoxShadow(
-                color: settings.shadowColor,
-                blurRadius: 38,
-                offset: const Offset(0, 14),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              children: [for (final child in children) Expanded(child: child)],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 玻璃条内的一槽：50 高、r15，图标在上、9px 标签在下；
-/// `onTap` 为空即稿子 `.reader-actions button:disabled` 的 0.3 弱化态。
-class _ReaderSampleFooterButton extends StatelessWidget {
-  const _ReaderSampleFooterButton({
-    required this.icon,
-    required this.label,
-    required this.tooltip,
-    required this.settings,
-    required this.onTap,
-    this.markLabel,
-  });
-
-  final OmniIconsData icon;
-  final String label;
-  final String tooltip;
-  final ReaderViewSettings settings;
-  final VoidCallback? onTap;
-
-  /// 用文字标记替掉图标（稿子的 `Aa`：衬线 17/700）。
-  final String? markLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground =
-        onTap == null ? settings.faintColor : settings.onSurfaceColor;
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        button: true,
-        label: tooltip,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(15),
-          child: Container(
-            height: 50,
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(15)),
-            child: Opacity(
-              opacity: onTap == null ? 0.3 : 1,
-              alwaysIncludeSemantics: true,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (markLabel != null)
-                    Text(
-                      markLabel!,
-                      style: TextStyle(
-                        fontFamily: AppTypography.serifFamily,
-                        fontFamilyFallback: AppTypography.serifFamilyFallback,
-                        // 稿子 `.aa-mark` 就是 17/700 衬线，排版档位里没有这一档。
-                        fontSize: 17, // ignore: font_size_whitelist
-                        fontWeight: FontWeight.w700,
-                        height: 20 / 17,
-                        color: foreground,
-                      ),
-                    )
-                  else
-                    OmniIcon(icon: icon, size: 20, color: foreground),
-                  const SizedBox(height: 3),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppTypography.labelNano,
-                      color: foreground,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

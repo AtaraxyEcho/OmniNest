@@ -118,7 +118,9 @@ void main() {
       );
       expect(
         surface.environmentBlurSigma,
-        AppEnvironmentPresentation.of(AppEnvironmentMode.focus).blurSigma,
+        AppEnvironmentPresentation.of(
+          AppEnvironmentMode.focus,
+        ).blurSigmaFor(light: true),
       );
       expect(find.byType(ImageFiltered), findsOneWidget);
     });

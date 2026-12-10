@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -26,7 +27,7 @@ Future<ReaderAnnotationDraft?> showReaderAnnotationEditor({
   bool requireNote = false,
 }) {
   if (MobileShellScope.isHosted(context)) {
-    return showModalBottomSheet<ReaderAnnotationDraft>(
+    return showMobileModalSheet<ReaderAnnotationDraft>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -141,10 +142,11 @@ class _AnnotationMobileSheetState extends State<_AnnotationMobileSheet> {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.env.sheetSolid,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: mobileSheetBorderRadius(context),
       ),
       child: SafeArea(
         top: false,
+        bottom: !isMobileTabletModal(context),
         child: Padding(
           padding: EdgeInsets.fromLTRB(20, 10, 20, 16 + bottomInset),
           child: SingleChildScrollView(
@@ -152,26 +154,11 @@ class _AnnotationMobileSheetState extends State<_AnnotationMobileSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: context.env.line15,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                const MobileSheetDragHandle(topMargin: 0, bottomMargin: 8),
+                MobileSheetTitleBar(
+                  title: widget.title,
+                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
                 ),
-                Text(
-                  widget.title,
-                  style: TextStyle(
-                    color: context.env.ink,
-                    fontSize: AppTypography.titleMedium,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
                 if (widget.quote != null) ...[
                   _QuoteBox(text: widget.quote!),
                   const SizedBox(height: 12),

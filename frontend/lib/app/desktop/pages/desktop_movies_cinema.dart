@@ -216,110 +216,116 @@ class _CinemaState extends ConsumerState<_Cinema> {
         child: DesktopOutsetShadow(
           borderRadius: radius,
           shadows: skin.shadow,
-          child: ClipRRect(
-            borderRadius: radius,
-            child: SizedBox(
-              height: height,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  const Positioned(
-                    left: -2,
-                    top: -2,
-                    right: -2,
-                    bottom: -2,
-                    child: ColoredBox(color: DesktopPalette.stageBlack),
-                  ),
-                  for (var i = 0; i < widget.items.length; i++)
-                    // 四边 2px 过出血：避免非整数 DPI 下 Ken Burns 缩放/平移在
-                    // ClipRRect 左边界暴露 0.5px 抗锯齿亮边或底色渗漏。
-                    Positioned(
+          child: Container(
+            foregroundDecoration: BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(color: skin.line2),
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: SizedBox(
+                height: height,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const Positioned(
                       left: -2,
                       top: -2,
                       right: -2,
                       bottom: -2,
-                      child: AnimatedOpacity(
-                        duration: DesktopMotion.of(
-                          context,
-                          const Duration(milliseconds: 1200),
-                        ),
-                        opacity: i == _index ? 1 : 0,
-                        alwaysIncludeSemantics: true,
-                        // 所有 slide 都常驻：切换时只淡入淡出，不再把上一张的
-                        // 子树整块换成 SizedBox.shrink() 造成海报瞬间跳位。
-                        child: _KenBurns(
-                          active: i == _index,
-                          child: DesktopCover(
-                            url:
-                                widget.items[i].backdropUrl ??
-                                widget.items[i].posterUrl,
-                            kind: DesktopCoverKind.network,
-                            fallbackIcon: DesktopIcons.film,
-                            fallback: const ColoredBox(
-                              color: DesktopPalette.stageBlack,
+                      child: ColoredBox(color: DesktopPalette.stageBlack),
+                    ),
+                    for (var i = 0; i < widget.items.length; i++)
+                      // 四边 2px 过出血：避免非整数 DPI 下 Ken Burns 缩放/平移在
+                      // ClipRRect 左边界暴露 0.5px 抗锯齿亮边或底色渗漏。
+                      Positioned(
+                        left: -2,
+                        top: -2,
+                        right: -2,
+                        bottom: -2,
+                        child: AnimatedOpacity(
+                          duration: DesktopMotion.of(
+                            context,
+                            const Duration(milliseconds: 1200),
+                          ),
+                          opacity: i == _index ? 1 : 0,
+                          alwaysIncludeSemantics: true,
+                          // 所有 slide 都常驻：切换时只淡入淡出，不再把上一张的
+                          // 子树整块换成 SizedBox.shrink() 造成海报瞬间跳位。
+                          child: _KenBurns(
+                            active: i == _index,
+                            child: DesktopCover(
+                              url:
+                                  widget.items[i].backdropUrl ??
+                                  widget.items[i].posterUrl,
+                              kind: DesktopCoverKind.network,
+                              fallbackIcon: DesktopIcons.film,
+                              fallback: const ColoredBox(
+                                color: DesktopPalette.stageBlack,
+                              ),
+                              cacheKey:
+                                  'desktop-cinema-${_cinemaItemKey(widget.items[i], i)}',
+                              cacheWidth: heroCacheWidth,
                             ),
-                            cacheKey:
-                                'desktop-cinema-${_cinemaItemKey(widget.items[i], i)}',
-                            cacheWidth: heroCacheWidth,
                           ),
                         ),
                       ),
+                    const Positioned(
+                      left: -2,
+                      top: -2,
+                      right: -2,
+                      bottom: -2,
+                      child: _CinemaShade(),
                     ),
-                  const Positioned(
-                    left: -2,
-                    top: -2,
-                    right: -2,
-                    bottom: -2,
-                    child: _CinemaShade(),
-                  ),
-                  Positioned(
-                    left: (size.width * 0.04).clamp(28.0, 64.0),
-                    bottom: (size.height * 0.06).clamp(34.0, 66.0),
-                    child: _CinemaCopy(
-                      key: ValueKey(_cinemaItemKey(active, _index)),
-                      item: active,
-                      progress: _progressFor(active),
-                    ),
-                  ),
-                  if (widget.items.length > 1)
                     Positioned(
-                      right: 28,
-                      bottom: 28,
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < widget.items.length; i++)
-                            GestureDetector(
-                              onTap: () => _setIndex(i),
-                              behavior: HitTestBehavior.opaque,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 8,
-                                ),
-                                child: AnimatedContainer(
-                                  duration: DesktopMotion.of(
-                                    context,
-                                    const Duration(milliseconds: 500),
+                      left: (size.width * 0.04).clamp(28.0, 64.0),
+                      bottom: (size.height * 0.06).clamp(34.0, 66.0),
+                      child: _CinemaCopy(
+                        key: ValueKey(_cinemaItemKey(active, _index)),
+                        item: active,
+                        progress: _progressFor(active),
+                      ),
+                    ),
+                    if (widget.items.length > 1)
+                      Positioned(
+                        right: 28,
+                        bottom: 28,
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < widget.items.length; i++)
+                              GestureDetector(
+                                onTap: () => _setIndex(i),
+                                behavior: HitTestBehavior.opaque,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 8,
                                   ),
-                                  curve: DesktopMotion.ease,
-                                  width: i == _index ? 40 : 22,
-                                  height: 3,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        i == _index
-                                            ? Colors.white
-                                            : Colors.white.withValues(
-                                              alpha: 0.30,
-                                            ),
-                                    borderRadius: BorderRadius.circular(3),
+                                  child: AnimatedContainer(
+                                    duration: DesktopMotion.of(
+                                      context,
+                                      const Duration(milliseconds: 500),
+                                    ),
+                                    curve: DesktopMotion.ease,
+                                    width: i == _index ? 40 : 22,
+                                    height: 3,
+                                    decoration: BoxDecoration(
+                                      color:
+                                          i == _index
+                                              ? Colors.white
+                                              : Colors.white.withValues(
+                                                alpha: 0.30,
+                                              ),
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

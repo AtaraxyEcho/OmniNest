@@ -4,10 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/fullscreen_helper.dart' as fs;
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/core/widgets/app_fullscreen_control.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/music/presentation/player/music_mobile_now_playing.dart';
 import 'package:omninest/features/music/presentation/player/music_immersive_player.dart';
@@ -75,52 +77,64 @@ class _MusicImmersiveOverlayState extends ConsumerState<MusicImmersiveOverlay> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final fullVisual = (isDesktopPlatform || kIsWeb) && width >= 900;
+    // 移动端托管壳层（含宽屏平板/移动 Web）始终走分页式 MusicMobileNowPlaying，
+    // 确保封面页与歌词页严格分离、绝不回退到桌面端单页并排视图。
+    final fullVisual =
+        !MobileShellScope.isHosted(context) &&
+        (isDesktopPlatform || kIsWeb) &&
+        width >= 900;
     final safeTop = MediaQuery.paddingOf(context).top;
     final windowChrome = ref.watch(windowChromeControllerProvider);
+    final hosted = MobileShellScope.isHosted(context);
+    final overlayBody = Material(
+      type: MaterialType.transparency,
+      // F11 由 app.dart 全局按键处理器分发，本层不得再绑 F11
+      //（硬件层与焦点树双重派发）；全屏走手动全屏，不设页面租约。
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: (node, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.escape) {
+            widget.onClose();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        // 移动端 MusicMobileNowPlaying 自带 100% 不透明基底，不得切全局壁纸策略；
+        // 桌面端由应用背景宿主提供沉浸壁纸，保留 AppBackdropSceneScope。
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (fullVisual)
+              MusicImmersivePlayer(reservedTopInset: safeTop + 58)
+            else
+              MusicMobileNowPlaying(onClose: widget.onClose),
+            if (fullVisual)
+              Positioned(
+                top: safeTop + 14,
+                left: 12,
+                right: 12,
+                child: _buildDesktopTopBar(
+                  context,
+                  isFullscreen:
+                      kIsWeb ? _webFullscreen : windowChrome.isFullscreen,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (hosted) {
+      // 移动端播放页是非不透明上滑模态路由且自带不透明背景：若再向全局宿主注册
+      // musicImmersive（opacity 1.0 / blur 0，与首页同档），进出滑移期间会把下层
+      // 媒体库/文件/阅读页的背景短暂切换成高亮首页壁纸造成闪烁。
+      return overlayBody;
+    }
     return AppBackdropSceneScope(
       owner: 'music.immersive',
       policy: AppBackdropPolicy.musicImmersive,
       pathPrefix: '/music',
-      child: Material(
-        type: MaterialType.transparency,
-        // F11 由 app.dart 全局按键处理器分发，本层不得再绑 F11
-        //（硬件层与焦点树双重派发）；全屏走手动全屏，不设页面租约。
-        child: Focus(
-          autofocus: true,
-          onKeyEvent: (node, event) {
-            if (event is KeyDownEvent &&
-                event.logicalKey == LogicalKeyboardKey.escape) {
-              widget.onClose();
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
-          // 移动端与桌面同语言：不叠自有色层，动态壁纸由应用背景宿主
-          // 透出，可读性由宿主 immersive 渐变与播放页自身轻量渐变承担，
-          // 回切 Music 页时两侧同底无缝衔接。
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (fullVisual)
-                MusicImmersivePlayer(reservedTopInset: safeTop + 58)
-              else
-                MusicMobileNowPlaying(onClose: widget.onClose),
-              if (fullVisual)
-                Positioned(
-                  top: safeTop + 14,
-                  left: 12,
-                  right: 12,
-                  child: _buildDesktopTopBar(
-                    context,
-                    isFullscreen:
-                        kIsWeb ? _webFullscreen : windowChrome.isFullscreen,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+      child: overlayBody,
     );
   }
 
@@ -245,9 +259,9 @@ class SleepTimerBadge extends ConsumerWidget {
             const SizedBox(width: 5),
             Text(
               '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}',
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white70,
-                fontSize: 12,
+                fontSize: AppTypography.bodySmall,
                 fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
               ),
             ),

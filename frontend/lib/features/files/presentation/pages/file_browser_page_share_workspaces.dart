@@ -93,70 +93,33 @@ class _ShareWorkspace extends ConsumerWidget {
   }
 }
 
-/// 与我共享条目操作面板：支持下载文件与转存到我的文件。
+/// 与我共享条目操作面板：支持下载文件与转存到我的文件（统一走原型 ActionSheet `.m-rows` 风格）。
 Future<void> _showSharedWithMeActions(
   BuildContext context,
   FileBrowserController controller,
   SharedFileItem item,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final ambience = MobileSheetAmbience.capture(context);
   final file = item.file;
-  await showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    backgroundColor: context.env.sheetSolid,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    isScrollControlled: true,
-    builder:
-        (sheetContext) => MobileSheetSemantics(
-          child: ambience.wrap(
-            SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _MobileSheetHandle(),
-                    const SizedBox(height: 8),
-                    if (!file.isFolder)
-                      _MobileCreateActionRow(
-                        icon: Icons.download_rounded,
-                        label: l10n.filesDownload,
-                        enabled: true,
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          unawaited(_downloadFile(context, controller, file));
-                        },
-                      ),
-                    _MobileCreateActionRow(
-                      icon: Icons.drive_file_move_outlined,
-                      label: l10n.filesSaveToMyFiles,
-                      enabled: item.canTransfer,
-                      onTap:
-                          item.canTransfer
-                              ? () {
-                                Navigator.of(sheetContext).pop();
-                                unawaited(
-                                  _transferSharedItem(
-                                    context,
-                                    controller,
-                                    item,
-                                  ),
-                                );
-                              }
-                              : null,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+  await showMobileActionSheet(
+    context,
+    title: file.name,
+    eyebrow: l10n.filesSharedWithMe,
+    actions: [
+      if (!file.isFolder)
+        MobileActionItem(
+          label: l10n.filesDownload,
+          vector: OmniIcons.download,
+          onTap: () => unawaited(_downloadFile(context, controller, file)),
         ),
+      MobileActionItem(
+        label: l10n.filesSaveToMyFiles,
+        icon: Icons.drive_file_move_outlined,
+        enabled: item.canTransfer,
+        onTap:
+            () => unawaited(_transferSharedItem(context, controller, item)),
+      ),
+    ],
   );
 }
 

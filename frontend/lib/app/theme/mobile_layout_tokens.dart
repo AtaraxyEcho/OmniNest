@@ -8,16 +8,69 @@ abstract final class MobileLayoutTokens {
   /// 样例的 16 属于底部抽屉（`.glass-sheet`/`.account-sheet`/`.notif-settings`
   /// 的 `10px 16px`），不是页面；顶栏本来就写死 20，取 16 会让正文左缘与顶栏差 4px。
   static const double horizontalPadding = 20;
+  static const double sheetHorizontalPadding = 16;
   static const double tabletHorizontalPadding = 24;
   static const double sectionGap = 24;
   static const double itemGap = 12;
+  static const double sheetRadius = 28;
   static const double radius = 8;
   static const double minimumTarget = 48;
+  static const double secondaryTargetHeight = 44;
   static const double listRowHeight = 64;
 
   /// 平板及以上壳层内容（底栏 tab 组、迷你播放条、顶栏搜索框）的最大
   /// 宽度：超出部分两侧留白交给壁纸/玻璃，避免控件被整屏拉伸。
   static const double chromeMaxWidth = 720;
+
+  static const double loginPhoneCardWidth = 360;
+  static const double loginShortLandscapeCardWidth = 420;
+  static const double loginTabletCardWidth = 460;
+  static const double loginTabletSplitMinFormWidth = 420;
+  static const double loginTabletSplitMaxFormWidth = 540;
+  static const double loginTabletFieldHeight = 56;
+  static const double loginShortLandscapeFieldHeight = 40;
+  static const double loginShortLandscapeButtonHeight = 42;
+  static const double loginOtpCellWidth = 42;
+  static const double loginOtpCellHeight = 52;
+  static const double loginOtpCellGap = 8;
+  static const double loginOtpCellRadius = 12;
+  static const double loginCardRadius = 26;
+  static const double loginTabletCardRadius = 30;
+  static const EdgeInsets loginPhoneCardPadding = EdgeInsets.fromLTRB(
+    22,
+    26,
+    22,
+    22,
+  );
+  static const EdgeInsets loginTabletCardPadding = EdgeInsets.fromLTRB(
+    36,
+    38,
+    36,
+    32,
+  );
+  static const EdgeInsets loginShortLandscapeCardPadding = EdgeInsets.fromLTRB(
+    22,
+    16,
+    22,
+    14,
+  );
+  static const EdgeInsets loginTabletSplitCardPadding = EdgeInsets.symmetric(
+    vertical: 28,
+    horizontal: 4,
+  );
+
+  static const double miniPlayerTabletHeight = 60;
+  static const double miniPlayerTabletWideHeight = 64;
+  static const double miniPlayerShortLandscapeHeight = 50;
+  static const double miniPlayerTabletDockReserve = 84;
+  static const double miniPlayerShortLandscapeDockReserve = 60;
+  static const double miniPlayerTabletArtworkSize = 48;
+  static const double miniPlayerTabletWideArtworkSize = 52;
+  static const double miniPlayerTabletWidthMin = 320;
+  static const double miniPlayerTabletWidthMax = 460;
+  static const double miniPlayerTabletWidthRatio = 0.34;
+  static const double miniPlayerTabletGutter = 36;
+  static const double miniPlayerTabletWideGutter = 40;
 
   /// 达到该宽度后顶栏展示展开搜索框（替代标题右侧的搜索图标）。
   static const double topBarSearchMinWidth = 840;
@@ -25,10 +78,10 @@ abstract final class MobileLayoutTokens {
   /// 展开搜索框的最大宽度：平板整条顶栏直接拉满会压过标题与操作区。
   static const double topBarSearchMaxWidth = 460;
 
-  static const Duration pressDuration = Duration(milliseconds: 120);
-  static const Duration stateDuration = Duration(milliseconds: 190);
+  static const Duration pressDuration = Duration(milliseconds: 180);
+  static const Duration stateDuration = Duration(milliseconds: 420);
   static const Duration pageDuration = Duration(milliseconds: 240);
-  static const Curve motionCurve = Curves.easeOutCubic;
+  static const Curve motionCurve = Cubic(0.32, 0.72, 0.0, 1.0);
 
   static EdgeInsets pagePadding(BuildContext context) {
     return EdgeInsets.symmetric(

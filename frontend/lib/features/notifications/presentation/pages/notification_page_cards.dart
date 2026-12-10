@@ -58,7 +58,7 @@ class _NotificationCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Icon(
-                      notificationTypeIcon(notification.type),
+                      notificationIconFor(notification),
                       size: 18,
                       color: isUnread ? scheme.onSurface : bodyColor,
                     ),

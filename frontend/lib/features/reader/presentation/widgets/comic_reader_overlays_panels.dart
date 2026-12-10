@@ -187,15 +187,56 @@ class _ComicControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color =
+        onPressed != null
+            ? settings.onSurfaceColor
+            : settings.onSurfaceVariantColor.withValues(alpha: 0.45);
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
       color: settings.onSurfaceColor,
       disabledColor: settings.onSurfaceVariantColor.withValues(alpha: 0.45),
-      icon: Icon(icon, size: 22),
+      icon: _buildComicButtonGlyph(context, icon: icon, size: 20, color: color),
     );
   }
+}
+
+/// 漫画阅读器托管移动壳层下的图标映射：保持桌面端原始 Material 图标不变，
+/// 移动端壳层统一替换为原型线条图标（OmniIcons）。
+Widget _buildComicButtonGlyph(
+  BuildContext context, {
+  required IconData icon,
+  required double size,
+  required Color color,
+  bool filled = false,
+}) {
+  if (!MobileShellScope.isHosted(context)) {
+    return Icon(icon, size: size, color: color);
+  }
+  final vector = switch (icon) {
+    Icons.chevron_left_rounded => OmniIcons.chevronLeft,
+    Icons.chevron_right_rounded => OmniIcons.chevron,
+    Icons.toc_rounded => OmniIcons.list,
+    Icons.bookmark_rounded ||
+    Icons.bookmark_border_rounded ||
+    Icons.bookmarks_outlined => OmniIcons.bookmark,
+    Icons.rotate_right_rounded ||
+    Icons.swap_vert_rounded ||
+    Icons.swap_horiz_rounded => OmniIcons.rotate,
+    Icons.tune_rounded => OmniIcons.settings,
+    Icons.close_rounded => OmniIcons.close,
+    _ => null,
+  };
+  if (vector == null) {
+    return Icon(icon, size: size, color: color);
+  }
+  return OmniIcon(
+    icon: vector,
+    size: size,
+    color: color,
+    filled: filled || icon == Icons.bookmark_rounded,
+  );
 }
 
 /// 漫画阅读器面板浮层：桌面端复用统一磨砂抽屉 `DesktopReaderPopover`（保持顶栏可见支持一键切换），

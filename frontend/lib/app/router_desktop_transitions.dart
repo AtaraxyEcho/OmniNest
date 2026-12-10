@@ -48,6 +48,8 @@ Page<void> _immersiveTransitionPage(
   required Duration duration,
   Duration? reverseDuration,
   bool pureFade = false,
+  bool readerMode = false,
+  bool videoMode = false,
   String? photoTransitionId,
 }) {
   final isDesktop = _isDesktopRouteContext(context);
@@ -55,20 +57,55 @@ Page<void> _immersiveTransitionPage(
       isDesktop
           ? DesktopImmersiveOverlay(path: state.uri.toString(), child: child)
           : child;
+  // 对齐原型 polish.css:191-247：手机/平板沉浸阅读器走横向推入（400ms/300ms），不走居中淡缩。
+  if (readerMode && !isDesktop) {
+    return _mobileSecondaryTransitionPage(
+      context,
+      state.pageKey,
+      wrapped,
+      kind: _MobileRouteTransitionKind.push,
+    );
+  }
   final isDesktopPhotoViewer = isDesktop && photoTransitionId != null;
   final effectiveOpen =
-      isDesktopPhotoViewer ? DesktopMotion.photoViewerOpen : duration;
+      isDesktopPhotoViewer
+          ? DesktopMotion.photoViewerOpen
+          : readerMode
+          ? DesktopMotion.readerEnter
+          : videoMode
+          ? (isDesktop
+              ? DesktopMotion.videoEnter
+              : MotionToken.mobileVideoEnter)
+          : duration;
   final effectiveClose =
       isDesktopPhotoViewer
           ? DesktopMotion.photoViewerClose
+          : readerMode
+          ? DesktopMotion.readerExit
+          : videoMode
+          ? (isDesktop ? DesktopMotion.readerExit : MotionToken.mobileVideoExit)
           : (reverseDuration ?? duration);
+  final photoTransitionRequest =
+      !isDesktop && photoTransitionId != null
+          ? PhotoTransitionRegistry.requestFor(photoTransitionId)
+          : null;
   return CustomTransitionPage<void>(
     key: state.pageKey,
     // 照片查看器按样例 .viewer 全窗浮层叠加在照片墙之上，避免关闭首帧把
     // 下层 DesktopShell 与照片墙从 offstage 重新整树光栅化导致卡顿。
-    opaque: !isDesktopPhotoViewer,
-    transitionDuration: effectiveOpen,
-    reverseTransitionDuration: effectiveClose,
+    opaque: !isDesktopPhotoViewer && photoTransitionRequest == null,
+    transitionDuration:
+        photoTransitionRequest == null
+            ? (photoTransitionId != null && !isDesktop
+                ? MotionToken.photoViewerEnter
+                : effectiveOpen)
+            : MotionToken.photoViewerEnter,
+    reverseTransitionDuration:
+        photoTransitionRequest == null
+            ? (photoTransitionId != null && !isDesktop
+                ? MotionToken.photoViewerExit
+                : effectiveClose)
+            : MotionToken.photoViewerExit,
     child: wrapped,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
@@ -81,11 +118,54 @@ Page<void> _immersiveTransitionPage(
           child: child,
         );
       }
+      if (photoTransitionRequest != null) {
+        return PhotoViewerSharedTransition(
+          animation: animation,
+          request: photoTransitionRequest,
+          child: child,
+        );
+      }
       final curved = CurvedAnimation(
         parent: animation,
         curve: DesktopMotion.ease,
-        reverseCurve: DesktopMotion.ease,
+        reverseCurve:
+            (readerMode || videoMode)
+                ? DesktopMotion.exitCurve
+                : DesktopMotion.ease,
       );
+      if (videoMode && isDesktop) {
+        // 对齐原型 desktop/motion.css:118-119：桌面视频 500ms scale(1.02→1) 入场，300ms 纯淡出。
+        final entering = animation.status != AnimationStatus.reverse;
+        return FadeTransition(
+          opacity: curved,
+          alwaysIncludeSemantics: true,
+          child:
+              entering
+                  ? ScaleTransition(
+                    scale: Tween<double>(begin: 1.02, end: 1.0).animate(curved),
+                    child: child,
+                  )
+                  : child,
+        );
+      }
+      if (readerMode && isDesktop) {
+        // 对齐原型 desktop/motion.css:123-126 `bv-in / bv-out`：
+        // 500ms 入 / 300ms 出，opacity + translateY(2.5%) + scale(0.985→1)。
+        return FadeTransition(
+          opacity: curved,
+          alwaysIncludeSemantics: true,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.025),
+              end: Offset.zero,
+            ).animate(curved),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.985, end: 1.0).animate(curved),
+              child: child,
+            ),
+          ),
+        );
+      }
       if (pureFade) {
         return FadeTransition(
           opacity: curved,
@@ -97,7 +177,10 @@ Page<void> _immersiveTransitionPage(
         opacity: curved,
         alwaysIncludeSemantics: true,
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.985, end: 1.0).animate(curved),
+          scale: Tween<double>(
+            begin: photoTransitionId != null && !isDesktop ? 0.92 : 0.985,
+            end: 1.0,
+          ).animate(curved),
           child: child,
         ),
       );
@@ -112,6 +195,8 @@ GoRoute _desktopViewerRoute(
   required Duration duration,
   Duration? reverseDuration,
   bool pureFade = false,
+  bool readerMode = false,
+  bool videoMode = false,
   GlobalKey<NavigatorState>? parentNavigatorKey,
   String Function(GoRouterState state)? photoTransitionIdBuilder,
 }) {
@@ -126,6 +211,8 @@ GoRoute _desktopViewerRoute(
           duration: duration,
           reverseDuration: reverseDuration,
           pureFade: pureFade,
+          readerMode: readerMode,
+          videoMode: videoMode,
           photoTransitionId: photoTransitionIdBuilder?.call(state),
         ),
   );
@@ -373,10 +460,16 @@ Page<void> _desktopRoutePage(
   GoRouterState state,
   Widget child, {
   LocalKey? pageKey,
+  _MobileRouteTransitionKind mobileKind = _MobileRouteTransitionKind.push,
 }) {
   final key = pageKey ?? state.pageKey;
   if (!_isDesktopRouteContext(context)) {
-    return _mobileSecondaryTransitionPage(context, key, child);
+    return _mobileSecondaryTransitionPage(
+      context,
+      key,
+      child,
+      kind: mobileKind,
+    );
   }
   if (desktopShellModeForPath(state.uri.path) == DesktopShellMode.chrome) {
     return _desktopWorkspaceTransitionPage(context, key, child);

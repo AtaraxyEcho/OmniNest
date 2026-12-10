@@ -46,6 +46,15 @@ abstract final class PhotosChromeColors {
 
   /// 分享面板深底。
   static const Color sharePanelBg = Color(0xFF1C1C1C);
+
+  /// 移动端照片网格/查看器原型色值（心形珊瑚红、危险红、地球仪底色）。
+  static const Color likedCoral = Color(0xFFFF8F9C);
+  static const Color favTileHeart = Color(0xFFFF6B81);
+  static const Color favTileHeartRing = Color(0x47FF6B81);
+  static const Color dangerCoral = Color(0xFFE69696);
+  static const Color selbarDangerCoral = Color(0xFFEE9D9D);
+  static const Color globeBackdrop = Color(0xFF070A0C);
+  static const Color clusterInk = Color(0xFF0B1410);
 }
 
 /// 分享目标品牌色（系统/第三方渠道按钮）。

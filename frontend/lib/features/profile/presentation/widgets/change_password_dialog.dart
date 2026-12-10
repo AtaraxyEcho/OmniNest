@@ -7,6 +7,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/errors/error_codes.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -30,9 +31,10 @@ class ChangePasswordDialog extends ConsumerStatefulWidget {
   static Future<void> show(BuildContext context) {
     if (_shouldUseMobileSheet(context)) {
       final ambience = MobileSheetAmbience.capture(context);
-      return showModalBottomSheet<void>(
+      return showMobileModalSheet<void>(
         context: context,
         isScrollControlled: true,
+        useSafeArea: true,
         backgroundColor: Colors.transparent,
         builder:
             (_) => ambience.wrap(
@@ -68,26 +70,20 @@ class _ChangePasswordSheetHost extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: env.sheetSolid,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          border: Border(top: BorderSide(color: env.line09)),
+          borderRadius: mobileSheetBorderRadius(context),
+          border:
+              isMobileTabletModal(context)
+                  ? Border.all(color: env.line09)
+                  : Border(top: BorderSide(color: env.line09)),
         ),
         child: SafeArea(
           top: false,
+          bottom: !isMobileTabletModal(context),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 4),
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: env.line15,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
+                const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
                 child,
               ],
             ),
@@ -242,6 +238,13 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
                 }
                 return null;
               },
+            ),
+            const SizedBox(height: 8),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _newController,
+              builder:
+                  (context, value, _) =>
+                      _PasswordStrengthBar(password: value.text),
             ),
             const SizedBox(height: 12),
             _buildMobileField(
@@ -462,5 +465,60 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+}
+
+/// 密码四级强度条（对齐原型 Security 改密表单：Weak / Fair / Good / Strong）。
+class _PasswordStrengthBar extends StatelessWidget {
+  const _PasswordStrengthBar({required this.password});
+
+  final String password;
+
+  int _score(String value) {
+    if (value.isEmpty) return 0;
+    var score = 0;
+    if (value.length >= 8) score++;
+    if (value.length >= 12) score++;
+    if (RegExp(r'[A-Z]').hasMatch(value) && RegExp(r'[a-z]').hasMatch(value)) {
+      score++;
+    }
+    if (RegExp(r'[0-9]').hasMatch(value) ||
+        RegExp(r'[^A-Za-z0-9]').hasMatch(value)) {
+      score++;
+    }
+    return score.clamp(1, 4);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final level = _score(password);
+    if (level == 0) {
+      return const SizedBox.shrink();
+    }
+    final activeColor = switch (level) {
+      1 => env.statusDanger,
+      2 => env.statusWarning,
+      3 => env.accentInk,
+      _ => env.accent,
+    };
+    return Row(
+      children: [
+        for (var i = 1; i <= 4; i++) ...[
+          if (i > 1) const SizedBox(width: 5),
+          Expanded(
+            child: AnimatedContainer(
+              duration: MotionToken.reduced(context, MotionToken.fast),
+              curve: MotionToken.easeOutMobile,
+              height: 4,
+              decoration: BoxDecoration(
+                color: i <= level ? activeColor : env.line10,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }

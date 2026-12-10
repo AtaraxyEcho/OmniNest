@@ -96,8 +96,25 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
     }
   }
 
-  /// 关闭查看器，返回照片列表。
-  void _closeViewer() {
+  /// 关闭查看器：先按当前页定位目标瓦片并记录起飞变换，再退出路由。
+  Future<void> _closeViewer({PhotoStageDismissSnapshot? snapshot}) async {
+    if (_closing || !mounted) return;
+    _closing = true;
+    final currentId = _current.id;
+    final effectiveSnapshot =
+        snapshot ??
+        _stageKeys[currentId]?.currentState?.readSnapshot() ??
+        const PhotoStageDismissSnapshot();
+    final skipFlight =
+        _quarterTurns % 4 != 0 || MediaQuery.disableAnimationsOf(context);
+    await PhotoTransitionRegistry.prepareExit(
+      currentPhotoId: currentId,
+      skipFlight: skipFlight,
+      startOffset: effectiveSnapshot.offset,
+      startScale: effectiveSnapshot.scale,
+      startBackdropAlpha: effectiveSnapshot.backdropAlpha,
+    );
+    if (!mounted) return;
     context.popOrGo('/photos');
   }
 
@@ -108,19 +125,42 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
       title: l10n.photosMoveToTrashTitle,
       body: l10n.photosMoveToTrashBodyOne,
       confirmLabel: l10n.photosMoveToTrashAction,
+      destructive: true,
     );
     if (!confirmed || !mounted) return;
+    final deletedId = _current.id;
     try {
       await ref
           .read(photoCenterControllerProvider.notifier)
-          .movePhotoToTrash(_current.id);
+          .movePhotoToTrash(deletedId);
       if (!mounted) return;
+      final notifier = ref.read(photoCenterControllerProvider.notifier);
       showOmniFeedback(
         context,
         l10n.photosTrashMoved,
         severity: OmniFeedbackSeverity.success,
+        actionLabel: l10n.photosEditorUndo,
+        onAction: () => unawaited(notifier.restorePhotoFromTrash(deletedId)),
       );
-      _closeViewer();
+      if (_pages.length <= 1) {
+        unawaited(_closeViewer());
+      } else {
+        final nextPages = _pages
+            .where((item) => item.id != deletedId)
+            .toList(growable: false);
+        final nextIndex = _currentPage.clamp(0, nextPages.length - 1);
+        _updateState(() {
+          _pages = nextPages;
+          _currentPage = nextIndex;
+          _currentPhotoId = nextPages[nextIndex].id;
+        });
+        PhotoTransitionRegistry.setCurrentViewerPhotoId(
+          nextPages[nextIndex].id,
+        );
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(nextIndex);
+        }
+      }
     } on Exception catch (error) {
       if (!mounted) return;
       showOmniFeedback(
@@ -145,21 +185,242 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
             .listAlbumsPage(size: 100)).items;
     if (!context.mounted) return;
 
-    final selected = await showFrameChoiceDialog<String>(
-      context,
-      title: AppLocalizations.of(context).photosSelectAlbum,
-      choices: [
-        for (final album in albums)
-          FrameChoice(
-            value: album.id,
-            title: album.name,
-            subtitle: AppLocalizations.of(
-              context,
-            ).photosAlbumPhotoCountLabel(album.photoCount),
-          ),
-      ],
-      emptyMessage: AppLocalizations.of(context).photosNoAlbumsCreateFirst,
-    );
+    final l10n = AppLocalizations.of(context);
+    final notifier = ref.read(photoCenterControllerProvider.notifier);
+    final String? selected;
+    if (MobileShellScope.isHosted(context)) {
+      final ambience = MobileSheetAmbience.capture(context);
+      final env = context.env;
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      selected = await showMobileModalSheet<String>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        useSafeArea: false,
+        backgroundColor: Colors.transparent,
+        barrierColor: env.modalScrim,
+        builder: (sheetContext) {
+          final maxH = MediaQuery.sizeOf(sheetContext).height * 0.72;
+          return MobileSheetSemantics(
+            child: ambience.wrap(
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: env.sheetSolid,
+                  borderRadius: mobileSheetBorderRadius(sheetContext),
+                  border:
+                      isMobileTabletModal(sheetContext)
+                          ? Border.all(color: env.line13)
+                          : Border(top: BorderSide(color: env.line13)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxH),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const MobileSheetDragHandle(
+                            topMargin: 0,
+                            bottomMargin: 10,
+                          ),
+                          MobileSheetTitleBar(
+                            eyebrow: isZh ? '1 张照片' : '1 photo',
+                            title: l10n.photosSelectAlbum,
+                            padding: const EdgeInsets.only(bottom: 12),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () async {
+                              final draft = await showFrameNewAlbumDialog(
+                                sheetContext,
+                              );
+                              if (draft == null ||
+                                  draft.$1.trim().isEmpty ||
+                                  !sheetContext.mounted) {
+                                return;
+                              }
+                              try {
+                                final created = await notifier.createAlbum(
+                                  name: draft.$1.trim(),
+                                  description:
+                                      draft.$2.trim().isEmpty
+                                          ? null
+                                          : draft.$2.trim(),
+                                );
+                                if (sheetContext.mounted) {
+                                  Navigator.of(sheetContext).pop(created.id);
+                                }
+                              } on Exception catch (error) {
+                                if (sheetContext.mounted) {
+                                  showOmniFeedback(
+                                    sheetContext,
+                                    failureToast(
+                                      l10n,
+                                      l10n.photosNewAlbum,
+                                      error,
+                                    ),
+                                    severity: OmniFeedbackSeverity.error,
+                                  );
+                                }
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 46,
+                                    height: 46,
+                                    decoration: BoxDecoration(
+                                      color: env.accent.withValues(alpha: 0.16),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: OmniIcon(
+                                      icon: OmniIcons.plus,
+                                      size: 20,
+                                      color: env.accentInk,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      l10n.photosNewAlbum,
+                                      style: TextStyle(
+                                        color: env.ink,
+                                        fontSize: AppTypography.bodyMedium,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (albums.isNotEmpty) ...[
+                            Divider(height: 16, color: env.line09),
+                            Flexible(
+                              child: ListView.separated(
+                                shrinkWrap: true,
+                                itemCount: albums.length,
+                                separatorBuilder:
+                                    (_, _) => Divider(
+                                      height: 1,
+                                      color: env.line07,
+                                    ),
+                                itemBuilder: (_, index) {
+                                  final album = albums[index];
+                                  return InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap:
+                                        () => Navigator.of(
+                                          sheetContext,
+                                        ).pop(album.id),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            child: SizedBox.square(
+                                              dimension: 46,
+                                              child:
+                                                  album.coverUrl != null &&
+                                                          album
+                                                              .coverUrl!
+                                                              .isNotEmpty
+                                                      ? PhotoThumbImage(
+                                                        imageUrl:
+                                                            album.coverUrl!,
+                                                      )
+                                                      : ColoredBox(
+                                                        color: env.surfaceTint,
+                                                        child: Center(
+                                                          child: OmniIcon(
+                                                            icon:
+                                                                OmniIcons.image,
+                                                            size: 18,
+                                                            color: env.inkMuted,
+                                                          ),
+                                                        ),
+                                                      ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  album.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: env.ink,
+                                                    fontSize:
+                                                        AppTypography
+                                                            .bodyMedium,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  l10n
+                                                      .photosAlbumPhotoCountLabel(
+                                                        album.photoCount,
+                                                      ),
+                                                  style: TextStyle(
+                                                    color: env.inkMuted,
+                                                    fontSize:
+                                                        AppTypography
+                                                            .labelSmall,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    } else {
+      selected = await showFrameChoiceDialog<String>(
+        context,
+        title: l10n.photosSelectAlbum,
+        choices: [
+          for (final album in albums)
+            FrameChoice(
+              value: album.id,
+              title: album.name,
+              subtitle: l10n.photosAlbumPhotoCountLabel(album.photoCount),
+            ),
+        ],
+        emptyMessage: l10n.photosNoAlbumsCreateFirst,
+      );
+    }
 
     if (selected != null && context.mounted) {
       try {

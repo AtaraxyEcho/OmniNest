@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/widgets/mobile_action_sheet.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_swipe_row.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
+import 'package:omninest/features/music/presentation/deck/music_deck_hosted_track_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 import 'package:omninest/features/music/presentation/widgets/music_playing_bars.dart';
-import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 
 /// 支持来源标识、键盘激活和局部悬停反馈的歌曲列表。
 class MusicDeckTrackList extends StatefulWidget {
@@ -18,6 +24,7 @@ class MusicDeckTrackList extends StatefulWidget {
     this.onDelete,
     this.onEnqueue,
     this.onAddToPlaylist,
+    this.onMore,
     this.emptyTitle,
     this.emptyMessage,
     this.scrollable = true,
@@ -25,6 +32,7 @@ class MusicDeckTrackList extends StatefulWidget {
     this.footer,
     this.onLongPress,
     this.selectedIds,
+    this.isPlaying = true,
     super.key,
   });
 
@@ -35,6 +43,7 @@ class MusicDeckTrackList extends StatefulWidget {
   final ValueChanged<MusicPlayableItem>? onDelete;
   final ValueChanged<MusicPlayableItem>? onEnqueue;
   final ValueChanged<MusicPlayableItem>? onAddToPlaylist;
+  final ValueChanged<MusicPlayableItem>? onMore;
   final String? emptyTitle;
   final String? emptyMessage;
   final bool scrollable;
@@ -42,6 +51,7 @@ class MusicDeckTrackList extends StatefulWidget {
   final Widget? footer;
   final ValueChanged<MusicPlayableItem>? onLongPress;
   final Set<String>? selectedIds;
+  final bool isPlaying;
 
   @override
   State<MusicDeckTrackList> createState() => _MusicDeckTrackListState();
@@ -144,9 +154,11 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
           widget.onAddToPlaylist == null || item.ref is! LocalMusicRef
               ? null
               : () => widget.onAddToPlaylist!(item),
+      onMore: widget.onMore == null ? null : () => widget.onMore!(item),
       onLongPress:
           widget.onLongPress == null ? null : () => widget.onLongPress!(item),
       checked: widget.selectedIds?.contains(item.track.id),
+      isPlaying: widget.isPlaying,
     );
   }
 }
@@ -161,8 +173,10 @@ class _MusicDeckTrackRow extends StatefulWidget {
     this.onDelete,
     this.onEnqueue,
     this.onAddToPlaylist,
+    this.onMore,
     this.onLongPress,
     this.checked,
+    this.isPlaying = true,
   });
 
   final MusicPlayableItem item;
@@ -173,8 +187,10 @@ class _MusicDeckTrackRow extends StatefulWidget {
   final VoidCallback? onDelete;
   final VoidCallback? onEnqueue;
   final VoidCallback? onAddToPlaylist;
+  final VoidCallback? onMore;
   final VoidCallback? onLongPress;
   final bool? checked;
+  final bool isPlaying;
 
   @override
   State<_MusicDeckTrackRow> createState() => _MusicDeckTrackRowState();
@@ -192,57 +208,345 @@ class _MusicDeckTrackRowState extends State<_MusicDeckTrackRow> {
       OnlineMusicRef(:final platform) => platform,
     };
     final mobile = MediaQuery.sizeOf(context).width < 600;
+    final hosted = MobileShellScope.isHosted(context);
     final foreground = widget.selected ? colors.primary : colors.onSurface;
+    final Widget rowBody =
+        hosted
+            ? _buildHostedRow(context)
+            : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Semantics(
+                button: true,
+                selected: widget.selected,
+                label: '${track.title}, ${track.artistName}',
+                child: Material(
+                  // 播放中不使用背景条：靠动态竖条 + 主色标题表达「正在播放」；
+                  // 悬停仅保留瞬态弱 tint，权重低于播放指示。
+                  color: _hovered ? colors.hoverBg : Colors.transparent,
+                  borderRadius: BorderRadius.circular(6),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onHover: (value) => setState(() => _hovered = value),
+                    onTap: widget.onTap,
+                    onLongPress: widget.onLongPress,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          if (widget.checked != null)
+                            Checkbox(
+                              value: widget.checked,
+                              onChanged: (_) => widget.onTap(),
+                            )
+                          else
+                            SizedBox.square(
+                              dimension: 40,
+                              child: MusicDeckArtwork(
+                                title: track.title,
+                                imageUrl: track.listCoverUrl,
+                                borderRadius: 5,
+                              ),
+                            ),
+                          const SizedBox(width: 10),
+                          // 固定槽位避免播放指示出现时标题横移。
+                          SizedBox(
+                            width: 18,
+                            child:
+                                widget.selected
+                                    ? MusicPlayingBars(
+                                      color: colors.primary,
+                                      size: 16,
+                                      active: true,
+                                    )
+                                    : null,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  track.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: foreground,
+                                    fontSize: AppTypography.bodyLarge,
+                                    fontWeight:
+                                        widget.selected
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  track.artistName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                    fontSize: AppTypography.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (MediaQuery.sizeOf(context).width >= 900) ...[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                track.albumTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: AppTypography.bodySmall,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (!mobile) ...[
+                            const SizedBox(width: 12),
+                            MusicDeckSourceBadge(platform: platform),
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              width: 42,
+                              child: Text(
+                                track.durationText,
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: AppTypography.labelSmall,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (widget.onToggleFavorite != null) ...[
+                            const SizedBox(width: 4),
+                            IconButton(
+                              tooltip:
+                                  track.favorite
+                                      ? AppLocalizations.of(
+                                        context,
+                                      ).musicUnfavorite
+                                      : AppLocalizations.of(
+                                        context,
+                                      ).musicFavorite,
+                              onPressed: widget.onToggleFavorite,
+                              icon: Icon(
+                                track.favorite
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                size: 18,
+                                color:
+                                    track.favorite
+                                        ? MusicChromeColors.redSoftAlt
+                                        : colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                          if (widget.onEnqueue != null ||
+                              widget.onAddToPlaylist != null ||
+                              widget.onDelete != null)
+                            PopupMenuButton<String>(
+                              tooltip: AppLocalizations.of(context).coreMore,
+                              icon: Icon(
+                                Icons.more_vert_rounded,
+                                size: 18,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              onSelected: (value) {
+                                if (value == 'enqueue') {
+                                  widget.onEnqueue?.call();
+                                } else if (value == 'addToPlaylist') {
+                                  widget.onAddToPlaylist?.call();
+                                } else if (value == 'delete') {
+                                  widget.onDelete?.call();
+                                }
+                              },
+                              itemBuilder:
+                                  (context) => [
+                                    if (widget.onEnqueue != null)
+                                      PopupMenuItem(
+                                        value: 'enqueue',
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.queue_music_rounded,
+                                              size: 20,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              AppLocalizations.of(
+                                                context,
+                                              ).musicPlayNext,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    if (widget.onAddToPlaylist != null)
+                                      PopupMenuItem(
+                                        value: 'addToPlaylist',
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.playlist_add_rounded,
+                                              size: 20,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              AppLocalizations.of(
+                                                context,
+                                              ).musicAddToPlaylist,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    if (widget.onDelete != null)
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.delete_outline_rounded,
+                                              color:
+                                                  Theme.of(
+                                                    context,
+                                                  ).colorScheme.error,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              AppLocalizations.of(
+                                                context,
+                                              ).musicDeleteLocalTrack,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+    if (!hosted) {
+      return rowBody;
+    }
+    final l10n = AppLocalizations.of(context);
+    final swipeActions = <MobileSwipeAction>[
+      if (widget.onToggleFavorite != null)
+        MobileSwipeAction(
+          label: track.favorite ? l10n.musicUnfavorite : l10n.musicFavorite,
+          onPressed: () {
+            OmniHaptic.tap();
+            widget.onToggleFavorite?.call();
+          },
+        ),
+      if (widget.onEnqueue != null)
+        MobileSwipeAction(
+          label: l10n.musicPlayNext,
+          onPressed: () {
+            OmniHaptic.tap();
+            widget.onEnqueue?.call();
+          },
+        ),
+    ];
+    if (swipeActions.isEmpty) {
+      return rowBody;
+    }
+    return MobileSwipeRow(actions: swipeActions, child: rowBody);
+  }
+
+  /// 托管曲目行（对齐原型 `.mu-row`）：50×50 r12 封面 + 播放中叠层均衡器 + 底部动作抽屉。
+  Widget _buildHostedRow(BuildContext context) {
+    final track = widget.item.track;
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    final hasMenuActions =
+        widget.onEnqueue != null ||
+        widget.onAddToPlaylist != null ||
+        widget.onDelete != null;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Semantics(
         button: true,
         selected: widget.selected,
         label: '${track.title}, ${track.artistName}',
-        child: Material(
-          // 播放中不使用背景条：靠动态竖条 + 主色标题表达「正在播放」；
-          // 悬停仅保留瞬态弱 tint，权重低于播放指示。
-          color: _hovered ? colors.hoverBg : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onHover: (value) => setState(() => _hovered = value),
-            onTap: widget.onTap,
-            onLongPress: widget.onLongPress,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  if (widget.checked != null)
-                    Checkbox(
-                      value: widget.checked,
-                      onChanged: (_) => widget.onTap(),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient:
+                widget.selected
+                    ? LinearGradient(
+                      colors: [
+                        env.accent.withValues(alpha: 0.14),
+                        env.surfaceTint,
+                      ],
                     )
-                  else
-                    SizedBox.square(
-                      dimension: 40,
-                      child: MusicDeckArtwork(
-                        title: track.title,
-                        imageUrl: track.listCoverUrl,
-                        borderRadius: 5,
+                    : null,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: widget.onTap,
+              onLongPress: widget.onLongPress,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                child: Row(
+                  children: [
+                    if (widget.checked != null)
+                      Checkbox(
+                        value: widget.checked,
+                        onChanged: (_) => widget.onTap(),
+                      )
+                    else
+                      Container(
+                        width: 50,
+                        height: 50,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(13),
+                          border:
+                              widget.selected
+                                  ? Border.all(color: env.accent, width: 1.5)
+                                  : null,
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            MusicDeckArtwork(
+                              title: track.title,
+                              imageUrl: track.listCoverUrl,
+                              borderRadius: 12,
+                            ),
+                            if (widget.selected)
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.48),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Center(
+                                  child: MusicPlayingBars(
+                                    color: env.accent,
+                                    size: 16,
+                                    active: widget.isPlaying,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  const SizedBox(width: 10),
-                  // 固定槽位避免播放指示出现时标题横移。
-                  SizedBox(
-                    width: 18,
-                    child:
-                        widget.selected
-                            ? MusicPlayingBars(
-                              color: colors.primary,
-                              size: 16,
-                              active: true,
-                            )
-                            : null,
-                  ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 12),
                   Expanded(
-                    flex: 5,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,162 +556,105 @@ class _MusicDeckTrackRowState extends State<_MusicDeckTrackRow> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: foreground,
-                            fontSize: AppTypography.bodyLarge,
-                            fontWeight:
-                                widget.selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
+                            color: widget.selected ? env.accentInk : env.ink,
+                            fontSize: AppTypography.bodyMedium,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          track.artistName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: AppTypography.bodySmall,
-                          ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                track.albumTitle.trim().isEmpty
+                                    ? track.artistName
+                                    : '${track.artistName} · ${track.albumTitle}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: env.inkMuted,
+                                  fontSize: AppTypography.labelSmall,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            MusicSourceTag(item: widget.item),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                  if (MediaQuery.sizeOf(context).width >= 900) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        track.albumTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          fontSize: AppTypography.bodySmall,
-                        ),
-                      ),
+                  const SizedBox(width: 8),
+                  Text(
+                    track.durationText,
+                    style: TextStyle(
+                      color: env.inkMuted,
+                      fontSize: AppTypography.labelSmall,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ],
-                  if (!mobile) ...[
-                    const SizedBox(width: 12),
-                    MusicDeckSourceBadge(platform: platform),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 42,
-                      child: Text(
-                        track.durationText,
-                        textAlign: TextAlign.end,
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          fontSize: AppTypography.labelSmall,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (widget.onToggleFavorite != null) ...[
-                    const SizedBox(width: 4),
+                  ),
+                  if (hasMenuActions || widget.onMore != null)
                     IconButton(
-                      tooltip:
-                          track.favorite
-                              ? AppLocalizations.of(context).musicUnfavorite
-                              : AppLocalizations.of(context).musicFavorite,
-                      onPressed: widget.onToggleFavorite,
-                      icon: Icon(
-                        track.favorite
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        size: 18,
-                        color:
-                            track.favorite
-                                ? MusicChromeColors.redSoftAlt
-                                : colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  if (widget.onEnqueue != null ||
-                      widget.onAddToPlaylist != null ||
-                      widget.onDelete != null)
-                    PopupMenuButton<String>(
-                      tooltip: AppLocalizations.of(context).coreMore,
-                      icon: Icon(
-                        Icons.more_vert_rounded,
-                        size: 18,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      onSelected: (value) {
-                        if (value == 'enqueue') {
-                          widget.onEnqueue?.call();
-                        } else if (value == 'addToPlaylist') {
-                          widget.onAddToPlaylist?.call();
-                        } else if (value == 'delete') {
-                          widget.onDelete?.call();
+                      tooltip: l10n.coreMore,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        if (widget.onMore != null) {
+                          widget.onMore!();
+                          return;
                         }
-                      },
-                      itemBuilder:
-                          (context) => [
+                        showMobileActionSheet(
+                          context,
+                          title: track.title,
+                          subtitle: track.artistName,
+                          actions: [
                             if (widget.onEnqueue != null)
-                              PopupMenuItem(
-                                value: 'enqueue',
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.queue_music_rounded,
-                                      size: 20,
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      AppLocalizations.of(
-                                        context,
-                                      ).musicPlayNext,
-                                    ),
-                                  ],
-                                ),
+                              MobileActionItem(
+                                label: l10n.musicPlayNext,
+                                vector: OmniIcons.queue,
+                                onTap: () => widget.onEnqueue?.call(),
                               ),
                             if (widget.onAddToPlaylist != null)
-                              PopupMenuItem(
-                                value: 'addToPlaylist',
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.playlist_add_rounded,
-                                      size: 20,
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      AppLocalizations.of(
-                                        context,
-                                      ).musicAddToPlaylist,
-                                    ),
-                                  ],
-                                ),
+                              MobileActionItem(
+                                label: l10n.musicAddToPlaylist,
+                                vector: OmniIcons.plus,
+                                onTap: () => widget.onAddToPlaylist?.call(),
                               ),
+                            MobileActionItem(
+                              label:
+                                  Localizations.localeOf(
+                                            context,
+                                          ).languageCode ==
+                                          'zh'
+                                      ? '曲目详情'
+                                      : 'Track info',
+                              vector: OmniIcons.info,
+                              onTap:
+                                  () => showMusicTrackInfoSheet(
+                                    context,
+                                    item: widget.item,
+                                  ),
+                            ),
                             if (widget.onDelete != null)
-                              PopupMenuItem(
-                                value: 'delete',
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.delete_outline_rounded,
-                                      color:
-                                          Theme.of(context).colorScheme.error,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      AppLocalizations.of(
-                                        context,
-                                      ).musicDeleteLocalTrack,
-                                    ),
-                                  ],
-                                ),
+                              MobileActionItem(
+                                label: l10n.musicDeleteLocalTrack,
+                                vector: OmniIcons.trash,
+                                destructive: true,
+                                onTap: () => widget.onDelete?.call(),
                               ),
                           ],
+                        );
+                      },
+                      icon: OmniIcon(
+                        icon: OmniIcons.more,
+                        size: 18,
+                        color: env.inkFaint,
+                      ),
                     ),
                 ],
               ),
             ),
           ),
+        ),
         ),
       ),
     );

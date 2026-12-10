@@ -341,6 +341,7 @@ class _MonthPhotoGrid extends StatelessWidget {
               return PhotoGridTile(
                 key: ValueKey(photo.id),
                 photo: photo,
+                enableHero: true,
                 onTap: () => onOpenPhoto(photo),
               );
             }, childCount: displayPhotos.length),

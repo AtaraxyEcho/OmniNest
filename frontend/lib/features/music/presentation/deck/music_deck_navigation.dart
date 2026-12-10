@@ -210,11 +210,16 @@ class MusicDeckMobileNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final primary = mobileSections;
     final effective = primary.contains(selected) ? selected : primary.first;
-    return MobileSegmentedControl<MusicDeckSection>(
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final control = MobileSegmentedControl<MusicDeckSection>(
       values: primary,
       selected: effective,
       labelBuilder: (section) => section.label(AppLocalizations.of(context)),
       onSelected: onSelected,
+      expand: !isTablet,
     );
+    return isTablet
+        ? Align(alignment: Alignment.centerLeft, child: control)
+        : control;
   }
 }

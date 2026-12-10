@@ -15,7 +15,7 @@ Future<(String, String)?> _showHostedPhotoShareSheet(
   final revokingIds = <String>{};
   final ambience = MobileSheetAmbience.capture(context);
 
-  return showModalBottomSheet<(String, String)>(
+  return showMobileModalSheet<(String, String)>(
     context: context,
     backgroundColor: context.env.sheetSolid,
     isScrollControlled: true,
@@ -48,28 +48,14 @@ Future<(String, String)?> _showHostedPhotoShareSheet(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Center(
-                                child: Container(
-                                  width: 36,
-                                  height: 4,
-                                  margin: const EdgeInsets.only(bottom: 14),
-                                  decoration: BoxDecoration(
-                                    color: env.line12,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
+                              const MobileSheetDragHandle(
+                                topMargin: 0,
+                                bottomMargin: 8,
                               ),
-                              Text(
-                                title,
-                                style: TextStyle(
-                                  fontFamily: FramePalette.serifFamily,
-                                  fontFamilyFallback:
-                                      FramePalette.serifFallback,
-                                  color: env.ink,
-                                  fontSize: AppTypography.titleLarge,
-                                ),
+                              MobileSheetTitleBar(
+                                title: title,
+                                padding: const EdgeInsets.fromLTRB(0, 0, 0, 14),
                               ),
-                              const SizedBox(height: 14),
                               TextField(
                                 controller: passwordController,
                                 obscureText: true,

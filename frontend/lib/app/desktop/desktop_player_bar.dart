@@ -22,6 +22,8 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart'
     show LocalMusicRef;
 import 'package:omninest/features/music/music_portal.dart';
@@ -146,385 +148,461 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
         final panelWidth =
             available <= 0 ? 0.0 : math.min(maxPanelWidth, available);
 
+        final backdropActive = ref.watch(
+          appBackdropControllerProvider.select(
+            (async) => async.asData?.value.hasActiveBackdrop ?? false,
+          ),
+        );
+        final solidSurface = LowPerfScope.isSolidSurface(context);
+        final useGlass = backdropActive && !solidSurface;
+        // 对齐原型 glassbar.css & FLUTTER-GLASS.md:26：开壁纸且非实底时用 20px 圆角
+        // 液态玻璃（blur 12 / sat 1.5 / 三层深浅投影 + 高光边）；无壁纸或实底回退不透明抬升面。
+        final radius = BorderRadius.circular(
+          useGlass ? 20.0 : DesktopMetrics.radiusPlayerBar,
+        );
+        final shadowColor =
+            skin.isDark ? Colors.black : const Color(0xFF1C2834);
+        final shadows =
+            useGlass
+                ? [
+                  BoxShadow(
+                    color: shadowColor.withValues(
+                      alpha: skin.isDark ? 0.16 : 0.10,
+                    ),
+                    spreadRadius: 0.5,
+                  ),
+                  BoxShadow(
+                    color: shadowColor.withValues(
+                      alpha: skin.isDark ? 0.12 : 0.06,
+                    ),
+                    blurRadius: 16,
+                    spreadRadius: -6,
+                  ),
+                  BoxShadow(
+                    color: shadowColor.withValues(
+                      alpha: skin.isDark ? 0.35 : 0.18,
+                    ),
+                    blurRadius: 20,
+                    spreadRadius: -10,
+                    offset: const Offset(0, 8),
+                  ),
+                ]
+                : [
+                  BoxShadow(
+                    color: shadowColor.withValues(
+                      alpha: skin.isDark ? 0.45 : 0.14,
+                    ),
+                    blurRadius: 32,
+                    offset: const Offset(0, 14),
+                    spreadRadius: -12,
+                  ),
+                  BoxShadow(
+                    color: shadowColor.withValues(
+                      alpha: skin.isDark ? 0.12 : 0.06,
+                    ),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ];
+
         return Center(
           child: SizedBox(
             key: const ValueKey('desktop-player-bar'),
             width: panelWidth,
             height: DesktopMetrics.playerBarHeight,
-            // 样例 `motion.css:55`：软浮卡片投影 + 28px 毛玻璃 + panelSolid @ 88% + 1px line。
             child: DesktopOutsetShadow(
-              borderRadius: BorderRadius.circular(
-                DesktopMetrics.radiusPlayerBar,
-              ),
-              shadows: const [
-                BoxShadow(
-                  color: Color(0x73000000),
-                  blurRadius: 40,
-                  offset: Offset(0, 18),
-                  spreadRadius: -14,
-                ),
-                BoxShadow(
-                  color: Color(0x1F000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ],
-              child: DesktopGlassSurface(
-                key: const ValueKey('desktop-player-bar-glass'),
-                borderRadius: BorderRadius.circular(
-                  DesktopMetrics.radiusPlayerBar,
-                ),
-                blur: 28,
-                saturation: 1.4,
-                child: Container(
-                  key: const ValueKey('desktop-player-bar-panel'),
-                  padding: const EdgeInsets.fromLTRB(10, 0, 18, 0),
-                  decoration: BoxDecoration(
-                    color: skin.playerBarSurface,
-                    borderRadius: BorderRadius.circular(
-                      DesktopMetrics.radiusPlayerBar,
+              borderRadius: radius,
+              shadows: shadows,
+              child: Builder(
+                builder: (context) {
+                  final panel = Container(
+                    key: const ValueKey('desktop-player-bar-panel'),
+                    padding: const EdgeInsets.fromLTRB(10, 0, 18, 0),
+                    decoration: BoxDecoration(
+                      color: skin.playerBarSurfaceFor(
+                        solid: solidSurface,
+                        backdropActive: backdropActive,
+                      ),
+                      borderRadius: radius,
+                      border: Border.all(
+                        width: useGlass ? 1.2 : 1.0,
+                        color:
+                            useGlass
+                                ? Colors.white.withValues(
+                                  alpha: skin.isDark ? 0.24 : 0.72,
+                                )
+                                : skin.line,
+                      ),
                     ),
-                    border: Border.all(color: skin.line),
-                  ),
-                  child:
-                      track == null
-                          ? _IdleBar(
-                            onOpenMusic:
-                                () => desktopGo(context, DesktopRoutes.music),
-                          )
-                          : Builder(
-                            builder: (context) {
-                              void openNowPlaying() {
-                                DesktopNowPlayingArtTransition.captureSource(
-                                  artUrl: track.coverUrl ?? track.listCoverUrl,
-                                );
-                                desktopPush(context, DesktopRoutes.nowPlaying);
-                              }
+                    child:
+                        track == null
+                            ? _IdleBar(
+                              onOpenMusic:
+                                  () => desktopGo(context, DesktopRoutes.music),
+                            )
+                            : Builder(
+                              builder: (context) {
+                                void openNowPlaying() {
+                                  DesktopNowPlayingArtTransition.captureSource(
+                                    artUrl:
+                                        track.coverUrl ?? track.listCoverUrl,
+                                  );
+                                  desktopPush(
+                                    context,
+                                    DesktopRoutes.nowPlaying,
+                                  );
+                                }
 
-                              return Row(
-                                children: [
-                                  SizedBox(
-                                    width: trackCellWidth,
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: _TrackCell(
-                                        track: track,
-                                        playing: playing,
-                                        showArtist: !narrow,
-                                        onOpen: openNowPlaying,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(width: sectionGap),
-                                  DesktopConfirmPop(
-                                    active: favorite,
-                                    child: DesktopIconButton(
-                                      key: const ValueKey(
-                                        'desktop-player-favorite',
-                                      ),
-                                      icon:
-                                          favorite
-                                              ? DesktopIcons.heartFilled
-                                              : DesktopIcons.heart,
-                                      tooltip: l10n.desktopFavorite,
-                                      color: favorite ? skin.liked : null,
-                                      onPressed: () {
-                                        if (canFavorite) {
-                                          unawaited(_toggleFavorite(current));
-                                          return;
-                                        }
-                                        showDesktopToast(
-                                          context,
-                                          !canManageOwnActivity
-                                              ? l10n
-                                                  .desktopMusicNoFavoritePermission
-                                              : l10n
-                                                  .desktopMusicLocalFavoriteOnly,
-                                          kind: DesktopToastKind.info,
-                                          icon: DesktopIcons.info,
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                  SizedBox(width: sectionGap),
-                                  Expanded(
-                                    child: Center(
-                                      child: ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          minWidth:
-                                              narrow
-                                                  ? DesktopMetrics
-                                                      .playerBarNarrowCenterMinWidth
-                                                  : compact
-                                                  ? DesktopMetrics
-                                                      .playerBarCompactCenterMinWidth
-                                                  : DesktopMetrics
-                                                      .playerBarWideCenterMinWidth,
-                                          maxWidth:
-                                              DesktopMetrics
-                                                  .playerBarCenterMaxWidth,
+                                return Row(
+                                  children: [
+                                    SizedBox(
+                                      width: trackCellWidth,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: _TrackCell(
+                                          track: track,
+                                          playing: playing,
+                                          showArtist: !narrow,
+                                          onOpen: openNowPlaying,
                                         ),
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            SizedBox(
-                                              height: 34,
-                                              child: Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
-                                                children: [
-                                                  DesktopIconButton(
-                                                    key: const ValueKey(
-                                                      'desktop-player-mode',
-                                                    ),
-                                                    icon: switch (mode) {
-                                                      MusicPlayMode
-                                                          .sequential =>
-                                                        DesktopIcons.listOrder,
-                                                      MusicPlayMode.shuffle =>
-                                                        DesktopIcons.shuffle,
-                                                      MusicPlayMode.repeatOne =>
-                                                        DesktopIcons.repeatOne,
-                                                    },
-                                                    size: 28,
-                                                    iconSize: 15,
-                                                    active:
-                                                        mode !=
+                                      ),
+                                    ),
+                                    SizedBox(width: sectionGap),
+                                    DesktopConfirmPop(
+                                      active: favorite,
+                                      child: DesktopIconButton(
+                                        key: const ValueKey(
+                                          'desktop-player-favorite',
+                                        ),
+                                        icon:
+                                            favorite
+                                                ? DesktopIcons.heartFilled
+                                                : DesktopIcons.heart,
+                                        tooltip: l10n.desktopFavorite,
+                                        color: favorite ? skin.liked : null,
+                                        onPressed: () {
+                                          if (canFavorite) {
+                                            unawaited(_toggleFavorite(current));
+                                            return;
+                                          }
+                                          showDesktopToast(
+                                            context,
+                                            !canManageOwnActivity
+                                                ? l10n
+                                                    .desktopMusicNoFavoritePermission
+                                                : l10n
+                                                    .desktopMusicLocalFavoriteOnly,
+                                            kind: DesktopToastKind.info,
+                                            icon: DesktopIcons.info,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                    SizedBox(width: sectionGap),
+                                    Expanded(
+                                      child: Center(
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            minWidth:
+                                                narrow
+                                                    ? DesktopMetrics
+                                                        .playerBarNarrowCenterMinWidth
+                                                    : compact
+                                                    ? DesktopMetrics
+                                                        .playerBarCompactCenterMinWidth
+                                                    : DesktopMetrics
+                                                        .playerBarWideCenterMinWidth,
+                                            maxWidth:
+                                                DesktopMetrics
+                                                    .playerBarCenterMaxWidth,
+                                          ),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              SizedBox(
+                                                height: 34,
+                                                child: Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    DesktopIconButton(
+                                                      key: const ValueKey(
+                                                        'desktop-player-mode',
+                                                      ),
+                                                      icon: switch (mode) {
                                                         MusicPlayMode
-                                                            .sequential,
-                                                    tooltip:
-                                                        '${switch (mode) {
-                                                          MusicPlayMode.sequential => l10n.desktopPlayInOrder,
-                                                          MusicPlayMode.shuffle => l10n.desktopShuffle,
-                                                          MusicPlayMode.repeatOne => l10n.desktopRepeatOne,
-                                                        }} — ${l10n.desktopClickToSwitch}',
-                                                    onPressed:
-                                                        () =>
-                                                            ref
-                                                                .read(
-                                                                  musicCenterControllerProvider
-                                                                      .notifier,
-                                                                )
-                                                                .cyclePlayMode(),
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  DesktopIconButton(
-                                                    key: const ValueKey(
-                                                      'desktop-player-previous',
+                                                            .sequential =>
+                                                          DesktopIcons
+                                                              .listOrder,
+                                                        MusicPlayMode
+                                                            .repeatAll =>
+                                                          DesktopIcons
+                                                              .repeatAll,
+                                                        MusicPlayMode.shuffle =>
+                                                          DesktopIcons.shuffle,
+                                                        MusicPlayMode
+                                                            .repeatOne =>
+                                                          DesktopIcons
+                                                              .repeatOne,
+                                                      },
+                                                      size: 28,
+                                                      iconSize: 15,
+                                                      active:
+                                                          mode !=
+                                                          MusicPlayMode
+                                                              .sequential,
+                                                      tooltip:
+                                                          '${switch (mode) {
+                                                            MusicPlayMode.sequential => l10n.desktopPlayInOrder,
+                                                            MusicPlayMode.repeatAll => l10n.desktopRepeatAll,
+                                                            MusicPlayMode.shuffle => l10n.desktopShuffle,
+                                                            MusicPlayMode.repeatOne => l10n.desktopRepeatOne,
+                                                          }} — ${l10n.desktopClickToSwitch}',
+                                                      onPressed:
+                                                          () =>
+                                                              ref
+                                                                  .read(
+                                                                    musicCenterControllerProvider
+                                                                        .notifier,
+                                                                  )
+                                                                  .cyclePlayMode(),
                                                     ),
-                                                    icon: DesktopIcons.previous,
-                                                    size: 28,
-                                                    iconSize: 18,
-                                                    tooltip:
-                                                        l10n.desktopPrevious,
-                                                    onPressed:
-                                                        () =>
-                                                            actions
-                                                                .previousTrack(),
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  _PlayButton(
-                                                    key: const ValueKey(
-                                                      'desktop-player-play',
+                                                    const SizedBox(width: 4),
+                                                    DesktopIconButton(
+                                                      key: const ValueKey(
+                                                        'desktop-player-previous',
+                                                      ),
+                                                      icon:
+                                                          DesktopIcons.previous,
+                                                      size: 28,
+                                                      iconSize: 18,
+                                                      tooltip:
+                                                          l10n.desktopPrevious,
+                                                      onPressed:
+                                                          () =>
+                                                              actions
+                                                                  .previousTrack(),
                                                     ),
-                                                    playing: playing,
-                                                    onPressed:
-                                                        () =>
-                                                            actions
-                                                                .togglePlayback(),
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  DesktopIconButton(
-                                                    key: const ValueKey(
-                                                      'desktop-player-next',
+                                                    const SizedBox(width: 4),
+                                                    _PlayButton(
+                                                      key: const ValueKey(
+                                                        'desktop-player-play',
+                                                      ),
+                                                      playing: playing,
+                                                      onPressed:
+                                                          () =>
+                                                              actions
+                                                                  .togglePlayback(),
                                                     ),
-                                                    icon: DesktopIcons.next,
-                                                    size: 28,
-                                                    iconSize: 18,
-                                                    tooltip: l10n.desktopNext,
-                                                    onPressed:
-                                                        () =>
-                                                            actions.nextTrack(),
-                                                  ),
-                                                ],
+                                                    const SizedBox(width: 4),
+                                                    DesktopIconButton(
+                                                      key: const ValueKey(
+                                                        'desktop-player-next',
+                                                      ),
+                                                      icon: DesktopIcons.next,
+                                                      size: 28,
+                                                      iconSize: 18,
+                                                      tooltip: l10n.desktopNext,
+                                                      onPressed:
+                                                          () =>
+                                                              actions
+                                                                  .nextTrack(),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
-                                            ),
-                                            // 关键：只有这一行随 16ms 播放位置流重建。此前 StreamBuilder 包住
-                                            // 整个 Row（封面、按钮、频谱），音乐播放时每帧重建几十个 widget，
-                                            // 连带玻璃面板的 child 每帧换新，backdrop 层也跟着重录。
-                                            Transform.translate(
-                                              offset: const Offset(0, -2),
-                                              child: _IsolatedPlayerSeekBar(
-                                                durationSeconds:
-                                                    durationSeconds,
+                                              // 关键：只有这一行随 16ms 播放位置流重建。此前 StreamBuilder 包住
+                                              // 整个 Row（封面、按钮、频谱），音乐播放时每帧重建几十个 widget，
+                                              // 连带玻璃面板的 child 每帧换新，backdrop 层也跟着重录。
+                                              Transform.translate(
+                                                offset: const Offset(0, -2),
+                                                child: _IsolatedPlayerSeekBar(
+                                                  durationSeconds:
+                                                      durationSeconds,
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                  SizedBox(width: sectionGap),
-                                  // 样例 `.pb-viz`：extra.css 默认 `display:none`，
-                                  // 只有 ≥1360 宽才显示 64×26、85% 不透明度。
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (showVisualizer) ...[
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: 8,
-                                          ),
-                                          child: SizedBox(
-                                            width: 64,
-                                            height: 26,
-                                            child: Opacity(
-                                              opacity: 0.85,
-                                              alwaysIncludeSemantics: true,
-                                              child: DesktopVisualizer(
-                                                playing: playing,
-                                                color: skin.accent,
-                                                bars: 14,
+                                    SizedBox(width: sectionGap),
+                                    // 样例 `.pb-viz`：extra.css 默认 `display:none`，
+                                    // 只有 ≥1360 宽才显示 64×26、85% 不透明度。
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (showVisualizer) ...[
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 8,
+                                            ),
+                                            child: SizedBox(
+                                              width: 64,
+                                              height: 26,
+                                              child: Opacity(
+                                                opacity: 0.85,
+                                                alwaysIncludeSemantics: true,
+                                                child: DesktopVisualizer(
+                                                  playing: playing,
+                                                  color: skin.accent,
+                                                  bars: 14,
+                                                ),
                                               ),
                                             ),
                                           ),
+                                          SizedBox(
+                                            width:
+                                                DesktopMetrics
+                                                    .playerBarControlGap,
+                                          ),
+                                        ],
+                                        DesktopIconButton(
+                                          key: const ValueKey(
+                                            'desktop-player-queue',
+                                          ),
+                                          icon: DesktopIcons.queue,
+                                          tooltip: l10n.desktopDockQueue,
+                                          active:
+                                              dockOpen &&
+                                              dockTab == DesktopDockTab.queue,
+                                          onPressed: () {
+                                            // 样例 Shell.tsx:280 是 setDock(!a.dock)：
+                                            // 再点一次收起，而不是无条件打开队列。
+                                            if (dockOpen &&
+                                                dockTab ==
+                                                    DesktopDockTab.queue) {
+                                              shellController.setDock(false);
+                                            } else {
+                                              shellController.setDockTab(
+                                                DesktopDockTab.queue,
+                                              );
+                                            }
+                                          },
                                         ),
                                         SizedBox(
                                           width:
                                               DesktopMetrics
                                                   .playerBarControlGap,
                                         ),
-                                      ],
-                                      DesktopIconButton(
-                                        key: const ValueKey(
-                                          'desktop-player-queue',
+                                        if (engine == null) ...[
+                                          DesktopIconButton(
+                                            key: const ValueKey(
+                                              'desktop-player-mute',
+                                            ),
+                                            icon: DesktopIcons.volume,
+                                            tooltip: l10n.desktopMute,
+                                            onPressed: null,
+                                          ),
+                                          if (showVolume) ...[
+                                            SizedBox(
+                                              width:
+                                                  DesktopMetrics
+                                                      .playerBarControlGap,
+                                            ),
+                                            DesktopSlider(
+                                              key: const ValueKey(
+                                                'desktop-player-volume',
+                                              ),
+                                              width: 92,
+                                              value: _lastAudibleVolume,
+                                              max: 100,
+                                              trackColor: skin.raise3,
+                                              fillColor: skin.accent,
+                                              thumbAlwaysVisible: false,
+                                              onChanged: (_) {},
+                                            ),
+                                          ],
+                                        ] else
+                                          StreamBuilder<double>(
+                                            stream: engine.stream.volume,
+                                            initialData: engine.state.volume,
+                                            builder: (context, volumeSnap) {
+                                              final volume =
+                                                  (volumeSnap.data ??
+                                                          engine.state.volume)
+                                                      .clamp(0.0, 100.0)
+                                                      .toDouble();
+                                              if (volume > 0) {
+                                                _lastAudibleVolume = volume;
+                                              }
+                                              return Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  DesktopIconButton(
+                                                    key: const ValueKey(
+                                                      'desktop-player-mute',
+                                                    ),
+                                                    icon:
+                                                        volume <= 0
+                                                            ? DesktopIcons.mute
+                                                            : DesktopIcons
+                                                                .volume,
+                                                    tooltip: l10n.desktopMute,
+                                                    onPressed:
+                                                        () => engine.setVolume(
+                                                          volume <= 0
+                                                              ? _lastAudibleVolume
+                                                              : 0,
+                                                        ),
+                                                  ),
+                                                  if (showVolume) ...[
+                                                    SizedBox(
+                                                      width:
+                                                          DesktopMetrics
+                                                              .playerBarControlGap,
+                                                    ),
+                                                    DesktopSlider(
+                                                      key: const ValueKey(
+                                                        'desktop-player-volume',
+                                                      ),
+                                                      width: 92,
+                                                      value: volume,
+                                                      max: 100,
+                                                      trackColor: skin.raise3,
+                                                      fillColor: skin.accent,
+                                                      thumbAlwaysVisible: false,
+                                                      onChanged:
+                                                          engine.setVolume,
+                                                    ),
+                                                  ],
+                                                ],
+                                              );
+                                            },
+                                          ),
+                                        SizedBox(
+                                          width:
+                                              DesktopMetrics
+                                                  .playerBarControlGap,
                                         ),
-                                        icon: DesktopIcons.queue,
-                                        tooltip: l10n.desktopDockQueue,
-                                        active:
-                                            dockOpen &&
-                                            dockTab == DesktopDockTab.queue,
-                                        onPressed: () {
-                                          // 样例 Shell.tsx:280 是 setDock(!a.dock)：
-                                          // 再点一次收起，而不是无条件打开队列。
-                                          if (dockOpen &&
-                                              dockTab == DesktopDockTab.queue) {
-                                            shellController.setDock(false);
-                                          } else {
-                                            shellController.setDockTab(
-                                              DesktopDockTab.queue,
-                                            );
-                                          }
-                                        },
-                                      ),
-                                      SizedBox(
-                                        width:
-                                            DesktopMetrics.playerBarControlGap,
-                                      ),
-                                      if (engine == null) ...[
                                         DesktopIconButton(
                                           key: const ValueKey(
-                                            'desktop-player-mute',
+                                            'desktop-player-expand',
                                           ),
-                                          icon: DesktopIcons.volume,
-                                          tooltip: l10n.desktopMute,
-                                          onPressed: null,
+                                          icon: DesktopIcons.expand,
+                                          tooltip: l10n.desktopExpand,
+                                          onPressed: openNowPlaying,
                                         ),
-                                        if (showVolume) ...[
-                                          SizedBox(
-                                            width:
-                                                DesktopMetrics
-                                                    .playerBarControlGap,
-                                          ),
-                                          DesktopSlider(
-                                            key: const ValueKey(
-                                              'desktop-player-volume',
-                                            ),
-                                            width: 92,
-                                            value: _lastAudibleVolume,
-                                            max: 100,
-                                            trackColor: skin.raise3,
-                                            fillColor: skin.accent,
-                                            thumbAlwaysVisible: false,
-                                            onChanged: (_) {},
-                                          ),
-                                        ],
-                                      ] else
-                                        StreamBuilder<double>(
-                                          stream: engine.stream.volume,
-                                          initialData: engine.state.volume,
-                                          builder: (context, volumeSnap) {
-                                            final volume =
-                                                (volumeSnap.data ??
-                                                        engine.state.volume)
-                                                    .clamp(0.0, 100.0)
-                                                    .toDouble();
-                                            if (volume > 0) {
-                                              _lastAudibleVolume = volume;
-                                            }
-                                            return Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                DesktopIconButton(
-                                                  key: const ValueKey(
-                                                    'desktop-player-mute',
-                                                  ),
-                                                  icon:
-                                                      volume <= 0
-                                                          ? DesktopIcons.mute
-                                                          : DesktopIcons.volume,
-                                                  tooltip: l10n.desktopMute,
-                                                  onPressed:
-                                                      () => engine.setVolume(
-                                                        volume <= 0
-                                                            ? _lastAudibleVolume
-                                                            : 0,
-                                                      ),
-                                                ),
-                                                if (showVolume) ...[
-                                                  SizedBox(
-                                                    width:
-                                                        DesktopMetrics
-                                                            .playerBarControlGap,
-                                                  ),
-                                                  DesktopSlider(
-                                                    key: const ValueKey(
-                                                      'desktop-player-volume',
-                                                    ),
-                                                    width: 92,
-                                                    value: volume,
-                                                    max: 100,
-                                                    trackColor: skin.raise3,
-                                                    fillColor: skin.accent,
-                                                    thumbAlwaysVisible: false,
-                                                    onChanged: engine.setVolume,
-                                                  ),
-                                                ],
-                                              ],
-                                            );
-                                          },
-                                        ),
-                                      SizedBox(
-                                        width:
-                                            DesktopMetrics.playerBarControlGap,
-                                      ),
-                                      DesktopIconButton(
-                                        key: const ValueKey(
-                                          'desktop-player-expand',
-                                        ),
-                                        icon: DesktopIcons.expand,
-                                        tooltip: l10n.desktopExpand,
-                                        onPressed: openNowPlaying,
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                ),
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                  );
+                  if (!useGlass) {
+                    return ClipRRect(borderRadius: radius, child: panel);
+                  }
+                  return DesktopGlassSurface(
+                    key: const ValueKey('desktop-player-bar-glass'),
+                    borderRadius: radius,
+                    blur: 12,
+                    saturation: 1.5,
+                    child: panel,
+                  );
+                },
               ),
             ),
           ),

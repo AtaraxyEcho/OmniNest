@@ -30,7 +30,7 @@ import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 /// 判据现取（外观设置解析出的亮度与强调色），再由 [_MobileEnvPaletteScope]
 /// 注册回抽屉子树。modal 背景同时改透明：表面色由抽屉自身画，取值不再冻在打开那一刻。
 Future<void> showMobileEnvSettingsSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -119,30 +119,18 @@ class _MobileEnvSettingsSheetState
       key: const ValueKey<String>('omninest.envSheet.surface'),
       decoration: BoxDecoration(
         color: context.env.sheetSolid,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: context.env.line12)),
+        borderRadius: mobileSheetBorderRadius(context),
+        border:
+            isMobileTabletModal(context)
+                ? Border.all(color: context.env.line12)
+                : Border(top: BorderSide(color: context.env.line12)),
       ),
       child: SafeArea(
         top: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 顶部拖动手柄：提示可下拉收起抽屉。
-            ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: context.env.line25,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            const ExcludeSemantics(child: MobileSheetDragHandle()),
             // 抽屉头：眉标 + 衬线标题 + 关闭圆钮（样例 sheet-head）。
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 10, 4),

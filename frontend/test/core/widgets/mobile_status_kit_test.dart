@@ -189,7 +189,7 @@ void main() {
     expect(tapped, 1);
   });
 
-  testWidgets('确认面板排 52 图块与两个等宽按钮，取消关闭', (tester) async {
+  testWidgets('确认面板排 21pt 衬线标题与两个等宽按钮，取消关闭', (tester) async {
     await _openConfirm(tester, title: '移除所选项目？', confirmLabel: '移除 3 项');
 
     expect(find.text('移除所选项目？'), findsOneWidget);
@@ -197,20 +197,20 @@ void main() {
     final cancel = find.text('取消');
     expect(confirm, findsOneWidget);
     expect(cancel, findsOneWidget);
-    // 两个按钮等宽（原型 flex:1 + gap 8）。
+    // 两个按钮等宽（原型 flex:1 + gap 10）。
     final confirmBox =
         find.ancestor(of: confirm, matching: find.byType(Container)).first;
     final cancelBox =
         find.ancestor(of: cancel, matching: find.byType(Container)).first;
     expect(tester.getSize(confirmBox).width, tester.getSize(cancelBox).width);
-    expect(tester.getSize(confirmBox).height, greaterThanOrEqualTo(45));
+    expect(tester.getSize(confirmBox).height, greaterThanOrEqualTo(48));
 
     await tester.tap(cancel);
     await tester.pumpAndSettle();
     expect(find.text('移除 3 项'), findsNothing);
   });
 
-  testWidgets('确认面板危险钮为 #b95f5f 实底', (tester) async {
+  testWidgets('确认面板危险钮为原型 #d98080 实底（photos.css:12）', (tester) async {
     await _openConfirm(tester, title: '清空回收站？', confirmLabel: '清空');
 
     final container = tester.widget<Container>(
@@ -220,7 +220,7 @@ void main() {
     );
     expect(
       (container.decoration! as BoxDecoration).color,
-      const Color(0xFFB95F5F),
+      const Color(0xFFD98080),
     );
 
     await tester.tap(find.text('清空'));

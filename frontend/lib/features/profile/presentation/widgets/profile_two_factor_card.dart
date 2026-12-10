@@ -188,7 +188,7 @@ class ProfileTwoFactorCard extends ConsumerWidget {
     }
     if (_useMobileSheet(context)) {
       final ambience = MobileSheetAmbience.capture(context);
-      return showModalBottomSheet<void>(
+      return showMobileModalSheet<void>(
         context: context,
         isScrollControlled: true,
         enableDrag: false,
@@ -221,7 +221,7 @@ class ProfileTwoFactorCard extends ConsumerWidget {
     }
     if (_useMobileSheet(context)) {
       final ambience = MobileSheetAmbience.capture(context);
-      return showModalBottomSheet<void>(
+      return showMobileModalSheet<void>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,

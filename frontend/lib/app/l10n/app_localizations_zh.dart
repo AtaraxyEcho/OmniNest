@@ -1086,6 +1086,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginSignIn => '登录';
 
   @override
+  String get loginMobileWelcomeHome => '欢迎回家';
+
+  @override
+  String get loginMobileDescription => '你在互联网上的安静角落，所有收藏都在同一个巢里。';
+
+  @override
+  String get loginTabletArtHeadline => '把你珍藏的一切，静静安放在一个地方。';
+
+  @override
+  String get loginTabletArtDescription => '电影、照片、音乐、书籍与文件，尽在你的个人服务器。';
+
+  @override
+  String get loginMobileEnter => '进入 OmniNest';
+
+  @override
+  String get loginSelfHostedFooter => '自托管 · 你的媒体不经过云端';
+
+  @override
   String get loginFailed => '登录失败，请稍后重试';
 
   @override
@@ -1653,7 +1671,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filesShareLink => '分享直链';
 
   @override
-  String get filesShareAccess => '访问/下载';
+  String get filesShareAccess => '访问范围';
 
   @override
   String get filesShareRemaining => '剩余有效';
@@ -2464,6 +2482,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get filesCreateFailed => '创建失败';
+
+  @override
+  String get filesShareAccessOff => '已关闭';
+
+  @override
+  String get filesShareAccessAnyone => '任何人可访问';
+
+  @override
+  String get filesShareAccessPasscode => '口令访问';
 
   @override
   String get filesSetPassword => '设置密码';
@@ -9958,6 +9985,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get musicLyricsPick => '选择歌词文件（LRC / TXT / SRT / VTT）';
 
   @override
+  String get musicLyricsSheetTitle => '编辑歌词';
+
+  @override
+  String get musicLyricsUpload => '上传歌词文件';
+
+  @override
+  String get musicLyricsReplace => '替换歌词文件';
+
+  @override
+  String get musicLyricsSupportHint => '支持 .lrc / .txt，自动去除时间标签';
+
+  @override
+  String get musicLyricsPreview => '预览';
+
+  @override
+  String get musicLyricsNoLinesFound => '文件中没有找到歌词';
+
+  @override
+  String get musicLyricsSaved => '歌词已保存';
+
+  @override
+  String get musicLyricsRemoved => '歌词已移除';
+
+  @override
   String get musicLyricsEditHint => '每行输入一句歌词。歌词行会均匀分布在曲目时长内。';
 
   @override
@@ -10174,6 +10225,29 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get musicPlaybackSettings => '播放设置';
+
+  @override
+  String get musicNpSheetAppearanceHint => '背景与歌词样式';
+
+  @override
+  String get musicNpSheetLyricsEditHint => '输入、粘贴或载入 .lrc 文件';
+
+  @override
+  String get musicNpSheetMetadataHint => '标题 · 艺人 · 专辑 · 歌词';
+
+  @override
+  String get musicNpSheetPlaybackHint => '定时关闭 · 倍速 · 音质';
+
+  @override
+  String musicNpSheetQueueHint(Object count) {
+    return '$count 首曲目';
+  }
+
+  @override
+  String get musicNpSheetFavoriteHint => '加入你的收藏';
+
+  @override
+  String get musicNpSheetShareHint => '复制分享链接';
 
   @override
   String get musicSleepTimer => '定时关闭';
@@ -10437,6 +10511,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get musicPlayModeSequential => '顺序播放';
+
+  @override
+  String get musicRepeatAll => '循环播放';
 
   @override
   String get musicRepeatOne => '单曲循环';
@@ -11308,10 +11385,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get photosViewSwitch => '切换视图';
 
   @override
-  String get photosViewGridDay => '网格 · 按日';
+  String get photosViewGridDay => '按日';
 
   @override
-  String get photosViewGridMonth => '网格 · 按月';
+  String get photosViewGridMonth => '按月';
 
   @override
   String get photosViewTimeline => '时间线';
@@ -12151,6 +12228,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filesVersionsEmpty => '暂无历史版本';
 
   @override
+  String get filesVersionCurrent => '当前';
+
+  @override
+  String get filesVersionRestore => '恢复';
+
+  @override
+  String filesVersionRestoreConfirmTitle(Object version) {
+    return '恢复到 v$version？';
+  }
+
+  @override
+  String filesVersionRestoreConfirmMessage(Object name) {
+    return '「$name」的当前内容将被该版本覆盖。';
+  }
+
+  @override
   String get filesVersionsRestore => '恢复';
 
   @override
@@ -12191,6 +12284,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverSetupTitle => '连接你的 OmniNest';
+
+  @override
+  String get serverSetupMobileTitle => '找到你的服务器';
+
+  @override
+  String get serverSetupMobileSubtitle => '把这台设备指向保存你媒体的那台机器。';
+
+  @override
+  String get serverSetupMobileAdvanced => '高级 · WebSocket 与网页地址';
+
+  @override
+  String get serverSetupMobileFooter => '先检查可达性，然后进入初始化';
 
   @override
   String get serverSetupSubtitle => '输入自托管服务器地址，首次安装将从这里开始';
@@ -12789,7 +12894,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get libraryRecentPhotosTitle => '最新照片';
 
   @override
-  String get libraryJustInEyebrow => '刚刚进来';
+  String get libraryJustInEyebrow => '刚刚上新';
 
   @override
   String get libraryCollectionEyebrow => '你的收藏';
@@ -12806,7 +12911,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get libraryPickUpEyebrow => '接着上次的看';
+  String get libraryPickUpEyebrow => '从上次中断处继续';
+
+  @override
+  String get libraryContinueEyebrow => '继续';
 
   @override
   String get libraryContinueWatchingTitle => '继续观看';
@@ -12824,6 +12932,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryRecentListeningTitle => '最近聆听';
+
+  @override
+  String get libraryEveningListeningTitle => '夜间聆听';
 
   @override
   String get libraryNoMusic => '曲库还没有内容';
@@ -12911,8 +13022,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerSpaceInsightEyebrow => '本周';
 
   @override
-  String readerInsightFocus(String duration) {
-    return '本周专注 $duration';
+  String get readerInsightFocus => '阅读动态';
+
+  @override
+  String readerInsightInProgressCount(int count) {
+    return '$count 在读';
+  }
+
+  @override
+  String readerInsightFinishedCount(int count) {
+    return '$count 已读完';
   }
 
   @override
@@ -12930,6 +13049,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerReadNextTitle => '接下来读';
+
+  @override
+  String get readerSpaceFreshEyebrow => '刚刚导入';
+
+  @override
+  String get readerSpaceFreshTitle => '新入库';
+
+  @override
+  String get readerSpaceRecentEyebrow => '接着上次继续';
+
+  @override
+  String get readerSpaceLibraryEyebrow => '全部藏书';
+
+  @override
+  String get readerSpaceRecentEmpty => '打开过的书籍会显示在这里。';
 
   @override
   String get readerSpaceAllBooks => '全部书目';
@@ -13063,6 +13197,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bookDetailChapters => '章节';
 
   @override
+  String get readerComicVolumesAndPages => '卷与页面';
+
+  @override
+  String readerSeriesVolumeCount(int count) {
+    return '$count 卷';
+  }
+
+  @override
   String bookDetailChapterCount(int count) {
     return '共 $count 章';
   }
@@ -13144,7 +13286,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filesLoadMoreAction => '加载更多';
 
   @override
-  String get readerContinueChapter => '继续阅读本章';
+  String get readerContinueChapter => '继续';
 
   @override
   String get libraryEmptyBooksTitle => '书库还没有书目';
@@ -13463,6 +13605,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopShuffle => '随机播放';
+
+  @override
+  String get desktopRepeatAll => '列表循环';
 
   @override
   String get desktopRepeatOne => '单曲循环';
@@ -13863,7 +14008,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopWeatherUnavailable => '天气不可用';
 
   @override
-  String get desktopWeatherReading => '正在读取天气…';
+  String get desktopWeatherReading => '正在读取天空…';
 
   @override
   String get desktopWeatherLive => '实时';
@@ -13929,6 +14074,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopAppearanceHint => '这台设备上的主题、强调色与氛围。';
+
+  @override
+  String get mobileChromeAtmosphereLabel => '氛围';
+
+  @override
+  String get mobileChromeSurfaceLabel => '表面样式';
+
+  @override
+  String get mobileChromeSurfaceHint => '玻璃会模糊背景；实底保持不透明，视觉更沉稳。';
+
+  @override
+  String get mobileChromeSurfaceGlass => '玻璃';
+
+  @override
+  String get mobileChromeSurfaceSolid => '实底';
 
   @override
   String get desktopTheme => '主题';
@@ -14534,6 +14694,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopMoviesMoreLikeThis => '相似影片';
 
   @override
+  String get desktopMoviesYouMayAlsoLike => '你可能也喜欢';
+
+  @override
+  String get desktopMoviesStory => '故事';
+
+  @override
+  String get desktopMoviesCastVoices => '演员与配音';
+
+  @override
   String get desktopSeriesEpisodes => '剧集';
 
   @override
@@ -14602,6 +14771,52 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopSeriesEpisodesEmpty => '暂无可用剧集';
+
+  @override
+  String get seriesUpNextEyebrow => '接下来看';
+
+  @override
+  String get seriesAllCaughtUp => '已全部看完';
+
+  @override
+  String get seriesEpisodesListView => '列表';
+
+  @override
+  String get seriesEpisodesGridView => '网格';
+
+  @override
+  String get seriesEpisodeAriaLabel => '第几集';
+
+  @override
+  String get seriesEpisodesEyebrow => '剧集';
+
+  @override
+  String seriesSeasonsCount(Object count) {
+    return '$count 季';
+  }
+
+  @override
+  String get seriesAllEpisodes => '全部剧集';
+
+  @override
+  String get seriesEpisodeWatched => '已看';
+
+  @override
+  String get seriesMarkAsWatched => '标为已看';
+
+  @override
+  String get seriesMarkAsUnwatched => '标记为未看';
+
+  @override
+  String get seriesSeasonPickerTitle => '选择季';
+
+  @override
+  String get seriesUpNextTag => '接下来';
+
+  @override
+  String seriesSeasonWatchedCount(Object watched, Object total) {
+    return '$watched / $total 集';
+  }
 
   @override
   String get desktopSeriesSpecials => '特别篇';
@@ -16282,4 +16497,547 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoScreenUnlocked => '已解锁屏幕';
+
+  @override
+  String get settingsHapticsLabel => '触感反馈';
+
+  @override
+  String get settingsHapticsHint => '在关键交互时提供轻微震动反馈';
+
+  @override
+  String get settingsLowPerfLabel => '低开销渲染模式';
+
+  @override
+  String get coreEnabled => '开启';
+
+  @override
+  String get coreDisabled => '关闭';
+
+  @override
+  String get musicVisualizerGroupMobileBackground => '背景外观';
+
+  @override
+  String get musicBackdropStyle => '背景样式';
+
+  @override
+  String get musicBackdropAmbientGlow => '极光氛围';
+
+  @override
+  String get musicBackdropAlbumGradient => '专辑渐变';
+
+  @override
+  String get musicBackdropBlurCover => '封面模糊';
+
+  @override
+  String get musicBackdropBlurRadius => '模糊程度';
+
+  @override
+  String get musicBackdropDarkness => '暗度遮罩';
+
+  @override
+  String get musicNpSheetShare => '分享歌曲';
+
+  @override
+  String get musicNpSheetPlaylistHint => '加入本地歌单';
+
+  @override
+  String get musicSleepOffShort => '关闭';
+
+  @override
+  String get libraryPlacesEyebrow => '足迹';
+
+  @override
+  String get libraryMoviesTopPicksEyebrow => '评分最高';
+
+  @override
+  String get libraryMoviesTopPicks => '精选推荐';
+
+  @override
+  String get libraryYourCollectionsEyebrow => '我的合集';
+
+  @override
+  String get libraryListenNowEyebrow => '现在收听';
+
+  @override
+  String get libraryPeopleYouListenToEyebrow => '你常听的艺人';
+
+  @override
+  String get libraryMoviesBadgeHdr => '4K · HDR';
+
+  @override
+  String get videoDetailShare => '分享';
+
+  @override
+  String get videoAspectFit => '完整画面';
+
+  @override
+  String get videoAspectFill => '全屏铺满';
+
+  @override
+  String get videoMuteToggle => '静音';
+
+  @override
+  String get videoUnmuteToggle => '取消静音';
+
+  @override
+  String get photosPlacesRouteTitle => '旅途足迹';
+
+  @override
+  String get photosPlacesAutoRotate => '自动旋转';
+
+  @override
+  String get photosPlacesSlideshow => '幻灯片';
+
+  @override
+  String get photosPlacesZoomIn => '放大';
+
+  @override
+  String get photosPlacesZoomOut => '缩小';
+
+  @override
+  String get photosSelectDayAll => '全选当天';
+
+  @override
+  String get readerBadgeNew => '未读';
+
+  @override
+  String get readerComicGestureHint => '轻触左右翻页 · 轻触中间呼出控制栏';
+
+  @override
+  String get bookDetailNotesTitle => '你的笔记';
+
+  @override
+  String get bookDetailNotesEmpty => '在阅读时选中文字，即可在这里查看摘录和笔记。';
+
+  @override
+  String get bookDetailStatusLabel => '状态';
+
+  @override
+  String get filesInvertSelection => '反选';
+
+  @override
+  String get filesRestoreAll => '全部恢复';
+
+  @override
+  String get adminTasksActive => '进行中';
+
+  @override
+  String get adminTasksFailed => '失败';
+
+  @override
+  String get adminTasksHistory => '历史';
+
+  @override
+  String adminFailedTasksBanner(int count) {
+    return '$count 个后台任务执行失败';
+  }
+
+  @override
+  String get adminHideSensitive => '隐藏敏感项';
+
+  @override
+  String get adminRevokeOtherSessions => '注销其余会话';
+
+  @override
+  String get musicHomeMadeForThisMoment => '为此刻而选';
+
+  @override
+  String get musicHomeFromYourQueue => '来自你的队列';
+
+  @override
+  String get musicHomeUpNext => '接下来';
+
+  @override
+  String get musicNewPlaylistHint => '收藏你喜欢的歌曲';
+
+  @override
+  String get musicFavoritesHeadTitle => '我喜欢的音乐';
+
+  @override
+  String get musicHistoryThisWeek => '本周';
+
+  @override
+  String get musicCollectionEyebrowPlaylist => '播放列表';
+
+  @override
+  String get musicCollectionEyebrowAlbum => '专辑';
+
+  @override
+  String get musicSourcesAndAccounts => '音源与账号';
+
+  @override
+  String get musicVisualizerLyricGlow => '发光';
+
+  @override
+  String get musicBackdropWallpaperLibrary => '壁纸库';
+
+  @override
+  String get musicBackdropPlain => '纯色';
+
+  @override
+  String get musicNpSheetAppearanceTitle => '外观';
+
+  @override
+  String get musicNpTabBackground => '背景';
+
+  @override
+  String get musicNpTabLyrics => '歌词';
+
+  @override
+  String get musicNpPresetAuto => '自动';
+
+  @override
+  String get musicNpPresetSunset => '日落';
+
+  @override
+  String get musicNpPresetOcean => '海洋';
+
+  @override
+  String get musicNpPresetForest => '森林';
+
+  @override
+  String get musicNpPresetRose => '玫瑰';
+
+  @override
+  String get musicNpPresetMono => '黑白';
+
+  @override
+  String get musicNpPreviewLineBefore => '耙子在砾石上留下纹路';
+
+  @override
+  String get musicNpPreviewLine => '花园永远不会完工';
+
+  @override
+  String get musicNpPreviewLineAfter => '只是暂时停下';
+
+  @override
+  String get musicNpColourFor => '着色对象';
+
+  @override
+  String get musicNpCurrentLine => '当前句';
+
+  @override
+  String get musicNpOtherLines => '其他句子';
+
+  @override
+  String get musicNpSize => '字号';
+
+  @override
+  String get musicNpSizeSmall => '小';
+
+  @override
+  String get musicNpSizeMedium => '中';
+
+  @override
+  String get musicNpSizeLarge => '大';
+
+  @override
+  String get musicNpFade => '上下渐隐';
+
+  @override
+  String get musicNpFollowCover => '跟随封面颜色';
+
+  @override
+  String get musicNpOtherOpacity => '其他句子透明度';
+
+  @override
+  String get musicNpResetDefault => '恢复默认';
+
+  @override
+  String get musicNpActionQueue => '队列';
+
+  @override
+  String get musicNpActionAppearance => '外观';
+
+  @override
+  String get musicNpMask => '遮罩';
+
+  @override
+  String get musicPlaylistNameRequired => '给歌单起个名字';
+
+  @override
+  String get musicPlaylistNamePlaceholder => '例如：深夜';
+
+  @override
+  String get musicClear => '清除';
+
+  @override
+  String get libraryStatsMovies => '电影';
+
+  @override
+  String get libraryFeatureFilmsEyebrow => '院线大片';
+
+  @override
+  String get libraryTvSeriesEyebrow => '电视剧集';
+
+  @override
+  String get libraryFromYourShelfEyebrow => '来自你的书架';
+
+  @override
+  String get libraryNewMoviesTitle => '新增影片';
+
+  @override
+  String get libraryRecentlyAddedEyebrow => '最近新增';
+
+  @override
+  String get libraryHeartedEyebrow => '已收藏';
+
+  @override
+  String get libraryTimelineEyebrow => '时间线';
+
+  @override
+  String get libraryCollectionsEyebrow => '合集';
+
+  @override
+  String get libraryTravelEyebrow => '旅行';
+
+  @override
+  String libraryItemsCount(int count) {
+    return '$count 项';
+  }
+
+  @override
+  String get libraryCreateFirstPlaylist => '创建第一个歌单';
+
+  @override
+  String get libraryCollectYourFavourites => '把你喜欢的曲目收进来';
+
+  @override
+  String photosDayItemCount(int count) {
+    return '$count 项';
+  }
+
+  @override
+  String photosDaySelectedOf(int selected, int total) {
+    return '已选 $selected / $total';
+  }
+
+  @override
+  String get readerDetailReadAgain => '再读一遍';
+
+  @override
+  String readerDetailPageChip(int number) {
+    return '第 $number 页';
+  }
+
+  @override
+  String get readerDetailOnBookshelf => '已在书架';
+
+  @override
+  String get readerDetailShowAllChapters => '显示全部章节';
+
+  @override
+  String get readerDetailShowFewerChapters => '收起章节';
+
+  @override
+  String get readerDetailReadingChapter => '阅读中';
+
+  @override
+  String get readerDetailPlates => '图版';
+
+  @override
+  String readerDetailVolumeContents(int volume) {
+    return '第 $volume 卷 · 目录';
+  }
+
+  @override
+  String readerDetailChapterNumber(int number) {
+    return '第 $number 章';
+  }
+
+  @override
+  String readerDetailVolumeChip(int number) {
+    return '第 $number 卷';
+  }
+
+  @override
+  String get readerDetailDirectionRtl => '从右到左';
+
+  @override
+  String get readerDetailDirectionLtr => '从左到右';
+
+  @override
+  String get readerDetailRelatedSameSeries => '同一系列与作者';
+
+  @override
+  String get readerDetailRelatedSameAuthor => '该作者的更多作品';
+
+  @override
+  String get readerDetailYouMayAlsoLike => '你可能也喜欢';
+
+  @override
+  String get readerDetailManageBook => '管理书籍';
+
+  @override
+  String get readerDetailManageEditState => '标题、作者、简介、标签';
+
+  @override
+  String get readerDetailManageReparseState => '重新读取文件以获取页数与章节';
+
+  @override
+  String readerDetailManageFilesState(String format, int pages) {
+    return '$format · $pages 页';
+  }
+
+  @override
+  String get readerDetailFilesTitle => '文件';
+
+  @override
+  String get readerDetailFilePages => '页数';
+
+  @override
+  String get readerDetailFileSource => '来源';
+
+  @override
+  String get readerDetailParsingReadable => '可阅读';
+
+  @override
+  String get readerDetailComicArchiveFormat => '漫画压缩包（CBZ）';
+
+  @override
+  String get readerDetailExportNotes => '导出笔记';
+
+  @override
+  String get readerDetailNotesExported => '笔记已导出';
+
+  @override
+  String get readerDetailCopied => '已复制';
+
+  @override
+  String get readerDetailMarkFinished => '标为已读完';
+
+  @override
+  String get readerDetailMarkUnread => '标为未读';
+
+  @override
+  String get readerDetailMarkedFinished => '已标为读完';
+
+  @override
+  String get readerDetailResetToUnread => '已重置为未读';
+
+  @override
+  String get readerDetailRemoveFromLibrary => '从书库移除';
+
+  @override
+  String get readerDetailReparseQueued => '重新解析已入队';
+
+  @override
+  String get readerDetailViewTasks => '查看任务';
+
+  @override
+  String get readerDetailFavorite => '收藏';
+
+  @override
+  String get readerDetailHighlights => '摘录';
+
+  @override
+  String get desktopMoviesManageMedia => '管理媒体';
+
+  @override
+  String get desktopMoviesManageEditState => '标题、年份、简介、演员';
+
+  @override
+  String get desktopMoviesManageNotMatched => '尚未匹配';
+
+  @override
+  String get desktopMoviesManageMatched => '已与 TMDB 匹配';
+
+  @override
+  String desktopMoviesManageSubtitlesState(int count) {
+    return '$count 条字幕';
+  }
+
+  @override
+  String desktopMoviesManageFilesState(int count) {
+    return '$count 个文件';
+  }
+
+  @override
+  String get desktopMoviesManageExportNfoState => '将标题信息保存为 .nfo 文件';
+
+  @override
+  String get desktopSeriesManageSubtitlesState => '字幕按分集管理';
+
+  @override
+  String get desktopMoviesManageTranscodeOn => '为慢速网络生成更轻的副本';
+
+  @override
+  String get desktopMoviesTranscodeAdminManaged => '转码由管理员管理';
+
+  @override
+  String get desktopMoviesIssueNoMetadata => '尚无元数据';
+
+  @override
+  String get desktopMoviesIssueNoSubtitles => '没有字幕';
+
+  @override
+  String get desktopMoviesIssueNoSubtitlesHint => '上传 .srt 或 .vtt 文件即可带字幕观看。';
+
+  @override
+  String get desktopMoviesIssueMatchAction => '匹配';
+
+  @override
+  String get desktopMoviesIssueAddAction => '添加';
+
+  @override
+  String get desktopMoviesInWatchlist => '已在想看';
+
+  @override
+  String get desktopMoviesCopyLink => '复制链接';
+
+  @override
+  String get desktopMoviesRemovedFromHistory => '已从历史中移除';
+
+  @override
+  String get desktopMoviesUndo => '撤销';
+
+  @override
+  String get desktopMoviesProbeQueued => '探测已入队';
+
+  @override
+  String get desktopMoviesViewTasks => '查看任务';
+
+  @override
+  String get desktopMoviesMarkAllWatched => '全部标为已看';
+
+  @override
+  String get desktopMoviesMarkAllUnwatched => '全部标为未看';
+
+  @override
+  String get desktopMoviesMarkSeasonWatched => '本季全部标为已看';
+
+  @override
+  String get desktopMoviesMarkSeasonUnwatched => '本季全部标为未看';
+
+  @override
+  String desktopMoviesResumeAt(int percent) {
+    return '继续 · $percent%';
+  }
+
+  @override
+  String seriesEpisodesWatchedProgress(int watched, int total) {
+    return '已看 $watched / $total 集';
+  }
+
+  @override
+  String seriesEpisodesSeasonsSummary(int total, int seasons) {
+    return '共 $total 集 · $seasons 季';
+  }
+
+  @override
+  String get desktopMoviesSubtitleRemoveConfirm => '移除这条字幕？';
+
+  @override
+  String get desktopMoviesSubtitleRemoveConfirmHint => '外挂字幕文件将从此标题解除关联。';
+
+  @override
+  String get desktopMoviesSpecVideo => '视频';
+
+  @override
+  String get desktopMoviesSpecAudio => '音频';
+
+  @override
+  String accountStatusTasksAttention(int count) {
+    return '$count 个任务需要关注';
+  }
 }

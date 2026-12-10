@@ -1,6 +1,10 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -8,7 +12,11 @@ import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_activity_chart.dart';
 import 'package:omninest/features/reader/presentation/theme/reader_space_colors.dart';
+import 'package:omninest/features/reader/presentation/theme/reader_space_metrics.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_cover_image.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_book_cover.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_mobile_catalog_tiles.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_series_group.dart';
 
 /// 样例 Reader 空间（App.tsx Reader → shelf 视图）的 1:1 内容组件。
 ///
@@ -18,16 +26,20 @@ import 'package:omninest/features/reader/presentation/widgets/reader_cover_image
 class ReaderSpaceContent extends StatelessWidget {
   const ReaderSpaceContent({
     required this.featureItem,
-    required this.railItems,
+    this.freshItems = const <ReaderItem>[],
+    this.recentItems = const <ReaderItem>[],
+    this.shelfItems = const <ReaderItem>[],
+    this.libraryItems = const <ReaderItem>[],
+    this.railItems,
     required this.notes,
     required this.bookTitles,
-    required this.insightMinutes,
-    required this.insightBooksFinished,
-    this.insightStreakDays,
+    required this.insightInProgress,
+    required this.insightFinished,
     this.dailyMinutes = const <ReaderDailyMinutes>[],
     required this.onResume,
     required this.onOpenItem,
     required this.onOpenBookshelf,
+    this.onOpenLibrary,
     this.onOpenStats,
     super.key,
   });
@@ -35,8 +47,20 @@ class ReaderSpaceContent extends StatelessWidget {
   /// 特写条目：优先续读，库内无续读时退让到最近条目。
   final ReaderItem? featureItem;
 
-  /// 书轨条目（已排除特写条目）。
-  final List<ReaderItem> railItems;
+  /// 最近导入的条目，仅当接口确认今日有新增时提供。
+  final List<ReaderItem> freshItems;
+
+  /// 最近阅读的一行封面网格。
+  final List<ReaderItem> recentItems;
+
+  /// 书架首页横滑预览。
+  final List<ReaderItem> shelfItems;
+
+  /// 书库首页横滑预览。
+  final List<ReaderItem> libraryItems;
+
+  /// 兼容此前 Reader 首页调用方；新页面分别传入独立栏目数据。
+  final List<ReaderItem>? railItems;
 
   /// 最近笔记（跨书标注）。
   final List<ReaderSpaceNote> notes;
@@ -44,14 +68,11 @@ class ReaderSpaceContent extends StatelessWidget {
   /// itemId → 书名映射（笔记行副文案用）。
   final Map<String, String> bookTitles;
 
-  /// 本周专注分钟数；null 视为 0（洞察条按样例常驻）。
-  final int? insightMinutes;
+  /// 当前仍在阅读的书本数。
+  final int insightInProgress;
 
-  /// 累计读完的书本数（不是章数，也不是本周量）。
-  final int insightBooksFinished;
-
-  /// 连续阅读天数；null/0 不展示。
-  final int? insightStreakDays;
+  /// 已读完的书本数。
+  final int insightFinished;
 
   /// 阅读活动数据，由概览接口直接提供。
   final List<ReaderDailyMinutes> dailyMinutes;
@@ -65,34 +86,99 @@ class ReaderSpaceContent extends StatelessWidget {
   /// 「书架」动作。
   final VoidCallback onOpenBookshelf;
 
+  /// 「书库」动作。
+  final VoidCallback? onOpenLibrary;
+
   /// 洞察条点击进入阅读统计页。
   final VoidCallback? onOpenStats;
 
   @override
   Widget build(BuildContext context) {
+    final hosted = MobileShellScope.isHosted(context);
+    final effectiveShelfItems =
+        shelfItems.isNotEmpty ? shelfItems : railItems ?? const <ReaderItem>[];
+    final layoutSpec = ResponsiveBreakpoints.layoutSpecFor(
+      MediaQuery.sizeOf(context),
+    );
+    final insight = _InsightStrip(
+      inProgress: insightInProgress,
+      finished: insightFinished,
+      onOpenStats: onOpenStats,
+    );
+    final feature =
+        featureItem == null
+            ? null
+            : _ContinueFeature(item: featureItem!, onResume: onResume);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (featureItem != null)
-          _ContinueFeature(item: featureItem!, onResume: onResume),
-        _InsightStrip(
-          minutes: insightMinutes ?? 0,
-          booksFinished: insightBooksFinished,
-          streakDays: insightStreakDays,
-          onOpenStats: onOpenStats,
+        if (layoutSpec.tablet && layoutSpec.landscape && feature != null)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 17, child: feature),
+                const SizedBox(width: 14),
+                Expanded(flex: 10, child: insight),
+              ],
+            ),
+          )
+        else ...[
+          if (feature != null) feature,
+          insight,
+        ],
+        if (!hosted) ReaderActivityChart(dailyMinutes: dailyMinutes),
+        if (freshItems.isNotEmpty) ...[
+          _SpaceSectionHeader(
+            eyebrow: AppLocalizations.of(context).readerSpaceFreshEyebrow,
+            title: AppLocalizations.of(context).readerSpaceFreshTitle,
+          ),
+          _BookRail(items: freshItems, onOpenItem: onOpenItem),
+          const SizedBox(height: ReaderSpaceMetrics.sectionBottomGap),
+        ],
+        _SpaceSectionHeader(
+          eyebrow: AppLocalizations.of(context).readerSpaceRecentEyebrow,
+          title: AppLocalizations.of(context).readerRecentTitle,
         ),
-        ReaderActivityChart(dailyMinutes: dailyMinutes),
-        // 书架入口常驻：样例的 Bookshelf 挂在 YOUR SHELVES 小节的动作位上，
-        // 而那一节恒在。此前整节被 railItems.isNotEmpty 包住，书库有内容
-        // 却没有「继续阅读」推荐时，移动侧唯一的书架入口会跟着一起消失。
+        if (recentItems.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Text(
+              AppLocalizations.of(context).readerSpaceRecentEmpty,
+              style: TextStyle(
+                color: context.env.inkMuted,
+                fontSize: AppTypography.bodySmall,
+              ),
+            ),
+          )
+        else ...[
+          _RecentGrid(items: recentItems, onOpenItem: onOpenItem),
+          const SizedBox(height: ReaderSpaceMetrics.recentSectionBottomGap),
+        ],
         _SpaceSectionHeader(
           eyebrow: AppLocalizations.of(context).readerReadNextEyebrow,
-          title: AppLocalizations.of(context).readerReadNextTitle,
+          title: AppLocalizations.of(context).readerNavBookshelf,
           actionLabel: AppLocalizations.of(context).readerNavBookshelf,
+          actionLabelIsViewAll: true,
           onAction: onOpenBookshelf,
         ),
-        if (railItems.isNotEmpty)
-          _BookRail(items: railItems, onOpenItem: onOpenItem),
+        if (effectiveShelfItems.isEmpty && onOpenLibrary != null)
+          _ShelfEmptyState(onOpenLibrary: onOpenLibrary!)
+        else if (effectiveShelfItems.isNotEmpty) ...[
+          _BookRail(items: effectiveShelfItems, onOpenItem: onOpenItem),
+          const SizedBox(height: ReaderSpaceMetrics.railBottomGap),
+        ],
+        _SpaceSectionHeader(
+          eyebrow: AppLocalizations.of(context).readerSpaceLibraryEyebrow,
+          title: AppLocalizations.of(context).readerNavLibrary,
+          actionLabel: AppLocalizations.of(context).readerNavLibrary,
+          actionLabelIsViewAll: true,
+          onAction: onOpenLibrary,
+        ),
+        if (libraryItems.isNotEmpty) ...[
+          _BookRail(items: libraryItems, onOpenItem: onOpenItem),
+          const SizedBox(height: ReaderSpaceMetrics.librarySectionBottomGap),
+        ],
         if (notes.isNotEmpty) ...[
           _SpaceSectionHeader(
             eyebrow: AppLocalizations.of(context).readerNotesEyebrow,
@@ -128,6 +214,7 @@ class _SpaceSectionHeader extends StatelessWidget {
     required this.eyebrow,
     required this.title,
     this.actionLabel,
+    this.actionLabelIsViewAll = false,
     this.onAction,
   });
 
@@ -135,11 +222,14 @@ class _SpaceSectionHeader extends StatelessWidget {
   final String title;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final bool actionLabelIsViewAll;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 13),
+      padding: const EdgeInsets.only(
+        bottom: ReaderSpaceMetrics.sectionHeaderBottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -148,14 +238,13 @@ class _SpaceSectionHeader extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: context.env.white43,
-              // ignore: font_size_whitelist
-              fontSize: 9,
+              color: context.env.eyebrowInk,
+              fontSize: AppTypography.labelSmall,
               letterSpacing: 1.5,
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: ReaderSpaceMetrics.sectionTitleGap),
           Row(
             children: [
               Expanded(
@@ -165,10 +254,12 @@ class _SpaceSectionHeader extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: context.env.ink,
-                    fontSize: AppTypography.titleLarge + 1,
-                    fontWeight: FontWeight.w600,
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize: AppTypography.headlineSection,
+                    fontWeight: FontWeight.w400,
                     letterSpacing: -0.5,
-                    height: 1.15,
+                    height: 1.2,
                   ),
                 ),
               ),
@@ -186,7 +277,11 @@ class _SpaceSectionHeader extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(actionLabel!),
+                      Text(
+                        actionLabelIsViewAll
+                            ? AppLocalizations.of(context).readerViewAll
+                            : actionLabel!,
+                      ),
                       const SizedBox(width: 1),
                       OmniIcon(
                         icon: OmniIcons.chevron,
@@ -217,113 +312,213 @@ class _ContinueFeature extends StatelessWidget {
     final fraction = (item.progressPercent ?? 0).clamp(0.0, 1.0);
     final hasProgress =
         item.progressPercent != null && item.progressPercent! > 0;
+    final env = context.env;
+    final hasCover = item.coverUrl?.isNotEmpty == true;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 19, 0, 27),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _FeatureCover(item: item),
-          const SizedBox(width: 21),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.readerSpaceContinueEyebrow.toUpperCase(),
-                  style: TextStyle(
-                    color: context.env.accentInk,
-                    // ignore: font_size_whitelist
-                    fontSize: 8,
-                    letterSpacing: 1.3,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  item.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.env.ink,
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    // ignore: font_size_whitelist
-                    fontSize: 29,
-                    height: 1,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (item.authorName?.isNotEmpty == true)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: Text(
-                      item.authorName!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.env.inkMuted,
-                        fontSize: AppTypography.bodySmall - 1,
-                        height: 1.3,
+      padding: const EdgeInsets.fromLTRB(
+        0,
+        ReaderSpaceMetrics.continueTopGap,
+        0,
+        ReaderSpaceMetrics.continueBottomGap,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: env.surfaceTint,
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: env.line12),
+          ),
+          child: Stack(
+            children: [
+              if (hasCover)
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: Transform.scale(
+                      scale: 1.2,
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                        child: AuthCoverImage(
+                          itemId: item.id,
+                          coverUrl: item.coverUrl,
+                          thumbnailWidth: 200,
+                          fit: BoxFit.cover,
+                          fallback: const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),
-                if (hasProgress)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 18, bottom: 12),
+                ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors:
+                          hasCover
+                              ? [
+                                ReaderSpaceColors.heroWashScrimTop,
+                                ReaderSpaceColors.heroWashScrimMid,
+                              ]
+                              : [
+                                env.surfaceTint,
+                                env.surfaceTint.withValues(alpha: 0.65),
+                              ],
+                    ),
+                  ),
+                ),
+              ),
+              Builder(
+                builder: (context) {
+                  final vp = MediaQuery.sizeOf(context);
+                  final shortLandscape =
+                      vp.height <= 480 && vp.width > vp.height;
+                  return Padding(
+                    padding:
+                        shortLandscape
+                            ? const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            )
+                            : const EdgeInsets.all(18),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
+                        _FeatureCover(item: item, compact: shortLandscape),
+                        SizedBox(width: shortLandscape ? 14 : 18),
                         Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(2),
-                            child: LinearProgressIndicator(
-                              value: fraction,
-                              minHeight: 3,
-                              color: context.env.accentInk,
-                              backgroundColor: context.env.line15,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${(fraction * 100).round()}%',
-                          style: TextStyle(
-                            color: context.env.inkMuted,
-                            // ignore: font_size_whitelist
-                            fontSize: 9,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.readerSpaceContinueEyebrow.toUpperCase(),
+                                style: TextStyle(
+                                  color: hasCover ? env.accent : env.accentInk,
+                                  fontSize: AppTypography.labelMicro,
+                                  letterSpacing: 1.3,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              SizedBox(height: shortLandscape ? 4 : 8),
+                              Text(
+                                item.title,
+                                maxLines: shortLandscape ? 1 : 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  // polarity-stable
+                                  color: hasCover ? Colors.white : env.ink,
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  // ignore: font_size_whitelist
+                                  fontSize: shortLandscape ? 17 : 26,
+                                  height: 1.04,
+                                  fontWeight: FontWeight.w400,
+                                ),
+                              ),
+                              if (item.authorName?.isNotEmpty == true)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: Text(
+                                    item.authorName!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color:
+                                          hasCover
+                                              // polarity-stable
+                                              ? Colors.white.withValues(
+                                                alpha: 0.72,
+                                              )
+                                              : env.inkMuted,
+                                      fontSize: AppTypography.labelSmall,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ),
+                              if (hasProgress)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 14,
+                                    bottom: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            2,
+                                          ),
+                                          child: LinearProgressIndicator(
+                                            value: fraction,
+                                            minHeight: 3,
+                                            color:
+                                                hasCover
+                                                    ? env.accent
+                                                    : env.accentInk,
+                                            backgroundColor:
+                                                hasCover
+                                                    // polarity-stable
+                                                    ? Colors.white.withValues(
+                                                      alpha: 0.22,
+                                                    )
+                                                    : env.line15,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '${(fraction * 100).round()}%',
+                                        style: TextStyle(
+                                          color:
+                                              hasCover
+                                                  // polarity-stable
+                                                  ? Colors.white.withValues(
+                                                    alpha: 0.78,
+                                                  )
+                                                  : env.inkMuted,
+                                          fontSize: AppTypography.labelMicro,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                const SizedBox(height: 14),
+                              FilledButton.icon(
+                                onPressed: () => onResume(item),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: env.buttonInk,
+                                  foregroundColor: env.onButtonInk,
+                                  minimumSize: const Size(0, 38),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 15,
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: AppTypography.labelSmall,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  shape: const StadiumBorder(),
+                                ),
+                                icon: OmniIcon(
+                                  icon: OmniIcons.book,
+                                  size: 15,
+                                  color: env.onButtonInk,
+                                ),
+                                label: Text(l10n.readerContinueChapter),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                  )
-                else
-                  const SizedBox(height: 18),
-                OutlinedButton.icon(
-                  onPressed: () => onResume(item),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: context.env.ink,
-                    backgroundColor: context.env.line09,
-                    side: BorderSide(color: context.env.line13),
-                    minimumSize: const Size.fromHeight(45),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    textStyle: const TextStyle(
-                      fontSize: AppTypography.labelSmall,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  icon: OmniIcon(
-                    icon: OmniIcons.arrow,
-                    size: 18,
-                    color: context.env.ink,
-                  ),
-                  label: Text(l10n.readerContinueChapter),
-                ),
-              ],
-            ),
+                  );
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -331,9 +526,10 @@ class _ContinueFeature extends StatelessWidget {
 
 /// 特写书封：真实封面优先；无封面回退样例纸封（衬线书名 + 作者行）。
 class _FeatureCover extends StatelessWidget {
-  const _FeatureCover({required this.item});
+  const _FeatureCover({required this.item, this.compact = false});
 
   final ReaderItem item;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -341,7 +537,7 @@ class _FeatureCover extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.horizontal(
           left: Radius.circular(3),
-          right: Radius.circular(14),
+          right: Radius.circular(compact ? 8 : 14),
         ),
         boxShadow: [
           BoxShadow(color: context.env.readerCoverSpine, offset: Offset(-5, 0)),
@@ -353,13 +549,13 @@ class _FeatureCover extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: const BorderRadius.horizontal(
-          left: Radius.circular(3),
-          right: Radius.circular(14),
+        borderRadius: BorderRadius.horizontal(
+          left: const Radius.circular(3),
+          right: Radius.circular(compact ? 8 : 14),
         ),
         child: SizedBox(
-          width: 132,
-          height: 190,
+          width: compact ? 60 : 132,
+          height: compact ? 90 : 190,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -421,8 +617,7 @@ class _PaperCover extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: context.env.readerCoverFg,
-                  // ignore: font_size_whitelist
-                  fontSize: 8,
+                  fontSize: AppTypography.labelMicro,
                 ),
               ),
           ],
@@ -436,104 +631,131 @@ class _PaperCover extends StatelessWidget {
 /// 样例中该条常驻，数据缺失时按 0 值呈现。
 class _InsightStrip extends StatelessWidget {
   const _InsightStrip({
-    required this.minutes,
-    required this.booksFinished,
-    this.streakDays,
+    required this.inProgress,
+    required this.finished,
     this.onOpenStats,
   });
 
-  final int minutes;
-  final int booksFinished;
-  final int? streakDays;
+  final int inProgress;
+  final int finished;
 
   /// 点击整条进入阅读统计页；null 时不可点。
   final VoidCallback? onOpenStats;
-
-  String _formatDuration(int totalMinutes) {
-    final hours = totalMinutes ~/ 60;
-    final rest = totalMinutes % 60;
-    if (hours <= 0) {
-      return '$rest';
-    }
-    return '$hours:${rest.toString().padLeft(2, '0')}';
-  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final detail = [
-      l10n.readerInsightBooksFinished(booksFinished),
-      if (streakDays != null && streakDays! > 0)
-        l10n.readerInsightStreak(streakDays!),
+      l10n.readerInsightInProgressCount(inProgress),
+      l10n.readerInsightFinishedCount(finished),
     ].join(' · ');
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 30),
+      padding: const EdgeInsets.only(
+        bottom: ReaderSpaceMetrics.insightBottomGap,
+      ),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: context.env.line13),
-            bottom: BorderSide(color: context.env.line13),
-          ),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onOpenStats,
-            child: Padding(
-              padding: const EdgeInsets.all(17),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  OmniIcon(
-                    icon: OmniIcons.sparkle,
-                    size: 20,
-                    color: context.env.accentInk,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.readerSpaceInsightEyebrow.toUpperCase(),
-                          style: TextStyle(
-                            color: context.env.inkMuted,
-                            // ignore: font_size_whitelist
-                            fontSize: 8,
-                            letterSpacing: 1.3,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          l10n.readerInsightFocus(_formatDuration(minutes)),
-                          style: TextStyle(
-                            color: context.env.ink,
-                            fontFamily: AppTypography.serifFamily,
-                            fontFamilyFallback:
-                                AppTypography.serifFamilyFallback,
-                            // ignore: font_size_whitelist
-                            fontSize: 21,
-                            height: 1.1,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          detail,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.env.inkMuted,
-                            // ignore: font_size_whitelist
-                            fontSize: 10,
-                            height: 1.3,
-                          ),
-                        ),
-                      ],
+          borderRadius: BorderRadius.circular(20),
+          boxShadow:
+              isLight
+                  ? [
+                    BoxShadow(
+                      color: env.cardGlow,
+                      blurRadius: 18,
+                      spreadRadius: -10,
+                      offset: const Offset(0, 8),
                     ),
+                  ]
+                  : null,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: isLight ? env.surfaceGlass : env.surfaceTint,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: isLight ? env.line07 : env.line09),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onOpenStats,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 15,
                   ),
-                ],
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: env.accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        alignment: Alignment.center,
+                        child: OmniIcon(
+                          icon: OmniIcons.sparkle,
+                          size: 20,
+                          color: env.accentInk,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.readerSpaceInsightEyebrow.toUpperCase(),
+                              style: TextStyle(
+                                color: env.inkMuted,
+                                fontSize: AppTypography.labelMicro,
+                                letterSpacing: 1.3,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              l10n.readerInsightFocus,
+                              style: TextStyle(
+                                color: env.ink,
+                                fontFamily: AppTypography.serifFamily,
+                                fontFamilyFallback:
+                                    AppTypography.serifFamilyFallback,
+                                // ignore: font_size_whitelist
+                                fontSize: 21,
+                                height: 1.1,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              detail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: env.inkMuted,
+                                fontSize: AppTypography.labelMicro,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OmniIcon(
+                        icon: OmniIcons.chevron,
+                        size: 16,
+                        color: env.inkMuted,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -543,7 +765,7 @@ class _InsightStrip extends StatelessWidget {
   }
 }
 
-/// 书轨（样例 book-rail）：116px 纸封横滑轨。
+/// 书轨按原型断点显示 3/5/7 张封面，横向滑动浏览剩余条目。
 class _BookRail extends StatelessWidget {
   const _BookRail({required this.items, required this.onOpenItem});
 
@@ -552,25 +774,160 @@ class _BookRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 205,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 13),
-        itemBuilder: (context, index) {
-          final item = items[index];
-          return MobilePressable(
-            semanticLabel: item.title,
-            onTap: () => onOpenItem(item),
-            child: SizedBox(
-              width: 116,
+    final groups = groupReaderSeries(items).take(10).toList(growable: false);
+    final screen = MediaQuery.sizeOf(context);
+    final columns = ReaderSpaceMetrics.railColumnsFor(screen);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final itemWidth =
+            ((constraints.maxWidth -
+                        ReaderSpaceMetrics.railItemGap * (columns - 1)) /
+                    columns)
+                .clamp(ReaderSpaceMetrics.railMinimumWidth, double.infinity)
+                .toDouble();
+        final coverHeight = itemWidth / ReaderSpaceMetrics.bookCoverAspectRatio;
+        final trackHeight =
+            coverHeight +
+            ReaderSpaceMetrics.coverCaptionGap +
+            (AppTypography.bodySmall + AppTypography.labelSmall) * 1.2 +
+            2 +
+            ReaderSpaceMetrics.railTopPadding +
+            ReaderSpaceMetrics.railBottomPadding +
+            ReaderSpaceMetrics.railTrackRoundingAllowance;
+        return SizedBox(
+          height: trackHeight,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.only(
+              top: ReaderSpaceMetrics.railTopPadding,
+              bottom: ReaderSpaceMetrics.railBottomPadding,
+            ),
+            itemCount: groups.length,
+            separatorBuilder:
+                (_, _) => const SizedBox(width: ReaderSpaceMetrics.railItemGap),
+            itemBuilder: (context, index) {
+              final group = groups[index];
+              final item = group.item;
+              return MobilePressable(
+                semanticLabel: item.title,
+                onTap: () => onOpenItem(item),
+                child: SizedBox(
+                  width: itemWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _RailCover(item: item, volumeCount: group.volumes.length),
+                      const SizedBox(
+                        height: ReaderSpaceMetrics.coverCaptionGap,
+                      ),
+                      Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.env.ink,
+                          fontSize: AppTypography.bodySmall,
+                          height: 1.2,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (item.authorName?.isNotEmpty == true)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: ReaderSpaceMetrics.authorCaptionGap,
+                          ),
+                          child: Text(
+                            item.authorName!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.env.inkMuted,
+                              fontSize: AppTypography.labelSmall,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 最近阅读按固定列数铺满一行；旋转与设备尺寸变化时由窗口几何重新计数。
+class _RecentGrid extends StatelessWidget {
+  const _RecentGrid({required this.items, required this.onOpenItem});
+
+  final List<ReaderItem> items;
+  final ValueChanged<ReaderItem> onOpenItem;
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final columns = ReaderSpaceMetrics.recentColumnsFor(screen);
+    final capped = items.take(columns).toList(growable: false);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tileWidth =
+            (constraints.maxWidth -
+                (columns - 1) * ReaderSpaceMetrics.recentGridColumnGap) /
+            columns;
+        return GridView.builder(
+          shrinkWrap: true,
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          itemCount: capped.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: ReaderSpaceMetrics.recentGridColumnGap,
+            mainAxisSpacing: 14,
+            mainAxisExtent: tileWidth * 1.5 + 42,
+          ),
+          itemBuilder: (context, index) {
+            final item = capped[index];
+            final progress =
+                (item.progressPercent ?? 0).clamp(0.0, 1.0).toDouble();
+            return MobilePressable(
+              semanticLabel: item.title,
+              onTap: () => onOpenItem(item),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _RailCover(item: item),
-                  const SizedBox(height: 9),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ReaderBookCover(
+                            item: item,
+                            size: ReaderCoverSize.grid,
+                            thumbnailWidth: 300,
+                          ),
+                          if (progress > 0 && progress < 1)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 2,
+                                color: context.env.accent,
+                                backgroundColor: context.env.line13,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: ReaderSpaceMetrics.coverCaptionGap),
                   Text(
                     item.title,
                     maxLines: 1,
@@ -578,28 +935,51 @@ class _BookRail extends StatelessWidget {
                     style: TextStyle(
                       color: context.env.ink,
                       fontSize: AppTypography.bodySmall,
-                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (item.authorName?.isNotEmpty == true)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        item.authorName!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: context.env.inkMuted,
-                          // ignore: font_size_whitelist
-                          fontSize: 9,
-                        ),
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: ReaderSpaceMetrics.authorCaptionGap,
+                    ),
+                    child: Text(
+                      item.authorName ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.env.inkMuted,
+                        fontSize: AppTypography.labelSmall,
+                        height: 1.2,
                       ),
                     ),
+                  ),
                 ],
               ),
-            ),
-          );
-        },
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _ShelfEmptyState extends StatelessWidget {
+  const _ShelfEmptyState({required this.onOpenLibrary});
+
+  final VoidCallback onOpenLibrary;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: ReaderMobileCatalogEmptyCard(
+        icon: OmniIcons.book,
+        title: l10n.readerShelfEmpty,
+        subtitle: l10n.readerShelfEmptyHint,
+        actionLabel: l10n.readerGoToLibrary,
+        onAction: onOpenLibrary,
       ),
     );
   }
@@ -607,9 +987,10 @@ class _BookRail extends StatelessWidget {
 
 /// 书轨封面：真实封面优先，回退「衬线首字母纸封」（样例三色轮换）。
 class _RailCover extends StatelessWidget {
-  const _RailCover({required this.item});
+  const _RailCover({required this.item, this.volumeCount = 1});
 
   final ReaderItem item;
+  final int volumeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -637,10 +1018,11 @@ class _RailCover extends StatelessWidget {
           left: Radius.circular(2),
           right: Radius.circular(10),
         ),
-        child: SizedBox(
-          width: 116,
-          height: 157,
-          child:
+        child: AspectRatio(
+          aspectRatio: ReaderSpaceMetrics.bookCoverAspectRatio,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
               item.hasCover
                   ? AuthCoverImage(
                     itemId: item.id,
@@ -650,6 +1032,36 @@ class _RailCover extends StatelessWidget {
                     fallback: _paper(letter, palette),
                   )
                   : _paper(letter, palette),
+              if (volumeCount > 1)
+                Positioned(
+                  left: 6,
+                  bottom: 6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.68),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        AppLocalizations.of(
+                          context,
+                        ).readerSeriesVolumeCount(volumeCount),
+                        style: const TextStyle(
+                          // polarity-stable：徽标叠在封面影像上，保持纯白文字对比。
+                          color: Colors.white,
+                          fontSize: AppTypography.labelMicro,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -747,8 +1159,7 @@ class _NotesList extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: context.env.inkMuted,
-                            // ignore: font_size_whitelist
-                            fontSize: 9,
+                            fontSize: AppTypography.labelMicro,
                           ),
                         ),
                       ],

@@ -17,6 +17,7 @@ class _FrameViewContent extends ConsumerWidget {
     required this.onEmptyTrash,
     this.hostedGridColumns = 3,
     this.onCycleGridDensity,
+    this.initialLocationKey,
   });
 
   final PhotoCenterState state;
@@ -33,6 +34,7 @@ class _FrameViewContent extends ConsumerWidget {
   final VoidCallback onEmptyTrash;
   final int hostedGridColumns;
   final VoidCallback? onCycleGridDensity;
+  final String? initialLocationKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,6 +86,7 @@ class _FrameViewContent extends ConsumerWidget {
           () => ref.read(photoCenterControllerProvider.notifier).refresh(),
           FrameLocationsView(
             key: const ValueKey('frame-locations'),
+            initialLocationKey: initialLocationKey,
             onOpenPhoto: onOpenPhoto,
             onToggleFavorite: onToggleFavorite,
           ),
@@ -201,76 +204,120 @@ class _FrameViewContent extends ConsumerWidget {
     );
   }
 
-  /// 托管 Library 段主体（样例定位修订）：工具行 + 全图片瀑布流本体，
-  /// 多选反馈（点击切换/长按进入）与滚动加载由网格内置承载。
+  /// 托管 All photos / Favorites 主体：工具行 + 按日分组 1:1 方形网格。
   Widget _hostedLibraryBody(
     BuildContext context,
     WidgetRef ref,
-    AppLocalizations l10n,
-  ) {
+    AppLocalizations l10n, {
+    required bool isFavorites,
+  }) {
     final photos = state.visiblePhotos;
     final notifier = ref.read(photoCenterControllerProvider.notifier);
+    final totalCount =
+        isFavorites ? state.favoriteTotalElements : state.photoTotalElements;
+    final allVisibleSelected =
+        photos.isNotEmpty &&
+        photos.every((p) => state.selectedPhotoIds.contains(p.id));
+    // 原型 Favorites 收藏页签默认不显示计数/密度工具栏，仅在多选态显示选择控制条。
+    final showToolbar =
+        state.isSelectionMode ||
+        (!isFavorites && (photos.isNotEmpty || totalCount > 0));
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontalPad =
+        width >= 700 ? (width * 0.036).clamp(24.0, 56.0) : 20.0;
     return Column(
       children: [
-        // 样例 .photo-toolbar：计数（选择态显示已选数）+ 选择胶囊
-        // （选中态酸绿描边，选择态追加全选）。
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  state.isSelectionMode
-                      ? l10n.photosSelectedCount(state.selectedPhotoIds.length)
-                      : l10n.photosHostedToolbarCount(state.photoTotalElements),
-                  style: TextStyle(
-                    fontSize: 9, // ignore: font_size_whitelist
-                    color: context.env.inkMuted,
+        if (showToolbar)
+          Padding(
+            padding: EdgeInsets.fromLTRB(horizontalPad, 8, horizontalPad, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    state.isSelectionMode
+                        ? l10n.photosSelectedCount(state.selectedPhotoIds.length)
+                        : l10n.photosHostedToolbarCount(totalCount),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelMicro,
+                      color: context.env.inkMuted,
+                    ),
                   ),
                 ),
-              ),
-              if (!state.isSelectionMode && onCycleGridDensity != null) ...[
+                if (!state.isSelectionMode && onCycleGridDensity != null) ...[
+                  _ToolbarPillButton(
+                    icon: Icons.grid_view_rounded,
+                    label: '$hostedGridColumns',
+                    onPressed: onCycleGridDensity!,
+                  ),
+                  const SizedBox(width: 7),
+                ],
+                if (state.isSelectionMode) ...[
+                  if (state.selectedPhotoIds.isNotEmpty) ...[
+                    Tooltip(
+                      message: l10n.photosTag,
+                      child: _ToolbarPillButton(
+                        icon: Icons.label_outline,
+                        label: l10n.photosTag,
+                        onPressed:
+                            () => unawaited(
+                              _openPhotoBatchTagDialog(context, ref),
+                            ),
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                  ],
+                  _ToolbarPillButton(
+                    icon:
+                        allVisibleSelected
+                            ? Icons.deselect_rounded
+                            : Icons.check_rounded,
+                    label:
+                        allVisibleSelected
+                            ? l10n.photosDeselectAll
+                            : l10n.photosSelectAll,
+                    onPressed: () => notifier.toggleSelectAllVisible(),
+                  ),
+                  const SizedBox(width: 7),
+                ],
                 _ToolbarPillButton(
-                  icon: Icons.grid_view_rounded,
-                  label: '$hostedGridColumns',
-                  onPressed: onCycleGridDensity!,
+                  icon: Icons.checklist_rounded,
+                  label:
+                      state.isSelectionMode
+                          ? l10n.photosDone
+                          : l10n.photosSelectPhotos,
+                  active: state.isSelectionMode,
+                  onPressed: () => notifier.toggleSelectionMode(),
                 ),
-                const SizedBox(width: 7),
               ],
-              if (state.isSelectionMode) ...[
-                _ToolbarPillButton(
-                  icon: Icons.check_rounded,
-                  label: l10n.photosSelectAll,
-                  onPressed: () => notifier.toggleSelectAllVisible(),
-                ),
-                const SizedBox(width: 7),
-              ],
-              _ToolbarPillButton(
-                icon: Icons.checklist_rounded,
-                label:
-                    state.isSelectionMode
-                        ? l10n.photosDone
-                        : l10n.photosSelectPhotos,
-                active: state.isSelectionMode,
-                onPressed: () => notifier.toggleSelectionMode(),
-              ),
-            ],
+            ),
           ),
-        ),
         Expanded(
-          child: FrameMasonryGrid(
-            key: const ValueKey('frame-grid-hosted'),
+          child: _HostedDayPhotoGrid(
+            key: ValueKey(
+              isFavorites ? 'frame-grid-hosted-fav' : 'frame-grid-hosted',
+            ),
             photos: photos,
-            crossAxisCountOverride: hostedGridColumns,
+            crossAxisCount: hostedGridColumns,
+            isFavorites: isFavorites,
             onOpenPhoto: (photo) {
               ref
                   .read(photoBrowseScopeProvider.notifier)
-                  .set(photos, PhotoBrowseSource.library);
+                  .set(
+                    photos,
+                    isFavorites
+                        ? PhotoBrowseSource.favorites
+                        : PhotoBrowseSource.library,
+                  );
               onOpenPhoto(photo);
             },
-            onToggleFavorite: onToggleFavorite,
-            emptyMessage: l10n.photosNoPhotos,
-            emptySubtitle: l10n.photosNoPhotosHint,
+            emptyMessage:
+                isFavorites ? l10n.photosNoFavorites : l10n.photosNoPhotos,
+            emptySubtitle:
+                isFavorites
+                    ? l10n.photosNoFavoritesHint
+                    : l10n.photosNoPhotosHint,
           ),
         ),
       ],
@@ -280,8 +327,6 @@ class _FrameViewContent extends ConsumerWidget {
   Widget _buildGrid(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final isFavorites = state.tab == PhotoTab.favorites;
-    // 取不到不等于没有：集合请求失败时列表为空，继续渲染空状态会把
-    // "加载失败"说成"还没有照片"，用户以为数据丢了。
     if (state.visiblePhotos.isEmpty && state.errorMessage != null) {
       return AppErrorView(
         message: state.errorMessage!,
@@ -289,13 +334,16 @@ class _FrameViewContent extends ConsumerWidget {
             () => ref.read(photoCenterControllerProvider.notifier).refresh(),
       );
     }
-    // 托管 Library 段（样例 photos-overlay Library）：工具行 + 马赛克 +
-    // 相册轨 + 时刻行；收藏页签与桌面仍走瀑布网格。
     if (compact &&
-        !isFavorites &&
         MobileShellScope.isHosted(context) &&
-        state.frameView == FrameView.grid) {
-      return _hostedLibraryBody(context, ref, l10n);
+        (state.frameView == FrameView.grid ||
+            state.frameView == FrameView.favorites)) {
+      return _hostedLibraryBody(
+        context,
+        ref,
+        l10n,
+        isFavorites: isFavorites || state.frameView == FrameView.favorites,
+      );
     }
     final grid = FrameMasonryGrid(
       key: ValueKey(isFavorites ? 'frame-grid-favorites' : 'frame-grid-all'),
@@ -348,8 +396,8 @@ class _FrameViewContent extends ConsumerWidget {
   return null;
 }
 
-/// 工具行胶囊钮（样例 .photo-toolbar button：r11·白 6% 底·白 9% 描边·
-/// 图标 15 + 9px 文字；选中态酸绿底 10% + 酸绿 38% 描边）。
+/// 工具行胶囊钮（原型 `.mph-bar button`：r12 · 高 38 · 白 7% 底 · 白 9% 描边 ·
+/// 图标 15 + 11px 文字；激活态是酸绿实底 + 深字加粗）。
 class _ToolbarPillButton extends StatelessWidget {
   const _ToolbarPillButton({
     required this.icon,
@@ -365,35 +413,29 @@ class _ToolbarPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
     return Material(
-      color:
-          active
-              ? context.env.accentInk.withValues(alpha: 0.1)
-              : context.env.surfaceTint,
+      color: active ? env.accent : env.line07,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(11),
-        side: BorderSide(
-          color:
-              active
-                  ? context.env.accentInk.withValues(alpha: 0.38)
-                  : context.env.line09,
-        ),
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: active ? Colors.transparent : env.line09),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(12),
         onTap: onPressed,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 34),
-          padding: const EdgeInsets.symmetric(horizontal: 11),
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 13),
           child: Row(
             children: [
-              Icon(icon, size: 15, color: context.env.ink),
-              const SizedBox(width: 5),
+              Icon(icon, size: 15, color: active ? env.onAccent : env.ink),
+              const SizedBox(width: 6),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 9, // ignore: font_size_whitelist
-                  color: context.env.ink,
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                  color: active ? env.onAccent : env.ink,
                 ),
               ),
             ],
@@ -430,7 +472,7 @@ class _HostedTimelineBody extends ConsumerWidget {
         for (final month in year.months) (year: year.year, month: month),
     ];
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       itemCount: monthRows.length,
       itemBuilder: (context, index) {
         final row = monthRows[index];
@@ -446,7 +488,7 @@ class _HostedTimelineBody extends ConsumerWidget {
                   languageCode,
                 ).format(DateTime(year, month.month)).toUpperCase(),
                 style: TextStyle(
-                  fontSize: 9, // ignore: font_size_whitelist
+                  fontSize: AppTypography.labelMicro,
                   height: 1.45,
                   letterSpacing: 1.5,
                   fontWeight: FontWeight.w700,
@@ -461,7 +503,14 @@ class _HostedTimelineBody extends ConsumerWidget {
                     // 多列网格只加载派生缩略图：原图回退会在移动端按全尺寸解码，
                     // 缩略图未就绪时先显示占位，等任务完成后的列表刷新。
                     imageUrl: photo.coverUrl,
-                    onTap: () {
+                    onTapWithContext: (tileContext) {
+                      PhotoTransitionRegistry.capture(
+                        context: tileContext,
+                        photoId: photo.id,
+                        imageUrl: photo.coverUrl ?? '',
+                        cacheKey: photo.coverCacheKey,
+                        sourceRadius: 0,
+                      );
                       ref
                           .read(photoBrowseScopeProvider.notifier)
                           .set(

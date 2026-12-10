@@ -5,12 +5,18 @@ import 'package:omninest/app/appearance/application/desktop_appearance_controlle
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/auth/auth_screen_chrome.dart';
 import 'package:omninest/core/auth/login_page_controller.dart';
 import 'package:omninest/core/auth/redirect_target.dart';
 import 'package:omninest/core/auth/login_two_factor_panel.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
+import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/workbench_panel.dart';
 import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 
@@ -76,9 +82,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 920;
-        // 窄幅统一使用移动玻璃皮肤；宽屏继续保留原桌面双栏与工位面板。
-        final mobileForm = !isWide;
+        final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+        final isDesktopWidth =
+            viewport.width >= ResponsiveBreakpoints.desktop &&
+            !isMobilePlatform;
+        // 断点统一走认证屏共用解析：平板判据是短边 >= 700（`layoutSpecFor`），
+        // 不再各页自写 900/920，否则同一块屏幕上三页会落在不同档位。
+        final mode = resolveAuthViewportMode(
+          viewport,
+          desktopShell: isDesktopWidth,
+        );
+        final mobileForm = mode.isMobileForm;
         // 登录页挂在根 Navigator 上，取不到壳层的极性注册：不自己按外观设置
         // 解析一档，浅态下整页会停在暗底，样例的登录卡在浅态是纸面玻璃。
         final rootTheme = Theme.of(context);
@@ -86,65 +100,75 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           desktopAppearanceProvider.select((value) => value.accent),
         );
         final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
-        final shellTheme = (palette.brightness == Brightness.light
-                ? MobileAppTheme.resolve(rootTheme, envPalette: palette)
-                : rootTheme)
-            .withEnvPalette(palette);
-        final content = Stack(
-          children: [
-            SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isWide ? 56 : 20,
-                    vertical: 28,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child:
-                        isWide
-                            ? Row(
-                              children: [
-                                const Expanded(child: _BrandPanel()),
-                                const SizedBox(width: 48),
-                                SizedBox(width: 420, child: _buildAuthCard()),
-                              ],
-                            )
-                            : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const _BrandPanel(compact: true),
-                                const SizedBox(height: 28),
-                                _buildAuthCard(),
-                              ],
+        // 两极性都要过一遍 resolve：暗态此前直接用根主题，整页落在 Inter 上，
+        // 与原型的 DM Sans 排版体系不一致。
+        final shellTheme = MobileAppTheme.resolve(
+          rootTheme,
+          envPalette: palette,
+        ).withEnvPalette(palette);
+        final Widget content;
+        if (mode.isTabletLandscape) {
+          content = AuthSplitLayout(form: _buildAuthCard(mode));
+        } else {
+          content = SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: mode == AuthViewportMode.desktop ? 56 : 24,
+                  vertical: mode == AuthViewportMode.desktop ? 28 : 16,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child:
+                      mode == AuthViewportMode.desktop
+                          ? Row(
+                            children: [
+                              const Expanded(child: _BrandPanel()),
+                              const SizedBox(width: 48),
+                              SizedBox(width: 420, child: _buildAuthCard(mode)),
+                            ],
+                          )
+                          : ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth:
+                                  mode.isShortLandscape
+                                      ? MobileLayoutTokens
+                                          .loginShortLandscapeCardWidth
+                                      : mode.isTablet
+                                      ? MobileLayoutTokens.loginTabletCardWidth
+                                      : MobileLayoutTokens.loginPhoneCardWidth,
                             ),
-                  ),
+                            child: _buildAuthCard(mode),
+                          ),
                 ),
               ),
             ),
-          ],
-        );
+          );
+        }
         return Scaffold(
           backgroundColor:
               mobileForm ? palette.stage : rootTheme.scaffoldBackgroundColor,
           body:
               mobileForm
-                  ? _LoginPhotoBackdrop(
-                    child: Theme(data: shellTheme, child: content),
-                  )
+                  ? mode.isTabletLandscape
+                      ? Theme(data: shellTheme, child: content)
+                      : _LoginPhotoBackdrop(
+                        child: Theme(data: shellTheme, child: content),
+                      )
                   : content,
         );
       },
     );
   }
 
-  Widget _buildAuthCard() {
+  Widget _buildAuthCard(AuthViewportMode mode) {
     final loginState = ref.watch(loginPageControllerProvider);
     final challenge = loginState.challenge;
     if (challenge != null) {
       return LoginTwoFactorPanel(
         key: ValueKey<String>(challenge.challengeToken),
         challenge: challenge,
+        mode: mode,
         errorMessage: _errorText(
           loginState.error,
           AppLocalizations.of(context),
@@ -156,6 +180,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       );
     }
     return _LoginFormCard(
+      mode: mode,
       formKey: _formKey,
       usernameController: _usernameController,
       passwordController: _passwordController,
@@ -181,9 +206,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 }
 
 class _BrandPanel extends StatelessWidget {
-  const _BrandPanel({this.compact = false});
-
-  final bool compact;
+  const _BrandPanel();
 
   @override
   Widget build(BuildContext context) {
@@ -194,13 +217,10 @@ class _BrandPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const BrandLogo(size: 56, radius: 16),
-        SizedBox(height: compact ? 20 : 32),
+        const SizedBox(height: 32),
         Text(
           'OmniNest',
-          style: (compact
-                  ? Theme.of(context).textTheme.headlineLarge
-                  : Theme.of(context).textTheme.displayLarge)
-              ?.copyWith(height: 1),
+          style: Theme.of(context).textTheme.displayLarge?.copyWith(height: 1),
         ),
         const SizedBox(height: 16),
         ConstrainedBox(
@@ -213,31 +233,29 @@ class _BrandPanel extends StatelessWidget {
             ),
           ),
         ),
-        if (!compact) ...[
-          const SizedBox(height: 36),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _FeaturePill(
-                icon: Icons.movie_creation_outlined,
-                label: l10n.loginFeatureMedia,
-              ),
-              _FeaturePill(
-                icon: Icons.menu_book_outlined,
-                label: l10n.loginFeatureReader,
-              ),
-              _FeaturePill(
-                icon: Icons.folder_outlined,
-                label: l10n.loginFeatureFiles,
-              ),
-              _FeaturePill(
-                icon: Icons.admin_panel_settings_outlined,
-                label: l10n.loginFeatureAdmin,
-              ),
-            ],
-          ),
-        ],
+        const SizedBox(height: 36),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _FeaturePill(
+              icon: Icons.movie_creation_outlined,
+              label: l10n.loginFeatureMedia,
+            ),
+            _FeaturePill(
+              icon: Icons.menu_book_outlined,
+              label: l10n.loginFeatureReader,
+            ),
+            _FeaturePill(
+              icon: Icons.folder_outlined,
+              label: l10n.loginFeatureFiles,
+            ),
+            _FeaturePill(
+              icon: Icons.admin_panel_settings_outlined,
+              label: l10n.loginFeatureAdmin,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -280,6 +298,7 @@ class _FeaturePill extends StatelessWidget {
 
 class _LoginFormCard extends StatelessWidget {
   const _LoginFormCard({
+    required this.mode,
     required this.formKey,
     required this.usernameController,
     required this.passwordController,
@@ -291,6 +310,7 @@ class _LoginFormCard extends StatelessWidget {
     required this.onSubmit,
   });
 
+  final AuthViewportMode mode;
   final GlobalKey<FormState> formKey;
   final TextEditingController usernameController;
   final TextEditingController passwordController;
@@ -304,62 +324,102 @@ class _LoginFormCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // 窄幅换样例玻璃卡：圆角 26 + 环境实底 + 发丝描边；
-    // 宽屏保持原工位面板。
-    final mobileForm = MediaQuery.sizeOf(context).width < 920;
-    final usernameField = TextFormField(
-      controller: usernameController,
-      keyboardType: TextInputType.text,
-      // 用户名区分大小写，禁用移动端自动首字母大写与联想替换。
-      textCapitalization: TextCapitalization.none,
-      enableSuggestions: false,
-      textInputAction: TextInputAction.next,
-      maxLength: _loginUsernameMaxLength,
-      autofillHints: const [AutofillHints.username],
-      decoration: InputDecoration(
-        labelText: l10n.loginUsername,
-        prefixIcon: const Icon(Icons.person_outline_rounded),
-        counterText: '',
-      ),
-      validator: (value) {
-        if (value == null || value.trim().isEmpty) {
-          return l10n.loginUsernameHint;
-        }
-        return null;
-      },
-    );
-    final passwordField = TextFormField(
-      controller: passwordController,
-      obscureText: obscurePassword,
-      textInputAction: TextInputAction.done,
-      maxLength: _loginPasswordMaxLength,
-      autofillHints: const [AutofillHints.password],
-      onFieldSubmitted: (_) => onSubmit(),
-      decoration: InputDecoration(
-        labelText: l10n.loginPassword,
-        prefixIcon: const Icon(Icons.lock_outline_rounded),
-        counterText: '',
-        suffixIcon: Semantics(
-          tooltip:
-              obscurePassword ? l10n.loginShowPassword : l10n.loginHidePassword,
-          child: IconButton(
-            tooltip: null,
-            onPressed: onTogglePassword,
-            icon: Icon(
-              obscurePassword
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
+    final mobileForm = mode.isMobileForm;
+    final metrics = AuthFieldMetrics.of(mode);
+
+    final Widget usernameField;
+    final Widget passwordField;
+    if (mobileForm) {
+      // 移动态输入域走原型 `.login-card label`：浅态是 90% 纯白底，
+      // 聚焦态是容器描边换墨 + 外扩 3px 光环。
+      usernameField = AuthMobileField(
+        controller: usernameController,
+        metrics: metrics,
+        hintText: l10n.loginUsername,
+        keyboardType: TextInputType.text,
+        // 用户名区分大小写，禁用移动端自动首字母大写与联想替换。
+        textInputAction: TextInputAction.next,
+        maxLength: _loginUsernameMaxLength,
+        autofillHints: const [AutofillHints.username],
+        validator: (value) {
+          if (value == null || value.trim().isEmpty) {
+            return l10n.loginUsernameHint;
+          }
+          return null;
+        },
+      );
+      passwordField = AuthMobileField(
+        controller: passwordController,
+        metrics: metrics,
+        hintText: l10n.loginPassword,
+        obscureText: obscurePassword,
+        textInputAction: TextInputAction.done,
+        maxLength: _loginPasswordMaxLength,
+        autofillHints: const [AutofillHints.password],
+        onSubmitted: (_) => onSubmit(),
+        validator: (value) {
+          if (value == null || value.isEmpty) {
+            return l10n.loginPasswordHint;
+          }
+          return null;
+        },
+      );
+    } else {
+      usernameField = TextFormField(
+        controller: usernameController,
+        keyboardType: TextInputType.text,
+        textCapitalization: TextCapitalization.none,
+        enableSuggestions: false,
+        textInputAction: TextInputAction.next,
+        maxLength: _loginUsernameMaxLength,
+        autofillHints: const [AutofillHints.username],
+        decoration: InputDecoration(
+          labelText: l10n.loginUsername,
+          prefixIcon: const Icon(Icons.person_outline_rounded),
+          counterText: '',
+        ),
+        validator: (value) {
+          if (value == null || value.trim().isEmpty) {
+            return l10n.loginUsernameHint;
+          }
+          return null;
+        },
+      );
+      passwordField = TextFormField(
+        controller: passwordController,
+        obscureText: obscurePassword,
+        textInputAction: TextInputAction.done,
+        maxLength: _loginPasswordMaxLength,
+        autofillHints: const [AutofillHints.password],
+        onFieldSubmitted: (_) => onSubmit(),
+        decoration: InputDecoration(
+          labelText: l10n.loginPassword,
+          prefixIcon: const Icon(Icons.lock_outline_rounded),
+          counterText: '',
+          suffixIcon: Semantics(
+            tooltip: obscurePassword
+                ? l10n.loginShowPassword
+                : l10n.loginHidePassword,
+            child: IconButton(
+              tooltip: null,
+              onPressed: onTogglePassword,
+              icon: Icon(
+                obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
             ),
           ),
         ),
-      ),
-      validator: (value) {
-        if (value == null || value.isEmpty) {
-          return l10n.loginPasswordHint;
-        }
-        return null;
-      },
-    );
+        validator: (value) {
+          if (value == null || value.isEmpty) {
+            return l10n.loginPasswordHint;
+          }
+          return null;
+        },
+      );
+    }
+
     final cardChild = Form(
       key: formKey,
       autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -367,18 +427,34 @@ class _LoginFormCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            l10n.loginWelcome,
-            style: Theme.of(context).textTheme.headlineLarge,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            l10n.loginDescription,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+          if (mobileForm && !mode.isTabletLandscape) ...[
+            const Center(child: MobileLoginBrandMark()),
+            SizedBox(height: mode.isShortLandscape ? 8 : 18),
+          ],
+          if (mobileForm)
+            AuthCardTitle(label: l10n.loginMobileWelcomeHome, mode: mode)
+          else
+            Text(
+              l10n.loginWelcome,
+              style: Theme.of(context).textTheme.headlineLarge,
             ),
+          SizedBox(
+            height: mode.isShortLandscape
+                ? 4
+                : mode.isTablet
+                ? 10
+                : 8,
           ),
-          if (hasRedirect) ...[
+          if (mobileForm)
+            AuthCardDescription(label: l10n.loginMobileDescription, mode: mode)
+          else
+            Text(
+              l10n.loginDescription,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          if (hasRedirect && !mobileForm) ...[
             const SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,7 +476,15 @@ class _LoginFormCard extends StatelessWidget {
               ],
             ),
           ],
-          const SizedBox(height: 28),
+          SizedBox(
+            height: mode.isShortLandscape
+                ? 12
+                : mode.isTablet
+                ? 28
+                : mobileForm
+                ? 22
+                : 28,
+          ),
           // 与安装向导同策略：两个字段编入同一自动填充组，系统与浏览器
           // 按“用户名 + 口令”成对填充，不单独提示口令。
           AutofillGroup(
@@ -408,7 +492,7 @@ class _LoginFormCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 usernameField,
-                const SizedBox(height: 16),
+                SizedBox(height: metrics.gap),
                 passwordField,
               ],
             ),
@@ -417,27 +501,68 @@ class _LoginFormCard extends StatelessWidget {
             const SizedBox(height: 18),
             _ErrorBanner(message: errorMessage!),
           ],
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: submitting ? null : onSubmit,
-            icon:
-                submitting
-                    ? const SizedBox(
+          SizedBox(
+            height: mode.isShortLandscape
+                ? 15
+                : mode.isTablet
+                ? 28
+                : mobileForm
+                ? 21
+                : 24,
+          ),
+          if (mobileForm)
+            AuthPrimaryButton(
+              label: l10n.loginMobileEnter,
+              onPressed: onSubmit,
+              mode: mode,
+              busy: submitting,
+            )
+          else
+            FilledButton(
+              onPressed: submitting ? null : onSubmit,
+              child: submitting
+                  ? const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                    : const Icon(Icons.login_rounded),
-            label: Text(submitting ? l10n.loginSigningIn : l10n.loginSignIn),
-          ),
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.login_rounded),
+                        const SizedBox(width: 8),
+                        Text(l10n.loginSignIn),
+                      ],
+                    ),
+            ),
           // 首启/换服入口：仅原生端（/server-setup 在 Web 同源推导下不可达）。
           if (isMobilePlatform) ...[
-            const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: () => context.push('/server-setup'),
-              icon: const Icon(Icons.dns_rounded, size: 16),
-              label: Text(l10n.loginSetupNewServer),
+            SizedBox(
+              height: mode.isShortLandscape
+                  ? 6
+                  : mode.isTablet
+                  ? 18
+                  : 14,
             ),
+            AuthTextLinkButton(
+              label: l10n.loginSetupNewServer,
+              icon: OmniIcons.chevron,
+              trailingIcon: true,
+              fontSize: mode.isTablet
+                  ? AppTypography.loginSetupLabel
+                  : AppTypography.labelSmall,
+              onPressed: () => context.push('/server-setup?switch=1'),
+            ),
+          ],
+          if (mobileForm) ...[
+            SizedBox(
+              height: mode.isShortLandscape
+                  ? 6
+                  : mode.isTablet
+                  ? 20
+                  : 16,
+            ),
+            AuthCardFootnote(label: l10n.loginSelfHostedFooter, mode: mode),
           ],
         ],
       ),
@@ -449,18 +574,7 @@ class _LoginFormCard extends StatelessWidget {
         child: cardChild,
       );
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.env.sheetSolid,
-          borderRadius: BorderRadius.all(Radius.circular(26)),
-          border: Border.fromBorderSide(BorderSide(color: context.env.line13)),
-          boxShadow: [BoxShadow(color: context.env.cardGlow, blurRadius: 35)],
-        ),
-        child: Padding(padding: const EdgeInsets.all(24), child: cardChild),
-      ),
-    );
+    return AuthCardSurface(mode: mode, child: cardChild);
   }
 }
 
@@ -471,11 +585,14 @@ class _LoginPhotoBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
+    final shade = authShadeColor(context);
     return Stack(
       fit: StackFit.expand,
       children: [
         const Positioned.fill(child: BundledWallpaperPoster()),
+        // 原型 `.login-screen` 只叠一层 `--shade` 的 18%→50% 渐变，影像本身
+        // 不模糊（卡片自己带 28px backdrop-filter）。此前这里统一用 `stage`
+        // 叠 52%，浅态把整张照片压成灰绿雾。
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -483,8 +600,8 @@ class _LoginPhotoBackdrop extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  env.stage.withValues(alpha: 0.28),
-                  env.stage.withValues(alpha: 0.92),
+                  shade.withValues(alpha: 0.18),
+                  shade.withValues(alpha: 0.50),
                 ],
               ),
             ),

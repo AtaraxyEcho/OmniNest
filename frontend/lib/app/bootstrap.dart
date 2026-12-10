@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:flutter/services.dart'
+    show SystemChrome, SystemUiMode, SystemUiOverlayStyle;
 import 'package:omninest/app/appearance/application/font_scale_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -14,6 +15,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/services/app_image_cache_policy.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
+import 'package:omninest/core/widgets/mobile_glass_filters.dart';
 import 'package:omninest/core/window/window_geometry_service.dart';
 import 'package:omninest/platform/desktop/desktop_shell_bootstrap.dart';
 import 'package:omninest/core/log/dev_log.dart';
@@ -47,6 +49,12 @@ void bootstrap(Widget Function(AppBootstrapData data) builder) {
   runZonedGuarded(
     () {
       WidgetsFlutterBinding.ensureInitialized();
+      if (isMobilePlatform) {
+        // 移动端全局启用 Edge-to-Edge，使页面与抽屉底色自然延展到状态栏和手势导航条背后。
+        unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+        // 预加载 Android Impeller 液态玻璃边缘折射着色器，不阻塞冷启动。
+        unawaited(MobileGlassRefraction.load());
+      }
       AppImageCachePolicy.configure(PaintingBinding.instance.imageCache);
       // 桌面端先串行确保 windowManager.ensureInitialized()，再并发几何恢复与壳层初始化。
       unawaited(_bootstrapDesktopWindowAndShell());
@@ -241,7 +249,13 @@ class _BootstrapStatusBody extends StatelessWidget {
         statusBarColor: Colors.transparent,
         statusBarIconBrightness:
             lightSystemIcons ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: splash ? _splashBackground : scheme.surface,
+        systemNavigationBarColor:
+            isMobilePlatform
+                ? Colors.transparent
+                : (splash ? _splashBackground : scheme.surface),
+        systemNavigationBarDividerColor:
+            isMobilePlatform ? Colors.transparent : null,
+        systemNavigationBarContrastEnforced: isMobilePlatform ? false : null,
         systemNavigationBarIconBrightness:
             lightSystemIcons ? Brightness.light : Brightness.dark,
       ),

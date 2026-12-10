@@ -130,54 +130,76 @@ class _MoviePlayerGlyphPainter extends CustomPainter {
       case MoviePlayerGlyphKind.skipPrev:
         final tri =
             Path()
-              ..moveTo(17.5, 6)
-              ..lineTo(9.5, 12)
-              ..lineTo(17.5, 18)
+              ..moveTo(17.8, 5.8)
+              ..lineTo(9.4, 12)
+              ..lineTo(17.8, 18.2)
               ..close();
-        canvas.drawPath(tri, stroke);
-        canvas.drawLine(const Offset(6.5, 6), const Offset(6.5, 18), stroke);
+        canvas.drawPath(tri, fill);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(5.6, 5.8, 2.4, 12.4),
+            const Radius.circular(1.2),
+          ),
+          fill,
+        );
 
       case MoviePlayerGlyphKind.skipNext:
         final tri =
             Path()
-              ..moveTo(6.5, 6)
-              ..lineTo(14.5, 12)
-              ..lineTo(6.5, 18)
+              ..moveTo(6.2, 5.8)
+              ..lineTo(14.6, 12)
+              ..lineTo(6.2, 18.2)
               ..close();
-        canvas.drawPath(tri, stroke);
-        canvas.drawLine(const Offset(17.5, 6), const Offset(17.5, 18), stroke);
+        canvas.drawPath(tri, fill);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(16.0, 5.8, 2.4, 12.4),
+            const Radius.circular(1.2),
+          ),
+          fill,
+        );
 
       case MoviePlayerGlyphKind.seekBack10:
-        final first =
-            Path()
-              ..moveTo(11.4, 6.8)
-              ..lineTo(4.6, 12)
-              ..lineTo(11.4, 17.2)
-              ..close();
-        final second =
-            Path()
-              ..moveTo(19.2, 6.8)
-              ..lineTo(12.4, 12)
-              ..lineTo(19.2, 17.2)
-              ..close();
-        canvas.drawPath(first, stroke);
-        canvas.drawPath(second, stroke);
-
       case MoviePlayerGlyphKind.seekForward10:
-        final first =
-            Path()
-              ..moveTo(4.8, 6.8)
-              ..lineTo(11.6, 12)
-              ..lineTo(4.8, 17.2)
-              ..close();
-        final second =
-            Path()
-              ..moveTo(12.6, 6.8)
-              ..lineTo(19.4, 12)
-              ..lineTo(12.6, 17.2)
-              ..close();
-        canvas.drawPath(first, stroke);
-        canvas.drawPath(second, stroke);
+        final forward = kind == MoviePlayerGlyphKind.seekForward10;
+        final rect = Rect.fromCircle(center: const Offset(12, 12.5), radius: 7.4);
+        canvas.drawArc(
+          rect,
+          forward ? -math.pi * 0.65 : -math.pi * 0.35,
+          forward ? math.pi * 1.55 : -math.pi * 1.55,
+          false,
+          stroke,
+        );
+        final head = Path();
+        if (forward) {
+          head
+            ..moveTo(15.6, 4.4)
+            ..lineTo(18.6, 6.2)
+            ..lineTo(15.6, 8.6);
+        } else {
+          head
+            ..moveTo(8.4, 4.4)
+            ..lineTo(5.4, 6.2)
+            ..lineTo(8.4, 8.6);
+        }
+        canvas.drawPath(head, stroke);
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '10',
+            style: TextStyle(
+              color: color,
+              // ignore: font_size_whitelist
+              fontSize: 7.6,
+              fontWeight: FontWeight.w800,
+              height: 1.0,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(
+          canvas,
+          Offset(12 - tp.width / 2, 13.0 - tp.height / 2),
+        );
 
       case MoviePlayerGlyphKind.volumeHigh:
       case MoviePlayerGlyphKind.volumeLow:
@@ -193,14 +215,10 @@ class _MoviePlayerGlyphPainter extends CustomPainter {
               ..close();
         canvas.drawPath(speaker, stroke);
         if (kind == MoviePlayerGlyphKind.volumeMute) {
+          // 对角静音斜杠（样例 .mxp-slash）。
           canvas.drawLine(
-            const Offset(16.2, 9.2),
-            const Offset(20.6, 14.8),
-            stroke,
-          );
-          canvas.drawLine(
-            const Offset(20.6, 9.2),
-            const Offset(16.2, 14.8),
+            const Offset(3.5, 20.5),
+            const Offset(20.5, 3.5),
             stroke,
           );
         } else {

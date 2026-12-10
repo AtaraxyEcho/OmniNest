@@ -33,6 +33,7 @@ import com.omninest.modules.user.dto.RegisterRequest;
 import com.omninest.modules.user.dto.TwoFactorDtos.TwoFactorSetupResponse;
 import com.omninest.modules.user.repository.ActiveSessionRepository;
 import com.omninest.modules.user.repository.AuthRoleRepository;
+import com.omninest.modules.user.security.ClientPlatform;
 import com.omninest.modules.notification.service.NotificationService;
 import com.omninest.modules.user.repository.AuthUserRepository;
 import java.time.Duration;
@@ -436,6 +437,29 @@ class AuthServiceTest {
             verify(sessionRevocationService, never())
                     .recordRevocations(any(), any());
             verify(activeSessionRepository, never()).revokeByUserAndPlatformExcluding(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("手机与平板不互斥：android-tablet 登录落独立档位且不撤销 android 手机会话")
+        void loginSeparatesPhoneAndTabletPlatformBuckets() {
+            AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("pass"));
+            user.getRoles().add(role(Roles.MEMBER, "file:read"));
+            when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.save(user)).thenReturn(user);
+            when(activeSessionRepository.findByUserIdAndClientPlatformAndRevokedAtIsNull(
+                    user.getId(), "android-tablet")).thenReturn(List.of());
+
+            service.login(new LoginRequest("admin", "pass"), "ANDROID-TABLET",
+                    "tablet-1", "Pixel Tablet", "10.0.0.2", "okhttp");
+
+            ArgumentCaptor<AuthActiveSession> captor = ArgumentCaptor.forClass(AuthActiveSession.class);
+            verify(activeSessionRepository).save(captor.capture());
+            assertThat(captor.getValue().getClientPlatform()).isEqualTo("android-tablet");
+            verify(activeSessionRegistry).register(eq(user.getId()), eq("android-tablet"), any(UUID.class), any());
+            verify(activeSessionRepository, never()).findByUserIdAndClientPlatformAndRevokedAtIsNull(
+                    user.getId(), "android");
+            verify(activeSessionRepository, never()).revokeByUserAndPlatformExcluding(any(), any(), any(), any());
+            assertThat(ClientPlatform.normalize("ios-tablet")).isEqualTo("ios-tablet");
         }
 
         @Test

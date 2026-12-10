@@ -17,6 +17,7 @@ void main() {
   Future<Color?> backgroundOf(
     WidgetTester tester, {
     required bool hostedSurface,
+    Color? hostedBackgroundColor,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -31,6 +32,7 @@ void main() {
             child: ReaderPageScaffold(
               target: ReaderPageTarget.library,
               hostedSurface: hostedSurface,
+              hostedBackgroundColor: hostedBackgroundColor,
               child: const SizedBox.shrink(),
             ),
           ),
@@ -52,6 +54,17 @@ void main() {
 
     final space = await backgroundOf(tester, hostedSurface: false);
     expect(space, Colors.transparent, reason: '空间根页继续坐在环境上');
+  });
+
+  testWidgets('托管 Reader 首页可叠加样例内容底色', (tester) async {
+    const wash = Color(0x570B1110);
+    final home = await backgroundOf(
+      tester,
+      hostedSurface: false,
+      hostedBackgroundColor: wash,
+    );
+
+    expect(home, wash);
   });
 }
 

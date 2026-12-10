@@ -22,24 +22,107 @@ String notificationTypeLabel(String typeCode, AppLocalizations l10n) {
   };
 }
 
-/// 通知类型 typeCode 到工位卡片图标的映射。
+/// 通知类型 typeCode 到图标的映射（覆盖具体码与语义前缀，避免全部退回通用铃铛）。
 IconData notificationTypeIcon(String typeCode) {
-  return switch (typeCode) {
+  final exact = switch (typeCode) {
     'TASK_COMPLETED' => Icons.task_alt_outlined,
     'TASK_FAILED' => Icons.error_outline_rounded,
     'SHARE_ACCESS' || 'SHARE_ACCESSED' => Icons.share_outlined,
     'SYSTEM_MESSAGE' => Icons.info_outline_rounded,
-    'MEDIA_SCRAPED' => Icons.video_library_outlined,
-    'QUOTA_WARNING' => Icons.warning_amber_outlined,
+    'MEDIA_SCRAPED' => Icons.movie_outlined,
+    'QUOTA_WARNING' => Icons.cloud_outlined,
     'NEW_DEVICE_LOGIN' => Icons.shield_outlined,
     'PASSWORD_CHANGED' => Icons.lock_outline_rounded,
     'SECURITY_THREAT' => Icons.security_outlined,
     'SECURITY_SCAN_FAILED' => Icons.health_and_safety_outlined,
-    'MEDIA_AUTO_IMPORT_COMPLETED' => Icons.task_alt_outlined,
+    'MEDIA_AUTO_IMPORT_COMPLETED' => Icons.download_done_rounded,
     'MEDIA_AUTO_IMPORT_FAILED' => Icons.error_outline_rounded,
-    _ => Icons.notifications_none_rounded,
+    _ => null,
   };
+  if (exact != null) {
+    return exact;
+  }
+  final upper = typeCode.toUpperCase();
+  if (upper.contains('FAIL') || upper.contains('ERROR') || upper.contains('THREAT')) {
+    return Icons.error_outline_rounded;
+  }
+  if (upper.contains('MUSIC') || upper.contains('AUDIO') || upper.contains('TRACK')) {
+    return Icons.music_note_rounded;
+  }
+  if (upper.contains('PHOTO') || upper.contains('IMAGE') || upper.contains('ALBUM')) {
+    return Icons.photo_outlined;
+  }
+  if (upper.contains('VIDEO') || upper.contains('MOVIE') || upper.contains('MEDIA')) {
+    return Icons.movie_outlined;
+  }
+  if (upper.contains('BOOK') || upper.contains('READER') || upper.contains('COMIC')) {
+    return Icons.menu_book_outlined;
+  }
+  if (upper.contains('SHARE')) {
+    return Icons.share_outlined;
+  }
+  if (upper.contains('LOGIN') || upper.contains('PASSWORD') || upper.contains('SECURITY') || upper.contains('SESSION')) {
+    return Icons.shield_outlined;
+  }
+  if (upper.contains('STORAGE') || upper.contains('QUOTA') || upper.contains('BACKUP') || upper.contains('FILE') || upper.contains('UPLOAD')) {
+    return Icons.cloud_outlined;
+  }
+  if (upper.contains('TASK') || upper.contains('SCAN') || upper.contains('SYNC')) {
+    return Icons.task_alt_outlined;
+  }
+  return Icons.notifications_none_rounded;
 }
+
+/// 结合通知元数据（文件名/媒体类型）与文案细化图标，避免自动导入和扫描完成清一色退回同一图标。
+IconData notificationIconFor(NotificationDto notification) {
+  final upper = notification.type.toUpperCase();
+  if (upper.contains('FAIL') ||
+      upper.contains('ERROR') ||
+      upper.contains('THREAT')) {
+    return notificationTypeIcon(notification.type);
+  }
+  final isGenericMediaOrTask =
+      notification.type == 'MEDIA_AUTO_IMPORT_COMPLETED' ||
+      notification.type == 'TASK_COMPLETED' ||
+      upper.contains('IMPORT') ||
+      upper.contains('SCAN');
+  if (isGenericMediaOrTask) {
+    final hint = [
+      notification.metadata['mediaType']?.toString(),
+      notification.metadata['module']?.toString(),
+      notification.metadata['fileName']?.toString(),
+      notification.metadata['filePath']?.toString(),
+      notification.title,
+      notification.message,
+    ].whereType<String>().join(' ').toLowerCase();
+    if (_audioExtOrKeyword.hasMatch(hint)) {
+      return Icons.music_note_rounded;
+    }
+    if (_imageExtOrKeyword.hasMatch(hint)) {
+      return Icons.photo_outlined;
+    }
+    if (_videoExtOrKeyword.hasMatch(hint)) {
+      return Icons.movie_outlined;
+    }
+    if (_readerExtOrKeyword.hasMatch(hint)) {
+      return Icons.menu_book_outlined;
+    }
+  }
+  return notificationTypeIcon(notification.type);
+}
+
+final RegExp _audioExtOrKeyword = RegExp(
+  r'\.(mp3|flac|wav|aac|m4a|ogg|opus|ape|wma)\b|music|audio|track|音乐|音频|歌曲',
+);
+final RegExp _imageExtOrKeyword = RegExp(
+  r'\.(jpg|jpeg|png|webp|heic|heif|gif|bmp|raw|dng|avif)\b|screenshot|photo|image|album|照片|相册|图片',
+);
+final RegExp _videoExtOrKeyword = RegExp(
+  r'\.(mp4|mkv|mov|avi|webm|m4v|ts|wmv)\b|video|movie|series|anime|影视|电影|视频|剧集|动漫|转码',
+);
+final RegExp _readerExtOrKeyword = RegExp(
+  r'\.(epub|pdf|cbz|cbr|mobi|azw3|txt|fb2)\b|book|comic|reader|manga|kmoe|图书|漫画|阅读|电子书',
+);
 
 /// 通知类型 typeCode 到本地化描述的映射。
 String? notificationTypeDescription(String typeCode, AppLocalizations l10n) {

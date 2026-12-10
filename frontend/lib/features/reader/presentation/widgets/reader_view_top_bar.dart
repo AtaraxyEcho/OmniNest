@@ -1,8 +1,7 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_panel_coordinator.dart';
@@ -360,23 +359,25 @@ class _ReaderSampleTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final viewport = MediaQuery.sizeOf(context);
+    final shortLandscape = viewport.height <= 480 && viewport.width > viewport.height;
+    final deskMode = bar.settings.usesBookDesk;
+    final barBg =
+        deskMode ? Colors.black.withValues(alpha: 0.48) : bar.settings.surfaceColor;
     return SafeArea(
       bottom: false,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          // 样例 `.reader-topbar`：linear-gradient(to bottom, --page 58%, transparent)。
+          // 仿真书桌模式保持暗色透明渐隐，不向深色桌面涂浅纸色渐变（对齐 Reader.tsx:409）。
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              bar.settings.surfaceColor,
-              bar.settings.surfaceColor.withValues(alpha: 0),
-            ],
+            colors: [barBg, barBg.withValues(alpha: 0)],
             stops: const [0.58, 1],
           ),
         ),
         child: SizedBox(
-          height: 66,
+          height: shortLandscape ? 52 : 66,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(
@@ -396,162 +397,45 @@ class _ReaderSampleTopBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          bar.bookTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: bar.settings.onSurfaceColor,
-                            fontSize: AppTypography.bodyMedium,
-                            fontWeight: FontWeight.w600,
-                            height: 1.2,
-                          ),
-                        ),
-                        if (bar.chapterTitle.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              bar.chapterTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: bar.settings.onSurfaceVariantColor,
-                                fontSize: AppTypography.labelMicro,
-                                height: 1.3,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                // 样例（`Reader.tsx:300-306`）：顶栏只放返回 + 三个圆钮
+                // （目录 / 笔记 / 排版），书名、章节与百分比全部下放到
+                // 底栏，彻底规避刘海与灵动岛遮挡。
+                const Spacer(),
+                if (bar.onShowContents != null)
+                  _ReaderGlassCircleButton(
+                    icon: OmniIcons.list,
+                    tooltip: l10n.readerTableOfContents,
+                    settings: bar.settings,
+                    active: bar.activePanel == ReaderPanelType.contents,
+                    onTap: bar.onShowContents!,
                   ),
-                ),
-                SizedBox(
-                  width: 48,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: _ReaderSampleOverflowMenu(bar: bar),
+                if (bar.onShowAnnotations != null) ...[
+                  const SizedBox(width: 8),
+                  _ReaderGlassCircleButton(
+                    icon: OmniIcons.bookmark,
+                    tooltip: l10n.readerAnnotations,
+                    settings: bar.settings,
+                    active: bar.activePanel == ReaderPanelType.annotations,
+                    badgeCount: bar.annotationBadgeCount,
+                    onTap: bar.onShowAnnotations!,
                   ),
-                ),
+                ],
+                if (bar.onShowSettings != null) ...[
+                  const SizedBox(width: 8),
+                  _ReaderGlassCircleButton(
+                    icon: OmniIcons.settings,
+                    labelText: 'Aa',
+                    tooltip: l10n.readerSettingsTitle,
+                    settings: bar.settings,
+                    active: bar.activePanel == ReaderPanelType.settings,
+                    onTap: bar.onShowSettings!,
+                  ),
+                ],
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-/// 样例 more 玻璃圆钮：低频操作全部收纳进溢出菜单。
-class _ReaderSampleOverflowMenu extends StatelessWidget {
-  const _ReaderSampleOverflowMenu({required this.bar});
-
-  final ReaderViewTopBar bar;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-
-    PopupMenuItem<_ReaderTopBarOverflowAction> menuItem(
-      _ReaderTopBarOverflowAction value,
-      IconData icon,
-      String label,
-    ) {
-      return PopupMenuItem(
-        value: value,
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: bar.settings.onSurfaceVariantColor),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(color: bar.settings.onSurfaceColor),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return PopupMenuButton<_ReaderTopBarOverflowAction>(
-      tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-      color: bar.settings.surfaceColor,
-      position: PopupMenuPosition.under,
-      offset: const Offset(0, 6),
-      icon: _ReaderGlassCircleButton(
-        icon: OmniIcons.more,
-        tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-        settings: bar.settings,
-        onTap: null,
-      ),
-      onSelected: (action) {
-        switch (action) {
-          case _ReaderTopBarOverflowAction.bookmark:
-            bar.onAddBookmark?.call();
-          case _ReaderTopBarOverflowAction.search:
-            bar.onSearch();
-          case _ReaderTopBarOverflowAction.tts:
-            bar.onToggleTts?.call();
-          case _ReaderTopBarOverflowAction.annotations:
-            bar.onShowAnnotations?.call();
-          case _ReaderTopBarOverflowAction.bookshelf:
-            bar.onToggleBookshelf?.call();
-          case _ReaderTopBarOverflowAction.shortcuts:
-            bar.onShowShortcuts();
-          case _ReaderTopBarOverflowAction.immersive:
-            bar.onToggleImmersive?.call();
-        }
-      },
-      itemBuilder:
-          (context) => [
-            menuItem(
-              _ReaderTopBarOverflowAction.bookmark,
-              Icons.bookmark_rounded,
-              bar.isBookmarked
-                  ? l10n.readerRemoveBookmark
-                  : l10n.readerAddBookmark,
-            ),
-            menuItem(
-              _ReaderTopBarOverflowAction.search,
-              Icons.search_rounded,
-              l10n.readerSearchInBook,
-            ),
-            if (bar.onToggleTts != null)
-              menuItem(
-                _ReaderTopBarOverflowAction.tts,
-                Icons.graphic_eq_rounded,
-                l10n.readerReadAloud,
-              ),
-            if (bar.onShowAnnotations != null)
-              menuItem(
-                _ReaderTopBarOverflowAction.annotations,
-                Icons.edit_note_rounded,
-                l10n.readerAnnotations,
-              ),
-            if (bar.onToggleBookshelf != null)
-              menuItem(
-                _ReaderTopBarOverflowAction.bookshelf,
-                Icons.library_add_outlined,
-                bar.isInBookshelf
-                    ? l10n.readerRemoveFromBookshelf
-                    : l10n.readerAddToBookshelf,
-              ),
-            if (bar.hasPhysicalKeyboard)
-              menuItem(
-                _ReaderTopBarOverflowAction.shortcuts,
-                Icons.keyboard_rounded,
-                l10n.readerShortcutsTitle,
-              ),
-          ],
     );
   }
 }
@@ -564,12 +448,20 @@ class _ReaderGlassCircleButton extends StatelessWidget {
     required this.tooltip,
     required this.settings,
     required this.onTap,
+    this.labelText,
+    this.active = false,
+    this.badgeCount = 0,
   });
 
   final OmniIconsData icon;
+  final String? labelText;
   final String tooltip;
   final ReaderViewSettings settings;
   final VoidCallback? onTap;
+
+  /// 该钮对应的面板当前是否打开：打开时徽标与描边取强调色。
+  final bool active;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -599,24 +491,76 @@ class _ReaderGlassCircleButton extends StatelessWidget {
               ],
             ),
             child: ClipOval(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: MobileEnvBlur(
+                sigma: 22,
                 child: Container(
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
                     // 稿子是 44 舱 + color-mix(--page-elevated 72%) + --line 描边；
                     // 舱体留在 48：返回与更多都是逃生/工具控件，触控下限不许压到 44。
-                    color: settings.elevatedColor.withValues(alpha: 0.72),
+                    color:
+                        active
+                            ? settings.accentColor.withValues(alpha: 0.16)
+                            : settings.elevatedColor.withValues(alpha: 0.72),
                     shape: BoxShape.circle,
-                    border: Border.all(color: settings.lineColor),
-                  ),
-                  child: Center(
-                    child: OmniIcon(
-                      icon: icon,
-                      size: 22,
-                      color: settings.onSurfaceColor,
+                    border: Border.all(
+                      color: active ? settings.accentColor : settings.lineColor,
                     ),
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (labelText != null)
+                        Text(
+                          labelText!,
+                          style: TextStyle(
+                            color:
+                                active
+                                    ? settings.accentColor
+                                    : settings.onSurfaceColor,
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
+                            fontSize: AppTypography.titleSmall,
+                            fontWeight: FontWeight.w600,
+                            height: 1.0,
+                          ),
+                        )
+                      else
+                        OmniIcon(
+                          icon: icon,
+                          size: 22,
+                          color:
+                              active
+                                  ? settings.accentColor
+                                  : settings.onSurfaceColor,
+                        ),
+                      if (badgeCount > 0)
+                        Positioned(
+                          top: 12,
+                          right: 12,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: settings.accentColor,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(
+                              badgeCount > 99 ? '99+' : '$badgeCount',
+                              style: TextStyle(
+                                color: settings.elevatedColor,
+                                fontSize: AppTypography.labelNano,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

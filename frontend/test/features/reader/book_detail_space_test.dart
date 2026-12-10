@@ -144,6 +144,16 @@ class _ManifestGate {
 
 /// 书籍详情空间（原型 BookDetail）行为测试。
 void main() {
+  /// 目录折叠块排在信息格与笔记之后，首屏不一定建出来；断言前先滚到目标。
+  Future<void> scrollTo(WidgetTester tester, Finder target) async {
+    await tester.dragUntilVisible(
+      target,
+      find.byType(CustomScrollView),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+  }
+
   setUp(() => ReaderLocalProgress.init(_FakeReaderLocalProgressStore()));
 
   /// 摆好移动壳层里的详情空间，返回被点开的章节 id 列表。
@@ -174,6 +184,8 @@ void main() {
                   bookshelfBusy: false,
                   bookshelfAdded: false,
                   onToggleBookshelf: () async {},
+                  onBack: () {},
+                  onOpenMore: () {},
                   onReadOverride: onReadOverride,
                   hasProgressOverride: hasProgressOverride,
                   comicManifest: comicManifest,
@@ -229,6 +241,12 @@ void main() {
           ),
     );
 
+    // 折叠态只列前 5 行，其余要点「显示全部章节」才展开。
+    await scrollTo(tester, find.text('显示全部章节'));
+    expect(find.text('Chapter 999'), findsNothing);
+    await tester.tap(find.text('显示全部章节'));
+    await tester.pumpAndSettle();
+
     final builtRows =
         tester
             .widgetList<Text>(find.byType(Text))
@@ -242,7 +260,7 @@ void main() {
             .state<ScrollableState>(
               find
                   .descendant(
-                    of: find.byType(CustomScrollView),
+                    of: find.byType(ListView),
                     matching: find.byType(Scrollable),
                   )
                   .first,
@@ -262,17 +280,21 @@ void main() {
     );
 
     // 身份区与主按钮。
-    expect(find.text('The Art of Stillness'), findsOneWidget);
-    expect(find.text('Pico Iyer'), findsOneWidget);
+    expect(find.text('The Art of Stillness'), findsWidgets);
+    expect(find.text('Pico Iyer'), findsWidgets);
     expect(find.text('继续阅读'), findsOneWidget);
 
     // 章节列表按清单渲染，点击章节回调章节 id。
+    await scrollTo(tester, find.text('The shape of attention'));
     expect(find.text('01'), findsOneWidget);
     await tester.tap(find.text('The shape of attention'));
     await tester.pumpAndSettle();
     expect(opened, ['chapter_1']);
 
     // 服务端进度已读到第二章，主按钮按同一份清单续读。
+    // 顶栏固定盖在内容之上，回到页首再点主按钮，避免点落在顶栏上。
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('继续阅读'));
     await tester.pumpAndSettle();
     expect(opened, ['chapter_1', 'chapter_0']);
@@ -315,6 +337,7 @@ void main() {
 
     gate.complete(_manifestBook());
     await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('Room to breathe'));
     expect(find.text('Room to breathe'), findsOneWidget);
     await tester.tap(find.text('开始阅读'));
     await tester.pumpAndSettle();
@@ -328,6 +351,7 @@ void main() {
       manifest: () async => throw StateError('boom'),
     );
 
+    await scrollTo(tester, find.text('重试'));
     expect(find.text('重试'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -340,6 +364,7 @@ void main() {
       manifest: () async => _volumeBook(),
     );
 
+    await scrollTo(tester, find.text('第一卷'));
     expect(find.text('第一卷'), findsOneWidget);
     expect(find.text('第一章 起风了'), findsOneWidget);
     expect(find.text('第二章 落雨时'), findsOneWidget);
@@ -423,11 +448,22 @@ void main() {
       comicManifest: manifest,
       onReadOverride: () {},
     );
+    await tester.dragUntilVisible(
+      find.text('comic.cbz'),
+      find.byType(CustomScrollView),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('comic.cbz'), findsOneWidget);
     expect(find.text('Chapter 299'), findsNothing);
+
+    final innerList = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
     await tester.dragUntilVisible(
       find.text('Chapter 299'),
-      find.byType(CustomScrollView),
+      innerList.first,
       const Offset(0, -400),
     );
     await tester.pumpAndSettle();
@@ -453,7 +489,7 @@ void main() {
       manifest: () async => _manifestBook(),
     );
 
-    expect(find.text('50%'), findsOneWidget);
+    expect(find.textContaining('50%'), findsOneWidget);
     expect(find.text('继续阅读'), findsOneWidget);
   });
 }

@@ -17,4 +17,14 @@ abstract final class ReaderSpaceColors {
 
   /// 设置面板浅态旋钮投影。
   static const Color knobShadow = Color(0x401A1D1B);
+
+  /// 详情页收藏心形激活态（珊瑚红，对齐原型 `#ef8e8e`）。
+  static const Color favoriteCoral = Color(0xFFEF8E8E);
+
+  /// 详情页「已读完」状态胶囊（对齐原型 `.rd-chips .st.Finished` 的 `#9bd18d`）。
+  static const Color statusFinished = Color(0xFF9BD18D);
+
+  /// 沉浸封面顶部渐变暗幕与卡片底幕。
+  static const Color heroWashScrimTop = Color(0x660B100D);
+  static const Color heroWashScrimMid = Color(0xB80B100D);
 }

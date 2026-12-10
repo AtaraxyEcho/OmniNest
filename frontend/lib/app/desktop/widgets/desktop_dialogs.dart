@@ -545,7 +545,7 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
       context,
       widget.slideWidth > 0
           ? DesktopMotion.drawerOut
-          : const Duration(milliseconds: 160),
+          : DesktopMotion.presenceOut,
     );
     setState(() {
       _exit.duration = run;
@@ -686,21 +686,27 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
               duration: DesktopMotion.of(context, DesktopMotion.modal),
               curve: DesktopMotion.spring,
               builder:
-                  (context, dy, child) => Transform.translate(
-                    offset: Offset(0, widget.risePixels * dy),
-                    // 样例 `.modal` 入场：scale(.94) → 1。
-                    child: Transform.scale(scale: 1 - 0.06 * dy, child: child),
+                  (context, dy, child) => Opacity(
+                    // 对齐原型 desktop.css:143 modalin：首帧 0→1 渐显 + 14px 上浮 + 0.94→1 弹入。
+                    opacity: (1 - dy).clamp(0.0, 1.0),
+                    alwaysIncludeSemantics: true,
+                    child: Transform.translate(
+                      offset: Offset(0, widget.risePixels * dy),
+                      child: Transform.scale(
+                        scale: 1 - 0.06 * dy,
+                        child: child,
+                      ),
+                    ),
                   ),
               child: panel,
             );
-    // 抽屉退场：同一条 dr 曲线反向滑出，遮罩同步淡掉；退场期间吞掉指针，
-    // 避免连点关闭把两次拆 Overlay 撞在一起。
+    // 抽屉退场使用加速退场曲线 exitCurve；弹窗退场 220ms ease + -6px 上浮 + 0.95 缩放。
     final withExit =
         drawer
             ? AnimatedBuilder(
               animation: _exit,
               builder: (context, child) {
-                final t = DesktopMotion.drawerCurve.transform(_exit.value);
+                final t = DesktopMotion.exitCurve.transform(_exit.value);
                 return IgnorePointer(
                   ignoring: _closing,
                   child: Transform.translate(
@@ -714,13 +720,16 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
             : AnimatedBuilder(
               animation: _exit,
               builder: (context, child) {
-                final t = DesktopMotion.exitCurve.transform(_exit.value);
+                final t = DesktopMotion.ease.transform(_exit.value);
                 return IgnorePointer(
                   ignoring: _closing,
                   child: Opacity(
                     opacity: (1 - _exit.value).clamp(0.0, 1.0),
                     alwaysIncludeSemantics: true,
-                    child: Transform.scale(scale: 1 - 0.04 * t, child: child),
+                    child: Transform.translate(
+                      offset: Offset(0, -6 * t),
+                      child: Transform.scale(scale: 1 - 0.05 * t, child: child),
+                    ),
                   ),
                 );
               },

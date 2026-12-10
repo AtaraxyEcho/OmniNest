@@ -20,6 +20,11 @@ class SubtitleOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final mobileBottom =
+        controlsVisible
+            ? (screenHeight * 0.22).clamp(112.0, 200.0)
+            : (screenHeight * 0.09).clamp(28.0, 72.0);
     return AnimatedPositioned(
       duration:
           MediaQuery.disableAnimationsOf(context)
@@ -27,11 +32,9 @@ class SubtitleOverlay extends StatelessWidget {
               : const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       bottom:
-          controlsVisible
-              ? isMobile
-                  ? 142
-                  : 106
-              : 28,
+          isMobile
+              ? mobileBottom
+              : (controlsVisible ? 106 : 28),
       left: 40,
       right: 40,
       child: IgnorePointer(

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 /// 圆形图元（对应原型 SVG 的 circle 元素）。
@@ -106,10 +107,10 @@ abstract final class OmniIcons {
   static const OmniIconsData play = OmniIconsData(paths: ['m8 5 11 7-11 7z']);
   static const OmniIconsData pause = OmniIconsData(paths: ['M8 5v14M16 5v14']);
   static const OmniIconsData next = OmniIconsData(
-    paths: ['m6 5 10 7-10 7zM18 5v14'],
+    paths: ['M6 5l9 7-9 7zM18 5v14'],
   );
   static const OmniIconsData previous = OmniIconsData(
-    paths: ['m18 5-10 7 10 7zM6 5v14'],
+    paths: ['M18 5l-9 7 9 7zM6 5v14'],
   );
   static const OmniIconsData chevron = OmniIconsData(paths: ['m9 5 7 7-7 7']);
 
@@ -118,12 +119,9 @@ abstract final class OmniIcons {
   static const OmniIconsData chevronLeft = OmniIconsData(
     paths: ['m15 5-7 7 7 7'],
   );
+  static const OmniIconsData down = OmniIconsData(paths: ['m6 9 6 6 6-6']);
   static const OmniIconsData more = OmniIconsData(
-    circles: [
-      OmniIconCircle(5, 12, 1),
-      OmniIconCircle(12, 12, 1),
-      OmniIconCircle(19, 12, 1),
-    ],
+    paths: ['M5 12h.01M12 12h.01M19 12h.01'],
   );
   static const OmniIconsData bookmark = OmniIconsData(
     paths: [
@@ -153,8 +151,9 @@ abstract final class OmniIcons {
     rects: [OmniIconRect(4, 3, 16, 12, 2)],
   );
   static const OmniIconsData settings = OmniIconsData(
+    // 原型 kit.tsx settings：中心圆 + 八向射线，而不是齿轮。
     paths: [
-      'M19 12a7 7 0 0 0-.1-1l2-1.6-2-3.5-2.5 1A7 7 0 0 0 14.7 6L14.3 3h-4.1L9.8 6a7 7 0 0 0-1.7 1L5.5 6 3.5 9.5l2.2 1.6a7 7 0 0 0 0 2L3.5 14.6l2 3.5 2.6-1a7 7 0 0 0 1.7 1l.4 3h4.1l.4-3a7 7 0 0 0 1.7-1l2.5 1 2-3.5-2-1.6a7 7 0 0 0 .1-1z',
+      'M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
     ],
     circles: [OmniIconCircle(12, 12, 3)],
   );
@@ -195,11 +194,17 @@ abstract final class OmniIcons {
     ],
   );
   static const OmniIconsData queue = OmniIconsData(
-    paths: ['M4 6h10M4 12h10M4 18h7', 'm17 14 4 3-4 3z'],
+    paths: ['M3 6h12M3 12h12M3 18h7', 'M17 14v6l5-3z'],
+  );
+  static const OmniIconsData orderPlay = OmniIconsData(
+    paths: ['M3 12h13', 'm12 6 6 6-6 6', 'M21 5v14'],
   );
   static const OmniIconsData shuffle = OmniIconsData(
     paths: [
-      'M3 7h3c5 0 7 10 12 10h3M18 14l3 3-3 3M3 17h3c2 0 3.5-1.6 5-4M18 4l3 3-3 3',
+      'M3 7h3c5 0 7 10 12 10h3',
+      'M18 14l3 3-3 3',
+      'M3 17h3c2.4 0 4.2-2.2 6-5 1.8-2.8 3.6-5 6-5h3',
+      'M18 4l3 3-3 3',
     ],
   );
   static const OmniIconsData repeat = OmniIconsData(
@@ -207,13 +212,119 @@ abstract final class OmniIcons {
       'm17 2 3 3-3 3M20 5H7a4 4 0 0 0-4 4v1M7 22l-3-3 3-3M4 19h13a4 4 0 0 0 4-4v-1',
     ],
   );
+  static const OmniIconsData repeatOne = OmniIconsData(
+    paths: [
+      'm17 2 3 3-3 3M20 5H7a4 4 0 0 0-4 4v1M7 22l-3-3 3-3M4 19h13a4 4 0 0 0 4-4v-1',
+      'M11 10.5l1.5-1v6',
+    ],
+  );
   static const OmniIconsData sparkle = OmniIconsData(
     paths: [
-      'm12 2 1.4 5.1L18 9l-4.6 1.9L12 16l-1.4-5.1L6 9l4.6-1.9z',
-      'm19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z',
+      'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
     ],
   );
   static const OmniIconsData check = OmniIconsData(paths: ['m5 12 4 4L19 6']);
+  static const OmniIconsData pin = OmniIconsData(
+    paths: ['M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z'],
+    circles: [OmniIconCircle(12, 11, 2)],
+  );
+  static const OmniIconsData eye = OmniIconsData(
+    paths: ['M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z'],
+    circles: [OmniIconCircle(12, 12, 2.5)],
+  );
+  static const OmniIconsData type = OmniIconsData(
+    paths: ['M4 7V5h16v2M12 5v14M9 19h6'],
+  );
+  static const OmniIconsData highlight = OmniIconsData(
+    paths: ['m9 11 6 6M4 20l4-1 11-11-3-3L5 16zM14 6l4 4'],
+  );
+  static const OmniIconsData rotate = OmniIconsData(
+    paths: ['M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7'],
+  );
+  static const OmniIconsData info = OmniIconsData(
+    paths: ['M12 11v6M12 7.5v.01'],
+    circles: [OmniIconCircle(12, 12, 9)],
+  );
+  static const OmniIconsData undo = OmniIconsData(
+    paths: ['M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'],
+  );
+  static const OmniIconsData select = OmniIconsData(
+    paths: ['m8 12 3 3 5-6'],
+    circles: [OmniIconCircle(12, 12, 9)],
+  );
+  static const OmniIconsData link = OmniIconsData(
+    paths: [
+      'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+    ],
+  );
+  static const OmniIconsData front = OmniIconsData(paths: ['m6 15 6-6 6 6']);
+  static const OmniIconsData user = OmniIconsData(
+    paths: ['M4 21c1-4 4-6 8-6s7 2 8 6'],
+    circles: [OmniIconCircle(12, 8, 4)],
+  );
+  static const OmniIconsData users = OmniIconsData(
+    paths: [
+      'M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.4 3.5 5.2',
+    ],
+    circles: [OmniIconCircle(9, 8, 3.5)],
+  );
+  static const OmniIconsData shield = OmniIconsData(
+    paths: ['M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'],
+  );
+  static const OmniIconsData key = OmniIconsData(
+    paths: ['m11 12 9-9M16 7l3 3'],
+    circles: [OmniIconCircle(8, 15, 4)],
+  );
+  static const OmniIconsData refresh = OmniIconsData(
+    paths: ['M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7'],
+  );
+  static const OmniIconsData logout = OmniIconsData(
+    paths: ['M10 4H5v16h5M15 8l4 4-4 4M19 12H9'],
+  );
+  static const OmniIconsData edit = OmniIconsData(
+    paths: ['M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],
+  );
+  static const OmniIconsData move = OmniIconsData(
+    paths: ['M4 12h14m-5-5 5 5-5 5M4 5v14'],
+  );
+  static const OmniIconsData upload = OmniIconsData(
+    paths: ['M12 16V4m-5 5 5-5 5 5M4 21h16'],
+  );
+  static const OmniIconsData rewind = OmniIconsData(
+    paths: [
+      'M3 12a9 9 0 1 0 3-6.7M3 4v5h5',
+      'M9.5 9.5v5M13.5 9.5h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-2z',
+    ],
+  );
+  static const OmniIconsData forward = OmniIconsData(
+    paths: [
+      'M21 12a9 9 0 1 1-3-6.7M21 4v5h-5',
+      'M9.5 9.5v5M13.5 9.5h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-2z',
+    ],
+  );
+  static const OmniIconsData captions = OmniIconsData(
+    paths: ['M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3'],
+    rects: [OmniIconRect(3, 5, 18, 14, 3)],
+  );
+  static const OmniIconsData audio = OmniIconsData(
+    paths: ['M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2'],
+  );
+  static const OmniIconsData expand = OmniIconsData(
+    paths: ['M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'],
+  );
+  static const OmniIconsData star = OmniIconsData(
+    paths: [
+      'm12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+    ],
+  );
+  static const OmniIconsData globe = OmniIconsData(
+    paths: ['M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18'],
+    circles: [OmniIconCircle(12, 12, 9)],
+  );
+  static const OmniIconsData sliders = OmniIconsData(
+    paths: ['M4 7h9M17 7h3M4 17h3M11 17h9'],
+    circles: [OmniIconCircle(15, 7, 2), OmniIconCircle(9, 17, 2)],
+  );
 
   /// 按 QWeather 图标编码映射描边天气图标（与 portal 天气图标同区间语义）。
   /// 字符串编码便捷入口（后端字段多为字符串；解析失败回退云）。
@@ -242,6 +353,8 @@ class OmniIcon extends StatelessWidget {
     this.size = 22,
     this.color,
     this.strokeWidth = 1.8,
+    this.filled = false,
+    this.shadows,
   });
 
   final OmniIconsData icon;
@@ -251,16 +364,30 @@ class OmniIcon extends StatelessWidget {
   /// 24×24 视口下的描边宽；渲染时随尺寸等比缩放。
   final double strokeWidth;
 
+  /// 是否填充闭合轮廓（用于收藏心形等实心点亮态）。
+  final bool filled;
+
+  /// 可选描边阴影列表（对应 CSS `filter: drop-shadow(...)`，用于液态玻璃暗态浮起图标）。
+  final List<Shadow>? shadows;
+
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _OmniIconPainter(
-          icon: icon,
-          color: color ?? IconTheme.of(context).color ?? Colors.white,
-          strokeWidth: strokeWidth,
+    // 用 Center(widthFactor: 1, heightFactor: 1) 解开父级 tight 约束（例如未设
+    // alignment 的固定尺寸 Container 图标舱），保证图标始终严格按 `size` 渲染不被拉满。
+    return Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _OmniIconPainter(
+            icon: icon,
+            color: color ?? IconTheme.of(context).color ?? Colors.white,
+            strokeWidth: strokeWidth,
+            filled: filled,
+            shadows: shadows,
+          ),
         ),
       ),
     );
@@ -272,50 +399,109 @@ class _OmniIconPainter extends CustomPainter {
     required this.icon,
     required this.color,
     required this.strokeWidth,
+    required this.filled,
+    this.shadows,
   });
 
   final OmniIconsData icon;
   final Color color;
   final double strokeWidth;
+  final bool filled;
+  final List<Shadow>? shadows;
 
   @override
   void paint(Canvas canvas, Size size) {
     final scale = size.width / 24;
+    final activeShadows = shadows;
+    if (activeShadows != null && activeShadows.isNotEmpty) {
+      for (final shadow in activeShadows) {
+        if (shadow.color.a <= 0) {
+          continue;
+        }
+        final maskFilter =
+            shadow.blurSigma > 0
+                ? MaskFilter.blur(BlurStyle.normal, shadow.blurSigma)
+                : null;
+        final shadowStroke =
+            Paint()
+              ..color = shadow.color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = strokeWidth
+              ..strokeCap = StrokeCap.round
+              ..strokeJoin = StrokeJoin.round
+              ..maskFilter = maskFilter;
+        final shadowFill =
+            filled
+                ? (Paint()
+                  ..color = shadow.color
+                  ..style = PaintingStyle.fill
+                  ..maskFilter = maskFilter)
+                : null;
+        canvas.save();
+        canvas.translate(shadow.offset.dx, shadow.offset.dy);
+        canvas.scale(scale, scale);
+        _drawPrimitives(canvas, shadowStroke, shadowFill);
+        canvas.restore();
+      }
+    }
+
+    final fillPaint =
+        filled
+            ? (Paint()
+              ..color = color
+              ..style = PaintingStyle.fill)
+            : null;
+    // 画布已按 `scale = size / 24` 缩放，线宽直接取 viewBox 坐标系下的 `strokeWidth`，
+    // 与 HTML `<svg viewBox="0 0 24 24" stroke-width="1.8">` 的渲染粗细严格一致。
     final paint =
         Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth * scale
+          ..strokeWidth = strokeWidth
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round;
     canvas.save();
     canvas.scale(scale, scale);
+    _drawPrimitives(canvas, paint, fillPaint);
+    canvas.restore();
+  }
+
+  void _drawPrimitives(Canvas canvas, Paint strokePaint, Paint? fillPaint) {
     for (final rect in icon.rects) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(rect.x, rect.y, rect.width, rect.height),
-          Radius.circular(rect.radius),
-        ),
-        paint,
+      final rrect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(rect.x, rect.y, rect.width, rect.height),
+        Radius.circular(rect.radius),
       );
+      if (fillPaint != null) {
+        canvas.drawRRect(rrect, fillPaint);
+      }
+      canvas.drawRRect(rrect, strokePaint);
     }
     for (final circle in icon.circles) {
-      canvas.drawCircle(Offset(circle.cx, circle.cy), circle.r, paint);
+      if (fillPaint != null) {
+        canvas.drawCircle(Offset(circle.cx, circle.cy), circle.r, fillPaint);
+      }
+      canvas.drawCircle(Offset(circle.cx, circle.cy), circle.r, strokePaint);
     }
     for (final data in icon.paths) {
-      canvas.drawPath(_parsePath(data), paint);
+      final path = _parsePath(data);
+      if (fillPaint != null) {
+        canvas.drawPath(path, fillPaint);
+      }
+      canvas.drawPath(path, strokePaint);
     }
-    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_OmniIconPainter oldDelegate) {
     return oldDelegate.icon != icon ||
         oldDelegate.color != color ||
-        oldDelegate.strokeWidth != strokeWidth;
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.filled != filled ||
+        !listEquals(oldDelegate.shadows, shadows);
   }
 
-  static final RegExp _commandPattern = RegExp(r'[MmLlHhVvAaZz]');
+  static final RegExp _commandPattern = RegExp(r'[MmLlHhVvCcSsAaZz]');
   static final RegExp _numberPattern = RegExp(r'-?\d*\.?\d+');
 
   /// 路径解析结果按 path data 复用：图标每帧重绘都重新解析字符串会
@@ -337,14 +523,17 @@ class _OmniIconPainter extends CustomPainter {
     return parsed;
   }
 
-  /// 解析原型使用的 SVG path 命令子集（M/L/H/V/A/Z 及相对形式）。
+  /// 解析原型使用的 SVG path 命令子集（M/L/H/V/C/A/Z 及相对形式）。
   ///
   /// 隐式重复坐标按 SVG 语义处理：M 后续坐标对为隐式 LineTo；首个相对
-  /// m 出现在空路径上时按绝对坐标处理（SVG 规范）。当前点由解析器自行
-  /// 跟踪（Path 无稳定 API 读取当前点）。
+  /// m 出现在空路径上时按绝对坐标处理（SVG 规范）。当前点与子路径起点由
+  /// 解析器自行跟踪（Path 无稳定 API 读取当前点）。
   static Path _buildPath(String data) {
     final path = Path();
     var current = Offset.zero;
+    var subpathStart = Offset.zero;
+    var lastControl2 = Offset.zero;
+    var lastCommand = '';
     var started = false;
     final matches = _commandPattern.allMatches(data).toList();
     for (var index = 0; index < matches.length; index++) {
@@ -365,12 +554,14 @@ class _OmniIconPainter extends CustomPainter {
             final next = command == 'M' || !started ? delta : current + delta;
             if (i == 0) {
               path.moveTo(next.dx, next.dy);
+              subpathStart = next;
               started = true;
             } else {
               path.lineTo(next.dx, next.dy);
             }
             current = next;
           }
+          lastControl2 = current;
         case 'L':
         case 'l':
           for (var i = 0; i + 1 < numbers.length; i += 2) {
@@ -381,6 +572,7 @@ class _OmniIconPainter extends CustomPainter {
             path.lineTo(next.dx, next.dy);
             current = next;
           }
+          lastControl2 = current;
         case 'H':
         case 'h':
           for (final value in numbers) {
@@ -390,6 +582,7 @@ class _OmniIconPainter extends CustomPainter {
             );
             path.lineTo(current.dx, current.dy);
           }
+          lastControl2 = current;
         case 'V':
         case 'v':
           for (final value in numbers) {
@@ -398,6 +591,37 @@ class _OmniIconPainter extends CustomPainter {
               command == 'V' ? value : current.dy + value,
             );
             path.lineTo(current.dx, current.dy);
+          }
+          lastControl2 = current;
+        case 'C':
+        case 'c':
+          for (var i = 0; i + 5 < numbers.length; i += 6) {
+            final base = command == 'C' ? Offset.zero : current;
+            final c1 = base + Offset(numbers[i], numbers[i + 1]);
+            final c2 = base + Offset(numbers[i + 2], numbers[i + 3]);
+            final end = base + Offset(numbers[i + 4], numbers[i + 5]);
+            path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+            lastControl2 = c2;
+            current = end;
+          }
+        case 'S':
+        case 's':
+          // 平滑三次贝塞尔曲线：首控制点为前一段 C/S 第二控制点关于当前点的对称点。
+          for (var i = 0; i + 3 < numbers.length; i += 4) {
+            final base = command == 'S' ? Offset.zero : current;
+            final hasPrevCubic =
+                lastCommand == 'C' ||
+                lastCommand == 'c' ||
+                lastCommand == 'S' ||
+                lastCommand == 's';
+            final c1 =
+                hasPrevCubic ? current * 2 - lastControl2 : current;
+            final c2 = base + Offset(numbers[i], numbers[i + 1]);
+            final end = base + Offset(numbers[i + 2], numbers[i + 3]);
+            path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);
+            lastControl2 = c2;
+            lastCommand = command;
+            current = end;
           }
         case 'A':
         case 'a':
@@ -415,10 +639,14 @@ class _OmniIconPainter extends CustomPainter {
             );
             current = end;
           }
+          lastControl2 = current;
         case 'Z':
         case 'z':
           path.close();
+          current = subpathStart;
+          lastControl2 = current;
       }
+      lastCommand = command;
     }
     return path;
   }

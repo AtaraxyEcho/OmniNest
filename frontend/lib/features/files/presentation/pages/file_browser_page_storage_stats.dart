@@ -124,7 +124,7 @@ class _HostedStorageStatsPage extends ConsumerWidget {
                   child: Text(
                     l10n.filesStorageTypeDistribution.toUpperCase(),
                     style: TextStyle(
-                      fontSize: 9, // ignore: font_size_whitelist
+                      fontSize: AppTypography.labelMicro,
                       height: 1.45,
                       letterSpacing: 1.4,
                       fontWeight: FontWeight.w700,

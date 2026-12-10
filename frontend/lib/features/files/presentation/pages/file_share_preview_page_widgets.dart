@@ -67,31 +67,48 @@ class _PasswordPromptState extends State<_PasswordPrompt> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobileLike = MediaQuery.sizeOf(context).width < 1200;
+    final env = context.env;
     return Center(
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.symmetric(horizontal: 16),
-        constraints: BoxConstraints(maxWidth: 396),
-        padding: const EdgeInsets.all(32),
+        constraints: const BoxConstraints(maxWidth: 420),
+        padding: const EdgeInsets.all(28),
         decoration: BoxDecoration(
-          color: context.filesColors.surfaceContainerHighest,
-          borderRadius: BorderRadius.zero,
+          color:
+              isMobileLike
+                  ? env.sheetSolid
+                  : context.filesColors.surfaceContainerHighest,
+          borderRadius:
+              isMobileLike ? BorderRadius.circular(24) : BorderRadius.zero,
+          border: isMobileLike ? Border.all(color: env.line10) : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.lock_outline_rounded,
-              color: context.filesColors.primary,
-              size: 48,
-            ),
+            if (isMobileLike)
+              const MobileLoginBrandMark(size: 48)
+            else
+              Icon(
+                Icons.lock_outline_rounded,
+                color: context.filesColors.primary,
+                size: 48,
+              ),
             const SizedBox(height: 16),
             Text(
               AppLocalizations.of(context).filesPasswordAccess,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                color: context.filesColors.onSurface,
-                fontSize: AppTypography.titleMedium,
-                fontWeight: FontWeight.w700,
+                fontFamily: isMobileLike ? AppTypography.serifFamily : null,
+                fontFamilyFallback:
+                    isMobileLike ? AppTypography.serifFamilyFallback : null,
+                color: isMobileLike ? env.ink : context.filesColors.onSurface,
+                fontSize:
+                    isMobileLike
+                        ? AppTypography.headlineSection
+                        : AppTypography.titleMedium,
+                fontWeight: isMobileLike ? FontWeight.w400 : FontWeight.w700,
               ),
             ),
             const SizedBox(height: 8),

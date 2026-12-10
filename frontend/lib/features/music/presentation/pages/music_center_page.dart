@@ -7,8 +7,10 @@ import 'package:omninest/app/module_entry_refresh_listener.dart';
 import 'package:omninest/app/theme/feature/music_backdrop_theme.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/errors/user_facing_error_l10n.dart';
+import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
@@ -148,7 +150,27 @@ class _MusicDeckLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const AppLoading();
+    if (!MobileShellScope.isHosted(context)) {
+      return const AppLoading();
+    }
+    final l10n = AppLocalizations.of(context);
+    return MobilePageSurface(
+      exposeBackdrop: true,
+      backdropOpacity: 0.92,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            MobileModuleHeader(
+              title: l10n.desktopNavMusic,
+              subtitle: l10n.mobileNavLibrary,
+              onBack: () => exitDetailRoute(context, fallbackRoute: '/library'),
+            ),
+            const Expanded(child: AppLoading()),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -160,7 +182,8 @@ class _MusicDeckError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    final l10n = AppLocalizations.of(context);
+    final body = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Column(
@@ -173,8 +196,28 @@ class _MusicDeckError extends StatelessWidget {
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded),
-              label: Text(AppLocalizations.of(context).musicDeckRetry),
+              label: Text(l10n.musicDeckRetry),
             ),
+          ],
+        ),
+      ),
+    );
+    if (!MobileShellScope.isHosted(context)) {
+      return body;
+    }
+    return MobilePageSurface(
+      exposeBackdrop: true,
+      backdropOpacity: 0.92,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            MobileModuleHeader(
+              title: l10n.desktopNavMusic,
+              subtitle: l10n.mobileNavLibrary,
+              onBack: () => exitDetailRoute(context, fallbackRoute: '/library'),
+            ),
+            Expanded(child: body),
           ],
         ),
       ),

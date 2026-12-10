@@ -161,7 +161,12 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
     return NotificationListener<ScrollNotification>(
       onNotification: _handleGridScrollNotification,
       child: PhotoHostedPhotoGrid(
-        crossAxisCount: _compactDensity ? 4 : 3,
+        crossAxisCount: () {
+          final w = MediaQuery.sizeOf(context).width;
+          if (w >= 1000) return _compactDensity ? 7 : 6;
+          if (w >= 700) return _compactDensity ? 6 : 5;
+          return _compactDensity ? 4 : 3;
+        }(),
         itemCount: photos.length + leadingCount + (hasFooter ? 1 : 0),
         itemBuilder: (context, index) {
           if (leadingCount == 1 && index == 0) {
@@ -180,6 +185,7 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
             photo: photo,
             pickMode: _selectionMode,
             picked: selected,
+            enableHero: !_selectionMode,
             onTap: () {
               if (_selectionMode) {
                 _togglePhotoSelection(photo);

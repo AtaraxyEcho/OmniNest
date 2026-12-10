@@ -3,72 +3,128 @@ part of 'reader_metadata_edit_page.dart';
 extension _ReaderMetadataCover on _ReaderMetadataEditPageState {
   Widget _buildCoverSection(ReaderItem item) {
     final l10n = AppLocalizations.of(context);
-    return Center(
-      child: Column(
+    final env = context.env;
+    // 对齐原型 `MetaFields.tsx` `MCover`：左侧 2:3 封面预览 + 右侧操作按钮列。
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: env.surfaceTint,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: env.line10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 160,
-            height: 224,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              color: context.env.surfaceRaised,
-              border: Border.all(
-                color: context.env.line10.withValues(alpha: 0.3),
+          GestureDetector(
+            onTap: _pickAndUpload,
+            child: Container(
+              width: 84,
+              height: 122,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                color: env.surfaceRaised,
+                border: Border.all(color: env.line12),
               ),
-            ),
-            child:
-                item.hasCover
-                    ? AuthCoverImage(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (item.hasCover)
+                    AuthCoverImage(
                       itemId: item.id,
                       coverUrl: item.coverUrl,
-                      thumbnailWidth: 600,
+                      thumbnailWidth: 400,
                       fit: BoxFit.cover,
-                      fallback: _coverPlaceholder(),
+                      fallback: ReaderBookCover(
+                        item: item,
+                        size: ReaderCoverSize.grid,
+                      ),
                     )
-                    : _coverPlaceholder(),
+                  else
+                    ReaderBookCover(
+                      item: item,
+                      size: ReaderCoverSize.grid,
+                    ),
+                  Positioned(
+                    right: 5,
+                    bottom: 5,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.64),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.camera_alt_outlined,
+                        size: 13,
+                        color: MobileEnvPalette.dark.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _pickFromFiles,
-                icon: const Icon(Icons.folder_open_rounded, size: 18),
-                label: Text(l10n.readerSelectFromFile),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: context.env.ink,
-                  side: BorderSide(
-                    color: context.env.line10.withValues(alpha: 0.4),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _pickAndUpload,
+                  icon: Icon(
+                    Icons.upload_rounded,
+                    size: 16,
+                    color: env.accentInk,
+                  ),
+                  label: Text(
+                    l10n.readerUploadCover,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodySmall,
+                      color: env.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: env.surfaceRaised,
+                    minimumSize: const Size.fromHeight(40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: env.line12),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: _pickAndUpload,
-                icon: const Icon(Icons.upload_rounded, size: 18),
-                label: Text(l10n.readerUploadCover),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: context.env.ink,
-                  side: BorderSide(
-                    color: context.env.line10.withValues(alpha: 0.4),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _pickFromFiles,
+                  icon: Icon(
+                    Icons.folder_open_rounded,
+                    size: 16,
+                    color: env.inkMuted,
+                  ),
+                  label: Text(
+                    l10n.readerSelectFromFile,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodySmall,
+                      color: env.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: env.ink,
+                    minimumSize: const Size.fromHeight(40),
+                    side: BorderSide(color: env.line12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _coverPlaceholder() {
-    return Center(
-      child: Icon(
-        Icons.image_outlined,
-        size: 48,
-        color: context.env.inkMuted.withValues(alpha: 0.4),
       ),
     );
   }
@@ -89,7 +145,7 @@ extension _ReaderMetadataCover on _ReaderMetadataEditPageState {
         return;
       }
       final ambience = MobileSheetAmbience.capture(context);
-      final selected = await showModalBottomSheet<ReaderCoverCandidate>(
+      final selected = await showMobileModalSheet<ReaderCoverCandidate>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,

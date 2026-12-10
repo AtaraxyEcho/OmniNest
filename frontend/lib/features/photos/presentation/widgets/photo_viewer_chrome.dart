@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/photos_colors.dart';
+import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 
@@ -300,12 +303,114 @@ class PhotoViewerBottomActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isTablet =
+        MediaQuery.sizeOf(context).width >=
+        ResponsiveBreakpoints.tabletRailStart;
     final iconColor =
         isDark
             ? Colors.white.withValues(alpha: 0.78)
             : context.photosColors.onSurfaceVariant;
     final activeColor = context.frameColors.accent;
     final l10n = AppLocalizations.of(context);
+    final actionRow = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        IconButton(
+          tooltip: photo.favorite ? l10n.photosUnfavorite : l10n.photosFavorite,
+          onPressed: onToggleFavorite,
+          icon: Icon(
+            photo.favorite
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            color: photo.favorite ? activeColor : iconColor,
+            size: 22,
+          ),
+        ),
+        IconButton(
+          tooltip: l10n.photosSharePhoto,
+          onPressed: onShare,
+          icon: Icon(Icons.share_outlined, color: iconColor, size: 22),
+        ),
+        IconButton(
+          tooltip: l10n.photosDownloadPhoto,
+          onPressed: onDownload,
+          icon: Icon(Icons.download_outlined, color: iconColor, size: 22),
+        ),
+        if (!photo.isVideo && onRotate != null)
+          IconButton(
+            tooltip: l10n.photosRotate,
+            onPressed: onRotate,
+            icon: Icon(Icons.rotate_right_rounded, color: iconColor, size: 22),
+          ),
+        IconButton(
+          tooltip: l10n.photosAddToAlbum,
+          onPressed: onAddToAlbum,
+          icon: Icon(
+            Icons.create_new_folder_outlined,
+            color: iconColor,
+            size: 22,
+          ),
+        ),
+        IconButton(
+          tooltip: showInfo ? l10n.photosHideInfo : l10n.photosShowInfo,
+          onPressed: onToggleInfo,
+          icon: Icon(
+            Icons.info_outline_rounded,
+            color: showInfo ? activeColor : iconColor,
+            size: 22,
+          ),
+        ),
+        IconButton(
+          tooltip: l10n.photosDelete,
+          onPressed: onDelete,
+          icon: Icon(Icons.delete_outline_rounded, color: iconColor, size: 22),
+        ),
+      ],
+    );
+    if (isTablet) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: MobileEnvBlur(
+                  sigma: 20,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color:
+                          isDark
+                              ? MobileEnvPalette.dark.stageSolid.withValues(
+                                alpha: 0.55,
+                              )
+                              : context.photosColors.surfaceContainer
+                                  .withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color:
+                            isDark
+                                ? MobileEnvPalette.dark.line12
+                                : context.photosColors.outlineVariant,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      child: actionRow,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -332,93 +437,7 @@ class PhotoViewerBottomActions extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      IconButton(
-                        tooltip:
-                            photo.favorite
-                                ? l10n.photosUnfavorite
-                                : l10n.photosFavorite,
-                        onPressed: onToggleFavorite,
-                        icon: Icon(
-                          photo.favorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: photo.favorite ? activeColor : iconColor,
-                          size: 22,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: l10n.photosSharePhoto,
-                        onPressed: onShare,
-                        icon: Icon(
-                          Icons.share_outlined,
-                          color: iconColor,
-                          size: 22,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: l10n.photosDownloadPhoto,
-                        onPressed: onDownload,
-                        icon: Icon(
-                          Icons.download_outlined,
-                          color: iconColor,
-                          size: 22,
-                        ),
-                      ),
-                      if (!photo.isVideo)
-                        IconButton(
-                          tooltip: l10n.photosEdit,
-                          onPressed: onEdit,
-                          icon: Icon(
-                            Icons.edit_outlined,
-                            color: iconColor,
-                            size: 22,
-                          ),
-                        ),
-                      if (!photo.isVideo && onRotate != null)
-                        IconButton(
-                          tooltip: l10n.photosRotate,
-                          onPressed: onRotate,
-                          icon: Icon(
-                            Icons.rotate_right_rounded,
-                            color: iconColor,
-                            size: 22,
-                          ),
-                        ),
-                      IconButton(
-                        tooltip: l10n.photosAddToAlbum,
-                        onPressed: onAddToAlbum,
-                        icon: Icon(
-                          Icons.create_new_folder_outlined,
-                          color: iconColor,
-                          size: 22,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip:
-                            showInfo
-                                ? l10n.photosHideInfo
-                                : l10n.photosShowInfo,
-                        onPressed: onToggleInfo,
-                        icon: Icon(
-                          Icons.info_outline_rounded,
-                          color: showInfo ? activeColor : iconColor,
-                          size: 22,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: l10n.photosDelete,
-                        onPressed: onDelete,
-                        icon: Icon(
-                          Icons.delete_outline_rounded,
-                          color: iconColor,
-                          size: 22,
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: actionRow,
                 ),
               );
             },
@@ -510,24 +529,33 @@ class PhotoViewerHostedHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return MobileModuleHeader(
-      title: title,
-      subtitle: subtitle,
-      backTooltip: l10n.coreClose,
-      onBack: onBack,
-      actions: [
-        MobileGlassIconButton(
-          tooltip: l10n.photosSlideshow,
-          icon: Icons.play_arrow_rounded,
-          onPressed: onSlideshow,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.black.withValues(alpha: 0.72), Colors.transparent],
         ),
-      ],
+      ),
+      child: MobileModuleHeader(
+        title: title,
+        subtitle: subtitle,
+        backTooltip: l10n.coreClose,
+        onBack: onBack,
+        actions: [
+          MobileGlassIconButton(
+            tooltip: l10n.photosSlideshow,
+            vector: OmniIcons.play,
+            onPressed: onSlideshow,
+          ),
+        ],
+      ),
     );
   }
 }
 
 /// 托管查看器动作行（样例 `.photo-actions`）：7 个 48 玻璃圆钮居中排布，
-/// 宽度不足时整行横向滚动（样例 nowrap + overflow-x:auto）。
+/// 手机宽度横向滚动，平板（≥700）收拢为居中的磨砂胶囊底栏。
 class PhotoViewerHostedActions extends StatelessWidget {
   const PhotoViewerHostedActions({
     required this.photo,
@@ -557,6 +585,8 @@ class PhotoViewerHostedActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    // 原型 photos.css:204-208：平板与手机底部胶囊内的按钮均为无独立圆框的透明按钮。
     final actions = <Widget>[
       _HostedViewerActionButton(
         icon:
@@ -565,47 +595,90 @@ class PhotoViewerHostedActions extends StatelessWidget {
                 : Icons.favorite_border_rounded,
         tooltip: photo.favorite ? l10n.photosUnfavorite : l10n.photosFavorite,
         active: photo.favorite,
+        activeColor: PhotosChromeColors.likedCoral,
+        borderless: true,
         onTap: onToggleFavorite,
       ),
       _HostedViewerActionButton(
         icon: Icons.share_outlined,
         tooltip: l10n.photosSharePhoto,
+        borderless: true,
         onTap: onShare,
       ),
       _HostedViewerActionButton(
         icon: Icons.download_outlined,
         tooltip: l10n.photosDownloadPhoto,
+        borderless: true,
         onTap: onDownload,
       ),
-      if (!photo.isVideo)
-        _HostedViewerActionButton(
-          icon: Icons.edit_outlined,
-          tooltip: l10n.photosEdit,
-          onTap: onEdit,
-        ),
+      _HostedViewerActionButton(
+        icon: Icons.add_rounded,
+        tooltip: l10n.photosAddToAlbum,
+        borderless: true,
+        onTap: onAddToAlbum,
+      ),
       if (!photo.isVideo && onRotate != null)
         _HostedViewerActionButton(
           icon: Icons.rotate_right_rounded,
           tooltip: l10n.photosRotate,
+          borderless: true,
           onTap: onRotate!,
         ),
-      _HostedViewerActionButton(
-        icon: Icons.add_rounded,
-        tooltip: l10n.photosAddToAlbum,
-        onTap: onAddToAlbum,
-      ),
       _HostedViewerActionButton(
         icon: Icons.info_outline_rounded,
         tooltip: showInfo ? l10n.photosHideInfo : l10n.photosShowInfo,
         active: showInfo,
+        borderless: true,
         onTap: onToggleInfo,
       ),
       _HostedViewerActionButton(
         icon: Icons.delete_outline_rounded,
         tooltip: l10n.photosDelete,
+        isDanger: true,
+        borderless: true,
         onTap: onDelete,
       ),
     ];
+
+    if (isTablet) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(30),
+                child: MobileEnvBlur(
+                  sigma: 20,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: MobileEnvPalette.dark.stageSolid.withValues(
+                        alpha: 0.55,
+                      ),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(color: MobileEnvPalette.dark.line10),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: actions,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return DecoratedBox(
       // 样例动作行不实铺底栏，靠底部渐变把照片与钮群分层。
       decoration: const BoxDecoration(
@@ -618,33 +691,10 @@ class PhotoViewerHostedActions extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(0, 8, 0, 6),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        for (
-                          var index = 0;
-                          index < actions.length;
-                          index++
-                        ) ...[
-                          if (index > 0) const SizedBox(width: 10),
-                          actions[index],
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
+          padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: actions,
           ),
         ),
       ),
@@ -652,52 +702,62 @@ class PhotoViewerHostedActions extends StatelessWidget {
   }
 }
 
-/// 托管动作行圆钮：样例 `.icon-button` 48 圆 + 白 10% 描边；激活项
-/// （已收藏/信息面板展开）用酸绿前景与描边。
+/// 托管动作行圆钮：样例 `.icon-button` 48 圆 + 白 10% 描边；激活项与危险项按原型着色。
 class _HostedViewerActionButton extends StatelessWidget {
   const _HostedViewerActionButton({
     required this.icon,
     required this.tooltip,
     required this.onTap,
     this.active = false,
+    this.activeColor,
+    this.isDanger = false,
+    this.borderless = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
   final bool active;
+  final Color? activeColor;
+  final bool isDanger;
+  final bool borderless;
 
   @override
   Widget build(BuildContext context) {
+    final resolvedActive = activeColor ?? MobileEnvPalette.dark.accent;
+    final foreground =
+        isDanger
+            ? PhotosChromeColors.dangerCoral
+            : active
+            ? resolvedActive
+            : MobileEnvPalette.dark.ink;
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final buttonSize = isTablet ? 52.0 : 48.0;
     return SizedBox.square(
-      dimension: 48,
+      dimension: buttonSize,
       child: Tooltip(
         message: tooltip,
         child: IconButton(
           onPressed: onTap,
           // 激活态（已收藏/面板展开）必须进入无障碍语义，仅换颜色读屏用户无法感知。
           isSelected: active,
-          icon: Icon(
-            icon,
-            size: 20,
-            color:
-                active
-                    ? MobileEnvPalette.dark.accent
-                    : MobileEnvPalette.dark.ink,
-          ),
+          icon: Icon(icon, size: 21, color: foreground),
           style: IconButton.styleFrom(
-            backgroundColor: MobileEnvPalette.dark.iconButtonGlass,
-            foregroundColor:
-                active
-                    ? MobileEnvPalette.dark.accent
-                    : MobileEnvPalette.dark.ink,
-            side: BorderSide(
-              color:
-                  active
-                      ? MobileEnvPalette.dark.accent.withValues(alpha: 0.45)
-                      : MobileEnvPalette.dark.line10,
-            ),
-            minimumSize: const Size.square(48),
+            backgroundColor:
+                borderless
+                    ? Colors.transparent
+                    : MobileEnvPalette.dark.iconButtonGlass,
+            foregroundColor: foreground,
+            side:
+                borderless
+                    ? BorderSide.none
+                    : BorderSide(
+                      color:
+                          active
+                              ? resolvedActive.withValues(alpha: 0.45)
+                              : MobileEnvPalette.dark.line10,
+                    ),
+            minimumSize: Size.square(buttonSize),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
         ),

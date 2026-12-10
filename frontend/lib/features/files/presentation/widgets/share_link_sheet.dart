@@ -6,6 +6,7 @@ import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/files_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/providers.dart';
 import 'package:omninest/features/files/application/share_link_controller.dart';
@@ -28,9 +29,16 @@ part 'share_link_sheet_sections.dart';
 /// 口令模式。
 enum _PasswordMode { custom, random }
 
+/// 分享访问范围（原型 `Files.tsx:272` 的 `Seg options={["Off","Anyone with link","Passcode"]}`）。
+///
+/// 把"关掉分享"和"要不要口令"收进同一个控件：用户不必先创建再撤销，
+/// 也不会出现"没开密码却提示密码已设置"这类中间态。
+enum _ShareAccess { off, anyone, passcode }
+
 /// 分享有效期预设（原型 `.segmented`：Permanent / 7 days / 30 days）。
 enum _ShareExpiryPreset {
   permanent(0),
+  days1(1),
   days7(7),
   days30(30);
 
@@ -92,16 +100,18 @@ class ShareLinkSheet extends ConsumerStatefulWidget {
             ),
       );
     }
-    return showModalBottomSheet<void>(
+    return showMobileModalSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
+      useSafeArea: false,
       // 移动壳层：原型 `.glass-sheet` 形态（实底 #171E1C + 顶部 r28）。
       backgroundColor:
           ambience.hosted ? context.env.sheetSolid : Colors.transparent,
       shape:
           ambience.hosted
-              ? const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ? RoundedRectangleBorder(
+                borderRadius: mobileSheetBorderRadius(context),
               )
               : null,
       builder:
@@ -121,8 +131,12 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
   final _maxAccessController = TextEditingController();
   final _passwordController = TextEditingController();
   DateTime? _expiresAt;
-  _ShareExpiryPreset? _expiryPreset;
+  // 原型默认 7 天有效期而非永久（Files.tsx:266）。
+  _ShareExpiryPreset? _expiryPreset = _ShareExpiryPreset.days7;
   bool _showOptions = false;
+  // 托管（移动端）用三档；工位端沿用独立的布尔密码开关，
+  // 避免把 Off 语义带进桌面「创建即公开」的既有流程。
+  _ShareAccess _access = _ShareAccess.off;
   bool _enablePassword = false;
   _PasswordMode _passwordMode = _PasswordMode.random;
   bool _allowDownloads = true;
@@ -141,7 +155,16 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
     unawaited(_resolveShareBaseUrl());
     final existing = widget.existingShare;
     if (existing != null) {
+      _expiryPreset = null;
       // 编辑表单以分享当前设置起算，未改动的那一项保存时必须写回原值而不是清空。
+      // 访问范围按实际分享态反显：有口令即 Passcode，否则 Anyone；已撤销
+      // 或被回收的链接回落 Off，避免把失效链接显示成"任何人可访问"。
+      _access =
+          existing.status.toUpperCase() == 'ACTIVE'
+              ? ((existing.generatedPassword?.isNotEmpty ?? false)
+                  ? _ShareAccess.passcode
+                  : _ShareAccess.anyone)
+              : _ShareAccess.off;
       _expiresAt = existing.expiresAt;
       _allowDownloads = existing.allowDownloads;
       _originalQuality = existing.originalQuality;
@@ -239,20 +262,20 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
   }
 
   Widget _buildHandle() {
-    // 原型 `.sheet-handle`：36×4 r3 白 22%；工位形态沿用主题描边色。
+    // 原型 `.sheet-handle`：手机 40×5 r3，平板居中弹窗隐藏；工位形态沿用主题描边色。
     final hosted = MobileShellScope.isHosted(context);
+    if (hosted) {
+      return const MobileSheetDragHandle(topMargin: 0, bottomMargin: 0);
+    }
     return Center(
       child: Container(
         width: 36,
         height: 4,
         decoration: BoxDecoration(
-          color:
-              hosted
-                  ? context.env.line25
-                  : Theme.of(
-                    context,
-                  ).colorScheme.outlineVariant.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(hosted ? 3 : 0),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(0),
         ),
       ),
     );
@@ -305,8 +328,8 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
             : null;
     if (hosted) {
       return _HostedCreateSection(
-        enablePassword: _enablePassword,
-        onPasswordChanged: (value) => setState(() => _enablePassword = value),
+        access: _access,
+        onAccessChanged: (value) => setState(() => _access = value),
         passwordMode: _passwordMode,
         onPasswordModeChanged: (mode) => setState(() => _passwordMode = mode),
         passwordController: _passwordController,
@@ -594,9 +617,13 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
             ? int.tryParse(_maxAccessController.text)
             : null;
 
+    final passwordEnabled =
+        MobileShellScope.isHosted(context)
+            ? _access == _ShareAccess.passcode
+            : _enablePassword;
     String? password;
     bool generatePassword = false;
-    if (_enablePassword) {
+    if (passwordEnabled) {
       if (_passwordMode == _PasswordMode.custom) {
         password = _passwordController.text.trim();
         if (password.isEmpty) {

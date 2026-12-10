@@ -16,12 +16,18 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/widgets/app_dropdown.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
+import 'package:omninest/core/auth/auth_screen_chrome.dart';
 import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
-import 'package:omninest/core/widgets/workbench_panel.dart';
 import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
+import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+import 'package:omninest/core/widgets/workbench_panel.dart';
 import 'package:omninest/features/setup/application/initial_setup_controller.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -29,6 +35,7 @@ import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 part 'initial_setup_page_widgets.dart';
 part 'initial_setup_page_two_factor.dart';
+part 'initial_setup_page_mobile.dart';
 
 class InitialSetupPage extends ConsumerStatefulWidget {
   const InitialSetupPage({super.key});
@@ -233,101 +240,110 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
   @override
   Widget build(BuildContext context) {
     final setup = ref.watch(initialSetupProvider);
-    final compact = MediaQuery.sizeOf(context).width < 920;
     final rootTheme = Theme.of(context);
-    final accent = ref.watch(
-      desktopAppearanceProvider.select((value) => value.accent),
-    );
-    final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
-    final shellTheme = (palette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(rootTheme, envPalette: palette)
-            : rootTheme)
-        .withEnvPalette(palette);
-    Widget buildScaffold(BuildContext scaffoldContext) {
-      return Scaffold(
-        backgroundColor: compact ? Colors.transparent : null,
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const _SetupTopBar(),
-              Expanded(
-                child: setup.when(
-                  loading: () => const AppLoading(),
-                  error:
-                      (_, _) => _SetupStatusError(
-                        onRetry:
-                            ref.read(initialSetupProvider.notifier).refresh,
-                      ),
-                  data: (status) {
-                    // 一次性备份码必须先于「安装不可用」判断：创建管理员后服务端会把
-                    // setupAvailable 置为 false，状态重算不能把备份码面板顶掉。
-                    final pendingCodes = _pendingBackupCodes;
-                    if (pendingCodes != null) {
-                      return _backupCodesPanel(
-                        scaffoldContext,
-                        pendingCodes,
-                        compact: compact,
-                      );
-                    }
-                    if (!status.setupAvailable) {
-                      return _SetupUnavailable(
-                        onRetry:
-                            ref.read(initialSetupProvider.notifier).refresh,
-                      );
-                    }
-                    return _buildForm(scaffoldContext);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
 
-    if (!compact) {
-      return buildScaffold(context);
-    }
-    return Theme(
-      data: shellTheme,
-      child: MobileEnvironmentScope(
-        child: _SetupPhotoBackdrop(child: Builder(builder: buildScaffold)),
-      ),
-    );
-  }
-
-  Widget _buildForm(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 920;
-        return Center(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: wide ? 48 : 20,
-              vertical: 28,
+        final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+        final isDesktopWidth =
+            viewport.width >= ResponsiveBreakpoints.desktop &&
+            !isMobilePlatform;
+        // 断点统一走认证屏共用解析：平板判据是短边 >= 700，此前这里写死 900。
+        final mode = resolveAuthViewportMode(
+          viewport,
+          desktopShell: isDesktopWidth,
+        );
+
+        Widget buildScaffold(BuildContext scaffoldContext) {
+          return Scaffold(
+            backgroundColor: mode.isMobileForm
+                ? Colors.transparent
+                : null,
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _SetupTopBar(),
+                  Expanded(
+                    child: setup.when(
+                      loading: () => const AppLoading(),
+                      error: (_, _) => _SetupStatusError(
+                        mode: mode,
+                        onRetry: ref
+                            .read(initialSetupProvider.notifier)
+                            .refresh,
+                      ),
+                      data: (status) {
+                        // 一次性备份码必须先于「安装不可用」判断：创建管理员后服务端会把
+                        // setupAvailable 置为 false，状态重算不能把备份码面板顶掉。
+                        final pendingCodes = _pendingBackupCodes;
+                        if (pendingCodes != null) {
+                          return _backupCodesPanel(
+                            scaffoldContext,
+                            pendingCodes,
+                            mode: mode,
+                          );
+                        }
+                        if (!status.setupAvailable) {
+                          return _SetupUnavailable(
+                            mode: mode,
+                            onRetry: ref
+                                .read(initialSetupProvider.notifier)
+                                .refresh,
+                          );
+                        }
+                        return _buildForm(scaffoldContext, mode);
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1040),
-              child:
-                  wide
-                      ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Expanded(child: _SetupSummary()),
-                          const SizedBox(width: 48),
-                          SizedBox(
-                            width: 480,
-                            child: _formPanel(l10n, compact: false),
-                          ),
-                        ],
-                      )
-                      : _formPanel(l10n, compact: true),
-            ),
+          );
+        }
+
+        if (!mode.isMobileForm) {
+          return buildScaffold(context);
+        }
+        final accent = ref.watch(
+          desktopAppearanceProvider.select((value) => value.accent),
+        );
+        final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
+        // 两极性都要过一遍 resolve：暗态此前直接用根主题，整页落在 Inter 上。
+        final shellTheme = MobileAppTheme.resolve(
+          rootTheme,
+          envPalette: palette,
+        ).withEnvPalette(palette);
+        return Theme(
+          data: shellTheme,
+          child: MobileEnvironmentScope(
+            child: _SetupPhotoBackdrop(child: Builder(builder: buildScaffold)),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildForm(BuildContext context, AuthViewportMode mode) {
+    final l10n = AppLocalizations.of(context);
+    if (mode.isMobileForm) {
+      return _buildMobileForm(context, l10n, mode);
+    }
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 28),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1040),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Expanded(child: _SetupSummary()),
+              const SizedBox(width: 48),
+              SizedBox(width: 480, child: _formPanel(l10n, compact: false)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -364,7 +380,7 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
     );
   }
 
-  /// 安装向导两步验证分区：生成秘钥（QR/手输）+ 确认码输入。
+  /// 桌面态表单面板；移动态走 `.login-card` 体系（见 mobile part）。
   Widget _formPanel(AppLocalizations l10n, {required bool compact}) {
     return _SetupFormSurface(
       compact: compact,
@@ -578,10 +594,10 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                             : null,
                 onFieldSubmitted: (_) => _submitting ? null : _submit(),
               ),
-              if (_twoFactorRequired) ..._twoFactorSection(l10n),
+              if (_twoFactorRequired) ..._twoFactorSection(l10n, desktop: true),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 14),
-                _SetupFormError(message: _errorMessage!),
+                _SetupFormError(message: _errorMessage!, mobile: compact),
               ],
               const SizedBox(height: 20),
               FilledButton.icon(
@@ -624,15 +640,21 @@ class _SetupFormSurface extends StatelessWidget {
       return WorkbenchPanel(padding: const EdgeInsets.all(24), child: child);
     }
     final env = context.env;
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: env.sheetSolid,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: env.line13),
-        boxShadow: [BoxShadow(color: env.cardGlow, blurRadius: 35)],
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: MobileEnvBlur(
+        sigma: 24,
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: env.surfaceGlass.withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: env.line13),
+            boxShadow: [BoxShadow(color: env.cardGlow, blurRadius: 35)],
+          ),
+          child: child,
+        ),
       ),
-      child: child,
     );
   }
 }
@@ -644,11 +666,13 @@ class _SetupPhotoBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
+    final shade = authShadeColor(context);
     return Stack(
       fit: StackFit.expand,
       children: [
         const Positioned.fill(child: BundledWallpaperPoster()),
+        // 原型 `.login-screen` 只叠 `--shade` 的 18%→50% 渐变；此前这里用
+        // `stage` 叠 28%→92%，浅态把整张照片压成灰绿雾。
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -656,8 +680,8 @@ class _SetupPhotoBackdrop extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  env.stage.withValues(alpha: 0.28),
-                  env.stage.withValues(alpha: 0.92),
+                  shade.withValues(alpha: 0.18),
+                  shade.withValues(alpha: 0.50),
                 ],
               ),
             ),
@@ -670,13 +694,16 @@ class _SetupPhotoBackdrop extends StatelessWidget {
 }
 
 class _SetupFormError extends StatelessWidget {
-  const _SetupFormError({required this.message});
+  const _SetupFormError({required this.message, this.mobile = false});
 
   final String message;
+  final bool mobile;
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.error;
+    final color = mobile
+        ? context.env.statusDanger
+        : Theme.of(context).colorScheme.error;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
@@ -693,9 +720,12 @@ class _SetupFormError extends StatelessWidget {
             Expanded(
               child: Text(
                 message,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: color),
+                style: TextStyle(
+                  color: color,
+                  fontFamily: mobile ? AppTypography.mobileFontFamily : null,
+                  fontSize: mobile ? AppTypography.bodySmall : null,
+                  height: mobile ? 1.4 : null,
+                ),
               ),
             ),
           ],

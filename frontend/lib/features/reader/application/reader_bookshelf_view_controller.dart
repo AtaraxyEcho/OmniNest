@@ -7,7 +7,7 @@ import 'package:omninest/features/reader/domain/reader_models.dart';
 String _bookshelfPreferenceScope(Ref ref) =>
     ref.read(authSessionProvider).value?.user?.id ?? 'anonymous';
 
-enum ReaderShelfStatus { all, inProgress, completed }
+enum ReaderShelfStatus { all, inProgress, completed, unread }
 
 enum ReaderShelfSort { recent, title, author, progress, added }
 
@@ -174,14 +174,17 @@ List<ReaderItem> filterReaderBookshelf(
           return false;
         }
         if (view.status == ReaderShelfStatus.inProgress &&
-            (percent <= 0 || percent >= 100)) {
+            (percent <= 0 || percent >= 90)) {
           return false;
         }
-        if (view.status == ReaderShelfStatus.completed && percent < 100) {
+        if (view.status == ReaderShelfStatus.completed && percent < 90) {
           return false;
         }
-        if (view.type != null &&
-            item.itemType.toUpperCase() != view.type!.toUpperCase()) {
+        if (view.status == ReaderShelfStatus.unread && percent > 0) {
+          return false;
+        }
+        if ((view.type == 'BOOKS' && item.isDisplayedAsComic) ||
+            (view.type == 'COMICS' && !item.isDisplayedAsComic)) {
           return false;
         }
         if (view.genre != null &&

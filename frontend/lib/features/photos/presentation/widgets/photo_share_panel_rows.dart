@@ -35,7 +35,7 @@ class _ShareExpiryChips extends StatelessWidget {
               desktopStyle
                   ? DesktopType.body(DesktopSkin.of(context).text)
                   : TextStyle(
-                    color: Colors.white.withValues(alpha: 0.75),
+                    color: context.env.inkMuted,
                     fontSize: AppTypography.bodySmall,
                   ),
         ),
@@ -78,6 +78,7 @@ class _ShareExpiryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = desktopStyle ? DesktopSkin.of(context) : null;
+    final env = context.env;
     return Semantics(
       button: true,
       selected: selected,
@@ -86,10 +87,8 @@ class _ShareExpiryChip extends StatelessWidget {
             selected
                 ? (desktopStyle
                     ? skin!.accentWash(0.14)
-                    : SeverityColors.goodFaint)
-                : (desktopStyle
-                    ? skin!.raise
-                    : Colors.white.withValues(alpha: 0.04)),
+                    : env.accent.withValues(alpha: 0.16))
+                : (desktopStyle ? skin!.raise : env.surfaceTint),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(999),
           side: BorderSide(
@@ -97,10 +96,8 @@ class _ShareExpiryChip extends StatelessWidget {
                 selected
                     ? (desktopStyle
                         ? skin!.accent.withValues(alpha: 0.72)
-                        : SeverityColors.good.withValues(alpha: 0.60))
-                    : (desktopStyle
-                        ? skin!.line
-                        : Colors.white.withValues(alpha: 0.06)),
+                        : env.accent.withValues(alpha: 0.65))
+                    : (desktopStyle ? skin!.line : env.line10),
           ),
         ),
         child: InkWell(
@@ -113,19 +110,15 @@ class _ShareExpiryChip extends StatelessWidget {
               style: TextStyle(
                 color:
                     !enabled
-                        ? (desktopStyle
-                            ? skin!.text3
-                            : Colors.white.withValues(alpha: 0.28))
+                        ? (desktopStyle ? skin!.text3 : env.inkFaint)
                         : selected
-                        ? (desktopStyle ? skin!.accent : SeverityColors.good)
-                        : (desktopStyle
-                            ? skin!.text2
-                            : Colors.white.withValues(alpha: 0.62)),
+                        ? (desktopStyle ? skin!.accent : env.accentInk)
+                        : (desktopStyle ? skin!.text2 : env.inkMuted),
                 fontSize:
                     desktopStyle
                         ? DesktopType.sizeCaption
                         : AppTypography.labelSmall,
-                fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
           ),

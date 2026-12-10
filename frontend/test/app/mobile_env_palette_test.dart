@@ -57,16 +57,14 @@ void main() {
     expect(dark.line09, const Color(0x17FFFFFF));
     expect(dark.line15, const Color(0x26FFFFFF));
     expect(dark.line12, const Color(0x1FFFFFFF));
-    expect(dark.accent, const Color(0xFFD5F17D));
-    expect(dark.accent, const Color(0xFFD5F17D));
+    expect(dark.accent, const Color(0xFFB8C4A6));
+    expect(dark.accentInk, const Color(0xFFB8C4A6));
     expect(dark.onAccent, const Color(0xFF172014));
     expect(dark.onAccentDeep, const Color(0xFF151C13));
     expect(dark.segmentBg, const Color(0xB8141C1A));
-    expect(dark.accent, const Color(0xFFD5F17D));
-    expect(dark.accent, const Color(0xFFD5F17D));
-    expect(dark.onAccent, const Color(0xFF172014));
-    expect(dark.accent, const Color(0xFFD5F17D));
-    expect(dark.ink, const Color(0xFFF6F6F2));
+    expect(dark.actionFill, const Color(0xFFB8C4A6));
+    expect(dark.actionFillInk, const Color(0xFF172014));
+    expect(dark.segmentActiveBg, const Color(0xFFB8C4A6));
     expect(dark.onAccentDeep, const Color(0xFF151C13));
     expect(dark.iconButtonGlass, const Color(0x52121817));
     expect(dark.posterPlayBg, const Color(0xE6F9F9F4));
@@ -91,7 +89,7 @@ void main() {
     expect(dark.readerCoverBg, const Color(0xFFD5CCAD));
     expect(dark.readerCoverSpine, const Color(0xFF827D6C));
     expect(dark.readerCoverFg, const Color(0xFF2C2C26));
-    expect(dark.selectionBar, const Color(0xFFD9EF91));
+    expect(dark.selectionBar, const Color(0xFFB8C4A6));
     expect(dark.onSelectionBar, const Color(0xFF162014));
     expect(dark.buttonInk, const Color(0xFFF6F6F2));
     expect(dark.onButtonInk, const Color(0xFF141A18));
@@ -145,52 +143,18 @@ void main() {
     }
   });
 
-  test('三处 α 是对样例字面量的刻意偏离，闸门只判 RGB 所以必须在这里钉住', () {
-    // light_mode_parity_test 把 `_cssToHex` 只取到 r/g/b，α 漂移它抓不到；
-    // 样例这几档的 α 压在浅纸上过不了 AA，于是色相照抄、α 单独提档。
-    expect(
-      MobileEnvPalette.light.inkMuted.a,
-      closeTo(0xA3 / 255, 0.001),
-      reason: '样例 rgba(23,35,30,.62)=0x9E，为过 AA 提到 0xA3',
-    );
-    expect(
-      MobileEnvPalette.light.groupLabelInk.a,
-      closeTo(0x9F / 255, 0.001),
-      reason: '样例 rgba(26,29,27,.58)=0x94，提到 0x9F',
-    );
-    expect(
-      MobileEnvPalette.dark.groupLabelInk.a,
-      closeTo(0x7C / 255, 0.001),
-      reason: '样例 rgba(246,246,242,.43)=0x6E，提到 0x7C',
-    );
-    // 偏离只允许发生在 α：色相必须仍是样例那一支。
-    expect(MobileEnvPalette.light.inkMuted.toARGB32() & 0xFFFFFF, 0x17231E);
-    expect(
-      MobileEnvPalette.light.groupLabelInk.toARGB32() & 0xFFFFFF,
-      0x1A1D1B,
-    );
-    expect(MobileEnvPalette.dark.groupLabelInk.toARGB32() & 0xFFFFFF, 0xF6F6F2);
-
-    // 天气抽屉那批 7-10px 小字：样例字面量是 --muted（浅 .62，实测压在指标格上
-    // 只有 4.68），设备截图上整层发灰；改用样例自己的标签档 --text-secondary
-    // .72（实测 6.06）。暗态 --muted 本来就够，不跟着提档。
-    expect(
-      MobileEnvPalette.light.microLabelInk.a,
-      closeTo(0xB8 / 255, 0.001),
-      reason: '样例 .weather-metrics small 是 rgba(23,35,30,.62)=0x9E，提到 0xB8',
-    );
-    expect(
-      MobileEnvPalette.dark.microLabelInk.a,
-      MobileEnvPalette.dark.inkMuted.a,
-      reason: '暗态维持 --muted，避免把已经够强的那一档再推一遍',
-    );
+  test('浅态新原型采用实底次级墨与更深主墨以原生达标 AA', () {
+    expect(MobileEnvPalette.light.ink, const Color(0xFF121814));
+    expect(MobileEnvPalette.light.inkMuted, const Color(0xFF56625B));
+    expect(MobileEnvPalette.light.groupLabelInk, const Color(0x9E121814));
+    expect(MobileEnvPalette.dark.groupLabelInk, const Color(0x7CF6F6F2));
     expect(
       _contrast(
         MobileEnvPalette.light.microLabelInk,
         MobileEnvPalette.light.metricCell,
       ),
       greaterThan(5.5),
-      reason: '微型标签档在指标格上要比 --muted 明显',
+      reason: '微型标签档在指标格上达到高对比度',
     );
   });
 
@@ -314,11 +278,11 @@ void main() {
     }
   });
 
-  test('浅态的强调色只能当填充，当文字或图标会直接看不见', () {
+  test('浅态的强调色只能当填充，当文字或图标对比度不足必须用 accentInk', () {
     const light = MobileEnvPalette.light;
     expect(
       _contrast(light.accent, light.stage),
-      lessThan(1.6),
+      lessThan(2.0),
       reason: '这就是 accent 当字色必须换成 accentInk 的量依据',
     );
     expect(
@@ -411,10 +375,10 @@ void main() {
         );
       }
 
-      // 摄影档保持深玻璃卡上的近白眉标，同时切换动作按钮强调色。
+      // 新原型 `light.css` 下摄影面同样跟随所选强调色更新前景色。
       expect(
-        lightPhoto.eyebrowInk,
-        MobileEnvPalette.lightPhotographic.eyebrowInk,
+        _contrast(lightPhoto.eyebrowInk, lightPhoto.stage),
+        greaterThan(4.5),
       );
       if (accent != DesktopAccent.sage) {
         expect(

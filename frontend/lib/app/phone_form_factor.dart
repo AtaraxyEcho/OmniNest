@@ -6,9 +6,11 @@ import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 /// 当前设备是否为手机形态（移动平台且最短边低于平板阈值）。
 ///
 /// 判定取 `shortestSide`：旋转不变，横屏手机仍是手机形态，竖屏平板仍是
-/// 平板形态。Web 与桌面恒为 false（Web 端管理台不做设备限制；桌面最小
-/// 窗口宽度已高于阈值）。消费方为管理台入口可见性与路由守卫的统一
-/// 收敛（docs/2026-09-23/002 决策 D2）。
+/// 平板形态。阈值与原型 `useLayout.ts:8` 的 `tablet = min(w,h) >= 700`
+/// 同源，不能用 600——600 会把 600–699 的小平板与折叠屏中档判成手机，
+/// 与壳层 `MobileViewportTier` 的平板判定分叉。Web 与桌面恒为 false（Web 端
+/// 管理台不做设备限制；桌面最小窗口宽度已高于阈值）。消费方为管理台入口
+/// 可见性与路由守卫的统一收敛（docs/2026-09-23/002 决策 D2）。
 final phoneFormFactorProvider = NotifierProvider<PhoneFormFactorNotifier, bool>(
   PhoneFormFactorNotifier.new,
 );
@@ -19,7 +21,7 @@ bool resolvePhoneFormFactor({
   required bool mobilePlatform,
   required double shortestSide,
 }) {
-  return mobilePlatform && shortestSide < ResponsiveBreakpoints.mobile;
+  return mobilePlatform && shortestSide < ResponsiveBreakpoints.tabletRailStart;
 }
 
 /// 手机形态判定状态。

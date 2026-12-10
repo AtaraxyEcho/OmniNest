@@ -12,5 +12,6 @@ export 'package:omninest/features/backdrop/presentation/app_backdrop_settings_pa
 export 'package:omninest/features/backdrop/presentation/app_backdrop_surface.dart';
 export 'package:omninest/features/backdrop/presentation/backdrop_tile_preview.dart';
 export 'package:omninest/features/backdrop/presentation/bundled_wallpaper_poster.dart';
+export 'package:omninest/features/backdrop/presentation/live_aurora_backdrop.dart';
 export 'package:omninest/features/backdrop/presentation/mobile_backdrop_controls.dart';
 export 'package:omninest/features/backdrop/presentation/mobile_env_settings_sheet.dart';

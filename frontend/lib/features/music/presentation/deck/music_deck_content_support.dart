@@ -81,33 +81,59 @@ class _LibraryHeader extends StatelessWidget {
     // 移动端子 chip 对齐样例三档；genres 仅桌面保留（分段隐藏后 hosted
     // 下不可达，无需回落）。
     final hosted = MobileShellScope.isHosted(context);
-    final selector = SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: SegmentedButton<MusicDeckLibraryView>(
-        segments: <ButtonSegment<MusicDeckLibraryView>>[
-          ButtonSegment(
-            value: MusicDeckLibraryView.tracks,
-            label: Text(l10n.musicNavSongs),
-          ),
-          ButtonSegment(
-            value: MusicDeckLibraryView.albums,
-            label: Text(l10n.musicNavAlbums),
-          ),
-          ButtonSegment(
-            value: MusicDeckLibraryView.artists,
-            label: Text(l10n.musicNavArtists),
-          ),
-          if (!hosted)
-            ButtonSegment(
-              value: MusicDeckLibraryView.genres,
-              label: Text(l10n.musicNavGenres),
-            ),
-        ],
-        selected: <MusicDeckLibraryView>{view},
-        showSelectedIcon: false,
-        onSelectionChanged: (value) => onViewChanged(value.first),
-      ),
-    );
+    final selectedView =
+        (hosted &&
+                (view == MusicDeckLibraryView.artists ||
+                    view == MusicDeckLibraryView.genres))
+            ? MusicDeckLibraryView.tracks
+            : view;
+    final Widget selector =
+        hosted
+            ? ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth:
+                    MediaQuery.sizeOf(context).width >= 700 ? 300.0 : 240.0,
+              ),
+              child: MobileSegmentedControl<MusicDeckLibraryView>(
+                values: const <MusicDeckLibraryView>[
+                  MusicDeckLibraryView.tracks,
+                  MusicDeckLibraryView.albums,
+                ],
+                selected: selectedView,
+                labelBuilder:
+                    (value) =>
+                        value == MusicDeckLibraryView.tracks
+                            ? l10n.musicNavSongs
+                            : l10n.musicNavAlbums,
+                onSelected: onViewChanged,
+              ),
+            )
+            : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<MusicDeckLibraryView>(
+                segments: <ButtonSegment<MusicDeckLibraryView>>[
+                  ButtonSegment(
+                    value: MusicDeckLibraryView.tracks,
+                    label: Text(l10n.musicNavSongs),
+                  ),
+                  ButtonSegment(
+                    value: MusicDeckLibraryView.albums,
+                    label: Text(l10n.musicNavAlbums),
+                  ),
+                  ButtonSegment(
+                    value: MusicDeckLibraryView.artists,
+                    label: Text(l10n.musicNavArtists),
+                  ),
+                  ButtonSegment(
+                    value: MusicDeckLibraryView.genres,
+                    label: Text(l10n.musicNavGenres),
+                  ),
+                ],
+                selected: <MusicDeckLibraryView>{view},
+                showSelectedIcon: false,
+                onSelectionChanged: (value) => onViewChanged(value.first),
+              ),
+            );
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 620) {
@@ -403,6 +429,31 @@ Future<void> _showCreatePlaylistDialog(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  if (MobileShellScope.isHosted(context)) {
+    final center = ref.read(musicCenterControllerProvider).asData?.value;
+    final name = await _showMobilePlaylistNameSheet(
+      context,
+      center?.playlists.map((playlist) => playlist.name).toList() ??
+          const <String>[],
+    );
+    if (name == null || !context.mounted) {
+      return;
+    }
+    try {
+      await ref
+          .read(musicCenterControllerProvider.notifier)
+          .createPlaylist(name: name);
+    } on Exception catch (error) {
+      if (context.mounted) {
+        final l10n = AppLocalizations.of(context);
+        _showPlaylistMessage(
+          context,
+          l10n.musicPlaylistSaveFailed(errorReason(error, l10n)),
+        );
+      }
+    }
+    return;
+  }
   final draft = await showWorkstationDialog<MusicDeckPlaylistDraft>(
     context: context,
     builder: (dialogContext) => const MusicDeckCreatePlaylistDialog(),
@@ -724,4 +775,286 @@ ValueChanged<MusicPlayableItem> _deleteTrackHandler(
       }
     }
   };
+}
+
+/// 新原型 NameSheet：同名校验、失焦校验、清除按钮与 60 字计数，
+/// 替换工位式「名称 + 描述 + 封面」弹窗在托管移动端的呈现。
+Future<String?> _showMobilePlaylistNameSheet(
+  BuildContext context,
+  List<String> taken,
+) async {
+  final env = context.env;
+  final l10n = AppLocalizations.of(context);
+  final controller = TextEditingController();
+  var touched = false;
+  final result = await showMobileModalSheet<String?>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: env.modalScrim,
+    builder:
+        (sheetContext) => MobileSheetSemantics(
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              final name = controller.text.trim();
+              final duplicate = taken.any(
+                (existing) =>
+                    existing.toLowerCase() == name.toLowerCase(),
+              );
+              final error =
+                  duplicate
+                      ? l10n.musicPlaylistNameDuplicate
+                      : touched && name.isEmpty
+                      ? l10n.musicPlaylistNameRequired
+                      : '';
+              void submit() {
+                setState(() => touched = true);
+                if (name.isNotEmpty && !duplicate) {
+                  Navigator.of(sheetContext).pop<String>(name);
+                }
+              }
+
+              final outline = OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(
+                  color:
+                      error.isNotEmpty
+                          ? Colors.red.shade300
+                          : env.line12,
+                  width: 1.5,
+                ),
+              );
+              return Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: 1.0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: ClipRRect(
+                    borderRadius: mobileSheetBorderRadius(sheetContext),
+                    child: Material(
+                      color: env.sheetSolid,
+                      child: SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const MobileSheetDragHandle(
+                                topMargin: 10,
+                                bottomMargin: 0,
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  14,
+                                  16,
+                                  16,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            l10n.moduleMusicTitle.toUpperCase(),
+                                            style: TextStyle(
+                                              color: env.accentInk,
+                                              fontSize:
+                                                  AppTypography.labelMicro,
+                                              letterSpacing: 1.4,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            l10n.musicCreatePlaylist,
+                                            style: TextStyle(
+                                              fontFamily:
+                                                  AppTypography.serifFamily,
+                                              fontFamilyFallback:
+                                                  AppTypography
+                                                      .serifFamilyFallback,
+                                              color: env.ink,
+                                              // ignore: font_size_whitelist
+                                              fontSize: 28,
+                                              height: 1.1,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    SizedBox.square(
+                                      dimension: 48,
+                                      child: IconButton(
+                                        tooltip: l10n.musicClose,
+                                        onPressed:
+                                            () => Navigator.of(
+                                              sheetContext,
+                                            ).pop(),
+                                        icon: OmniIcon(
+                                          icon: OmniIcons.close,
+                                          size: 20,
+                                          color: env.ink,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  0,
+                                  20,
+                                  20,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      l10n.musicPlaylistName,
+                                      style: TextStyle(
+                                        color: env.inkMuted,
+                                        fontSize: AppTypography.bodySmall,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    TextField(
+                                      controller: controller,
+                                      autofocus: true,
+                                      maxLength: 60,
+                                      textInputAction: TextInputAction.done,
+                                      onChanged:
+                                          (_) =>
+                                              setState(() => touched = true),
+                                      onSubmitted: (_) => submit(),
+                                      style: TextStyle(
+                                        color: env.ink,
+                                        // ignore: font_size_whitelist
+                                        fontSize: 16,
+                                      ),
+                                      decoration: InputDecoration(
+                                        hintText:
+                                            l10n.musicPlaylistNamePlaceholder,
+                                        hintStyle: TextStyle(
+                                          color: env.inkFaint,
+                                          fontSize: AppTypography.bodyMedium,
+                                        ),
+                                        counterText: '',
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                            ),
+                                        enabledBorder: outline,
+                                        focusedBorder: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          borderSide: BorderSide(
+                                            color: env.accent,
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                        errorBorder: outline,
+                                        focusedErrorBorder: outline,
+                                        suffixIcon:
+                                            controller.text.isEmpty
+                                                ? null
+                                                : IconButton(
+                                                  tooltip: l10n.musicClear,
+                                                  onPressed: () {
+                                                    controller.clear();
+                                                    setState(
+                                                      () => touched = true,
+                                                    );
+                                                  },
+                                                  icon: OmniIcon(
+                                                    icon: OmniIcons.close,
+                                                    size: 14,
+                                                    color: env.inkMuted,
+                                                  ),
+                                                ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            error,
+                                            style: TextStyle(
+                                              color: Colors.red.shade300,
+                                              fontSize:
+                                                  AppTypography.labelSmall,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          '${controller.text.length}/60',
+                                          style: TextStyle(
+                                            color: env.inkMuted,
+                                            fontSize:
+                                                AppTypography.labelSmall,
+                                            fontFeatures: const <FontFeature>[
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 20),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: SizedBox(
+                                            height: 46,
+                                            child: OutlinedButton(
+                                              onPressed:
+                                                  () => Navigator.of(
+                                                    sheetContext,
+                                                  ).pop(),
+                                              child: Text(l10n.musicCancel),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: SizedBox(
+                                            height: 46,
+                                            child: FilledButton(
+                                              onPressed:
+                                                  name.isNotEmpty && !duplicate
+                                                      ? submit
+                                                      : null,
+                                              child: Text(l10n.musicCreate),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+  );
+  controller.dispose();
+  return result;
 }

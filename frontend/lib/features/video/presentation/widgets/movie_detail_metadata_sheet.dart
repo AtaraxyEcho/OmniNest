@@ -25,10 +25,11 @@ Future<bool?> showMovieMetadataSheet(
   MovieVideoItem item,
 ) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<bool>(
+  return showMobileModalSheet<bool>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    sheetSize: MobileSheetSize.wide,
     backgroundColor: Colors.transparent,
     barrierColor: context.env.modalScrim,
     builder: (sheetContext) {
@@ -77,6 +78,31 @@ class _MovieMetadataSheetBodyState
 
   bool get _canRestoreOriginal =>
       widget.item.metadata['manualMetadataOriginal'] is Map;
+
+  bool get _isDirty =>
+      _pickedPoster != null ||
+      _clearPoster ||
+      _title.text.trim() != widget.item.title ||
+      _posterUrl.text.trim() != _initialPosterUrl;
+
+  Future<void> _handleClose() async {
+    if (_saving) return;
+    if (_isDirty) {
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      final discard = await showMobileConfirmSheet(
+        context,
+        title: isZh ? '放弃未保存的修改？' : 'Discard unsaved changes?',
+        message:
+            isZh
+                ? '当前编辑的元数据尚未保存，离开后修改将会丢失。'
+                : 'Your metadata edits have not been saved yet.',
+        confirmLabel: isZh ? '放弃' : 'Discard',
+        destructive: true,
+      );
+      if (!discard || !mounted) return;
+    }
+    Navigator.of(context).pop(false);
+  }
 
   @override
   void initState() {
@@ -350,17 +376,19 @@ class _MovieMetadataSheetBodyState
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Align(
         alignment: Alignment.bottomCenter,
+        heightFactor: 1.0,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: 620, maxHeight: maxHeight),
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            borderRadius: mobileSheetBorderRadius(context),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: env.sheetSolid,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-                border: Border(top: BorderSide(color: env.line13)),
+                borderRadius: mobileSheetBorderRadius(context),
+                border:
+                    isMobileTabletModal(context)
+                        ? Border.all(color: env.line13)
+                        : Border(top: BorderSide(color: env.line13)),
                 boxShadow: [
                   BoxShadow(
                     color: env.sheetGlow,
@@ -371,20 +399,14 @@ class _MovieMetadataSheetBodyState
               ),
               child: SafeArea(
                 top: false,
+                bottom: !isMobileTabletModal(context),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        margin: const EdgeInsets.only(top: 10, bottom: 8),
-                        decoration: BoxDecoration(
-                          color: env.line25,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      ),
+                    const MobileSheetDragHandle(
+                      topMargin: 10,
+                      bottomMargin: 8,
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
@@ -420,23 +442,18 @@ class _MovieMetadataSheetBodyState
                               ],
                             ),
                           ),
-                          if (_canRestoreOriginal)
-                            TextButton.icon(
-                              onPressed: _saving ? null : _restoreOriginal,
-                              icon: Icon(
-                                Icons.restore_rounded,
-                                size: 16,
-                                color: env.accentInk,
-                              ),
-                              label: Text(
-                                l10n.readerRestoreOriginalMetadata,
-                                style: TextStyle(
-                                  fontSize: AppTypography.bodySmall,
-                                  color: env.accentInk,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: l10n.coreClose,
+                            onPressed: _saving ? null : () => unawaited(_handleClose()),
+                            style: IconButton.styleFrom(
+                              backgroundColor: env.surfaceTint,
+                              foregroundColor: env.ink,
+                              minimumSize: const Size.square(36),
+                              shape: const CircleBorder(),
                             ),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
                         ],
                       ),
                     ),
@@ -560,6 +577,27 @@ class _MovieMetadataSheetBodyState
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
                       child: Row(
                         children: [
+                          if (_canRestoreOriginal) ...[
+                            TextButton.icon(
+                              onPressed: _saving ? null : _restoreOriginal,
+                              style: TextButton.styleFrom(
+                                foregroundColor: env.accentInk,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 10,
+                                ),
+                              ),
+                              icon: const Icon(Icons.restore_rounded, size: 16),
+                              label: Text(
+                                l10n.readerRestoreOriginalMetadata,
+                                style: const TextStyle(
+                                  fontSize: AppTypography.labelSmall,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           Expanded(
                             child: OutlinedButton(
                               onPressed:

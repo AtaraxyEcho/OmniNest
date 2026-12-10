@@ -14,32 +14,40 @@ class MobileAppearanceOptions<T> extends StatelessWidget {
     required this.selected,
     required this.labelBuilder,
     required this.onSelected,
+    this.columns = 3,
     this.semanticLabel,
     super.key,
-  });
+  }) : assert(columns > 0);
 
   final List<T> values;
   final T selected;
   final String Function(T value) labelBuilder;
   final ValueChanged<T> onSelected;
 
+  /// 设置选项的列数，默认三列；双选项组可以显式采用两列。
+  final int columns;
+
   /// 整组的读屏标签，对应样例 `radiogroup` 的 `aria-label`。
   final String? semanticLabel;
 
-  /// 样例 `grid-template-columns: repeat(3, 1fr)`。
-  static const int _columns = 3;
   static const double _gap = 4;
 
   @override
   Widget build(BuildContext context) {
+    // 选项总数少于默认列数时（如双选项「中文 / English」「玻璃 / 实底」「全站 / 首页与音乐」），
+    // 自动按实际项数等分铺满，避免右侧出现空白占位列。
+    final effectiveColumns =
+        values.isNotEmpty && values.length < columns ? values.length : columns;
     final rows = <Widget>[];
-    for (var start = 0; start < values.length; start += _columns) {
+    for (var start = 0; start < values.length; start += effectiveColumns) {
       final end =
-          start + _columns > values.length ? values.length : start + _columns;
+          start + effectiveColumns > values.length
+              ? values.length
+              : start + effectiveColumns;
       rows.add(
         Row(
           children: [
-            for (var column = 0; column < _columns; column++) ...[
+            for (var column = 0; column < effectiveColumns; column++) ...[
               if (column > 0) const SizedBox(width: _gap),
               Expanded(
                 child:
@@ -55,7 +63,7 @@ class MobileAppearanceOptions<T> extends StatelessWidget {
           ],
         ),
       );
-      if (start + _columns < values.length) {
+      if (start + effectiveColumns < values.length) {
         rows.add(const SizedBox(height: _gap));
       }
     }

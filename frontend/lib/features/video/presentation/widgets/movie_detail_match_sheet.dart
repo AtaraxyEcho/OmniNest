@@ -19,7 +19,7 @@ Future<void> showMovieMatchCandidatesSheet(
   MovieVideoItem item,
 ) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<void>(
+  return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -43,9 +43,11 @@ Future<void> showMovieDetailActionsSheet(
   required VoidCallback onMatch,
   required VoidCallback onReprobe,
   required VoidCallback onExportNfo,
+  required VoidCallback onFiles,
+  required VoidCallback onSubtitles,
 }) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<void>(
+  return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
     backgroundColor: Colors.transparent,
@@ -67,56 +69,78 @@ Future<void> showMovieDetailActionsSheet(
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: env.line25,
-                        borderRadius: BorderRadius.circular(99),
+                // 面板条目增多后必须可滚：原型 `.m-sheet` 限高 `92dvh`、
+                // `.m-sheet-body` 可滚，否则矮屏上靠后的条目点不到。
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: env.line25,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
                       ),
-                    ),
-                    if (canEdit) ...[
+                      // 原型详情页是单列滚动，没有「文件 / 字幕」这一行 chip；
+                      // 这两个管理入口按「以原型为准」收进本面板，功能不删只改入口。
                       MobileSettingsTile(
-                        icon: Icons.edit_outlined,
-                        title: l10n.desktopMoviesEditDetails,
+                        icon: Icons.folder_outlined,
+                        title: l10n.videoDetailTabFiles,
                         onTap: () {
                           Navigator.of(sheetContext).pop();
-                          onEdit();
+                          onFiles();
                         },
                       ),
                       MobileSettingsTile(
-                        icon: Icons.auto_awesome_outlined,
-                        title:
-                            scraped
-                                ? l10n.desktopMoviesRematchMetadata
-                                : l10n.desktopMoviesMatchMetadata,
+                        icon: Icons.subtitles_outlined,
+                        title: l10n.desktopSeriesSubtitles,
                         onTap: () {
                           Navigator.of(sheetContext).pop();
-                          onMatch();
+                          onSubtitles();
                         },
                       ),
-                      MobileSettingsTile(
-                        icon: Icons.refresh_rounded,
-                        title: l10n.desktopMoviesReprobe,
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          onReprobe();
-                        },
-                      ),
-                      MobileSettingsTile(
-                        icon: Icons.download_outlined,
-                        title: l10n.desktopMoviesExportNfo,
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          onExportNfo();
-                        },
-                      ),
+                      if (canEdit) ...[
+                        MobileSettingsTile(
+                          icon: Icons.edit_outlined,
+                          title: l10n.desktopMoviesEditDetails,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onEdit();
+                          },
+                        ),
+                        MobileSettingsTile(
+                          icon: Icons.auto_awesome_outlined,
+                          title:
+                              scraped
+                                  ? l10n.desktopMoviesRematchMetadata
+                                  : l10n.desktopMoviesMatchMetadata,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onMatch();
+                          },
+                        ),
+                        MobileSettingsTile(
+                          icon: Icons.refresh_rounded,
+                          title: l10n.desktopMoviesReprobe,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onReprobe();
+                          },
+                        ),
+                        MobileSettingsTile(
+                          icon: Icons.download_outlined,
+                          title: l10n.desktopMoviesExportNfo,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onExportNfo();
+                          },
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -188,67 +212,35 @@ class _MovieMatchCandidatesSheetState
     );
     final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
 
+    final isTablet = isMobileTabletModal(context);
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+      heightFactor: isTablet ? null : 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 620, maxHeight: maxHeight),
         child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: mobileSheetBorderRadius(context),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: env.sheetSolid,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              border: Border(top: BorderSide(color: env.line13)),
+              borderRadius: mobileSheetBorderRadius(context),
+              border:
+                  isTablet
+                      ? Border.all(color: env.line13)
+                      : Border(top: BorderSide(color: env.line13)),
             ),
             child: SafeArea(
               top: false,
+              bottom: !isTablet,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(top: 10, bottom: 8),
-                      decoration: BoxDecoration(
-                        color: env.line25,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.desktopMoviesMatchMetadata.toUpperCase(),
-                          style: TextStyle(
-                            fontFamily: AppTypography.monoFamily,
-                            fontFamilyFallback:
-                                AppTypography.monoFamilyFallback,
-                            fontSize: AppTypography.labelNano,
-                            letterSpacing: 1.5,
-                            fontWeight: FontWeight.w700,
-                            color: env.groupLabelInk,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          l10n.desktopMoviesMatchTitle,
-                          style: TextStyle(
-                            fontFamily: AppTypography.serifFamily,
-                            fontFamilyFallback:
-                                AppTypography.serifFamilyFallback,
-                            fontSize: AppTypography.titleLarge,
-                            color: env.ink,
-                          ),
-                        ),
-                      ],
-                    ),
+                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
+                  MobileSheetTitleBar(
+                    eyebrow: l10n.desktopMoviesMatchMetadata,
+                    title: l10n.desktopMoviesMatchTitle,
+                    padding: const EdgeInsets.fromLTRB(20, 4, 14, 12),
                   ),
                   Divider(height: 1, color: env.line09),
                   Flexible(

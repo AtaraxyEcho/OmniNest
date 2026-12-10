@@ -196,6 +196,25 @@ class _MusicLyricLineState extends State<_MusicLyricLine>
     );
   }
 
+  /// 景深模糊：离在读行越远越虚（原型 `blur(calc(var(--d) * .6px))`）。
+  ///
+  /// 只在复刻形态下生效，在读行恒为 0；用 [ImageFiltered] 而非
+  /// BackdropFilter —— 前者只作用于自身子树，不会把背后的壁纸一起糊掉。
+  Widget _buildDepthBlurred(Widget child) {
+    final spec = widget.spec;
+    if (spec == null || widget.active) {
+      return child;
+    }
+    final sigma = musicLyricDepthBlur(spec, widget.relativeIndex);
+    if (sigma <= 0) {
+      return child;
+    }
+    return ImageFiltered(
+      imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+      child: child,
+    );
+  }
+
   /// 在读行底衬：以本行内容为基准向外扩张（负 inset 且舞台不裁剪），
   /// 文字仍与其他行同基线。
   ///
@@ -204,7 +223,7 @@ class _MusicLyricLineState extends State<_MusicLyricLine>
   /// 开关漂移的色块（观感上「不是矩形」）。样例的 `active-lyric-box` 是包住
   /// 本行内容（原文 + 译文 + lyric-meta）的盒子，因此按内容取高。
   Widget _buildBandedBody(Widget content, double breathing) {
-    final body = _buildBody(content, breathing);
+    final body = _buildDepthBlurred(_buildBody(content, breathing));
     final spec = widget.spec;
     final decoration = widget.active ? _activeLineDecoration : null;
     if (spec == null || decoration == null) {
@@ -246,6 +265,13 @@ class _MusicLyricLineState extends State<_MusicLyricLine>
             widget.active
                 ? const ValueKey('music-lyric-reactive-transform')
                 : null,
+        alignment:
+            widget.textAlign == TextAlign.center
+                ? Alignment.center
+                : (widget.textAlign == TextAlign.right ||
+                        widget.textAlign == TextAlign.end
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft),
         scale: _lineScale(breathing),
         child: content,
       ),

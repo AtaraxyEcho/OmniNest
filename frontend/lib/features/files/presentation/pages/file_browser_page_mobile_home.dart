@@ -1,15 +1,16 @@
 part of 'file_browser_page.dart';
 
-/// 文件空间首页：存储条 + 分类格 + 页签工具栏 + 内联根列表（原型 Files）。
+/// 文件空间首页：存储条 + 空间切换 + 分区页签 + 内联列表（原型 Files）。
 ///
 /// 页签在「我的文件 / 共享」两个空间根之间原地切换；工具栏含视图
 /// 切换、新建与更多分区；内联列表直接操作当前空间根（目录原地展开，
 /// 点文件开预览），进入目录后收起首页卡片仅留工具栏与返回上级栏，
 /// 超过预览条数经「查看全部」进入完整工作区（仅根态提供）。
-class _FileMobileHome extends ConsumerWidget {
+class _FileMobileHome extends ConsumerStatefulWidget {
   const _FileMobileHome({
     required this.state,
     required this.onOpenSection,
+    required this.onSelectSection,
     required this.onEnterWorkspace,
   });
 
@@ -18,29 +19,50 @@ class _FileMobileHome extends ConsumerWidget {
   /// 打开分区：进入列表态。
   final ValueChanged<FileManagerSection> onOpenSection;
 
+  /// 首页页签：保留首页结构，只切换当前列表数据。
+  final ValueChanged<FileManagerSection> onSelectSection;
+
   /// 从内联列表进入工作区（不重载分区）。
   final VoidCallback onEnterWorkspace;
 
-  static const int _inlinePreviewLimit = 12;
+  @override
+  ConsumerState<_FileMobileHome> createState() => _FileMobileHomeState();
+}
 
-  static const List<FileManagerSection> _cardSections = [
-    FileManagerSection.recent,
-    FileManagerSection.favorites,
-    FileManagerSection.sharedWithMe,
-  ];
+class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final onOpenSection = widget.onOpenSection;
+    final onSelectSection = widget.onSelectSection;
+    final onEnterWorkspace = widget.onEnterWorkspace;
     final controller = ref.read(fileBrowserControllerProvider.notifier);
     final inFolder =
         (state.section == FileManagerSection.allFiles ||
             state.section == FileManagerSection.sharedSpace) &&
         state.breadcrumbs.isNotEmpty;
+    final shellInsets = MobileShellScope.overlayInsetsOf(context);
+    final double baseBottom =
+        shellInsets.bottom > 0
+            ? shellInsets.bottom
+            : MediaQuery.paddingOf(context).bottom;
+    final double bottomReserve =
+        state.hasSelection ? baseBottom + 84.0 : baseBottom + 24.0;
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.depth != 0 ||
             notification.metrics.axis != Axis.vertical ||
+            (state.section != FileManagerSection.allFiles &&
+                state.section != FileManagerSection.sharedSpace) ||
             notification.metrics.extentAfter >= 420 ||
             state.isBusy ||
             state.filePage + 1 >= state.fileTotalPages) {
@@ -53,83 +75,65 @@ class _FileMobileHome extends ConsumerWidget {
       },
       child: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
-              slivers: [
-                if (!inFolder) ...[
-                  SliverToBoxAdapter(
-                    child: _HomeStorageStrip(
-                      stats: state.storageStats,
-                      onTap:
-                          () => onOpenSection(FileManagerSection.storageStats),
-                    ),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 22)),
-                  SliverToBoxAdapter(
-                    child: Row(
-                      children: [
-                        for (
-                          var index = 0;
-                          index < _cardSections.length;
-                          index++
-                        ) ...[
-                          if (index > 0) const SizedBox(width: 7),
-                          Expanded(
-                            child: _HomeSectionCard(
-                              section: _cardSections[index],
-                              hint: _hintOfCard(context, _cardSections[index]),
-                              onTap: () => onOpenSection(_cardSections[index]),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 20)),
-                ] else ...[
-                  SliverToBoxAdapter(
-                    child: _InlineGoUpBar(state: state, controller: controller),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 4)),
-                ],
-                SliverToBoxAdapter(
-                  child: _HomeToolbar(
-                    state: state,
-                    controller: controller,
-                    onOpenSection: onOpenSection,
-                    onEnterWorkspace: onEnterWorkspace,
-                  ),
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                ..._HomeInlineList(
-                  state: state,
-                  controller: controller,
-                  onEnterWorkspace: onEnterWorkspace,
-                  onOpenSection: onOpenSection,
-                ).slivers(context),
-                if (!inFolder) ...[
-                  SliverToBoxAdapter(
-                    child: _HomeToolsLabel(l10n.filesHomeWorkspaceTools),
-                  ),
-                  SliverToBoxAdapter(
-                    child: _HomeToolShortcuts(
-                      state: state,
-                      onOpenSection: onOpenSection,
-                    ),
-                  ),
-                ],
-                if (state.hasSelection)
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: 76 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                  ),
-              ],
+          CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
             ),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  MediaQuery.sizeOf(context).width >= 700 ? 34 : 16,
+                  shellInsets.top + 12,
+                  MediaQuery.sizeOf(context).width >= 700 ? 34 : 16,
+                  bottomReserve,
+                ),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: _HomeStorageStrip(
+                        stats: state.storageStats,
+                        onTap:
+                            () =>
+                                onOpenSection(FileManagerSection.storageStats),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                    SliverToBoxAdapter(
+                      child: _HomeToolbar(
+                        state: state,
+                        controller: controller,
+                        searchController: _searchController,
+                        searchQuery: _searchQuery,
+                        onSearchChanged: (value) {
+                          setState(() => _searchQuery = value);
+                        },
+                        onOpenSection: onOpenSection,
+                        onSelectSection: onSelectSection,
+                        onEnterWorkspace: onEnterWorkspace,
+                      ),
+                    ),
+                    if (inFolder) ...[
+                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                      SliverToBoxAdapter(
+                        child: _InlineGoUpBar(
+                          state: state,
+                          controller: controller,
+                        ),
+                      ),
+                    ],
+                    const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                    ..._HomeInlineList(
+                      state: state,
+                      controller: controller,
+                      ref: ref,
+                      searchQuery: _searchQuery,
+                      onEnterWorkspace: onEnterWorkspace,
+                      onOpenSection: onOpenSection,
+                    ).slivers(context),
+                  ],
+                ),
+              ),
+            ],
           ),
           if (state.hasSelection)
             Positioned(
@@ -142,86 +146,263 @@ class _FileMobileHome extends ConsumerWidget {
       ),
     );
   }
-
-  /// 分类格副标题：仅首页三张卡片有文案，其余分区无副标题。
-  String? _hintOfCard(BuildContext context, FileManagerSection section) {
-    final l10n = AppLocalizations.of(context);
-    return switch (section) {
-      FileManagerSection.recent => l10n.filesHomeRecentHint,
-      FileManagerSection.favorites => l10n.filesHomeFavoritesHint,
-      FileManagerSection.sharedWithMe => l10n.filesSharedWithMeDesc,
-      _ => null,
-    };
-  }
 }
 
-/// 页签工具栏：空间页签（下划线激活）+ 视图切换 + 新建 + 更多。
+/// 文件工具栏：个人/共享空间切换、个人分区页签与 `.mf-tools`（搜索+视图切换+新建目录+上传）。
 class _HomeToolbar extends StatelessWidget {
   const _HomeToolbar({
     required this.state,
     required this.controller,
+    required this.searchController,
+    required this.searchQuery,
+    required this.onSearchChanged,
     required this.onOpenSection,
+    required this.onSelectSection,
     required this.onEnterWorkspace,
   });
 
   final FileBrowserState state;
   final FileBrowserController controller;
+  final TextEditingController searchController;
+  final String searchQuery;
+  final ValueChanged<String> onSearchChanged;
   final ValueChanged<FileManagerSection> onOpenSection;
+  final ValueChanged<FileManagerSection> onSelectSection;
   final VoidCallback onEnterWorkspace;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final env = context.env;
     final shared = state.spaceType == 'SHARED';
+    final isGrid = state.viewMode == FileBrowserViewMode.grid;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.env.line07)),
+        border: Border(bottom: BorderSide(color: env.line07)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 48,
+          // 对齐原型 `.mf-switch.ink`：18/14 圆角、40dp 高度、滑动柔和玻璃选块 + 强调色图标。
+          Builder(
+            builder: (context) {
+              final solidSurface = LowPerfScope.isSolidSurface(context);
+              final isLight = env.brightness == Brightness.light;
+              final trackBg =
+                  solidSurface
+                      ? env.sheetSolid
+                      : (isLight
+                          ? env.ink.withValues(alpha: 0.05)
+                          : env.surfaceTint);
+              final thumbBg =
+                  isLight ? env.sheetSolid : env.ink.withValues(alpha: 0.13);
+              return Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: trackBg,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: solidSurface ? env.line12 : env.line09,
+                  ),
+                ),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: AnimatedAlign(
+                            duration: MotionToken.reduced(
+                              context,
+                              MobileLayoutTokens.stateDuration,
+                            ),
+                            curve: MobileLayoutTokens.motionCurve,
+                            alignment:
+                                shared
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: 0.5,
+                              heightFactor: 1,
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  left: shared ? 2 : 0,
+                                  right: shared ? 0 : 2,
+                                ),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: thumbBg,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: env.line10),
+                                    boxShadow:
+                                        solidSurface
+                                            ? null
+                                            : [
+                                              BoxShadow(
+                                                color: env.elevShadow
+                                                    .withValues(alpha: 0.22),
+                                                offset: const Offset(0, 1),
+                                                blurRadius: 6,
+                                              ),
+                                            ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _SpaceSwitchItem(
+                            icon: OmniIcons.user,
+                            label: l10n.readerGroupPersonal,
+                            selected: !shared,
+                            onTap: () => _switchSpace(context, 'PERSONAL'),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: _SpaceSwitchItem(
+                            icon: OmniIcons.users,
+                            label: l10n.filesSharedSpace,
+                            selected: shared,
+                            onTap: () => _switchSpace(context, 'SHARED'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          if (!shared)
+            _PersonalFileSectionTabs(
+              selected: state.section,
+              onSelected: onSelectSection,
+            )
+          else ...[
+            const SizedBox(height: 12),
+            _HomeSharedSpaceHeader(state: state),
+          ],
+          const SizedBox(height: 10),
+          // 对齐原型 `.mf-tools`：[内联搜索输入] [列表/网格单钮切换] [新建文件夹(仅个人文件)] [酸绿上传(仅个人/共享文件)]。
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               children: [
-                _HomeToolbarTab(
-                  l10n.filesHomeTabMyFiles,
-                  active: !shared,
-                  onTap: () => _switchSpace(context, 'PERSONAL'),
+                Expanded(
+                  child: Container(
+                    height: 40,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: env.surfaceTint,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Row(
+                      children: [
+                        OmniIcon(
+                          icon: OmniIcons.search,
+                          size: 16,
+                          color: env.inkMuted,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: searchController,
+                            onChanged: onSearchChanged,
+                            style: TextStyle(
+                              color: env.ink,
+                              fontSize: AppTypography.bodyLarge,
+                            ),
+                            decoration: InputDecoration(
+                              filled: false,
+                              fillColor: Colors.transparent,
+                              hoverColor: Colors.transparent,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              isCollapsed: true,
+                              hintText: l10n.filesSearchFiles,
+                              hintStyle: TextStyle(
+                                color: env.ink40,
+                                fontSize: AppTypography.bodyLarge,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (searchQuery.isNotEmpty)
+                          GestureDetector(
+                            onTap: () {
+                              searchController.clear();
+                              onSearchChanged('');
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 4),
+                              child: OmniIcon(
+                                icon: OmniIcons.close,
+                                size: 15,
+                                color: env.inkMuted,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-                _HomeToolbarTab(
-                  l10n.filesSharedSpace,
-                  active: shared,
-                  onTap: () => _switchSpace(context, 'SHARED'),
-                ),
-                const Spacer(),
-                _ToolbarIconButton(
-                  tooltip: l10n.filesViewList,
-                  icon: OmniIcons.list,
-                  active: state.viewMode == FileBrowserViewMode.list,
-                  onTap: () => controller.setViewMode(FileBrowserViewMode.list),
-                ),
-                _ToolbarIconButton(
-                  tooltip: l10n.filesViewGrid,
-                  icon: OmniIcons.grid,
-                  active: state.viewMode == FileBrowserViewMode.grid,
-                  onTap: () => controller.setViewMode(FileBrowserViewMode.grid),
-                ),
-                _ToolbarIconButton(
-                  tooltip: l10n.portalQuickUpload,
-                  icon: OmniIcons.plus,
+                const SizedBox(width: 8),
+                _FilesToolSquareButton(
+                  tooltip: isGrid ? l10n.filesViewList : l10n.filesViewGrid,
+                  accent: isGrid,
                   onTap:
-                      () => _showFileCreateActions(context, state, controller),
+                      () => controller.setViewMode(
+                        isGrid
+                            ? FileBrowserViewMode.list
+                            : FileBrowserViewMode.grid,
+                      ),
+                  child: OmniIcon(
+                    icon: isGrid ? OmniIcons.list : OmniIcons.grid,
+                    size: 17,
+                    color: isGrid ? env.onAccent : env.ink,
+                  ),
                 ),
-                _ToolbarMoreButton(
-                  onOpenSection: onOpenSection,
-                  onEnterWorkspace: onEnterWorkspace,
-                ),
+                if (!shared &&
+                    state.section == FileManagerSection.allFiles) ...[
+                  const SizedBox(width: 6),
+                  _FilesToolSquareButton(
+                    tooltip: l10n.filesNewFolder,
+                    onTap:
+                        () => unawaited(
+                          showNewFolderNameDialog(context, controller, state),
+                        ),
+                    child: Icon(
+                      Icons.create_new_folder_outlined,
+                      size: 18,
+                      color: env.ink,
+                    ),
+                  ),
+                ],
+                if (shared || state.section == FileManagerSection.allFiles) ...[
+                  const SizedBox(width: 6),
+                  _FilesToolSquareButton(
+                    tooltip: l10n.filesUploadFile,
+                    accent: true,
+                    onTap:
+                        () => unawaited(
+                          _showFileCreateActions(context, state, controller),
+                        ),
+                    child: OmniIcon(
+                      icon: OmniIcons.upload,
+                      size: 17,
+                      color: env.onAccent,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-          if (shared)
-            _HomeSharedShortcuts(state: state, controller: controller),
         ],
       ),
     );
@@ -236,105 +417,156 @@ class _HomeToolbar extends StatelessWidget {
   }
 }
 
-/// 共享空间快捷筛选：直接复用应用层既有查询动作，不复制请求参数。
-class _HomeSharedShortcuts extends StatelessWidget {
-  const _HomeSharedShortcuts({required this.state, required this.controller});
+/// 个人空间的常驻分区页签（对齐原型 `.mf-segs.ink` + `kit.tsx:useInk`）：
+/// 独立 999px 圆角胶囊 + 滑动酸绿选块，点选溢出项时自动平滑居中滚动。
+class _PersonalFileSectionTabs extends StatefulWidget {
+  const _PersonalFileSectionTabs({
+    required this.selected,
+    required this.onSelected,
+  });
 
-  final FileBrowserState state;
-  final FileBrowserController controller;
+  final FileManagerSection selected;
+  final ValueChanged<FileManagerSection> onSelected;
+
+  static const _sections = <FileManagerSection>[
+    FileManagerSection.allFiles,
+    FileManagerSection.recent,
+    FileManagerSection.favorites,
+    FileManagerSection.myShares,
+    FileManagerSection.sharedWithMe,
+    FileManagerSection.recycleBin,
+  ];
+
+  @override
+  State<_PersonalFileSectionTabs> createState() =>
+      _PersonalFileSectionTabsState();
+}
+
+class _PersonalFileSectionTabsState extends State<_PersonalFileSectionTabs> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollActiveIntoCenter(animate: false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _PersonalFileSectionTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollActiveIntoCenter(animate: true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  List<String> _labels(AppLocalizations l10n) => [
+    for (final section in _PersonalFileSectionTabs._sections)
+      section == FileManagerSection.allFiles
+          ? l10n.filesHomeTabMyFiles
+          : section.labelOf(l10n),
+  ];
+
+  void _scrollActiveIntoCenter({required bool animate}) {
+    if (!mounted || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.maxScrollExtent <= 1.0) return;
+    final selectedIndex = _PersonalFileSectionTabs._sections.indexOf(
+      widget.selected,
+    );
+    if (selectedIndex < 0) return;
+    final labels = _labels(AppLocalizations.of(context));
+    final centerX = MobileSlidingSegmentRow.segmentCenterOffset(
+      context: context,
+      labels: labels,
+      selectedIndex: selectedIndex,
+      gap: 6,
+      containerPadding: 0,
+      minimumSegmentWidth: 0,
+      labelPadding: 14,
+      labelSize: AppTypography.bodySmall,
+    );
+    final target = (centerX - position.viewportDimension / 2).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
+    if ((target - position.pixels).abs() < 1.0) return;
+    final duration = MotionToken.reduced(context, MotionToken.pageSwitch);
+    if (!animate || duration == Duration.zero) {
+      _scrollController.jumpTo(target);
+    } else {
+      _scrollController.animateTo(
+        target,
+        duration: duration,
+        curve: MobileLayoutTokens.motionCurve,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final recentSelected =
-        state.sharedSort == 'updatedAt,desc' && !state.sharedUploadedByMe;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: _SharedShortcutPill(
-              icon: Icons.history_rounded,
-              label: l10n.desktopFilesRecentlyUpdated,
-              selected: recentSelected,
-              onTap:
-                  () => unawaited(
-                    _runFileAction(context, controller.showSharedRecent),
-                  ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _SharedShortcutPill(
-              icon: Icons.person_outline_rounded,
-              label: l10n.desktopFilesUploadedByMe,
-              selected: state.sharedUploadedByMe,
-              onTap:
-                  () => unawaited(
-                    _runFileAction(context, controller.showSharedUploadedByMe),
-                  ),
-            ),
-          ),
-        ],
-      ),
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final labels = _labels(l10n);
+    final selectedIndex = _PersonalFileSectionTabs._sections.indexOf(
+      widget.selected,
     );
-  }
-}
+    // 对齐原型 `files.css:2` & `light.css:140,232`：暗色 `rgba(tint, .06)`，
+    // 亮色白底 86% + 细描边；Solid 态使用纯色卡片底 + `line12`。
+    final idleChipDecoration = BoxDecoration(
+      color:
+          solidSurface
+              ? env.sheetSolid
+              : (isLight
+                  ? env.sheetSolid.withValues(alpha: 0.86)
+                  : env.surfaceTint),
+      borderRadius: BorderRadius.circular(999),
+      border:
+          (isLight || solidSurface)
+              ? Border.all(color: solidSurface ? env.line12 : env.line09)
+              : null,
+    );
 
-class _SharedShortcutPill extends StatelessWidget {
-  const _SharedShortcutPill({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = selected ? context.env.accentInk : context.env.inkMuted;
-    final glyph = Icon(icon, size: 16, color: foreground);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: MobilePressable(
-        onTap: onTap,
-        child: Container(
-          height: 44,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color:
-                selected
-                    ? context.env.accentInk.withValues(alpha: 0.10)
-                    : context.env.surfaceTint,
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(
-              color: selected ? context.env.accentInk : context.env.line07,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              glyph,
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: AppTypography.labelSmall,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: SizedBox(
+        height: 36,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: MobileSlidingSegmentRow(
+            labels: labels,
+            selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
+            onTap:
+                (index) => widget.onSelected(
+                  _PersonalFileSectionTabs._sections[index],
                 ),
-              ),
-            ],
+            activeInk: env.onAccent,
+            idleInk: env.inkMuted,
+            gap: 6,
+            containerPadding: 0,
+            segmentHeight: 36,
+            minimumSegmentWidth: 0,
+            labelPadding: 14,
+            labelSize: AppTypography.bodySmall,
+            cornerRadius: 999,
+            idleItemDecoration: idleChipDecoration,
+            pill: BoxDecoration(
+              color: env.accent,
+              borderRadius: BorderRadius.circular(999),
+            ),
           ),
         ),
       ),
@@ -342,36 +574,7 @@ class _SharedShortcutPill extends StatelessWidget {
   }
 }
 
-/// 更多分区钮：打开回收站/上传队列等低频分区面板。
-class _ToolbarMoreButton extends ConsumerWidget {
-  const _ToolbarMoreButton({
-    required this.onOpenSection,
-    required this.onEnterWorkspace,
-  });
-
-  final ValueChanged<FileManagerSection> onOpenSection;
-  final VoidCallback onEnterWorkspace;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    return IconButton(
-      tooltip: l10n.filesMoreSections,
-      onPressed: () => showFileMoreSectionsSheet(context, ref, onOpenSection),
-      icon: OmniIcon(
-        icon: OmniIcons.more,
-        size: 19,
-        color: context.env.inkMuted,
-      ),
-      style: IconButton.styleFrom(
-        foregroundColor: context.env.inkMuted,
-        minimumSize: const Size.square(48),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    );
-  }
-}
-
+/// 共享空间快捷筛选：直接复用应用层既有查询动作，不复制请求参数。
 /// 内联根列表：按当前视图模式渲染前若干条；进文件夹入工作区、点文件预览。
 ///
 /// 产出 sliver 而非整块 Widget：原地展开态不截断条数，一次性构建会把整个目录
@@ -380,18 +583,43 @@ class _HomeInlineList {
   const _HomeInlineList({
     required this.state,
     required this.controller,
+    required this.ref,
+    required this.searchQuery,
     required this.onEnterWorkspace,
     required this.onOpenSection,
   });
 
   final FileBrowserState state;
   final FileBrowserController controller;
+  final WidgetRef ref;
+  final String searchQuery;
   final VoidCallback onEnterWorkspace;
   final ValueChanged<FileManagerSection> onOpenSection;
 
   List<Widget> slivers(BuildContext context) {
-    final files = state.files;
     final l10n = AppLocalizations.of(context);
+    if (state.section == FileManagerSection.myShares ||
+        state.section == FileManagerSection.shareManagement) {
+      return _shareLinkSlivers(context);
+    }
+    if (state.section == FileManagerSection.sharedWithMe) {
+      return _sharedWithMeSlivers(context);
+    }
+    final rawFiles = switch (state.section) {
+      FileManagerSection.allFiles ||
+      FileManagerSection.sharedSpace => state.files,
+      FileManagerSection.recent => state.recentFiles,
+      FileManagerSection.favorites => state.favoriteFiles,
+      FileManagerSection.recycleBin => state.recycleBin,
+      _ => const <FileNode>[],
+    };
+    final needle = searchQuery.trim().toLowerCase();
+    final files =
+        needle.isEmpty
+            ? rawFiles
+            : rawFiles
+                .where((f) => f.name.toLowerCase().contains(needle))
+                .toList(growable: false);
     if (files.isEmpty) {
       return [
         SliverToBoxAdapter(
@@ -419,26 +647,102 @@ class _HomeInlineList {
         ),
       ];
     }
-    final inFolder =
-        (state.section == FileManagerSection.allFiles ||
-            state.section == FileManagerSection.sharedSpace) &&
-        state.breadcrumbs.isNotEmpty;
-    final visible =
-        inFolder
-            ? files
-            : files
-                .take(_FileMobileHome._inlinePreviewLimit)
-                .toList(growable: false);
+    final visible = files;
     final slivers = <Widget>[];
+    if (state.section == FileManagerSection.recycleBin && visible.isNotEmpty) {
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      final env = context.env;
+      final allIds = visible.map((f) => f.id).toList(growable: false);
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: env.surfaceTint,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: env.line09),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      isZh
+                          ? '回收站共 ${visible.length} 项'
+                          : '${visible.length} items in recycle bin',
+                      style: TextStyle(
+                        fontSize: AppTypography.labelSmall,
+                        color: env.inkMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed:
+                        state.isBusy
+                            ? null
+                            : () => unawaited(
+                              controller.undoDelete(allIds),
+                            ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: env.accentInk,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 34),
+                    ),
+                    child: Text(isZh ? '全部恢复' : 'Restore all'),
+                  ),
+                  TextButton(
+                    onPressed:
+                        state.isBusy
+                            ? null
+                            : () => unawaited(
+                              _confirmTypedAndRun(
+                                context,
+                                title: l10n.filesBatchPurgeTitle,
+                                message: l10n.filesBatchPurgeMessage(
+                                  allIds.length,
+                                ),
+                                confirmPhrase: '${allIds.length}',
+                                confirmLabel: l10n.filesPurge,
+                                action:
+                                    () => controller.batchPurgeFiles(
+                                      fileIds: allIds,
+                                    ),
+                              ),
+                            ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: env.statusDanger,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 34),
+                    ),
+                    child: Text(isZh ? '清空' : 'Empty'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
     if (state.viewMode == FileBrowserViewMode.grid) {
       slivers.add(
         SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 9,
-            crossAxisSpacing: 9,
-            childAspectRatio: 1.62,
-          ),
+          gridDelegate:
+              isTablet
+                  ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 230,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 1.42,
+                  )
+                  : const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.42,
+                  ),
           delegate: SliverChildBuilderDelegate((context, index) {
             final file = visible[index];
             return FileEnvTile(
@@ -450,6 +754,76 @@ class _HomeInlineList {
                       ? () => controller.toggleSelection(file.id)
                       : null,
               onTap: () => _activate(context, file),
+              onMore:
+                  !state.hasSelection
+                      ? () => unawaited(
+                        _showMobileFileActions(
+                          context,
+                          ref: ref,
+                          file: file,
+                          controller: controller,
+                          state: state,
+                        ),
+                      )
+                      : null,
+            );
+          }, childCount: visible.length),
+        ),
+      );
+    } else if (isTablet) {
+      // 对齐原型 tablet.css:201-208：平板列表态采用 2 列圆角卡片网格。
+      slivers.add(
+        SliverGrid(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 12,
+            mainAxisExtent: 74,
+          ),
+          delegate: SliverChildBuilderDelegate((context, index) {
+            final file = visible[index];
+            final selected = state.selectedFileIds.contains(file.id);
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color:
+                    selected
+                        ? context.env.accent.withValues(alpha: 0.14)
+                        : context.env.surfaceGlass,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: selected ? context.env.accent : context.env.line09,
+                  width: selected ? 1.5 : 1,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: FileEnvRow(
+                    file: file,
+                    selected: selected,
+                    showBottomBorder: false,
+                    showSelectionFill: false,
+                    onLongPress:
+                        !state.isBusy
+                            ? () => controller.toggleSelection(file.id)
+                            : null,
+                    onMore:
+                        (!state.isBusy && !state.hasSelection)
+                            ? () => unawaited(
+                              _showMobileFileActions(
+                                context,
+                                ref: ref,
+                                file: file,
+                                controller: controller,
+                                state: state,
+                              ),
+                            )
+                            : null,
+                    onTap: () => _activate(context, file),
+                  ),
+                ),
+              ),
             );
           }, childCount: visible.length),
         ),
@@ -465,47 +839,128 @@ class _HomeInlineList {
                 FileEnvRow(
                   file: file,
                   selected: state.selectedFileIds.contains(file.id),
+                  showBottomBorder: index + 1 < visible.length,
                   onLongPress:
                       !state.isBusy
                           ? () => controller.toggleSelection(file.id)
                           : null,
                   onMore:
-                      !state.isBusy
-                          ? () => controller.inspectNode(file.id)
+                      (!state.isBusy && !state.hasSelection)
+                          ? () => unawaited(
+                            _showMobileFileActions(
+                              context,
+                              ref: ref,
+                              file: file,
+                              controller: controller,
+                              state: state,
+                            ),
+                          )
                           : null,
                   onTap: () => _activate(context, file),
                 ),
-                if (index + 1 < visible.length)
-                  Divider(height: 1, color: context.env.line07),
               ],
             );
           }, childCount: visible.length),
         ),
       );
     }
-    if (!inFolder && files.length > _FileMobileHome._inlinePreviewLimit) {
-      slivers.add(
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: TextButton(
-              onPressed:
-                  () => onOpenSection(
-                    state.spaceType == 'SHARED'
-                        ? FileManagerSection.sharedSpace
-                        : FileManagerSection.allFiles,
-                  ),
-              style: TextButton.styleFrom(
-                foregroundColor: context.env.white70,
-                minimumSize: const Size(48, 44),
+    return slivers;
+  }
+
+  List<Widget> _shareLinkSlivers(BuildContext context) {
+    final visible = state.shareScopeAll ? state.shareLinks : state.myShares;
+    if (visible.isEmpty) {
+      return _emptySliver(context);
+    }
+    return [
+      SliverList(
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final link = visible[index];
+          final date = link.createdAt;
+          return _HomeToolShortcutRow(
+            icon: OmniIcons.share,
+            hairline: true,
+            title: link.resourceName,
+            detail:
+                date == null
+                    ? AppLocalizations.of(context).filesMySharesDesc
+                    : DateFormat.MMMd(
+                      Localizations.localeOf(context).toString(),
+                    ).format(date.toLocal()),
+            onTap: () => onOpenSection(FileManagerSection.myShares),
+          );
+        }, childCount: visible.length),
+      ),
+      if (state.sharesMeta.totalElements > visible.length)
+        _viewAllSliver(context, FileManagerSection.myShares),
+    ];
+  }
+
+  List<Widget> _sharedWithMeSlivers(BuildContext context) {
+    final visible = state.sharedWithMe;
+    if (visible.isEmpty) {
+      return _emptySliver(context);
+    }
+    return [
+      SliverList(
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final item = visible[index];
+          final sharedAt = item.sharedAt;
+          return _HomeToolShortcutRow(
+            icon: item.file.isFolder ? OmniIcons.folder : OmniIcons.share,
+            hairline: true,
+            title: item.file.name,
+            detail:
+                sharedAt == null
+                    ? formatFileSize(item.file.sizeBytes)
+                    : DateFormat.MMMd(
+                      Localizations.localeOf(context).toString(),
+                    ).format(sharedAt.toLocal()),
+            onTap: () => onOpenSection(FileManagerSection.sharedWithMe),
+          );
+        }, childCount: visible.length),
+      ),
+      if (state.sharedWithMeMeta.totalElements > visible.length)
+        _viewAllSliver(context, FileManagerSection.sharedWithMe),
+    ];
+  }
+
+  List<Widget> _emptySliver(BuildContext context) {
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: Center(
+            child: Text(
+              AppLocalizations.of(context).filesEmpty,
+              style: TextStyle(
+                color: context.env.inkMuted,
+                fontSize: AppTypography.bodyMedium,
               ),
-              child: Text(l10n.portalMobileViewAll),
             ),
           ),
         ),
-      );
-    }
-    return slivers;
+      ),
+    ];
+  }
+
+  SliverToBoxAdapter _viewAllSliver(
+    BuildContext context,
+    FileManagerSection section,
+  ) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: TextButton(
+          onPressed: () => onOpenSection(section),
+          style: TextButton.styleFrom(
+            foregroundColor: context.env.white70,
+            minimumSize: const Size(48, 44),
+          ),
+          child: Text(AppLocalizations.of(context).portalMobileViewAll),
+        ),
+      ),
+    );
   }
 
   void _activate(BuildContext context, FileNode file) {
@@ -530,7 +985,6 @@ class _HomeStorageStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.filesColors;
     final l10n = AppLocalizations.of(context);
     final value = stats;
     // 配额哨兵值 quotaBytes < 0 表示不限额，必须走专用文案：存储统计页早就
@@ -543,15 +997,174 @@ class _HomeStorageStrip extends StatelessWidget {
         formatFileSize(value.quotaBytes),
       ),
     };
-    return Material(
-      color: c.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(17),
-        side: BorderSide(color: c.outlineVariant),
+    // 对齐原型 `.storage-strip`：扁平底边发丝线 + 43×43 云图标舱 + 单行标题与用量 + 3px 进度条，无外框与右箭头。
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.env.line07)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 43,
+              height: 43,
+              decoration: BoxDecoration(
+                color: context.env.storageCloudBg,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              alignment: Alignment.center,
+              child: OmniIcon(
+                icon: OmniIcons.cloud,
+                size: 21,
+                color: context.env.storageCloud,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        l10n.filesStorageUsage,
+                        style: TextStyle(
+                          color: context.env.ink,
+                          fontSize: AppTypography.bodyLarge,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          line,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            color: context.env.inkMuted,
+                            fontSize: AppTypography.labelSmall,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: value == null ? 0 : value.usageRatio.clamp(0, 1),
+                      minHeight: 3,
+                      color: context.env.storageProgressFill,
+                      backgroundColor: context.env.line10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(17),
-        onTap: onTap,
+    );
+  }
+}
+
+/// 移动端行/卡片「更多」：统一动作抽屉。
+///
+/// 动作集与可见性规则完全来自 [buildFileNodeMenuDescriptors]（桌面右键菜单
+/// 同一个来源），抽屉只负责呈现与派发，避免"手机少了几项"这类漂移。
+/// 末尾追加「详情」进入 Inspector，保留原有的检视能力。
+Future<void> _showMobileFileActions(
+  BuildContext context, {
+  required WidgetRef ref,
+  required FileNode file,
+  required FileBrowserController controller,
+  required FileBrowserState state,
+}) async {
+  final l10n = AppLocalizations.of(context);
+  final recycle = state.section == FileManagerSection.recycleBin;
+  final favorites = state.section == FileManagerSection.favorites;
+  final actions = _buildFileNodeActions(
+    context,
+    ref,
+    controller,
+    recycle: recycle,
+    favorites: favorites,
+  );
+  final descriptors = buildFileNodeMenuDescriptors(
+    context,
+    file: file,
+    actions: actions,
+    showingRecycleBin: recycle,
+    showingFavorites: favorites,
+    favorited: state.favoriteIdSet.contains(file.id),
+  );
+  final items = <MobileActionItem>[
+    if (!recycle)
+      MobileActionItem(
+        label: l10n.filesInspectorTitle,
+        icon: Icons.info_outline_rounded,
+        onTap: () => controller.inspectNode(file.id),
+      ),
+    if (!recycle)
+      MobileActionItem(
+        label: l10n.searchFooterSelect,
+        icon: Icons.check_circle_outline_rounded,
+        onTap: () => controller.toggleSelection(file.id),
+      ),
+    for (final descriptor in descriptors)
+      MobileActionItem(
+        label: descriptor.label,
+        icon: descriptor.icon,
+        destructive: descriptor.destructive,
+        onTap:
+            () => dispatchFileNodeMenuAction(descriptor.action, file, actions),
+      ),
+  ];
+  if (items.isEmpty) {
+    return;
+  }
+  await showMobileActionSheet(
+    context,
+    title: file.name,
+    subtitle: file.isFolder ? l10n.filesFolder : l10n.desktopNavFiles,
+    actions: items,
+  );
+}
+
+/// 共享空间头卡（原型 `.mf-space-card`）：accent 9% 洗底 + 22% 描边，
+/// 图标舱 + Household space + 用量/条目说明。
+class _HomeSharedSpaceHeader extends StatelessWidget {
+  const _HomeSharedSpaceHeader({required this.state});
+
+  final FileBrowserState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final usage = state.sharedSpaceUsage;
+    final capacity =
+        usage == null || usage.isUnlimited
+            ? l10n.filesSharedSpaceUnlimited
+            : formatFileSize(usage.maxBytes);
+    final subtitle =
+        usage == null
+            ? l10n.filesSharedSpaceDesc
+            : l10n.filesSharedSpaceInfo(
+              formatFileSize(usage.usedBytes),
+              capacity,
+              usage.fileCount,
+            );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.env.accent.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: context.env.accent.withValues(alpha: 0.22)),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
@@ -560,13 +1173,15 @@ class _HomeStorageStrip extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: c.storageAccent.withValues(alpha: 0.14),
+                  color: context.env.surfaceTint,
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: OmniIcon(
-                  icon: OmniIcons.cloud,
-                  size: 21,
-                  color: context.env.storageCloud,
+                child: Center(
+                  child: OmniIcon(
+                    icon: OmniIcons.users,
+                    size: 20,
+                    color: context.env.accentInk,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -575,41 +1190,25 @@ class _HomeStorageStrip extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n.filesStorageUsage,
+                      l10n.filesSharedSpaceInfoTitle,
                       style: TextStyle(
-                        color: c.onSurface,
-                        fontSize: AppTypography.bodyLarge,
-                        fontWeight: FontWeight.w600,
+                        color: context.env.ink,
+                        fontSize: AppTypography.bodyMedium,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
-                      line,
+                      subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: c.onSurfaceVariant,
+                        color: context.env.inkMuted,
                         fontSize: AppTypography.labelSmall,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: value == null ? 0 : value.usageRatio.clamp(0, 1),
-                        minHeight: 3,
-                        color: context.env.storageProgressFill,
-                        backgroundColor: context.env.line10,
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              OmniIcon(
-                icon: OmniIcons.chevron,
-                size: 17,
-                color: context.env.inkMuted,
               ),
             ],
           ),
@@ -620,70 +1219,6 @@ class _HomeStorageStrip extends StatelessWidget {
 }
 
 /// 分区卡图标映射：与设计原型一致的描边图标集。
-OmniIconsData _sectionGlyph(FileManagerSection? section) {
-  return switch (section) {
-    FileManagerSection.allFiles => OmniIcons.folder,
-    FileManagerSection.recent => OmniIcons.clock,
-    FileManagerSection.favorites => OmniIcons.heart,
-    FileManagerSection.sharedWithMe => OmniIcons.share,
-    FileManagerSection.recycleBin => OmniIcons.trash,
-    _ => OmniIcons.grid,
-  };
-}
-
-/// 分区卡（原型 file-categories 紧凑形态）：图标居上 + 单行标签。
-class _HomeSectionCard extends StatelessWidget {
-  const _HomeSectionCard({
-    required this.section,
-    required this.hint,
-    required this.onTap,
-  });
-
-  final FileManagerSection? section;
-  final String? hint;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final title = section!.labelOf(l10n);
-    final glyph = _sectionGlyph(section);
-    return Semantics(
-      button: true,
-      label: hint == null ? title : '$title, $hint',
-      child: MobilePressable(
-        semanticLabel: title,
-        onTap: onTap,
-        child: Container(
-          height: 77,
-          decoration: BoxDecoration(
-            color: context.env.surfaceTint,
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: context.env.line09),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              OmniIcon(icon: glyph, size: 21, color: context.env.storageCloud),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: context.env.white70,
-                  fontSize: AppTypography.labelSmall,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 其余分区（共享/传输/存储）底部面板；超管分区按权限过滤。
 void showFileMoreSectionsSheet(
   BuildContext context,
@@ -698,6 +1233,7 @@ void showFileMoreSectionsSheet(
     FileManagerSection.allFiles,
     FileManagerSection.recent,
     FileManagerSection.favorites,
+    FileManagerSection.myShares,
     FileManagerSection.sharedWithMe,
     FileManagerSection.recycleBin,
   ];
@@ -713,7 +1249,7 @@ void showFileMoreSectionsSheet(
   }..removeWhere((_, value) => value.isEmpty);
 
   final ambience = MobileSheetAmbience.capture(context);
-  showModalBottomSheet<void>(
+  showMobileModalSheet<void>(
     context: context,
     showDragHandle: true,
     useRootNavigator: true,

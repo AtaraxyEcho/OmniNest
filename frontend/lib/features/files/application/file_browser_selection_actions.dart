@@ -167,6 +167,20 @@ extension FileBrowserSelectionActions on FileBrowserController {
     _emitState(current.copyWith(selectedFileIds: allIds));
   }
 
+  /// 反选当前可见条目，用于移动端多选栏快速反选。
+  void invertSelection([Iterable<String>? ids]) {
+    final current = _currentState;
+    if (current == null) {
+      return;
+    }
+    final universe =
+        ids != null
+            ? ids.toSet()
+            : current.visibleNodes.map((node) => node.id).toSet();
+    final inverted = universe.difference(current.selectedFileIds);
+    _emitState(current.copyWith(selectedFileIds: inverted));
+  }
+
   /// 区间连选：按展示顺序 [orderedIds] 选中 [anchorId] 到 [targetId]（含两端）。
   void selectRange(List<String> orderedIds, String anchorId, String targetId) {
     final current = _currentState;

@@ -145,34 +145,33 @@ Color? _scrimFlat(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('浅态工作区三档换成真实画布：照片让位，环境层平涂 #e9eee7', (tester) async {
-    for (final policy in <AppBackdropPolicy>[
-      AppBackdropPolicy.ambientMedia,
-      AppBackdropPolicy.focusReading,
-      AppBackdropPolicy.utilitySurface,
-    ]) {
+  testWidgets('浅态工作区三档按原型 light.css 柔化壁纸且不叠加平涂白幕', (tester) async {
+    final expected = <(AppBackdropPolicy, double)>[
+      (AppBackdropPolicy.ambientMedia, 0.22),
+      (AppBackdropPolicy.focusReading, 0.08),
+      (AppBackdropPolicy.utilitySurface, 0.08),
+    ];
+    for (final (policy, expectedOpacity) in expected) {
       await _pumpShellBackdrop(
         tester,
         brightness: Brightness.light,
         policy: policy,
       );
 
-      // 样例第 4 层：浅态非沉浸档 `.environment > img { opacity: 0 }`，
-      // 照片整体退出，不再是"按档降透明度后仍透在上面"。
       expect(
         _surfaceOpacity(tester),
-        0,
-        reason: '${policy.environmentMode} 浅态照片整体让位给画布',
+        closeTo(expectedOpacity, 0.001),
+        reason: '${policy.environmentMode} 浅态壁纸按 light.css 降至柔和呼吸感',
       );
       expect(
         _scrimFlat(tester),
-        const Color(0xFFE9EEE7),
-        reason: '${policy.environmentMode} 浅态是平涂画布，不是渐变洗色',
+        isNull,
+        reason: '${policy.environmentMode} 浅态 `.environment-color` 为透明，不画平涂实块',
       );
     }
   });
 
-  testWidgets('浅态沉浸档仍是摄影面：满显照片、调色、墨色压暗渐变', (tester) async {
+  testWidgets('浅态沉浸档保持原图色泽与底部纸色渐隐（light.css:39-40）', (tester) async {
     await _pumpShellBackdrop(
       tester,
       brightness: Brightness.light,
@@ -180,27 +179,22 @@ void main() {
     );
 
     expect(_surfaceOpacity(tester), 1);
-    // 样例 `[data-mode="immersive"] .environment > img` 的
-    // saturate(.82) contrast(1.02) brightness(.84) 合成一层 ColorFiltered。
     expect(
       find.descendant(
         of: find.byKey(const ValueKey<String>('omninest.backdrop.surface')),
         matching: find.byType(ColorFiltered),
       ),
-      findsOneWidget,
-      reason: '沉浸档浅态必须对照片本身调色',
+      findsNothing,
+      reason: 'light.css `.environment > img` 为 `filter: none`，保持原图鲜活',
     );
     final gradient = _scrimGradient(tester);
     expect(gradient, isNotNull);
     expect(gradient!.colors, const <Color>[
-      Color(0x1A0B1813),
-      Color(0x290A1611),
-      Color(0xA308120E),
+      Color(0x00F4F5F1),
+      Color(0x00F4F5F1),
+      Color(0xD9F4F5F1),
     ]);
-    expect(gradient.stops, <double>[0, 0.42, 1]);
-    // 覆盖层是墨色族：给浅色内容一条承载边，而不是把照片洗白。
-    expect(gradient.colors.last.r, lessThan(0.1), reason: '收尾是深色不是纸色');
-    expect(gradient.colors.first.a, lessThan(0.2), reason: '顶部保持通透，壁纸可见性优先');
+    expect(gradient.stops, <double>[0, 0.62, 1]);
   });
 
   testWidgets('暗极性工作区档位保持壁纸可见与黑色压暗遮罩', (tester) async {
@@ -223,12 +217,12 @@ void main() {
     expect(_stageFill(tester), MobileEnvPalette.dark.stageSolid);
   });
 
-  test('壁纸强度按极性与档位分面：浅态只有沉浸档仍是照片', () {
+  test('壁纸强度按极性与档位对齐原型：浅态 ambient 22%、focus/utility 8%', () {
     const expected = <AppEnvironmentMode, (double, double)>{
       AppEnvironmentMode.immersive: (1, 1),
-      AppEnvironmentMode.ambient: (0.48, 0),
-      AppEnvironmentMode.focus: (0.28, 0),
-      AppEnvironmentMode.utility: (0.14, 0),
+      AppEnvironmentMode.ambient: (0.48, 0.22),
+      AppEnvironmentMode.focus: (0.28, 0.08),
+      AppEnvironmentMode.utility: (0.14, 0.08),
     };
     for (final entry in expected.entries) {
       final presentation = AppEnvironmentPresentation.of(entry.key);
@@ -240,7 +234,7 @@ void main() {
       expect(
         presentation.opacityFor(light: true),
         closeTo(entry.value.$2, 0.001),
-        reason: '${entry.key} 浅态强度：0 表示换成画布面，照片整体退出',
+        reason: '${entry.key} 浅态强度对齐 light.css:41-44',
       );
     }
   });

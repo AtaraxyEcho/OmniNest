@@ -41,11 +41,21 @@ abstract final class BackdropStageColors {
   static const Color panelStart = Color(0xFF0B1720);
   static const Color panelEnd = Color(0xFF162234);
 
-  /// 浅态沉浸洗色：顶 / 中 / 底。
-  static const Color lightImmersiveStart = Color(0x1A0B1813);
-  static const Color lightImmersiveMid = Color(0x290A1611);
-  static const Color lightImmersiveEnd = Color(0xA308120E);
+  /// 浅态沉浸纸面渐隐（对齐原型 liquid.css:154：25% -> 55% 处 45% -> 100% 处 70%）。
+  static const Color lightImmersiveStart = Color(0x40F4F5F1);
+  static const Color lightImmersiveMid = Color(0x73F4F5F1);
+  static const Color lightImmersiveEnd = Color(0xB3F4F5F1);
 
-  /// 浅态非摄影环境的纸面洗色，与移动浅色画布同值。
-  static const Color lightPaperWash = Color(0xFFE9EEE7);
+  /// 浅态纸面基色（对齐 light.css `--bg-solid: #f4f5f1`）。
+  static const Color lightPaperWash = Color(0xFFF4F5F1);
+}
+
+/// 极光动态背景四色光源色板（对齐原型 `desktop/extra.css:116-118`）。
+abstract final class AuroraOrbColors {
+  static const Color baseGlow = Color(0xFF0F2A3A);
+  static const Color baseDeep = Color(0xFF070B14);
+  static const Color orbTeal = Color(0xFF2FB39A);
+  static const Color orbCobalt = Color(0xFF5B6FE0);
+  static const Color orbViolet = Color(0xFFB36FD6);
+  static const Color orbAmber = Color(0xFFD9A05A);
 }

@@ -537,7 +537,7 @@ class _PhotoSelectionOverlay extends StatelessWidget {
   }
 }
 
-class _PhotoSelectionBar extends StatelessWidget {
+class _PhotoSelectionBar extends ConsumerWidget {
   const _PhotoSelectionBar({
     required this.count,
     required this.busy,
@@ -557,70 +557,77 @@ class _PhotoSelectionBar extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select((v) => v.mobileChromeSolid),
+    );
+    final bar = Container(
+      padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: solidSurface ? skin.panelSolid : skin.pop,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: skin.line2),
+        boxShadow: skin.shadow,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.filesSelectedCount(count),
+            style: DesktopType.denseStrong(
+              skin.text,
+            ).copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(width: 10),
+          DesktopButton(
+            label: l10n.photosFavorite,
+            icon: DesktopIcons.heart,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: busy ? null : onFavorite,
+          ),
+          const SizedBox(width: 4),
+          DesktopButton(
+            label: l10n.photosAddToAlbum,
+            icon: DesktopIcons.album,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: busy ? null : onAlbum,
+          ),
+          const SizedBox(width: 4),
+          DesktopButton(
+            label: l10n.photosDownload,
+            icon: DesktopIcons.download,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: busy ? null : onDownload,
+          ),
+          const SizedBox(width: 4),
+          DesktopButton(
+            label: l10n.photosDelete,
+            icon: DesktopIcons.trash,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: busy ? null : onDelete,
+          ),
+          const SizedBox(width: 4),
+          DesktopIconButton(
+            icon: DesktopIcons.close,
+            tooltip: l10n.desktopPhotosClearSelection,
+            onPressed: onClear,
+          ),
+        ],
+      ),
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
-      child: BackdropFilter.grouped(
-        filterConfig: ImageFilterConfig(
-          ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-        ),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
-          decoration: BoxDecoration(
-            color: skin.pop,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: skin.line2),
-            boxShadow: skin.shadow,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                l10n.filesSelectedCount(count),
-                style: DesktopType.denseStrong(
-                  skin.text,
-                ).copyWith(fontWeight: FontWeight.w600),
+      child:
+          solidSurface
+              ? bar
+              : BackdropFilter.grouped(
+                filterConfig: ImageFilterConfig(
+                  ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                ),
+                child: bar,
               ),
-              const SizedBox(width: 10),
-              DesktopButton(
-                label: l10n.photosFavorite,
-                icon: DesktopIcons.heart,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: busy ? null : onFavorite,
-              ),
-              const SizedBox(width: 4),
-              DesktopButton(
-                label: l10n.photosAddToAlbum,
-                icon: DesktopIcons.album,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: busy ? null : onAlbum,
-              ),
-              const SizedBox(width: 4),
-              DesktopButton(
-                label: l10n.photosDownload,
-                icon: DesktopIcons.download,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: busy ? null : onDownload,
-              ),
-              const SizedBox(width: 4),
-              DesktopButton(
-                label: l10n.photosDelete,
-                icon: DesktopIcons.trash,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: busy ? null : onDelete,
-              ),
-              const SizedBox(width: 4),
-              DesktopIconButton(
-                icon: DesktopIcons.close,
-                tooltip: l10n.desktopPhotosClearSelection,
-                onPressed: onClear,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

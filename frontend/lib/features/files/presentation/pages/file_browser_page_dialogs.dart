@@ -178,6 +178,33 @@ Future<void> _downloadFile(
   }
 }
 
+Future<String?> _showFolderPicker({
+  required BuildContext context,
+  required Set<String> excludeIds,
+}) {
+  if (MobileShellScope.isHosted(context)) {
+    final ambience = MobileSheetAmbience.capture(context);
+    return showMobileModalSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: context.env.modalScrim,
+      builder:
+          (sheetContext) => MobileSheetSemantics(
+            child: ambience.wrap(
+              _FolderPickerDialog(excludeIds: excludeIds, mobileSheet: true),
+            ),
+          ),
+    );
+  }
+  return showFilesDialog<String>(
+    context: context,
+    builder: (ctx) => _FolderPickerDialog(excludeIds: excludeIds),
+  );
+}
+
 /// 复制文件到目标目录的对话框（与移动共用目录选择器）。
 Future<void> _showCopyDialog({
   required BuildContext context,
@@ -185,9 +212,9 @@ Future<void> _showCopyDialog({
   required FileNode file,
 }) async {
   final l10n = AppLocalizations.of(context);
-  final targetId = await showFilesDialog<String>(
+  final targetId = await _showFolderPicker(
     context: context,
-    builder: (ctx) => _FolderPickerDialog(excludeIds: {file.id}),
+    excludeIds: {file.id},
   );
   if (targetId == null || !context.mounted) return;
   await _runFileAction(context, () async {
@@ -207,9 +234,9 @@ Future<void> _showMoveDialog({
   required FileNode file,
 }) async {
   final l10n = AppLocalizations.of(context);
-  final targetId = await showFilesDialog<String>(
+  final targetId = await _showFolderPicker(
     context: context,
-    builder: (ctx) => _FolderPickerDialog(excludeIds: {file.id}),
+    excludeIds: {file.id},
   );
   if (targetId == null || !context.mounted) return;
   await _runFileAction(context, () async {
@@ -452,17 +479,43 @@ Future<void> _showNameDialog({
   String? hintText,
   String initialValue = '',
 }) async {
-  final result = await showFilesDialog<String>(
-    context: context,
-    builder:
-        (context) => _NameDialogFrame(
-          title: title,
-          actionLabel: actionLabel,
-          labelText: labelText,
-          hintText: hintText,
-          initialValue: initialValue,
-        ),
-  );
+  final String? result;
+  if (MobileShellScope.isHosted(context)) {
+    final ambience = MobileSheetAmbience.capture(context);
+    result = await showMobileModalSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: false,
+      backgroundColor: Colors.transparent,
+      barrierColor: context.env.modalScrim,
+      builder:
+          (sheetContext) => MobileSheetSemantics(
+            child: ambience.wrap(
+              _NameDialogFrame(
+                title: title,
+                actionLabel: actionLabel,
+                labelText: labelText,
+                hintText: hintText,
+                initialValue: initialValue,
+                mobileSheet: true,
+              ),
+            ),
+          ),
+    );
+  } else {
+    result = await showFilesDialog<String>(
+      context: context,
+      builder:
+          (context) => _NameDialogFrame(
+            title: title,
+            actionLabel: actionLabel,
+            labelText: labelText,
+            hintText: hintText,
+            initialValue: initialValue,
+          ),
+    );
+  }
   final value = result?.trim();
   if (value == null || value.isEmpty || !context.mounted) {
     return;
@@ -484,6 +537,7 @@ class _NameDialogFrame extends StatefulWidget {
     required this.labelText,
     this.hintText,
     this.initialValue = '',
+    this.mobileSheet = false,
   });
 
   final String title;
@@ -491,6 +545,7 @@ class _NameDialogFrame extends StatefulWidget {
   final String labelText;
   final String? hintText;
   final String initialValue;
+  final bool mobileSheet;
 
   @override
   State<_NameDialogFrame> createState() => _NameDialogFrameState();
@@ -511,8 +566,106 @@ class _NameDialogFrameState extends State<_NameDialogFrame> {
     super.dispose();
   }
 
+  String? _validate(BuildContext context, String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.contains('/') || trimmed.contains(r'\')) {
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      return isZh ? '名称不能包含 / 或 \\' : 'Name cannot contain / or \\';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final validationError = _validate(context, _textController.text);
+    final canSubmit =
+        _textController.text.trim().isNotEmpty && validationError == null;
+    if (widget.mobileSheet) {
+      final env = context.env;
+      final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: env.sheetSolid,
+          borderRadius: mobileSheetBorderRadius(context),
+          border:
+              isMobileTabletModal(context)
+                  ? Border.all(color: env.line13)
+                  : Border(top: BorderSide(color: env.line13)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 10, 20, 20 + bottomInset),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const MobileSheetDragHandle(topMargin: 0, bottomMargin: 10),
+                MobileSheetTitleBar(
+                  title: widget.title,
+                  padding: const EdgeInsets.only(bottom: 14),
+                ),
+                TextField(
+                  controller: _textController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  style: TextStyle(
+                    color: env.ink,
+                    fontSize: AppTypography.bodyMedium,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: widget.hintText ?? widget.labelText,
+                    hintStyle: TextStyle(color: env.inkFaint),
+                    errorText: validationError,
+                    filled: true,
+                    fillColor: env.surfaceTint,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: env.line12),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: env.line12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: env.accent, width: 1.5),
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (value) {
+                    if (canSubmit) {
+                      Navigator.of(context).pop(value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed:
+                      canSubmit
+                          ? () => Navigator.of(context).pop(_textController.text)
+                          : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: env.accent,
+                    foregroundColor: env.onAccent,
+                    minimumSize: const Size.fromHeight(46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Text(widget.actionLabel),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return FilesDialogFrame(
       title: widget.title,
       body: TextField(
@@ -525,10 +678,10 @@ class _NameDialogFrameState extends State<_NameDialogFrame> {
           context,
           hintText: widget.hintText ?? widget.labelText,
           prefixIcon: Icons.edit_outlined,
-        ),
+        ).copyWith(errorText: validationError),
         onChanged: (_) => setState(() {}),
         onSubmitted: (value) {
-          if (value.trim().isNotEmpty) {
+          if (canSubmit) {
             Navigator.of(context).pop(value);
           }
         },
@@ -540,7 +693,7 @@ class _NameDialogFrameState extends State<_NameDialogFrame> {
         ),
         FilledButton(
           onPressed:
-              _textController.text.trim().isEmpty
+              !canSubmit
                   ? null
                   : () => Navigator.of(context).pop(_textController.text),
           child: Text(widget.actionLabel),

@@ -92,6 +92,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('行内更多打开统一动作抽屉且含详情入口', (tester) async {
+    await pumpHost(tester);
+
+    // 列表态行内 more（原 Inspector 入口）现走统一 ActionSheet。
+    await tester.tap(find.byTooltip('更多操作').first);
+    await tester.pumpAndSettle();
+
+    // 抽屉以文件名为标题，并把详情作为最后一项保留。
+    expect(find.text('Documents'), findsWidgets);
+    expect(find.text('文件属性详情'), findsOneWidget);
+    expect(find.text('重命名'), findsOneWidget);
+    expect(find.text('删除'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('共享空间显示最近更新与我上传的快捷筛选', (tester) async {
     await pumpHost(tester);
     expect(find.text('最近更新'), findsNothing);

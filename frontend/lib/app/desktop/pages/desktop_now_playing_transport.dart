@@ -63,11 +63,13 @@ class _Transport extends StatelessWidget {
         duration.inMilliseconds <= 0 ? 1.0 : duration.inMilliseconds.toDouble();
     final modeIcon = switch (playMode) {
       MusicPlayMode.sequential => DesktopIcons.listOrder,
+      MusicPlayMode.repeatAll => DesktopIcons.repeatAll,
       MusicPlayMode.shuffle => DesktopIcons.shuffle,
       MusicPlayMode.repeatOne => DesktopIcons.repeatOne,
     };
     final modeLabel = switch (playMode) {
       MusicPlayMode.sequential => l10n.desktopPlayInOrder,
+      MusicPlayMode.repeatAll => l10n.desktopRepeatAll,
       MusicPlayMode.shuffle => l10n.desktopShuffle,
       MusicPlayMode.repeatOne => l10n.desktopRepeatOne,
     };
@@ -137,7 +139,7 @@ class _Transport extends StatelessWidget {
                         ),
                         child: Icon(
                           playing ? DesktopIcons.pause : DesktopIcons.play,
-                          size: 30,
+                          size: 26,
                           color: const Color(0xFF07090B),
                         ),
                       ),
@@ -246,9 +248,9 @@ class _Transport extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             SizedBox(
-              width: 38,
+              width: 28,
               child: Text(
-                '${vol.round()}%',
+                '${vol.round()}',
                 textAlign: TextAlign.right,
                 style: DesktopType.numeric(
                   Colors.white.withValues(alpha: 0.72),

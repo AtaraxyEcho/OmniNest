@@ -3,27 +3,41 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/reader/domain/comic_models.dart';
 import 'package:omninest/features/reader/domain/comic_navigation.dart';
+import 'package:omninest/features/reader/presentation/widgets/book_detail_fold.dart';
 import 'package:omninest/features/reader/presentation/widgets/comic_catalog_tree.dart';
 
-/// 漫画目录作为独立 sliver 渲染，千章清单仍只构建可见行。
+/// 漫画目录折叠块（原型 `.rd-block.rd-toc` 的漫画形态）。
+///
+/// 目录树仍然按可见行构建：折叠展开后超过一屏时走内层定高滚动，
+/// 千章清单不会因为收进一个盒子就被一次性建出来。
 class BookDetailComicCatalog extends StatefulWidget {
   const BookDetailComicCatalog({
     required this.manifest,
     required this.currentPageId,
+    required this.eyebrow,
+    required this.heading,
     super.key,
   });
 
   final ComicManifest manifest;
   final String? currentPageId;
+  final String eyebrow;
+  final String heading;
 
   @override
   State<BookDetailComicCatalog> createState() => _BookDetailComicCatalogState();
 }
 
 class _BookDetailComicCatalogState extends State<BookDetailComicCatalog> {
+  static const int _collapsedRows = 5;
+  static const double _expandedMaxHeight = 340;
+
   late ComicCatalogController _controller;
+  bool _open = true;
+  bool _showAll = false;
 
   @override
   void initState() {
@@ -65,40 +79,28 @@ class _BookDetailComicCatalogState extends State<BookDetailComicCatalog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return SliverList.builder(
-      itemCount: _controller.flatRows.length + 1,
+    final env = context.env;
+    final allRows = _controller.flatRows;
+    // 单卷/单来源漫画跳过顶层根节点折叠行，避免出现与外层 BookDetailFold 重复的展开收缩箭头。
+    final singleRootHeader =
+        widget.manifest.sources.length <= 1 &&
+        allRows.length > 1 &&
+        allRows.first.depth == 0 &&
+        allRows[1].depth > 0;
+    final displayRows =
+        singleRootHeader ? allRows.sublist(1) : allRows;
+    final visibleCount =
+        _showAll
+            ? displayRows.length
+            : displayRows.length.clamp(0, _collapsedRows).toInt();
+    final isScrollable = _showAll && displayRows.length > _collapsedRows;
+    final list = ListView.builder(
+      padding: EdgeInsets.zero,
+      itemCount: visibleCount,
+      shrinkWrap: !isScrollable,
+      physics: isScrollable ? null : const NeverScrollableScrollPhysics(),
       itemBuilder: (context, index) {
-        if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.bookDetailContents.toUpperCase(),
-                    style: TextStyle(
-                      color: context.env.inkMuted,
-                      fontSize: AppTypography.labelMicro,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: l10n.readerComicExpandAll,
-                  onPressed: _controller.expandAll,
-                  icon: const Icon(Icons.unfold_more_rounded),
-                ),
-                IconButton(
-                  tooltip: l10n.readerComicCollapseAll,
-                  onPressed: _controller.collapseAll,
-                  icon: const Icon(Icons.unfold_less_rounded),
-                ),
-              ],
-            ),
-          );
-        }
-        final row = _controller.flatRows[index - 1];
+        final row = displayRows[index];
         return Material(
           color: Colors.transparent,
           child: buildComicCatalogRow(
@@ -115,6 +117,66 @@ class _BookDetailComicCatalogState extends State<BookDetailComicCatalog> {
           ),
         );
       },
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: BookDetailFold(
+        eyebrow: widget.eyebrow,
+        heading: widget.heading,
+        open: _open,
+        onToggle: () => setState(() => _open = !_open),
+        trailing: Text(
+          l10n.readerComicCatalogCount(displayRows.length),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: env.inkMuted,
+            fontSize: AppTypography.labelSmall,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 6),
+            if (isScrollable)
+              SizedBox(height: _expandedMaxHeight, child: list)
+            else
+              list,
+            if (displayRows.length > _collapsedRows) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _showAll = !_showAll),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: env.ink,
+                  backgroundColor: env.surfaceTint,
+                  side: BorderSide(color: env.line09),
+                  minimumSize: const Size.fromHeight(44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: Icon(
+                  _showAll
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: env.inkMuted,
+                ),
+                label: Text(
+                  _showAll
+                      ? l10n.readerDetailShowFewerChapters
+                      : l10n.readerDetailShowAllChapters,
+                  style: TextStyle(
+                    color: env.ink,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -218,25 +280,14 @@ class BookDetailComicSources extends StatelessWidget {
 
   Future<void> _confirmDelete(BuildContext context, ComicSource source) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: Text(l10n.readerDeleteSource),
-            content: Text(l10n.readerConfirmDeleteSource(source.sourceName)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(l10n.coreCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(l10n.readerDeleteSource),
-              ),
-            ],
-          ),
+    final confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.readerDeleteSource,
+      message: l10n.readerConfirmDeleteSource(source.sourceName),
+      confirmLabel: l10n.readerDeleteSource,
+      destructive: true,
     );
-    if (confirmed == true && context.mounted) {
+    if (confirmed && context.mounted) {
       await onDelete!(source);
     }
   }

@@ -497,7 +497,7 @@ class _AdminTopBar extends ConsumerWidget {
   }
 
   Future<void> _showMobileSections(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return showMobileModalSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

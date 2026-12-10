@@ -128,10 +128,13 @@ class _FilesAndVersionsTab extends ConsumerWidget {
                           child: Text(transcoding ? '…' : l10n.videoTranscode),
                         )
                       else
-                        IgnorePointer(
-                          child: MobileEnvSwitch(
-                            value: false,
-                            onChanged: (_) {},
+                        Text(
+                          l10n.desktopMoviesTranscodeAdminManaged,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            fontSize: AppTypography.labelSmall,
+                            fontWeight: FontWeight.w600,
+                            color: env.inkMuted,
                           ),
                         ),
                     ],
@@ -339,10 +342,30 @@ class _RelatedMoviesRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MobileEnvSectionHeader(title: title),
+        Text(
+          l10n.desktopMoviesYouMayAlsoLike.toUpperCase(),
+          style: TextStyle(
+            fontSize: AppTypography.labelSmall,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.4,
+            color: env.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          title,
+          style: TextStyle(
+            fontFamily: AppTypography.serifFamily,
+            fontFamilyFallback: AppTypography.serifFamilyFallback,
+            fontSize: AppTypography.sectionHeadingLarge,
+            color: env.ink,
+          ),
+        ),
         const SizedBox(height: 12),
         SampleRail(
           children: [

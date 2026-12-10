@@ -9,7 +9,7 @@
 // 该文件必须是外部脚本：后端 CSP 为 script-src 'self' 'wasm-unsafe-eval'，
 // 内联脚本会被浏览器拒绝执行。
 (function () {
-  var LIGHT = '#e9eee7';
+  var LIGHT = '#f4f5f1';
   var DARK = '#0b1110';
   var mode = 'system';
   try {

@@ -59,7 +59,7 @@ class WeatherForecastSection extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(l10n.weatherSettingsAction),
+                      Text(l10n.weatherSettingsTitle),
                       // 样例标签与箭头之间是行内空格。
                       const SizedBox(width: 2),
                       OmniIcon(
@@ -222,7 +222,7 @@ class WeatherMetricsSection extends StatelessWidget {
         l10n.weatherMetricAirQuality,
         weather.aqiDisplay,
         weather.aqiCategory,
-        true,
+        _isGoodAqiCategory(weather.aqiCategory),
       ),
       (l10n.weatherMetricSunset, weather.sunset, _sunsetDelta(context), false),
     ];
@@ -361,4 +361,16 @@ class _MetricCell extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 判断空气质量等级是否属于优良档（仅优/良高亮强调色，中度及以上污染不高亮绿）。
+bool _isGoodAqiCategory(String category) {
+  final normalized = category.trim().toLowerCase();
+  if (normalized.isEmpty) return false;
+  return normalized == '优' ||
+      normalized == '良' ||
+      normalized == '好' ||
+      normalized == 'good' ||
+      normalized == 'excellent' ||
+      normalized == 'fair';
 }

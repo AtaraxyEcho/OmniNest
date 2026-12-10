@@ -154,8 +154,8 @@ void main() {
     );
     expect(find.text('16°'), findsOneWidget);
 
-    // 点击顶部遮罩区关闭，遮罩下方按钮不再被命中。
-    await tester.tapAt(const Offset(195, 80));
+    // 点击顶部遮罩区（91dvh 面板上方 y=40）关闭，遮罩下方按钮不再被命中。
+    await tester.tapAt(const Offset(195, 40));
     await tester.pumpAndSettle();
     expect(find.text('HANGZHOU · LOCAL WEATHER'), findsNothing);
   });
@@ -169,9 +169,11 @@ void main() {
       tester.getTopLeft(find.text('HANGZHOU · LOCAL WEATHER')).dx,
       moreOrLessEquals(19, epsilon: 0.6),
     );
-    // 头部不再放关闭钮：点遮罩、系统返回/侧滑、下拉甩动已覆盖退出，
-    // 第四颗属重复控制（2026-10-15 定）。
-    expect(find.byTooltip('Close'), findsNothing);
+    // 头部对齐原型 `.weather-sheet > header`：右侧配关闭图标钮，点击直接关闭。
+    final closeButton = find.byKey(
+      const ValueKey<String>('weather-sheet-close-button'),
+    );
+    expect(closeButton, findsOneWidget);
 
     // 样例 .hourly-weather：margin 0 -20px 抵消主区 20 内边距，
     // 轨道内沿只留面板自身的 20，发丝线整幅通铺。
@@ -304,16 +306,15 @@ void main() {
     expect(find.text('open-nested'), findsOneWidget);
   });
 
-  testWidgets('面板展开高度压在 78% 屏高内，上方仍留出页面', (tester) async {
+  testWidgets('面板展开高度压在 91dvh 内，上方仍留出页面', (tester) async {
     await _pumpSheet(tester, _sampleWeather(hourlyCount: 5, dailyCount: 3));
 
     final sheet = tester.getRect(_weatherSheetFinder());
-    // 内容自然高度 821 远超上限，所以这里判的是"被约束住"而不是"内容变短"。
-    expect(sheet.height, lessThan(844 * 0.8));
+    expect(sheet.height, lessThanOrEqualTo(844 * 0.91 + 0.5));
     expect(
       844 - sheet.height,
-      greaterThan(150),
-      reason: '抽屉上方必须留出可见的壁纸/页面，不能整屏盖住',
+      greaterThan(70),
+      reason: '抽屉上方仍留出顶部遮罩与壁纸透视，不完全贴顶',
     );
   });
 
@@ -333,7 +334,7 @@ void main() {
     );
   });
 
-  testWidgets('抽屉微型标签档取 microLabelInk，不落回 --muted', (tester) async {
+  testWidgets('抽屉微型标签档取 microLabelInk（满不透明深石板绿），不发灰', (tester) async {
     await _pumpSheet(tester, _sampleWeather(hourlyCount: 5, dailyCount: 3));
 
     Color inkOf(String text) =>
@@ -347,12 +348,12 @@ void main() {
       expect(
         inkOf(slot),
         MobileEnvPalette.light.microLabelInk,
-        reason: '$slot 属于 7-10px 微型标签档',
+        reason: '$slot 属于 10px 微型标签档',
       );
       expect(
-        inkOf(slot),
-        isNot(MobileEnvPalette.light.inkMuted),
-        reason: '落回 --muted 就等于把整层小字重新调灰',
+        inkOf(slot).a,
+        1.0,
+        reason: '浅态微型标签保持满不透明高对比墨色（#56625B）',
       );
     }
   });

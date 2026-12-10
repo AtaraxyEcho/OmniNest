@@ -47,7 +47,9 @@ class _FilesToolbar extends StatelessWidget {
         shared
             ? state?.sharedSpaceBreadcrumbs ?? const <FileNode>[]
             : state?.breadcrumbs ?? const <FileNode>[];
-    final showCrumbs = section == FileManagerSection.allFiles;
+    final showCrumbs =
+        section == FileManagerSection.allFiles ||
+        section == FileManagerSection.sharedSpace;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -122,7 +124,8 @@ class _FilesToolbar extends StatelessWidget {
                 onPressed:
                     (state?.recycleBin.isEmpty ?? true) ? null : onEmptyRecycle,
               ),
-            if (section == FileManagerSection.allFiles)
+            if (section == FileManagerSection.allFiles ||
+                section == FileManagerSection.sharedSpace)
               DesktopButton(
                 label: l10n.filesNewFolder,
                 icon: DesktopIcons.plus,
@@ -141,40 +144,39 @@ class _FilesToolbar extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              if (section != FileManagerSection.recycleBin)
-                // 样例 `Files.tsx:333`：有内容时给一颗 22×22 的清除钮，
-                // 清空后不留空槽，避免搜索框右侧一直空一块。
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: search,
-                  builder:
-                      (context, value, _) => DesktopTextField(
-                        keyName: 'desktop-files-search',
-                        controller: search,
-                        hint: l10n.desktopFilesSearchHint(
-                          shared
-                              ? l10n.filesSharedSpace
-                              : _sectionTitle(l10n, section),
-                        ),
-                        prefixIcon: DesktopIcons.search,
-                        trailing:
-                            value.text.isEmpty
-                                ? null
-                                : DesktopIconButton(
-                                  icon: DesktopIcons.close,
-                                  size: 22,
-                                  iconSize: 12,
-                                  tooltip: l10n.desktopFilesClearSearch,
-                                  onPressed: () {
-                                    search.clear();
-                                    onSearch('');
-                                  },
-                                ),
-                        width: 268,
-                        height: 36,
-                        focusRing: false,
-                        onChanged: onSearch,
+              // 样例 `Files.tsx:333`：有内容时给一颗 22×22 的清除钮，
+              // 清空后不留空槽，避免搜索框右侧一直空一块。
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: search,
+                builder:
+                    (context, value, _) => DesktopTextField(
+                      keyName: 'desktop-files-search',
+                      controller: search,
+                      hint: l10n.desktopFilesSearchHint(
+                        shared
+                            ? l10n.filesSharedSpace
+                            : _sectionTitle(l10n, section),
                       ),
-                ),
+                      prefixIcon: DesktopIcons.search,
+                      trailing:
+                          value.text.isEmpty
+                              ? null
+                              : DesktopIconButton(
+                                icon: DesktopIcons.close,
+                                size: 22,
+                                iconSize: 12,
+                                tooltip: l10n.desktopFilesClearSearch,
+                                onPressed: () {
+                                  search.clear();
+                                  onSearch('');
+                                },
+                              ),
+                      width: 268,
+                      height: 36,
+                      focusRing: false,
+                      onChanged: onSearch,
+                    ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Wrap(

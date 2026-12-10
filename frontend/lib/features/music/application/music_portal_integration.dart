@@ -27,6 +27,7 @@ class MusicPortalTrack {
     required this.artistName,
     required this.albumTitle,
     required this.lyrics,
+    this.durationSeconds,
     this.coverUrl,
     this.listCoverUrl,
   });
@@ -35,6 +36,7 @@ class MusicPortalTrack {
   final String title;
   final String artistName;
   final String albumTitle;
+  final int? durationSeconds;
 
   /// 原图地址：hero 大图用，避免 300px 派生图在高分屏上发虚。
   final String? coverUrl;
@@ -311,6 +313,7 @@ MusicPortalTrack? _projectTrack(MusicTrack? track) {
     title: track.title,
     artistName: track.artistName,
     albumTitle: track.albumTitle,
+    durationSeconds: track.durationSeconds,
     coverUrl: track.coverUrl,
     listCoverUrl: track.listCoverUrl,
     lyrics: List<MusicPortalLyricLine>.unmodifiable(

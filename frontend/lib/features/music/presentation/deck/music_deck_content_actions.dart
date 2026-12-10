@@ -104,18 +104,19 @@ class _MusicBatchActionBar extends ConsumerWidget {
     WidgetRef ref,
   ) async {
     MusicPlaylist? selected;
-    await showModalBottomSheet<void>(
+    await showMobileModalSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         final playlists = center.playlists;
         return MobileSheetSemantics(
-          child: SafeArea(
-            child: Material(
-              color: Theme.of(sheetContext).colorScheme.surface,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(16),
-              ),
+          child: Material(
+            color: Theme.of(sheetContext).colorScheme.surface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(24),
+            ),
+            child: SafeArea(
+              top: false,
               // 歌单数量无上限：弹窗高度封顶后再让列表滚动，短列表按内容贴合。
               child: ConstrainedBox(
                 constraints: BoxConstraints(

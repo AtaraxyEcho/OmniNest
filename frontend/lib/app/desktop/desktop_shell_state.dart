@@ -270,6 +270,13 @@ class DesktopShellController extends Notifier<DesktopShellState> {
   void toggleSidebar() =>
       state = state.copyWith(sidebarExpanded: !state.sidebarExpanded);
 
+  void setSidebarExpanded(bool expanded) {
+    if (state.sidebarExpanded == expanded) {
+      return;
+    }
+    state = state.copyWith(sidebarExpanded: expanded);
+  }
+
   void toggleDock() =>
       state = state.copyWith(
         dockOpen: !state.dockOpen,

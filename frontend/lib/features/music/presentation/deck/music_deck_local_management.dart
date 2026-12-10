@@ -25,7 +25,7 @@ class _LocalManagementContent extends ConsumerWidget {
               // 不使用主题 primary（模块语境下为绿色）。
               MediaImportButton(
                 subsystemDirectory: 'Music',
-                allowSharedSpace: false,
+                allowSharedSpace: true,
                 acceptedExtensions: const [
                   'mp3',
                   'flac',
@@ -35,6 +35,10 @@ class _LocalManagementContent extends ConsumerWidget {
                   'opus',
                   'wav',
                   'wma',
+                  'ape',
+                  'aiff',
+                  'aif',
+                  'alac',
                 ],
                 onImportComplete: () async {
                   // 上传完成后立即扫描，把新文件导入曲库并刷新列表。
@@ -47,6 +51,49 @@ class _LocalManagementContent extends ConsumerWidget {
                   await ref
                       .read(musicCenterControllerProvider.notifier)
                       .refresh();
+                },
+                onImportCompleteWithOptions: (
+                  result, {
+                  required matchMetadata,
+                }) async {
+                  final waiter = ref.read(mediaImportTaskWaiterProvider);
+                  for (final imported in result.imported) {
+                    final taskId = imported.mediaAutoImportTaskId;
+                    if (taskId == null || taskId.isEmpty) continue;
+                    await waiter.waitForTerminal(taskId);
+                    if (!context.mounted) return null;
+                  }
+                  if (!context.mounted) return null;
+                  await ref
+                      .read(musicScanJobControllerProvider.notifier)
+                      .startScan();
+                  if (!context.mounted) return null;
+                  await ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .refresh();
+                  return MediaImportCompletionState.completed;
+                },
+                onExistingFilesPicked: ({
+                  required fileNodeIds,
+                  required spaceType,
+                  required matchMetadata,
+                }) async {
+                  final tasks = await ref
+                      .read(fileBrowserControllerProvider.notifier)
+                      .requestMediaImports(
+                        fileNodeIds: fileNodeIds,
+                        mediaType: 'MUSIC',
+                      );
+                  final waiter = ref.read(mediaImportTaskWaiterProvider);
+                  for (final task in tasks) {
+                    await waiter.waitForTerminal(task.taskId);
+                    if (!context.mounted) return null;
+                  }
+                  if (!context.mounted) return null;
+                  await ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .refresh();
+                  return MediaImportCompletionState.completed;
                 },
                 style: ImportButtonStyle.outlinedButton,
                 color: context.musicColors.onSurface,

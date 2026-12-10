@@ -579,7 +579,7 @@ class _WideRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 214,
+      height: 230,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -587,7 +587,8 @@ class _WideRail extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 18),
         itemBuilder:
             (context, index) => SizedBox(
-              width: 340,
+              // 对齐原型 desktop.css:310 `.poster.wide` 380px 宽。
+              width: 380,
               child: DesktopStagger(
                 index: index,
                 child: _WideCard(item: items[index]),
@@ -726,10 +727,7 @@ class _WideCardState extends ConsumerState<_WideCard> {
                 Positioned(
                   top: 12,
                   left: 12,
-                  child: DesktopChip(
-                    '★ ${rating.toStringAsFixed(1)}',
-                    tone: Colors.white,
-                  ),
+                  child: _DarkFrostedRatingChip(rating: rating),
                 ),
               Positioned(
                 left: 16,
@@ -771,19 +769,26 @@ class _WideCardState extends ConsumerState<_WideCard> {
                 ),
               ),
               if (item.progressPercent > 0.5)
+                // 对齐原型 quiet.css:75 `.wc-prog`：内缩 17px、距底 10px 圆角进度条。
                 Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    height: 3,
-                    color: Colors.black.withValues(alpha: 0.42),
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: (item.progressPercent / 100).clamp(0.0, 1.0),
-                      child: ColoredBox(
-                        color: DesktopSkin.of(context).accent,
-                        child: const SizedBox.expand(),
+                  left: 17,
+                  right: 17,
+                  bottom: 10,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: Container(
+                      height: 3,
+                      color: Colors.black.withValues(alpha: 0.42),
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: (item.progressPercent / 100).clamp(
+                          0.0,
+                          1.0,
+                        ),
+                        child: ColoredBox(
+                          color: DesktopSkin.of(context).accent,
+                          child: const SizedBox.expand(),
+                        ),
                       ),
                     ),
                   ),

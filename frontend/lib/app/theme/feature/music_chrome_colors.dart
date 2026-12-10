@@ -45,6 +45,9 @@ abstract final class MusicChromeColors {
   /// 柔红变体（曲目列表删除）。
   static const Color redSoftAlt = Color(0xFFF28C9A);
 
+  /// 原型 Now Playing 喜欢心形填充色。
+  static const Color heartLike = Color(0xFFFF8F9C);
+
   /// 暗红（浅色模式破坏性文字）。
   static const Color redDeep = Color(0xFF9A3037);
 
@@ -78,6 +81,10 @@ abstract final class MusicChromeColors {
   /// 现在播放渐变遮罩终点。
   static const Color scrimEnd = Color(0xB3000000);
 
+  /// 封面下缘文字渐变的起点与终点。
+  static const Color coverScrimStart = Color(0x40000000);
+  static const Color coverScrimEnd = Color(0xBF000000);
+
   /// 曲目行浅色模式次级文字。
   static const Color rowSubLight = Color(0xFF58605B);
 
@@ -95,4 +102,16 @@ abstract final class MusicChromeColors {
 
   /// 平台浅色图标底。
   static const Color lightIconBg = Color(0xFFF7F8F9);
+
+  /// 托管收藏头部卡片淡粉渐变起点（对齐原型 `.mu-fav-head`）。
+  static const Color favoriteBannerStart = Color(0x47DE6E82);
+
+  /// 托管收藏徽标渐变起止（对齐原型 `#e5708a -> #b9506f`）。
+  static const Color favoriteBadgeStart = Color(0xFFE5708A);
+  static const Color favoriteBadgeEnd = Color(0xFFB9506F);
+
+  /// 托管音乐主页 Now Playing 浮卡暗底与实心播放键色（对齐原型 `.mu-now` / `.mu-play`）。
+  static const Color nowHeroFill = Color(0xCC0D1210);
+  static const Color nowHeroButtonFill = Color(0xFFF6F6F1);
+  static const Color nowHeroButtonInk = Color(0xFF141A18);
 }

@@ -1,20 +1,24 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
-import 'package:omninest/app/session/session_epoch.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/search/scoped_search_registry.dart';
 import 'package:omninest/core/search/scoped_search_source.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/top_bar_search_focus.dart';
+import 'package:omninest/features/search/application/recent_search_queries_provider.dart';
 import 'package:omninest/features/search/application/scoped_search_controller.dart';
 import 'package:omninest/features/search/application/search_controller.dart';
 
@@ -34,41 +38,12 @@ class MobileSearchPage extends ConsumerStatefulWidget {
   ConsumerState<MobileSearchPage> createState() => _MobileSearchPageState();
 }
 
-/// 本次会话内的最近搜索（与桌面命令面板同策略，不做持久化）。
-class _RecentSearchQueriesNotifier extends Notifier<List<String>> {
-  @override
-  List<String> build() {
-    ref.watch(sessionEpochProvider);
-    return [];
-  }
-
-  void commit(String query) {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
-      return;
-    }
-    state =
-        <String>[
-          trimmed,
-          ...state.where((item) => item != trimmed),
-        ].take(8).toList();
-  }
-
-  void clear() {
-    state = const [];
-  }
-}
-
-final _recentSearchQueriesProvider =
-    NotifierProvider<_RecentSearchQueriesNotifier, List<String>>(
-      _RecentSearchQueriesNotifier.new,
-    );
-
 class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
     with RouteTopAware {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   TopBarSearchFocusHandle? _searchFocusHandle;
+  bool _showCommands = false;
 
   @override
   void initState() {
@@ -103,7 +78,7 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
   }
 
   void _commitRecent(String query) {
-    ref.read(_recentSearchQueriesProvider.notifier).commit(query);
+    ref.read(recentSearchQueriesProvider.notifier).commit(query);
   }
 
   /// 壳层顶级分支：重复 push 会在 StatefulShellBranch 上叠出同名 page，
@@ -134,51 +109,74 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
     final results = ref.watch(scopedSearchProvider);
     final selectedScope = ref.watch(scopedSearchSelectionProvider)?.scope;
     final hasQuery = query.trim().isNotEmpty;
+    final env = context.env;
+    final disableBlur = LowPerfScope.disablesBlur(context);
+    final overlayColor =
+        disableBlur
+            ? env.stageSolid
+            : env.searchOverlayBg.withValues(alpha: 0.94);
     return Scaffold(
-      backgroundColor: context.env.searchOverlayBg,
+      backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: true,
-      body: SafeArea(
-        bottom: false,
-        child: MobileConstrainedContent(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _SearchHeader(
-                controller: _controller,
-                focusNode: _focusNode,
-                onClose: () => context.pop(),
-                onChanged:
-                    (value) => ref
-                        .read(searchQueryProvider.notifier)
-                        .updateQuery(value),
-                onSubmitted: (_) => _commitRecent(_controller.text),
-                onCleared: () {
-                  _controller.clear();
-                  ref.read(searchQueryProvider.notifier).clear();
-                },
-              ),
-              if (hasQuery)
-                _ScopePillBar(
-                  selected: selectedScope,
-                  onScopeSelected: (scope) {
-                    ref
-                        .read(scopedSearchSelectionProvider.notifier)
-                        .select(scope);
-                  },
+      body: MobileEnvBlur(
+        sigma: 34,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: overlayColor),
+            SafeArea(
+              bottom: false,
+              child: MobileConstrainedContent(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _SearchHeader(
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      onClose: () => context.pop(),
+                      onChanged: (value) {
+                        if (_showCommands && value.isNotEmpty) {
+                          setState(() => _showCommands = false);
+                        }
+                        ref
+                            .read(searchQueryProvider.notifier)
+                            .updateQuery(value);
+                      },
+                      onSubmitted: (_) => _commitRecent(_controller.text),
+                      onCleared: () {
+                        _controller.clear();
+                        ref.read(searchQueryProvider.notifier).clear();
+                      },
+                    ),
+                    if (hasQuery)
+                      _ScopePillBar(
+                        selected: selectedScope,
+                        onScopeSelected: (scope) {
+                          ref
+                              .read(scopedSearchSelectionProvider.notifier)
+                              .select(scope);
+                        },
+                      ),
+                    Expanded(
+                      child:
+                          hasQuery
+                              ? _buildResults(l10n, results)
+                              : _buildIdle(l10n),
+                    ),
+                  ],
                 ),
-              Expanded(
-                child:
-                    hasQuery ? _buildResults(l10n, results) : _buildIdle(l10n),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildIdle(AppLocalizations l10n) {
-    final recent = ref.watch(_recentSearchQueriesProvider);
+    final recent = ref.watch(recentSearchQueriesProvider);
+    final commandRows =
+        _showCommands ? _commandsSection(l10n, '') : const <Widget>[];
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
       children: [
@@ -186,20 +184,35 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
         const SizedBox(height: 13),
         _ScopeGrid(
           selected: ref.watch(scopedSearchSelectionProvider)?.scope,
+          commandsSelected: _showCommands,
           onScopeSelected: (scope) {
-            ref.read(scopedSearchSelectionProvider.notifier).select(scope);
+            final current = ref.read(scopedSearchSelectionProvider)?.scope;
+            setState(() => _showCommands = false);
+            ref
+                .read(scopedSearchSelectionProvider.notifier)
+                .select(scope == current ? null : scope);
+            _focusNode.requestFocus();
+          },
+          onCommandsTap: () {
+            setState(() => _showCommands = !_showCommands);
             _focusNode.requestFocus();
           },
         ),
-        if (recent.isNotEmpty) ...[
-          const SizedBox(height: 28),
-          Row(
-            children: [
-              Expanded(child: _Eyebrow(l10n.searchRecentQueries.toUpperCase())),
+        if (_showCommands && commandRows.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          _Eyebrow(l10n.searchGroupCommand.toUpperCase()),
+          const SizedBox(height: 8),
+          ...commandRows,
+        ],
+        const SizedBox(height: 28),
+        Row(
+          children: [
+            Expanded(child: _Eyebrow(l10n.searchRecentQueries.toUpperCase())),
+            if (recent.isNotEmpty)
               TextButton(
                 onPressed:
                     () =>
-                        ref.read(_recentSearchQueriesProvider.notifier).clear(),
+                        ref.read(recentSearchQueriesProvider.notifier).clear(),
                 style: TextButton.styleFrom(
                   foregroundColor: context.env.inkMuted,
                   minimumSize: const Size(44, 36),
@@ -215,9 +228,23 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
                   ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 5),
+          ],
+        ),
+        const SizedBox(height: 5),
+        if (recent.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              Localizations.localeOf(context).languageCode == 'zh'
+                  ? '暂无最近搜索记录'
+                  : 'No recent searches yet',
+              style: TextStyle(
+                color: context.env.inkMuted,
+                fontSize: AppTypography.bodySmall,
+              ),
+            ),
+          )
+        else
           for (final item in recent)
             _RecentRow(
               item: item,
@@ -226,7 +253,6 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
                 ref.read(searchQueryProvider.notifier).updateQuery(item);
               },
             ),
-        ],
       ],
     );
   }

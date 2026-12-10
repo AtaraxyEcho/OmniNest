@@ -16,11 +16,22 @@ import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 
 /// 移动端与移动环境抽屉共用的显示控制，所有写入复用桌面设置控制器。
 class MobileBackdropControls extends ConsumerWidget {
-  const MobileBackdropControls({super.key});
+  const MobileBackdropControls({
+    this.showEnableToggle = true,
+    this.wrapInCard = false,
+    super.key,
+  });
+
+  /// 背景库页已在顶部预览卡片承载主开关时设为 false，避免重复开关。
+  final bool showEnableToggle;
+
+  /// 为 true 时以原型 `.m-card` 圆角卡片和发丝线包裹全部呈现项。
+  final bool wrapInCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final env = context.env;
     final settings = ref.watch(
       appBackdropControllerProvider.select(
         (async) => async.asData?.value.settings,
@@ -30,18 +41,12 @@ class MobileBackdropControls extends ConsumerWidget {
     final controller = ref.read(appBackdropControllerProvider.notifier);
     final scope = ref.watch(desktopBackdropScopeProvider);
     final contrast = ref.watch(desktopBackdropAdaptiveContrastProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          l10n.desktopBackdropPresentation,
-          style: TextStyle(
-            color: context.env.ink,
-            fontSize: AppTypography.titleMedium,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 12),
+    final effectiveFit =
+        settings.fit == AppBackdropFit.contain
+            ? AppBackdropFit.contain
+            : AppBackdropFit.cover;
+    final rows = <Widget>[
+      if (showEnableToggle)
         _MobileBackdropToggle(
           icon: Icons.wallpaper_rounded,
           label: l10n.portalLocalBackdropEnable,
@@ -52,144 +57,182 @@ class MobileBackdropControls extends ConsumerWidget {
           value: settings.enabled,
           onChanged: controller.setEnabled,
         ),
-        _MobileBackdropToggle(
-          icon: Icons.devices_other_rounded,
-          label: l10n.portalLocalBackdropSeparateDevices,
-          subtitle: l10n.portalLocalBackdropSeparateDevicesHint,
-          value: settings.separateDeviceBackdrops,
-          onChanged: controller.setDeviceSeparation,
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.desktopBackdropApplyTo,
+              style: TextStyle(
+                color: env.ink,
+                fontSize: AppTypography.titleSmall,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.desktopBackdropApplyDesc,
+              style: TextStyle(
+                color: env.inkMuted,
+                fontSize: AppTypography.bodySmall,
+              ),
+            ),
+            const SizedBox(height: 10),
+            MobileAppearanceOptions<DesktopBackdropScope>(
+              columns: 2,
+              values: DesktopBackdropScope.values,
+              selected: scope,
+              semanticLabel: l10n.desktopBackdropApplyTo,
+              labelBuilder:
+                  (value) =>
+                      value == DesktopBackdropScope.everywhere
+                          ? l10n.desktopBackdropEverywhere
+                          : l10n.desktopBackdropHomeMusic,
+              onSelected:
+                  (value) => unawaited(
+                    ref
+                        .read(desktopBackdropScopeProvider.notifier)
+                        .select(value),
+                  ),
+            ),
+          ],
         ),
-        _MobileBackdropToggle(
-          icon: Icons.contrast_rounded,
-          label: l10n.desktopSettingsAdaptiveContrast,
-          subtitle: l10n.desktopSettingsAdaptiveContrastDesc,
-          value: contrast,
-          onChanged:
-              ref
-                  .read(desktopBackdropAdaptiveContrastProvider.notifier)
-                  .setEnabled,
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _MobileBackdropLabel(l10n.portalLocalBackdropFit),
+            const SizedBox(height: 8),
+            // 对齐原型 Backdrop.tsx：移动端仅保留「填充 / 适应」两档。
+            MobileAppearanceOptions<AppBackdropFit>(
+              columns: 2,
+              values: const [AppBackdropFit.cover, AppBackdropFit.contain],
+              selected: effectiveFit,
+              semanticLabel: l10n.portalLocalBackdropFit,
+              labelBuilder:
+                  (value) => switch (value) {
+                    AppBackdropFit.cover => l10n.portalLocalBackdropFitCover,
+                    AppBackdropFit.contain =>
+                      l10n.portalLocalBackdropFitContain,
+                    AppBackdropFit.fill => l10n.portalLocalBackdropFitCover,
+                  },
+              onSelected: (value) => unawaited(controller.setFit(value)),
+            ),
+          ],
         ),
-        _MobileBackdropToggle(
-          icon: Icons.volume_off_rounded,
-          label: l10n.portalLocalBackdropVideoMuted,
-          subtitle: l10n.portalLocalBackdropVideoMuted,
-          value: settings.videoMuted,
-          onChanged: controller.setVideoMuted,
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _MobileBackdropLabel(l10n.portalLocalBackdropAlignment),
+            const SizedBox(height: 8),
+            MobileAppearanceOptions<AppBackdropAlignment>(
+              columns: 3,
+              values: AppBackdropAlignment.values,
+              selected: settings.alignment,
+              semanticLabel: l10n.portalLocalBackdropAlignment,
+              labelBuilder:
+                  (value) => switch (value) {
+                    AppBackdropAlignment.top =>
+                      l10n.portalLocalBackdropAlignTop,
+                    AppBackdropAlignment.center =>
+                      l10n.portalLocalBackdropAlignCenter,
+                    AppBackdropAlignment.bottom =>
+                      l10n.portalLocalBackdropAlignBottom,
+                  },
+              onSelected: (value) => unawaited(controller.setAlignment(value)),
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      ),
+      _MobileBackdropSlider(
+        label: l10n.portalLocalBackdropDim,
+        value: settings.dimAmount * 100,
+        max: 85,
+        valueLabel: '${(settings.dimAmount * 100).round()}%',
+        onChanged: (value) => unawaited(controller.setDimAmount(value / 100)),
+      ),
+      _MobileBackdropToggle(
+        icon: Icons.contrast_rounded,
+        label: l10n.desktopSettingsAdaptiveContrast,
+        subtitle: l10n.desktopSettingsAdaptiveContrastDesc,
+        value: contrast,
+        onChanged:
+            ref
+                .read(desktopBackdropAdaptiveContrastProvider.notifier)
+                .setEnabled,
+      ),
+      _MobileBackdropSlider(
+        label: l10n.portalLocalBackdropBlur,
+        value: settings.blurAmount,
+        max: 24,
+        valueLabel: '${settings.blurAmount.round()}px',
+        onChanged: controller.setBlurAmount,
+      ),
+      _MobileBackdropToggle(
+        icon: settings.videoMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+        label:
+            Localizations.localeOf(context).languageCode == 'zh'
+                ? '视频背景声音'
+                : 'Video backdrop sound',
+        subtitle: '',
+        value: !settings.videoMuted,
+        onChanged: (soundOn) => unawaited(controller.setVideoMuted(!soundOn)),
+      ),
+      _MobileBackdropToggle(
+        icon: Icons.devices_other_rounded,
+        label: l10n.portalLocalBackdropSeparateDevices,
+        subtitle: l10n.portalLocalBackdropSeparateDevicesHint,
+        value: settings.separateDeviceBackdrops,
+        onChanged: controller.setDeviceSeparation,
+      ),
+      InkWell(
+        onTap: () => unawaited(_reset(context, ref)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              Icon(Icons.restart_alt_rounded, size: 18, color: env.accentInk),
+              const SizedBox(width: 8),
               Text(
-                l10n.desktopBackdropApplyTo,
+                l10n.desktopBackdropReset,
                 style: TextStyle(
-                  color: context.env.ink,
-                  fontSize: AppTypography.bodyMedium,
+                  color: env.accentInk,
+                  fontSize: AppTypography.titleSmall,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                l10n.desktopBackdropApplyDesc,
-                style: TextStyle(
-                  color: context.env.inkMuted,
-                  fontSize: AppTypography.bodySmall,
-                ),
-              ),
-              const SizedBox(height: 8),
-              MobileAppearanceOptions<DesktopBackdropScope>(
-                values: DesktopBackdropScope.values,
-                selected: scope,
-                semanticLabel: l10n.desktopBackdropApplyTo,
-                labelBuilder:
-                    (value) =>
-                        value == DesktopBackdropScope.everywhere
-                            ? l10n.desktopBackdropEverywhere
-                            : l10n.desktopBackdropHomeMusic,
-                onSelected:
-                    (value) => unawaited(
-                      ref
-                          .read(desktopBackdropScopeProvider.notifier)
-                          .select(value),
-                    ),
-              ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _MobileBackdropLabel(l10n.portalLocalBackdropFit),
-              const SizedBox(height: 6),
-              MobileAppearanceOptions<AppBackdropFit>(
-                values: AppBackdropFit.values,
-                selected: settings.fit,
-                semanticLabel: l10n.portalLocalBackdropFit,
-                labelBuilder:
-                    (value) => switch (value) {
-                      AppBackdropFit.cover => l10n.portalLocalBackdropFitCover,
-                      AppBackdropFit.contain =>
-                        l10n.portalLocalBackdropFitContain,
-                      AppBackdropFit.fill => l10n.portalLocalBackdropFitFill,
-                    },
-                onSelected: (value) => unawaited(controller.setFit(value)),
-              ),
-            ],
+      ),
+    ];
+
+    if (wrapInCard) {
+      return MobileSettingsGroupCard(
+        title: l10n.desktopBackdropPresentation,
+        children: rows,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.desktopBackdropPresentation,
+          style: TextStyle(
+            color: env.ink,
+            fontSize: AppTypography.titleMedium,
+            fontWeight: FontWeight.w700,
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _MobileBackdropLabel(l10n.portalLocalBackdropAlignment),
-              const SizedBox(height: 6),
-              MobileAppearanceOptions<AppBackdropAlignment>(
-                values: AppBackdropAlignment.values,
-                selected: settings.alignment,
-                semanticLabel: l10n.portalLocalBackdropAlignment,
-                labelBuilder:
-                    (value) => switch (value) {
-                      AppBackdropAlignment.top =>
-                        l10n.portalLocalBackdropAlignTop,
-                      AppBackdropAlignment.center =>
-                        l10n.portalLocalBackdropAlignCenter,
-                      AppBackdropAlignment.bottom =>
-                        l10n.portalLocalBackdropAlignBottom,
-                    },
-                onSelected:
-                    (value) => unawaited(controller.setAlignment(value)),
-              ),
-            ],
-          ),
-        ),
-        _MobileBackdropSlider(
-          label: l10n.portalLocalBackdropDim,
-          value: settings.dimAmount * 100,
-          max: 90,
-          valueLabel: '${(settings.dimAmount * 100).round()}%',
-          onChanged: (value) => unawaited(controller.setDimAmount(value / 100)),
-        ),
-        _MobileBackdropSlider(
-          label: l10n.portalLocalBackdropBlur,
-          value: settings.blurAmount,
-          max: 24,
-          valueLabel: '${settings.blurAmount.round()}px',
-          onChanged: controller.setBlurAmount,
         ),
         const SizedBox(height: 8),
-        TextButton.icon(
-          onPressed: () => unawaited(_reset(context, ref)),
-          icon: const Icon(Icons.restart_alt_rounded),
-          style: TextButton.styleFrom(
-            foregroundColor: context.env.accentInk,
-            minimumSize: const Size.fromHeight(44),
-          ),
-          label: Text(l10n.desktopBackdropReset),
-        ),
+        ...rows,
       ],
     );
   }
@@ -245,7 +288,7 @@ class _MobileBackdropToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     child: Row(
       children: [
         Icon(icon, size: 20, color: context.env.accentInk),
@@ -258,17 +301,20 @@ class _MobileBackdropToggle extends StatelessWidget {
                 label,
                 style: TextStyle(
                   color: context.env.ink,
-                  fontSize: AppTypography.bodyMedium,
+                  fontSize: AppTypography.titleSmall,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: context.env.inkMuted,
-                  fontSize: AppTypography.bodySmall,
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: context.env.inkMuted,
+                    fontSize: AppTypography.bodySmall,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -296,7 +342,7 @@ class _MobileBackdropSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

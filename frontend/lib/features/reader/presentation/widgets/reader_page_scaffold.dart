@@ -79,7 +79,7 @@ class ReaderHostedViewTabs extends ConsumerWidget {
           shrinkToFit: true,
           labelBuilder:
               (view) => switch (view) {
-                ReaderHostedView.reading => l10n.desktopFilterInProgress,
+                ReaderHostedView.reading => l10n.desktopReaderOverview,
                 ReaderHostedView.library => l10n.readerNavLibrary,
                 ReaderHostedView.bookshelf => l10n.readerNavBookshelf,
               },
@@ -117,6 +117,7 @@ class ReaderPageScaffold extends ConsumerStatefulWidget {
     this.headerPadding,
     this.enablePopGuard = true,
     this.hostedSurface = false,
+    this.hostedBackgroundColor,
     super.key,
   });
 
@@ -146,6 +147,9 @@ class ReaderPageScaffold extends ConsumerStatefulWidget {
   /// 否则壳层仍停在来源空间，其 chrome 与环境档会从透明页底透出来。
   final bool hostedSurface;
 
+  /// 托管态页面专属底色；内容空间用半透明色覆盖环境层，其余子页仍透出环境。
+  final Color? hostedBackgroundColor;
+
   /// 内容滚动区内边距。
   ///
   /// 托管态对齐样例 content-scroll（8px 20px 0）+ 收尾余量；非托管（桌面）
@@ -153,7 +157,16 @@ class ReaderPageScaffold extends ConsumerStatefulWidget {
   /// 取值，否则两种滚动形态的内边距会漂移。
   static EdgeInsets contentPaddingOf(BuildContext context) {
     if (MobileShellScope.isHosted(context)) {
-      return const EdgeInsets.fromLTRB(20, 8, 20, 24);
+      final shellBottom = MobileShellScope.overlayInsetsOf(context).bottom;
+      final mediaPad = MediaQuery.paddingOf(context);
+      final width = MediaQuery.sizeOf(context).width;
+      final sidePad = width >= 700 ? 28.0 : 20.0;
+      return EdgeInsets.fromLTRB(
+        sidePad + mediaPad.left,
+        8,
+        sidePad + mediaPad.right,
+        shellBottom > 0 ? shellBottom + 24 : 24,
+      );
     }
     final wide = MediaQuery.sizeOf(context).width >= 1024;
     return EdgeInsets.fromLTRB(wide ? 32 : 24, 24, wide ? 32 : 24, 40);
@@ -214,9 +227,10 @@ class _ReaderPageScaffoldState extends ConsumerState<ReaderPageScaffold> {
             // 玻璃族，壳底透明由环境层绘制；非托管（桌面）维持纸感实底。
             backgroundColor:
                 hosted
-                    ? (widget.hostedSurface
-                        ? context.env.stage.withValues(alpha: 0.94)
-                        : Colors.transparent)
+                    ? (widget.hostedBackgroundColor ??
+                        (widget.hostedSurface
+                            ? context.env.stage.withValues(alpha: 0.94)
+                            : Colors.transparent))
                     : rc.surface,
             body: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -551,26 +565,40 @@ class _ReaderPageScrollArea extends StatelessWidget {
     final rc = context.readerColors;
     final wide = MediaQuery.sizeOf(context).width >= 1024;
     final pagePadding = ReaderPageScaffold.contentPaddingOf(context);
+    final shellTop =
+        MobileShellScope.isHosted(context)
+            ? MobileShellScope.overlayInsetsOf(context).top
+            : 0.0;
     final Widget scroll;
     if (childOwnScroll) {
-      scroll = child;
+      scroll =
+          shellTop > 0 && header == null
+              ? Padding(padding: EdgeInsets.only(top: shellTop), child: child)
+              : child;
     } else {
       scroll = SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: pagePadding,
+        padding:
+            shellTop > 0 && header == null
+                ? pagePadding.copyWith(top: pagePadding.top + shellTop)
+                : pagePadding,
         child: child,
       );
     }
+    final effectiveHeaderPadding =
+        headerPadding ??
+        EdgeInsets.fromLTRB(wide ? 32 : 24, 24, wide ? 32 : 0, 0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (header != null)
           Padding(
             padding:
-                headerPadding ??
-                EdgeInsets.fromLTRB(wide ? 32 : 24, 24, wide ? 32 : 0, 0),
+                shellTop > 0
+                    ? effectiveHeaderPadding.add(EdgeInsets.only(top: shellTop))
+                    : effectiveHeaderPadding,
             child: header!,
           ),
         Expanded(

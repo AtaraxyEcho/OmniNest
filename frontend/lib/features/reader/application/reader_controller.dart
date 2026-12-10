@@ -580,6 +580,35 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     }
   }
 
+  /// 批量移出书架后统一刷新两份视图，避免逐条更新时重复重载整库。
+  Future<void> removeManyFromBookshelf(Iterable<String> itemIds) async {
+    await _setManyBookshelf(itemIds, onBookshelf: false);
+  }
+
+  /// 批量加入书架后统一刷新两份视图，供移动端书库多选批量操作复用。
+  Future<void> addManyToBookshelf(Iterable<String> itemIds) async {
+    await _setManyBookshelf(itemIds, onBookshelf: true);
+  }
+
+  Future<void> _setManyBookshelf(
+    Iterable<String> itemIds, {
+    required bool onBookshelf,
+  }) async {
+    final ids = itemIds.where((id) => id.isNotEmpty).toSet().toList();
+    if (ids.isEmpty) return;
+    try {
+      for (final itemId in ids) {
+        await _api.setBookshelf(itemId, onBookshelf: onBookshelf);
+      }
+      await refresh();
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
+    } on Exception catch (error) {
+      _setError(userFacingErrorText(error));
+      await refresh();
+      rethrow;
+    }
+  }
+
   // ─── 导入与元数据操作 ────────────────────────────────────────
 
   /// 导入文件到阅读器

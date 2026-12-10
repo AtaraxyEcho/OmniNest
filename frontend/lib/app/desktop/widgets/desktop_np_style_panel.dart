@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/desktop/desktop_color_field.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_np_style.dart';
@@ -91,173 +92,190 @@ class _DesktopNpStylePanelState extends ConsumerState<DesktopNpStylePanel> {
     final controller = ref.read(desktopNpStyleProvider.notifier);
     final hue = widget.hueColor ?? skin.accent;
 
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select((v) => v.mobileChromeSolid),
+    );
     final screenWidth = MediaQuery.sizeOf(context).width;
     final drawerWidth =
         screenWidth <= 440
             ? screenWidth
             : (screenWidth * 0.30).clamp(380.0, 440.0);
 
+    final panelBody = DecoratedBox(
+      decoration: BoxDecoration(
+        color:
+            solidSurface ? const Color(0xFF12171B) : DesktopNpStylePanel._panel,
+        border: const Border(
+          left: BorderSide(color: DesktopNpStylePanel._line2),
+        ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0xBF000000),
+            blurRadius: 70,
+            spreadRadius: -20,
+            offset: Offset(-12, 0),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 顶部标题栏
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 16, 14, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.desktopNpAppearance,
+                    style: DesktopType.panelTitle(
+                      DesktopNpStylePanel._text,
+                    ).copyWith(
+                      fontSize: _npTitleSize,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                DesktopIconButton(
+                  icon: DesktopIcons.close,
+                  size: 30,
+                  iconSize: 16,
+                  color: DesktopNpStylePanel._text,
+                  onPressed: widget.onClose,
+                ),
+              ],
+            ),
+          ),
+          // 固定 Background / Lyrics 双 Tab
+          Container(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 14),
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: DesktopNpStylePanel._line),
+              ),
+            ),
+            child: _DarkSeg(
+              labels: <String>[l10n.desktopNpBackground, l10n.desktopNpLyrics],
+              index: _tab,
+              keyPrefix: 'desktop-np-tab',
+              onChanged: (value) => setState(() => _tab = value),
+            ),
+          ),
+          // 中部独立滚动区（Lyrics Tab 顶部吸顶真实 3 行衬线动态预览）
+          if (_tab == 1)
+            Container(
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 10),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    const Color(0xF70C0F13),
+                    const Color(0xCC0C0F13),
+                    const Color(0x000C0F13),
+                  ],
+                  stops: const <double>[0.0, 0.82, 1.0],
+                ),
+              ),
+              child: _LyricLivePreview(style: style, hueColor: hue),
+            ),
+          Expanded(
+            child: SingleChildScrollView(
+              key: ValueKey<int>(_tab),
+              padding: EdgeInsets.fromLTRB(22, _tab == 1 ? 6 : 16, 22, 24),
+              child:
+                  _tab == 0
+                      ? _buildBackgroundTab(
+                        context,
+                        l10n: l10n,
+                        hue: hue,
+                        style: style,
+                        controller: controller,
+                      )
+                      : _buildLyricsTab(
+                        context,
+                        l10n: l10n,
+                        style: style,
+                        controller: controller,
+                      ),
+            ),
+          ),
+          // 底部常驻 Reset to default
+          Container(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+            decoration: BoxDecoration(
+              color:
+                  solidSurface
+                      ? const Color(0xFF12171B)
+                      : DesktopNpStylePanel._footerBg,
+              border: const Border(
+                top: BorderSide(color: DesktopNpStylePanel._line),
+              ),
+            ),
+            child: DesktopHover(
+              builder:
+                  (context, hovered) => MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () => unawaited(controller.reset()),
+                      behavior: HitTestBehavior.opaque,
+                      child: AnimatedContainer(
+                        duration: DesktopMotion.of(context, DesktopMotion.fast),
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(
+                            alpha: hovered ? 0.16 : 0.10,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.white.withValues(
+                              alpha: hovered ? 0.22 : 0.10,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              DesktopIcons.retry,
+                              size: 14,
+                              color: DesktopNpStylePanel._text,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              l10n.desktopNpReset,
+                              style: DesktopType.dense(
+                                DesktopNpStylePanel._text,
+                              ).copyWith(fontSize: _npLabelSize),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return SizedBox(
       width: drawerWidth,
       child: ClipRect(
-        child: BackdropFilter.grouped(
-          filterConfig: ImageFilterConfig(
-            ImageFilter.compose(
-              outer: const ColorFilter.matrix(DesktopNpStylePanel._saturate14),
-              inner: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
-            ),
-          ),
-          child: DecoratedBox(
-            decoration: const BoxDecoration(
-              color: DesktopNpStylePanel._panel,
-              border: Border(
-                left: BorderSide(color: DesktopNpStylePanel._line2),
-              ),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Color(0xBF000000),
-                  blurRadius: 70,
-                  spreadRadius: -20,
-                  offset: Offset(-12, 0),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 顶部标题栏
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 16, 14, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.desktopNpAppearance,
-                          style: DesktopType.panelTitle(
-                            DesktopNpStylePanel._text,
-                          ).copyWith(
-                            fontSize: _npTitleSize,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+        child:
+            solidSurface
+                ? panelBody
+                : BackdropFilter.grouped(
+                  filterConfig: ImageFilterConfig(
+                    ImageFilter.compose(
+                      outer: const ColorFilter.matrix(
+                        DesktopNpStylePanel._saturate14,
                       ),
-                      DesktopIconButton(
-                        icon: DesktopIcons.close,
-                        size: 30,
-                        iconSize: 16,
-                        color: DesktopNpStylePanel._text,
-                        onPressed: widget.onClose,
-                      ),
-                    ],
-                  ),
-                ),
-                // 固定 Background / Lyrics 双 Tab
-                Container(
-                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 14),
-                  decoration: const BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: DesktopNpStylePanel._line),
+                      inner: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
                     ),
                   ),
-                  child: _DarkSeg(
-                    labels: <String>[
-                      l10n.desktopNpBackground,
-                      l10n.desktopNpLyrics,
-                    ],
-                    index: _tab,
-                    keyPrefix: 'desktop-np-tab',
-                    onChanged: (value) => setState(() => _tab = value),
-                  ),
+                  child: panelBody,
                 ),
-                // 中部独立滚动区（Lyrics Tab 顶部吸顶真实 3 行衬线动态预览）
-                if (_tab == 1)
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(22, 14, 22, 10),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          const Color(0xF70C0F13),
-                          const Color(0xCC0C0F13),
-                          const Color(0x000C0F13),
-                        ],
-                        stops: const <double>[0.0, 0.82, 1.0],
-                      ),
-                    ),
-                    child: _LyricLivePreview(style: style, hueColor: hue),
-                  ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    key: ValueKey<int>(_tab),
-                    padding: EdgeInsets.fromLTRB(
-                      22,
-                      _tab == 1 ? 6 : 16,
-                      22,
-                      24,
-                    ),
-                    child:
-                        _tab == 0
-                            ? _buildBackgroundTab(
-                              context,
-                              l10n: l10n,
-                              hue: hue,
-                              style: style,
-                              controller: controller,
-                            )
-                            : _buildLyricsTab(
-                              context,
-                              l10n: l10n,
-                              style: style,
-                              controller: controller,
-                            ),
-                  ),
-                ),
-                // 底部常驻 Reset to default
-                Container(
-                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
-                  decoration: const BoxDecoration(
-                    color: DesktopNpStylePanel._footerBg,
-                    border: Border(
-                      top: BorderSide(color: DesktopNpStylePanel._line),
-                    ),
-                  ),
-                  child: GestureDetector(
-                    onTap: () => unawaited(controller.reset()),
-                    behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.10),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            DesktopIcons.retry,
-                            size: 14,
-                            color: DesktopNpStylePanel._text,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            l10n.desktopNpReset,
-                            style: DesktopType.dense(
-                              DesktopNpStylePanel._text,
-                            ).copyWith(fontSize: _npLabelSize),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

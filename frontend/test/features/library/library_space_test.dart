@@ -16,6 +16,7 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 import 'package:omninest/features/library/presentation/pages/library_space_page.dart';
+import 'package:omninest/features/library/presentation/widgets/library_space_prototype_cards.dart';
 import 'package:omninest/features/library/presentation/widgets/library_space_widgets.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
@@ -26,6 +27,7 @@ import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_album.dart';
+import 'package:omninest/features/photos/domain/photo_group.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -45,6 +47,7 @@ void main() {
           ),
           photoDashboardProvider.overrideWith(_FakePhotoDashboard.new),
           photoAlbumsProvider.overrideWith((ref) async => _albums),
+          photoLocationGroupsProvider.overrideWith((ref) async => _places),
           movieDashboardProvider.overrideWith((ref) async => _movieDashboard),
           musicCenterControllerProvider.overrideWith(
             _FakeLibraryMusicCenter.new,
@@ -68,26 +71,61 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 分段条与三类区块并存：横幅 + 照片 + 影视 + 音乐。
+    // 分段条与三类区块并存：Spotlight 大片卡 + 照片 + 去重继续观看宽卡 + 音乐。
     expect(find.byType(LibrarySegmentBar), findsOneWidget);
-    expect(find.byType(LibraryFeatureBanner), findsOneWidget);
+    expect(find.byType(LibrarySpotlightCard), findsOneWidget);
     expect(find.byType(LibraryPhotoMosaic), findsOneWidget);
     expect(find.text('+0'), findsNothing);
-    expect(find.byType(LibraryPosterCard), findsNWidgets(2));
+    expect(find.byType(LibraryContinueWideCard), findsOneWidget);
     expect(find.byType(LibraryAlbumCard), findsNWidgets(2));
 
-    // 切到照片分段：照片区块 + 收藏轨 + 影集轨，影视与音乐区块卸载。
-    await tester.tap(find.text('照片'));
+    // 切到照片分段：照片区块 + 影集轨 + 地点网格，影视与音乐区块卸载。
+    final pill = find.byKey(segmentPillKey);
+    final pillLeftAtStart = tester.getTopLeft(pill).dx;
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LibrarySegmentBar),
+        matching: find.text('照片'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 210));
+    final pillLeftMidway = tester.getTopLeft(pill).dx;
+    final contentOpacity =
+        tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.byKey(
+                      const ValueKey<LibrarySegment>(LibrarySegment.photos),
+                    ),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity;
     await tester.pumpAndSettle();
-    expect(find.byType(LibraryPhotoMosaic), findsOneWidget);
+    expect(pillLeftMidway, greaterThan(pillLeftAtStart));
+    expect(pillLeftMidway, lessThan(tester.getTopLeft(pill).dx));
+    expect(contentOpacity, greaterThan(0));
+    expect(contentOpacity, lessThan(1));
+    // 原型 Photos 段有两个 `.lb-bento`：最近照片 + HEARTED 收藏（假体有 1 张收藏）。
+    expect(find.byType(LibraryPhotoMosaic), findsNWidgets(2));
     expect(find.byType(LibraryPosterCard), findsNothing);
-    // 影集轨瓦片来自 photoAlbums（LibraryAlbumCard 复用，假体 1 本影集）。
-    expect(find.byType(LibraryAlbumCard), findsOneWidget);
-    // 收藏轨瓦片来自 favoritePhotos。
-    expect(find.byType(LibraryFavoritePhotoTile), findsOneWidget);
+    expect(find.byType(LibraryContinueWideCard), findsNothing);
+    // 两条 `.lb-album` 轨：TIMELINE 按天分组（假体 2 张同日）+ COLLECTIONS 影集（1 本）。
+    expect(find.byType(LibraryAlbumCard), findsNWidgets(2));
+    // 地点网格替代原收藏轨。
+    expect(find.byType(LibraryPlacesGrid), findsOneWidget);
+    expect(find.text('杭州'), findsOneWidget);
 
     // 切到音乐分段：专辑轨仍在，照片马赛克卸载。
-    await tester.tap(find.text('音乐'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LibrarySegmentBar),
+        matching: find.text('音乐'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(LibraryAlbumCard), findsNWidgets(2));
     expect(find.byType(LibraryPhotoMosaic), findsNothing);
@@ -150,7 +188,7 @@ void main() {
     expect(find.text('曲库还没有内容'), findsOneWidget);
   });
 
-  testWidgets('分段胶囊达 48 且吸顶带环境模糊，宽视口限宽 650 且与内容列左对齐', (tester) async {
+  testWidgets('分段胶囊随列表滚动且带环境模糊，宽视口限宽 650 并与内容列左对齐', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(900, 1600);
     addTearDown(tester.view.resetPhysicalSize);
@@ -164,6 +202,7 @@ void main() {
           ),
           photoDashboardProvider.overrideWith(_FakePhotoDashboard.new),
           photoAlbumsProvider.overrideWith((ref) async => _albums),
+          photoLocationGroupsProvider.overrideWith((ref) async => _places),
           movieDashboardProvider.overrideWith((ref) async => _movieDashboard),
           musicCenterControllerProvider.overrideWith(
             _FakeLibraryMusicCenter.new,
@@ -199,8 +238,8 @@ void main() {
         greaterThanOrEqualTo(48),
       );
     }
-    // 选中态是**单层滑动胶囊**，不再逐段各自换底色；媒体库分段与原生 PageView
-    // 同轴，滑块按页码跟手，因此滑块层不是 AnimatedPositioned 而是 Positioned。
+    // 选中态是**单层滑动胶囊**，同一滚动列表保留它的 AnimatedPositioned，
+    // 切换内容时可按原型 420ms 曲线移动到新标签。
     expect(
       find.descendant(
         of: find.byType(LibrarySegmentBar),
@@ -208,23 +247,23 @@ void main() {
       ),
       findsOneWidget,
     );
-    // 吸顶层经 MobileEnvBlur 承载真实模糊，内容从其下方穿过。
+    // 原型 `.lb .segmented` 保持 static，分段条随 Library 内容一起滚动。
     expect(
       find.ancestor(
+        of: find.byType(LibrarySegmentBar),
+        matching: find.byType(ListView),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
         of: find.byType(LibrarySegmentBar),
         matching: find.byType(MobileEnvBlur),
       ),
       findsOneWidget,
     );
-    expect(
-      find.ancestor(
-        of: find.byType(LibrarySegmentBar),
-        matching: find.byType(BackdropFilter),
-      ),
-      findsOneWidget,
-    );
     // 900 宽视口下内容仍限宽 650 居中（650 为含页边距的内容盒，
-    // 平板页边距 24，故可视内容宽 602），吸顶分段条左边缘与内容列严格对齐。
+    // 平板页边距 24，故可视内容宽 602），分段条左边缘与内容列严格对齐。
     expect(
       tester.getSize(find.byType(LibraryPhotoMosaic)).width,
       650 - 2 * MobileLayoutTokens.tabletHorizontalPadding,
@@ -251,6 +290,7 @@ void main() {
           ),
           photoDashboardProvider.overrideWith(_FakePhotoDashboard.new),
           photoAlbumsProvider.overrideWith((ref) async => _albums),
+          photoLocationGroupsProvider.overrideWith((ref) async => _places),
           movieDashboardProvider.overrideWith((ref) async => _movieDashboard),
           musicCenterControllerProvider.overrideWith(
             _FakeLibraryMusicCenter.new,
@@ -310,6 +350,7 @@ void main() {
           ),
           photoDashboardProvider.overrideWith(_FakePhotoDashboard.new),
           photoAlbumsProvider.overrideWith((ref) async => _albums),
+          photoLocationGroupsProvider.overrideWith((ref) async => _places),
           movieDashboardProvider.overrideWith((ref) async => _movieDashboard),
           musicCenterControllerProvider.overrideWith(
             _FakeLibraryMusicCenter.new,
@@ -371,7 +412,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('音乐'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LibrarySegmentBar),
+        matching: find.text('音乐'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // 初始进度取播放器快照：12s / 播放器上报的 180s（不用元数据 200s）。
@@ -410,7 +456,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('音乐'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LibrarySegmentBar),
+        matching: find.text('音乐'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(playback.positionController.hasListener, isTrue);
 
@@ -454,6 +505,10 @@ Widget _hostLibrary({
     ),
   );
 }
+
+const _places = <PhotoGroup>[
+  PhotoGroup(groupKey: '杭州, 浙江', photoCount: 18, photos: <PhotoItem>[]),
+];
 
 const _albums = <PhotoAlbum>[
   PhotoAlbum(

@@ -3,20 +3,26 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/appearance/application/appearance_controller.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/locale/application/locale_controller.dart';
+import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/providers.dart';
+import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
-import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/files/application/media_import_queue_controller.dart';
-import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/profile/application/profile_controller.dart';
+import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
 /// 汇总当前未读通知数与运行中后台任务数，供顶栏头像角标与账户面板行共享。
@@ -47,119 +53,111 @@ import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
   return (unread: unread, running: running, failed: summary?.failedCount ?? 0);
 }
 
-/// 顶栏账户头像：点击打开承载低频系统能力的账户面板，右上角汇总展示未读通知 + 运行中任务角标。
+String _accountInitials(String name) {
+  final parts =
+      name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) {
+    return parts.first.characters.take(2).toString().toUpperCase();
+  }
+  return '${parts.first.characters.first}${parts[1].characters.first}'
+      .toUpperCase();
+}
+
+/// 顶栏 / 侧轨账户头像：点击打开承载低频系统能力的账户面板。
 class MobileAccountAvatar extends ConsumerWidget {
-  const MobileAccountAvatar({super.key});
+  const MobileAccountAvatar({
+    this.size = 43,
+    this.interactive = true,
+    super.key,
+  });
+
+  final double size;
+  final bool interactive;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final name = ref.watch(userDisplayNameProvider);
     final avatarUrl = ref.watch(userAvatarUrlProvider);
     final online = ref.watch(appOnlineStatusProvider).asData?.value != false;
-    final counts = _watchShellActivityCounts(ref);
-    final totalBadge = counts.unread + counts.running;
-    final badgeLabel =
-        totalBadge > 0 ? (totalBadge > 99 ? '99+' : '$totalBadge') : null;
-    final initials =
-        name.isNotEmpty ? name.characters.first.toUpperCase() : '?';
+    final initials = _accountInitials(name);
+    final dotSize = size <= 32 ? 8.0 : 10.0;
+    final boxSize = size <= 32 ? size : 46.0;
+    final avatar = SizedBox(
+      width: boxSize,
+      height: boxSize,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Align(
+            child: ClipOval(
+              child: SizedBox(
+                width: size,
+                height: size,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: context.env.avatarBg),
+                    if (avatarUrl != null && avatarUrl.isNotEmpty)
+                      Image.network(
+                        avatarUrl,
+                        fit: BoxFit.cover,
+                        cacheWidth: quantizedDecodeWidth(
+                          logicalWidth: size,
+                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                            context,
+                          ),
+                        ),
+                        cacheHeight: quantizedDecodeWidth(
+                          logicalWidth: size,
+                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                            context,
+                          ),
+                        ),
+                        errorBuilder:
+                            (_, _, _) => _initials(
+                              context,
+                              initials,
+                              size <= 32 ? 12 : 14,
+                            ),
+                      )
+                    else
+                      _initials(context, initials, size <= 32 ? 12 : 14),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (size > 32)
+            Positioned(
+              right: 2,
+              bottom: 2,
+              child: Container(
+                width: dotSize,
+                height: dotSize,
+                decoration: BoxDecoration(
+                  color: online ? context.env.accent : context.env.white46,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: context.env.surfaceRaised,
+                    width: 2,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (!interactive) {
+      return avatar;
+    }
     return Tooltip(
       message: AppLocalizations.of(context).accountSheetTitle,
       child: MobilePressable(
         semanticLabel: AppLocalizations.of(context).accountSheetTitle,
+        pressedScale: 0.94,
         onTap: () => showOmniAccountSheet(context),
-        child: SizedBox(
-          width: 46,
-          height: 46,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Align(
-                child: ClipOval(
-                  child: SizedBox(
-                    width: 43,
-                    height: 43,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(color: context.env.avatarBg),
-                        if (avatarUrl != null && avatarUrl.isNotEmpty)
-                          Image.network(
-                            avatarUrl,
-                            fit: BoxFit.cover,
-                            cacheWidth: quantizedDecodeWidth(
-                              logicalWidth: 43,
-                              devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                                context,
-                              ),
-                            ),
-                            cacheHeight: quantizedDecodeWidth(
-                              logicalWidth: 43,
-                              devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                                context,
-                              ),
-                            ),
-                            errorBuilder:
-                                (_, _, _) => _initials(context, initials, 13),
-                          )
-                        else
-                          _initials(context, initials, 13),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (badgeLabel != null)
-                Positioned(
-                  right: -2,
-                  top: -2,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 19,
-                      minHeight: 19,
-                    ),
-                    child: Container(
-                      key: const ValueKey('omninest.mobile.avatar-badge'),
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: context.env.accent,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: context.env.surfaceRaised,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Text(
-                        badgeLabel,
-                        style: TextStyle(
-                          color: context.env.onAccent,
-                          fontSize: AppTypography.labelSmall,
-                          fontWeight: FontWeight.w700,
-                          height: 1.0,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Positioned(
-                right: 2,
-                bottom: 2,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: online ? context.env.accent : context.env.white46,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: context.env.surfaceRaised,
-                      width: 2,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        child: avatar,
       ),
     );
   }
@@ -182,62 +180,135 @@ class MobileAccountAvatar extends ConsumerWidget {
 ///
 /// 面板内容高度封顶 85% 视口并可滚动：矮屏与放大字号下不再溢出。
 /// 减弱动效时进出即时完成（noAnimation），面板终态呈现不变。
+/// 显式包一层非摄影面 `MobileEnvironmentScope(photographic: false)`，防止从
+/// Home 摄影面顶栏打开时继承 `lightPhotographic` 导致浅色模式下白底白字。
 Future<void> showOmniAccountSheet(BuildContext ownerContext) {
-  return showModalBottomSheet<void>(
+  return showMobileModalSheet<void>(
     context: ownerContext,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    barrierColor: ownerContext.env.modalScrim,
     sheetAnimationStyle:
         MotionToken.prefersReduced(ownerContext)
             ? AnimationStyle.noAnimation
             : null,
-    builder:
-        (context) => MobileSheetSemantics(
-          child: _OmniAccountSheet(ownerContext: ownerContext),
-        ),
+    builder: (context) => _AccountSheetHost(ownerContext: ownerContext),
   );
 }
 
-class _OmniAccountSheet extends ConsumerWidget {
-  const _OmniAccountSheet({required this.ownerContext});
+class _AccountSheetHost extends StatefulWidget {
+  const _AccountSheetHost({required this.ownerContext});
 
   final BuildContext ownerContext;
 
   @override
+  State<_AccountSheetHost> createState() => _AccountSheetHostState();
+}
+
+class _AccountSheetHostState extends State<_AccountSheetHost> {
+  Brightness? _brightnessOverride;
+
+  void _onThemeModeSelected(ThemeMode mode) {
+    final next = switch (mode) {
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+    };
+    if (_brightnessOverride != next) {
+      setState(() => _brightnessOverride = next);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MobileEnvironmentScope(
+      photographic: false,
+      brightness: _brightnessOverride,
+      child: MobileSheetSemantics(
+        child: _OmniAccountSheet(
+          ownerContext: widget.ownerContext,
+          onThemeModeSelected: _onThemeModeSelected,
+        ),
+      ),
+    );
+  }
+}
+
+class _OmniAccountSheet extends ConsumerWidget {
+  const _OmniAccountSheet({
+    required this.ownerContext,
+    required this.onThemeModeSelected,
+  });
+
+  final BuildContext ownerContext;
+  final ValueChanged<ThemeMode> onThemeModeSelected;
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: context.env.sheetSolid,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border(top: BorderSide(color: context.env.line13)),
-            boxShadow: [
-              BoxShadow(
-                color: context.env.sheetGlow,
-                blurRadius: 50,
-                offset: const Offset(0, -20),
-              ),
-            ],
-          ),
-          child: SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _SheetHandle(),
-                  const _AccountProfileRow(),
-                  const _AccountStatusRow(),
-                  _AccountNavRows(ownerContext: ownerContext),
-                  const _ManageAccountButton(),
-                ],
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = isMobileTabletModal(context);
+    final shortLandscape = size.height <= 480 && size.width > size.height;
+    final maxHeight =
+        isTablet
+            ? (size.height - 56.0).clamp(240.0, 880.0)
+            : size.height * (shortLandscape ? 0.94 : 0.85);
+    final sheetMaxWidth =
+        isTablet ? 560.0 : (size.width >= 600 ? 520.0 : double.infinity);
+    final radius =
+        isTablet
+            ? BorderRadius.circular(32)
+            : const BorderRadius.vertical(top: Radius.circular(28));
+    return Align(
+      alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+      heightFactor: isTablet ? null : 1.0,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: maxHeight,
+          maxWidth: sheetMaxWidth,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: context.env.sheetSolid,
+              borderRadius: radius,
+              border:
+                  isTablet
+                      ? Border.all(color: context.env.line13)
+                      : Border(top: BorderSide(color: context.env.line13)),
+              boxShadow: [
+                BoxShadow(
+                  color: context.env.sheetGlow,
+                  blurRadius: 50,
+                  offset: Offset(0, isTablet ? 20 : -20),
+                ),
+              ],
+            ),
+            child: SafeArea(
+              top: false,
+              bottom: !isTablet,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  isTablet ? 18 : 10,
+                  16,
+                  isTablet ? 18 : 14,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!isTablet) const _SheetHandle(),
+                    _AccountSheetHeader(isTablet: isTablet),
+                    const _AccountProfileRow(),
+                    _AccountQuickThemeRow(
+                      onThemeModeSelected: onThemeModeSelected,
+                    ),
+                    const _AccountQuickSurfaceRow(),
+                    const _AccountQuickLanguageRow(),
+                    const _AccountStatusRow(),
+                    _AccountNavRows(ownerContext: ownerContext),
+                  ],
+                ),
               ),
             ),
           ),
@@ -247,7 +318,7 @@ class _OmniAccountSheet extends ConsumerWidget {
   }
 }
 
-/// 自绘拖拽把手（36×4 白 22%），替代 Material 默认把手。
+/// 自绘拖拽把手（40×5，对齐原型 detail.css:348），替代 Material 默认把手。
 class _SheetHandle extends StatelessWidget {
   const _SheetHandle();
 
@@ -255,13 +326,51 @@ class _SheetHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Container(
-        width: 36,
-        height: 4,
-        margin: const EdgeInsets.only(bottom: 16),
+        width: 40,
+        height: 5,
+        margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
           color: context.env.line25,
           borderRadius: BorderRadius.circular(3),
         ),
+      ),
+    );
+  }
+}
+
+/// 账户面板顶部标题栏（对齐原型 App.tsx:592 + kit.tsx:189：Serif 标题 + 48×48 关闭钮）。
+class _AccountSheetHeader extends StatelessWidget {
+  const _AccountSheetHeader({required this.isTablet});
+
+  final bool isTablet;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              l10n.accountSheetTitle,
+              style: TextStyle(
+                fontFamily: AppTypography.serifFamily,
+                color: context.env.ink,
+                // ignore: font_size_whitelist
+                fontSize: isTablet ? 28 : 24,
+                fontWeight: FontWeight.w400,
+                height: 1.12,
+              ),
+            ),
+          ),
+          MobileGlassIconButton(
+            vector: OmniIcons.close,
+            tooltip: l10n.coreClose,
+            iconSize: 18,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
     );
   }
@@ -276,11 +385,14 @@ class _AccountProfileRow extends ConsumerWidget {
     final name = ref.watch(userDisplayNameProvider);
     final email = profile?.email ?? '';
     final avatarUrl = ref.watch(userAvatarUrlProvider);
-    final initials =
-        name.isNotEmpty ? name.characters.first.toUpperCase() : '?';
+    final initials = _accountInitials(name);
     return MobilePressable(
       semanticLabel: name,
-      onTap: () => _closeAnd(context, (router) => router.push('/profile')),
+      onTap:
+          () => _closeAnd(
+            context,
+            (router) => router.push('/profile?section=account'),
+          ),
       child: Container(
         constraints: const BoxConstraints(minHeight: 65),
         padding: const EdgeInsets.symmetric(vertical: 6),
@@ -288,8 +400,8 @@ class _AccountProfileRow extends ConsumerWidget {
           children: [
             ClipOval(
               child: SizedBox(
-                width: 50,
-                height: 50,
+                width: 52,
+                height: 52,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -299,22 +411,22 @@ class _AccountProfileRow extends ConsumerWidget {
                         avatarUrl,
                         fit: BoxFit.cover,
                         cacheWidth: quantizedDecodeWidth(
-                          logicalWidth: 50,
+                          logicalWidth: 52,
                           devicePixelRatio: MediaQuery.devicePixelRatioOf(
                             context,
                           ),
                         ),
                         cacheHeight: quantizedDecodeWidth(
-                          logicalWidth: 50,
+                          logicalWidth: 52,
                           devicePixelRatio: MediaQuery.devicePixelRatioOf(
                             context,
                           ),
                         ),
                         errorBuilder:
-                            (_, _, _) => _initials(context, initials, 15),
+                            (_, _, _) => _initials(context, initials, 16),
                       )
                     else
-                      _initials(context, initials, 15),
+                      _initials(context, initials, 16),
                   ],
                 ),
               ),
@@ -331,28 +443,35 @@ class _AccountProfileRow extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: context.env.ink,
-                      fontSize: 15,
+                      fontSize: AppTypography.titleMedium,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   if (email.isNotEmpty)
-                    Text(
-                      email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.env.inkMuted,
-                        fontSize: 11,
-                        height: 1.4,
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.env.inkMuted,
+                          fontSize: AppTypography.labelMicro,
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            OmniIcon(
-              icon: OmniIcons.chevron,
-              size: 18,
-              color: context.env.inkMuted,
+            SizedBox.square(
+              dimension: 43,
+              child: Center(
+                child: OmniIcon(
+                  icon: OmniIcons.chevron,
+                  size: 18,
+                  color: context.env.inkMuted,
+                ),
+              ),
             ),
           ],
         ),
@@ -374,54 +493,269 @@ class _AccountProfileRow extends ConsumerWidget {
   }
 }
 
+/// 账户面板顶部三态主题快切（Auto / Light / Dark，对齐原型 AccountSheet）。
+class _AccountQuickThemeRow extends ConsumerWidget {
+  const _AccountQuickThemeRow({required this.onThemeModeSelected});
+
+  final ValueChanged<ThemeMode> onThemeModeSelected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final current = ref.watch(appearanceControllerProvider);
+    // 对齐原型 `App.tsx:597`：深色 / 浅色 / 跟随系统（Dark / Light / System）。
+    final items = <(ThemeMode, String)>[
+      (ThemeMode.dark, isZh ? '深色' : 'Dark'),
+      (ThemeMode.light, isZh ? '浅色' : 'Light'),
+      (ThemeMode.system, isZh ? '系统' : 'System'),
+    ];
+    return _AccountQuickSegmentedRow<ThemeMode>(
+      icon: OmniIcons.sun,
+      label: l10n.profileThemeLabel,
+      current: current,
+      items: items,
+      onSelected: (mode) {
+        OmniHaptic.tap();
+        onThemeModeSelected(mode);
+        ref.read(appearanceControllerProvider.notifier).setThemeMode(mode);
+      },
+    );
+  }
+}
+
+class _AccountQuickSurfaceRow extends ConsumerWidget {
+  const _AccountQuickSurfaceRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final solid = ref.watch(
+      desktopAppearanceProvider.select((value) => value.mobileChromeSolid),
+    );
+    return _AccountQuickSegmentedRow<bool>(
+      icon: OmniIcons.sliders,
+      label: l10n.mobileChromeSurfaceLabel,
+      current: solid,
+      items: <(bool, String)>[
+        (false, l10n.mobileChromeSurfaceGlass),
+        (true, l10n.mobileChromeSurfaceSolid),
+      ],
+      onSelected: (value) {
+        OmniHaptic.tap();
+        unawaited(
+          ref
+              .read(desktopAppearanceProvider.notifier)
+              .setMobileChromeSolid(value),
+        );
+      },
+    );
+  }
+}
+
+class _AccountQuickLanguageRow extends ConsumerWidget {
+  const _AccountQuickLanguageRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final languageCode = ref.watch(localeControllerProvider);
+    return _AccountQuickSegmentedRow<String>(
+      icon: OmniIcons.globe,
+      label: l10n.profileLanguageLabel,
+      current: languageCode,
+      items: const <(String, String)>[('en', 'English'), ('zh', '简体中文')],
+      onSelected: (value) {
+        OmniHaptic.tap();
+        unawaited(
+          ref.read(localeControllerProvider.notifier).setLanguage(value),
+        );
+      },
+    );
+  }
+}
+
+class _AccountQuickSegmentedRow<T> extends StatelessWidget {
+  const _AccountQuickSegmentedRow({
+    required this.icon,
+    required this.label,
+    required this.current,
+    required this.items,
+    required this.onSelected,
+  });
+
+  final OmniIconsData icon;
+  final String label;
+  final T current;
+  final List<(T, String)> items;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final narrow = MediaQuery.sizeOf(context).width <= 380;
+    final pillHorizontalPadding = narrow ? 9.0 : 12.0;
+    // 对齐原型 `index.css:927-932`：左侧图标(accent)+标签，右侧切换胶囊贴齐右缘，
+    // 三行统一 13dp 上间距。
+    return Container(
+      margin: const EdgeInsets.only(top: 13),
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: env.surfaceTint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: env.line07),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                OmniIcon(icon: icon, size: 18, color: env.accentInk),
+                const SizedBox(width: 9),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: env.ink,
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: env.line07,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var index = 0; index < items.length; index++) ...[
+                    if (index > 0) const SizedBox(width: 2),
+                    MobilePressable(
+                      semanticLabel: items[index].$2,
+                      pressedScale: 0.96,
+                      onTap: () => onSelected(items[index].$1),
+                      child: AnimatedContainer(
+                        duration: MotionToken.reduced(
+                          context,
+                          MotionToken.fast,
+                        ),
+                        curve: MotionToken.easeOutMobile,
+                        constraints: const BoxConstraints(minHeight: 32),
+                        height: 32,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: pillHorizontalPadding,
+                        ),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color:
+                              current == items[index].$1
+                                  ? env.accent
+                                  : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Text(
+                          items[index].$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color:
+                                current == items[index].$1
+                                    ? env.onAccent
+                                    : env.inkMuted,
+                            fontSize: AppTypography.bodySmall,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AccountStatusRow extends ConsumerWidget {
   const _AccountStatusRow();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final env = context.env;
     final online = ref.watch(appOnlineStatusProvider).asData?.value != false;
+    final counts = _watchShellActivityCounts(ref, includeLocalQueues: true);
+    final hasAttention = online && counts.failed > 0;
+    final dotColor =
+        !online
+            ? env.white46
+            : hasAttention
+            ? env.statusWarning
+            : env.accent;
+    final tintColor =
+        hasAttention
+            ? env.statusWarning.withValues(alpha: 0.12)
+            : env.accentInk.withValues(alpha: 0.07);
+    final statusLabel =
+        !online
+            ? l10n.accountStatusOffline
+            : hasAttention
+            ? l10n.accountStatusTasksAttention(counts.failed)
+            : l10n.accountStatusHealthy;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 13),
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
       decoration: BoxDecoration(
-        color: context.env.accentInk.withValues(alpha: 0.07),
+        color: tintColor,
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: online ? context.env.accent : context.env.white46,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  online
-                      ? l10n.accountStatusHealthy
-                      : l10n.accountStatusOffline,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.env.ink,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(width: 7),
           Text(
-            online ? l10n.accountStatusSyncNote : l10n.accountStatusOfflineNote,
-            style: TextStyle(color: context.env.inkMuted, fontSize: 11),
+            statusLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: env.ink,
+              fontSize: AppTypography.labelMicro,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              online
+                  ? l10n.accountStatusSyncNote
+                  : l10n.accountStatusOfflineNote,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: env.inkMuted,
+                fontSize: AppTypography.labelMicro,
+              ),
+            ),
           ),
         ],
       ),
@@ -440,9 +774,8 @@ class _AccountNavRows extends ConsumerWidget {
     final counts = _watchShellActivityCounts(ref, includeLocalQueues: true);
     final unread = counts.unread;
     final running = counts.running;
-    final sessions = ref.watch(userSessionsProvider).asData?.value;
-    final backdrop = ref.watch(appBackdropControllerProvider).asData?.value;
-    final backdropTitle = backdrop?.selectedBackdrop?.title;
+    final role = ref.watch(authSessionProvider).value?.user?.role ?? 'MEMBER';
+    final isAdmin = role == 'ADMIN' || role == 'SUPER_ADMIN';
     return Container(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.env.line13)),
@@ -464,65 +797,38 @@ class _AccountNavRows extends ConsumerWidget {
                 ),
           ),
           _AccountSheetRow(
-            icon: OmniIcons.queue,
+            icon: OmniIcons.clock,
             label: l10n.desktopBackgroundTasks,
             subtitle:
-                running > 0
+                running > 0 || counts.failed > 0
                     ? l10n.desktopTasksSummary(running, counts.failed)
                     : l10n.desktopNothingRunning,
-            badge: running > 0 ? (running > 99 ? '99+' : '$running') : null,
+            badge:
+                counts.failed > 0
+                    ? (counts.failed > 99 ? '99+' : '${counts.failed}')
+                    : null,
+            dangerBadge: counts.failed > 0,
             onTap: () => _closeAnd(context, (router) => router.push('/tasks')),
           ),
-          _AccountSheetRow(
-            icon: OmniIcons.device,
-            label: l10n.accountEntryDevices,
-            subtitle:
-                sessions == null
-                    ? null
-                    : l10n.accountEntryDevicesSub(sessions.length),
-            onTap:
-                () => _closeAnd(
-                  context,
-                  (router) => router.push('/profile?section=security'),
-                ),
-          ),
-          _AccountSheetRow(
-            icon: OmniIcons.image,
-            label: l10n.accountEntryEnvironment,
-            subtitle:
-                backdropTitle?.isNotEmpty == true
-                    ? backdropTitle
-                    : l10n.accountEntryEnvironmentDefault,
-            // 移动端改用样例 EnvSettings 全覆盖抽屉（视觉环境专页），经 _closeAnd 串行退场。
-            onTap: () => _openBackdrop(context),
-          ),
-          _AccountSheetRow(
-            icon: OmniIcons.grid,
-            label: l10n.toolsEntryLabel,
-            subtitle: l10n.toolsEntrySub,
-            onTap: () => _closeAnd(context, (router) => router.push('/tools')),
-          ),
+          if (isAdmin)
+            _AccountSheetRow(
+              icon: OmniIcons.shield,
+              label: l10n.desktopNavAdmin,
+              subtitle: l10n.portalAdminSubtitle,
+              onTap:
+                  () => _closeAnd(context, (router) => router.push('/admin')),
+            ),
           _AccountSheetRow(
             icon: OmniIcons.settings,
             label: l10n.accountEntrySettings,
             subtitle: l10n.accountEntrySettingsSub,
+            showDivider: false,
             onTap:
-                () => _closeAnd(
-                  context,
-                  (router) => router.push('/profile?section=appearance'),
-                ),
+                () => _closeAnd(context, (router) => router.push('/profile')),
           ),
         ],
       ),
     );
-  }
-
-  void _openBackdrop(BuildContext sheetContext) {
-    _closeAnd(sheetContext, (_) {
-      if (ownerContext.mounted) {
-        unawaited(showMobileEnvSettingsSheet(ownerContext));
-      }
-    });
   }
 }
 
@@ -583,6 +889,8 @@ class _AccountSheetRow extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.badge,
+    this.dangerBadge = false,
+    this.showDivider = true,
   });
 
   final OmniIconsData icon;
@@ -595,6 +903,12 @@ class _AccountSheetRow extends StatelessWidget {
   /// 行尾数量徽标（如未读通知数）。
   final String? badge;
 
+  /// 失败任务等告警徽标使用危险色，对齐原型 `.acc-row .b.bad`。
+  final bool dangerBadge;
+
+  /// 是否绘制底部分割线（末行对齐原型 `detail.css:416` 去掉底线）。
+  final bool showDivider;
+
   @override
   Widget build(BuildContext context) {
     return MobilePressable(
@@ -603,9 +917,12 @@ class _AccountSheetRow extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: 61),
         padding: const EdgeInsets.symmetric(vertical: 7),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.env.line07)),
-        ),
+        decoration:
+            showDivider
+                ? BoxDecoration(
+                  border: Border(bottom: BorderSide(color: context.env.line07)),
+                )
+                : null,
         child: Row(
           children: [
             Container(
@@ -618,7 +935,7 @@ class _AccountSheetRow extends StatelessWidget {
               child: Center(
                 child: OmniIcon(
                   icon: icon,
-                  size: 18,
+                  size: 20,
                   color: context.env.accentInk,
                 ),
               ),
@@ -635,7 +952,7 @@ class _AccountSheetRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: context.env.ink,
-                      fontSize: 11,
+                      fontSize: AppTypography.bodyMedium,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -648,7 +965,7 @@ class _AccountSheetRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: context.env.inkMuted,
-                          fontSize: 11,
+                          fontSize: AppTypography.labelSmall,
                         ),
                       ),
                     ),
@@ -656,28 +973,36 @@ class _AccountSheetRow extends StatelessWidget {
               ),
             ),
             if (badge != null) ...[
+              const SizedBox(width: 11),
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 5),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: context.env.accent,
+                    color:
+                        dangerBadge
+                            ? context.env.statusDanger
+                            : context.env.accent,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     badge!,
                     style: TextStyle(
-                      color: context.env.onAccent,
-                      fontSize: 11,
+                      color:
+                          dangerBadge &&
+                                  context.env.brightness == Brightness.light
+                              ? AppThemePalette.light.onError
+                              : context.env.onAccent,
+                      fontSize: AppTypography.labelMicro,
                       fontWeight: FontWeight.w700,
                       height: 1.0,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
             ],
+            const SizedBox(width: 11),
             OmniIcon(
               icon: OmniIcons.chevron,
               size: 18,
@@ -685,32 +1010,6 @@ class _AccountSheetRow extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ManageAccountButton extends StatelessWidget {
-  const _ManageAccountButton();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: OutlinedButton(
-        onPressed:
-            () => _closeAnd(context, (router) => router.push('/profile')),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(47),
-          foregroundColor: context.env.ink,
-          backgroundColor: context.env.line07,
-          side: BorderSide.none,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-        child: Text(l10n.accountManageAccount),
       ),
     );
   }

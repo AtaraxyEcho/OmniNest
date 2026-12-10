@@ -6,12 +6,15 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/app/environment.dart';
 import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/mobile_shell/mobile_account_sheet.dart';
 import 'package:omninest/app/mobile_shell/mobile_app_shell.dart';
 import 'package:omninest/app/mobile_shell/mobile_navigation_config.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_feature_bindings.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/mobile_glass_tokens.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
+import 'package:omninest/core/widgets/mobile_glass_painters.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
@@ -133,23 +136,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// 浮动底栏玻璃面板（nav key 直下的 DecoratedBox）。
+  /// 浮动底栏玻璃底色层（MobileFloatingGlassChrome 内的 glass-fill）。
   DecoratedBox bottomChromeOf(WidgetTester tester) {
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
     expect(nav, findsOneWidget);
-    final matches =
-        tester
-            .widgetList<DecoratedBox>(
-              find.descendant(of: nav, matching: find.byType(DecoratedBox)),
-            )
-            .where(
-              (widget) =>
-                  widget.decoration is BoxDecoration &&
-                  (widget.decoration as BoxDecoration).color != null,
-            )
-            .toList();
-    expect(matches, isNotEmpty);
-    return matches.first;
+    final fill = find.descendant(
+      of: nav,
+      matching: find.byKey(const ValueKey('omninest.mobile.glass-fill')),
+    );
+    expect(fill, findsOneWidget);
+    return tester.widget<DecoratedBox>(fill);
   }
 
   /// 顶栏内容带（keyed 顶栏直上、唯一带定高的 SizedBox）。
@@ -167,32 +163,20 @@ void main() {
     return bands.single;
   }
 
-  /// 底栏四枚空间舱位：48×30 的图标带（原型 `.bottom-nav button > span`）。
-  /// 只认带图标的盒子，选中滑块层与舱位同尺寸但不在计数内。
-  Finder bottomCapsules() {
-    return find.descendant(
-      of: find.byKey(const ValueKey('omninest.mobile.bottom-nav')),
-      matching: find.ancestor(
-        of: find.byType(OmniIcon),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is SizedBox && widget.width == 48 && widget.height == 30,
-        ),
-      ),
-    );
-  }
-
-  /// 底栏的选中滑块层（单层胶囊，在四个舱位间滑过）。
-  /// 键在承载对齐动画的 AnimatedAlign 上，它铺满整条带；胶囊本体是里面的
-  /// DecoratedBox，几何断言必须量本体。
+  /// 底栏的选中水滴滑块层（单层胶囊，在四个舱位间以弹簧滑过）。
+  /// 键在承载位移的 AnimatedPositioned 上；胶囊底色本体是里面的第一个 DecoratedBox。
   Finder bottomNavPill() {
-    return find.descendant(
-      of: find.descendant(
-        of: find.byKey(const ValueKey('omninest.mobile.bottom-nav')),
-        matching: find.byKey(const ValueKey('omninest.mobile.bottom-nav-pill')),
-      ),
-      matching: find.byType(DecoratedBox),
-    );
+    return find
+        .descendant(
+          of: find.descendant(
+            of: find.byKey(const ValueKey('omninest.mobile.bottom-nav')),
+            matching: find.byKey(
+              const ValueKey('omninest.mobile.bottom-nav-pill'),
+            ),
+          ),
+          matching: find.byType(DecoratedBox),
+        )
+        .first;
   }
 
   Color? bottomNavPillColor(WidgetTester tester) {
@@ -217,7 +201,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('横屏手机（844×390）不锁方向的前提：壳层仍是移动形态且不吃满高度', (tester) async {
+  testWidgets('横屏手机（844×390）使用 64dp 矮横屏左侧窄轨且留足主内容高度', (tester) async {
     for (final location in const ['/portal', '/library', '/reader', '/files']) {
       await pumpShell(
         tester,
@@ -225,16 +209,15 @@ void main() {
         surface: const Size(844, 390),
       );
       expect(tester.takeException(), isNull, reason: '$location 横屏渲染不应抛异常或溢出');
-      final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
+      final rail = find.byKey(const ValueKey('omninest.mobile.tablet-rail'));
       final topBar = find.byKey(const ValueKey('omninest.mobile.top-bar'));
-      expect(nav, findsOneWidget, reason: '$location 横屏仍走移动壳层');
-      final navRect = tester.getRect(nav);
+      expect(rail, findsOneWidget, reason: '$location 矮横屏走左侧窄轨');
+      expect(tester.getSize(rail).width, 64);
       final topRect = tester.getRect(topBar);
-      expect(navRect.bottom, lessThanOrEqualTo(390));
       expect(
-        390 - topRect.height - navRect.height,
-        greaterThan(120),
-        reason: '$location 横屏留给内容的高度不能薄到不可用',
+        390 - topRect.height,
+        greaterThan(240),
+        reason: '$location 横屏去底栏后内容高度充裕',
       );
     }
   });
@@ -295,98 +278,102 @@ void main() {
     expect(tester.takeException(), isNull, reason: '大字号下顶栏不得溢出');
   });
 
-  testWidgets('手机宽度浮动胶囊底栏：几何与原型一致', (tester) async {
+  testWidgets('手机宽度浮动胶囊底栏：外侧挖空投影与 liquid.css 液态玻璃配方一致', (tester) async {
     await pumpShell(tester, initialLocation: '/portal');
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
     final size = tester.getSize(nav);
     expect(size.width, 336);
-    expect(size.height, 70);
+    expect(size.height, 58);
     final rect = tester.getRect(nav);
     expect(rect.left, 12);
     expect(rect.bottom, 848, reason: '底边距 max(12, safe inset) = 12');
-    // 玻璃面板：0.78 烟熏 + 白 12% 描边 + 原型 blur(28)。
+    // 原型 v5 liquid.css：全圆角胶囊（999）+ 深色 16% 本体 + 单层 BackdropFilter + 4 层内倒角。
+    final clip = tester.widget<ClipRRect>(
+      find.descendant(of: nav, matching: find.byType(ClipRRect)).first,
+    );
+    expect(clip.borderRadius, BorderRadius.circular(999));
     final chrome = bottomChromeOf(tester);
     final decoration = chrome.decoration as BoxDecoration;
-    expect(decoration.color, const Color(0xC70E1413));
-    expect(decoration.border?.top.color, const Color(0x1FFFFFFF));
+    expect(decoration.color, MobileGlassTokens.dark.navBody);
+    expect(decoration.gradient, isNull, reason: '本体底色与 135° 反光分层绘制');
     expect(
       find.descendant(of: nav, matching: find.byType(BackdropFilter)),
       findsOneWidget,
-      reason: '底栏需真实模糊，不能只靠半透明底近似',
+      reason: '底栏保持单一 BackdropFilter（预算内），不能在滑块上叠加第二层',
+    );
+    expect(
+      find.descendant(
+        of: nav,
+        matching: find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is MobileGlassInnerShadowPainter,
+        ),
+      ),
+      findsAtLeastNWidgets(1),
+      reason: '底栏须绘制 v5 单一边缘 4 层内倒角（无多余描边环）',
+    );
+    expect(
+      find.descendant(
+        of: nav,
+        matching: find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is MobileGlassCausticPainter,
+        ),
+      ),
+      findsOneWidget,
+      reason: '底栏须绘制焦散光晕层',
+    );
+    // 禁止 DecoratedBox.boxShadow 实心内填污染 BackdropFilter。
+    final pollutedShadows = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: nav, matching: find.byType(DecoratedBox)),
+        )
+        .where(
+          (w) =>
+              w.decoration is BoxDecoration &&
+              ((w.decoration as BoxDecoration).boxShadow?.isNotEmpty ?? false),
+        );
+    expect(
+      pollutedShadows,
+      isEmpty,
+      reason: '外侧投影须走独立挖空画笔，严禁 BoxShadow 实心填充污染模糊背景',
     );
   });
 
-  testWidgets('选中胶囊为原型 lime，未选中为弱化前景', (tester) async {
+  testWidgets('选中水滴滑块为 liquid.css 半透酸绿玻璃珠，未选中保持高可读亮白前景', (tester) async {
     await pumpShell(tester, initialLocation: '/portal');
-    // 原型 `.bottom-nav button > span` 为 min-width:48 + height:30：切换空间时
-    // 只有滑块位置与配色变化，舱位尺寸不得参与补间（34→48 会让整排图标抖动）。
-    expect(bottomCapsules(), findsNWidgets(4), reason: '四个空间各一枚舱位');
-    for (var index = 0; index < 4; index++) {
-      expect(
-        tester.getSize(bottomCapsules().at(index)),
-        const Size(48, 30),
-        reason: '选中与未选中同尺寸',
-      );
-    }
-    // 高亮是**单层滑块**，且与选中舱位同心（竖向按目的地列的居中公式折算）。
     expect(bottomNavPill(), findsOneWidget);
-    expect(bottomNavPillColor(tester), MobileEnvPalette.dark.accent);
     expect(
-      tester.getCenter(bottomNavPill()).dx,
-      closeTo(tester.getCenter(bottomCapsules().at(0)).dx, 0.5),
+      bottomNavPillColor(tester),
+      MobileEnvPalette.dark.accent.withValues(
+        alpha: MobileGlassTokens.dark.beadAccentAlpha,
+      ),
     );
-    expect(
-      tester.getCenter(bottomNavPill()).dy,
-      closeTo(tester.getCenter(bottomCapsules().at(0)).dy, 0.5),
-      reason: '标签行高取整会带来 0.1px 级差，滑块仍应与图标带同心',
-    );
-    // 选中图标为强调色上的深前景，未选中仍是弱化前景。
     expect(
       navIconOfType(tester, OmniIcons.home).color,
-      MobileEnvPalette.dark.onAccent,
+      MobileEnvPalette.dark.accent,
     );
     expect(
       navIconOfType(tester, OmniIcons.folder).color,
-      MobileEnvPalette.dark.white46,
+      MobileGlassTokens.dark.ink,
     );
 
-    // 切换空间：滑块滑过去，而不是瞬移到新舱位。
+    // 切换空间：水滴滑块以 620ms 弹簧滑过去，而不是瞬移到新舱位。
     final startCenter = tester.getCenter(bottomNavPill()).dx;
-    final targetCenter = tester.getCenter(bottomCapsules().at(1)).dx;
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
     await tester.tap(find.descendant(of: nav, matching: find.text('媒体库')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     final midwayCenter = tester.getCenter(bottomNavPill()).dx;
     expect(midwayCenter, greaterThan(startCenter + 1));
-    expect(midwayCenter, lessThan(targetCenter - 1));
 
     await tester.pumpAndSettle();
-    // 落位后仍是四枚等尺寸舱位，高亮唯一且与新舱位同心。
-    expect(bottomCapsules(), findsNWidgets(4));
-    for (var index = 0; index < 4; index++) {
-      expect(
-        tester.getSize(bottomCapsules().at(index)),
-        const Size(48, 30),
-        reason: '切换过程不改变舱位尺寸',
-      );
-    }
-    expect(bottomNavPill(), findsOneWidget, reason: '高亮胶囊唯一');
-    expect(
-      tester.getCenter(bottomNavPill()).dx,
-      closeTo(tester.getCenter(bottomCapsules().at(1)).dx, 0.5),
-    );
-    expect(
-      tester.getCenter(bottomNavPill()).dy,
-      closeTo(tester.getCenter(bottomCapsules().at(1)).dy, 0.5),
-    );
+    expect(bottomNavPill(), findsOneWidget, reason: '高亮水滴滑块唯一');
     expect(
       navIconOfType(tester, OmniIcons.library).color,
-      MobileEnvPalette.dark.onAccent,
+      MobileEnvPalette.dark.accent,
     );
     expect(
       navIconOfType(tester, OmniIcons.home).color,
-      MobileEnvPalette.dark.white46,
+      MobileGlassTokens.dark.ink,
     );
   });
 
@@ -428,19 +415,59 @@ void main() {
       backdropActive: true,
     );
 
-    final navFill = find.descendant(
-      of: find.byKey(const ValueKey('omninest.mobile.bottom-nav')),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is DecoratedBox &&
-            (widget.decoration as BoxDecoration?)?.color ==
-                MobileEnvPalette.light.navGlass,
+    final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
+    final chrome = bottomChromeOf(tester);
+    final decoration = chrome.decoration as BoxDecoration;
+    expect(
+      decoration.color,
+      MobileGlassTokens.light.body,
+      reason: '浅外观液态玻璃采用零雾白本体，靠滤镜与冷灰外影建立层次（liquid.css:134）',
+    );
+    // 浅色玻璃由 MobileGlassSheenPainter 绘制顶底透光反光层（水滴滑块已去高亮贴片）。
+    expect(
+      find.descendant(
+        of: nav,
+        matching: find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is MobileGlassSheenPainter,
+        ),
       ),
+      findsOneWidget,
+      reason: '浅色玻璃须绘制顶底反光层',
     );
     expect(
-      navFill,
+      find.descendant(of: nav, matching: find.byType(BackdropFilter)),
       findsOneWidget,
-      reason: '浅外观 + 有壁纸时底栏必须是浅纸实底；壁纸亮度不能把壳层留在暗档',
+    );
+    expect(
+      bottomNavPillColor(tester),
+      MobileEnvPalette.light.accent.withValues(
+        alpha: MobileGlassTokens.light.beadAccentAlpha,
+      ),
+      reason: '浅态水滴滑块为 22% 强调色洗底（liquid.css:835）',
+    );
+    expect(
+      navIconOfType(tester, OmniIcons.home).color,
+      MobileGlassTokens.light.ink,
+    );
+  });
+
+  testWidgets('浅色模式在首页打开个人中心抽屉必须落浅色纸面深字，不得白底白字', (tester) async {
+    await pumpShell(
+      tester,
+      initialLocation: '/portal',
+      brightness: Brightness.light,
+      backdropActive: true,
+    );
+
+    // 首页顶栏在浅色模式下处于 photographic: true 摄影作用域，点击头像打开账户抽屉。
+    await tester.tap(find.byType(MobileAccountAvatar));
+    await tester.pumpAndSettle();
+
+    final settingsText = tester.widget<Text>(find.text('设置'));
+    expect(
+      settingsText.style?.color,
+      MobileEnvPalette.light.ink,
+      reason: '账户抽屉须退回非摄影面浅色深字，严禁继承 lightPhotographic 导致白底白字',
     );
   });
 
@@ -499,37 +526,16 @@ void main() {
     );
   });
 
-  testWidgets('头像入口打开账户面板承载系统能力', (tester) async {
+  testWidgets('头像入口打开账户面板承载原型精简系统能力', (tester) async {
     await pumpShell(tester, initialLocation: '/portal');
     expect(find.text('管理账户'), findsNothing);
     await tester.tap(find.byTooltip('账户'));
     await tester.pumpAndSettle();
     expect(find.text('通知中心'), findsOneWidget);
-    expect(find.text('设备与会话'), findsOneWidget);
-    expect(find.text('背景库'), findsOneWidget);
+    expect(find.text('后台任务'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);
-    expect(find.text('管理账户'), findsOneWidget);
-  });
-
-  testWidgets('账户面板视觉环境行只关一次面板并打开背景库', (tester) async {
-    await pumpShell(tester, initialLocation: '/portal');
-    await tester.tap(find.byTooltip('账户'));
-    await tester.pumpAndSettle();
-    expect(find.text('背景库'), findsOneWidget);
-
-    await tester.tap(find.text('背景库'));
-    // 背景库对话框内有常驻动画（加载指示），全量 settle 会超时：推进
-    // 固定时长覆盖面板退场与对话框入场即可。
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump(const Duration(milliseconds: 350));
-
-    // 回归：曾因 _closeAnd 与 _openBackdrop 双 pop 弹掉根导航最后一页
-    // （GoRouter currentConfiguration.isNotEmpty 断言崩溃）。
-    expect(tester.takeException(), isNull);
     expect(find.text('管理账户'), findsNothing);
-    // 移动端视觉环境现为全覆盖贴底抽屉（非 Dialog）：断言抽屉标题在场。
-    expect(find.text('背景库'), findsOneWidget);
+    expect(find.text('设备与会话'), findsNothing);
   });
 
   testWidgets('四空间循环切换不触发壳层断言', (tester) async {
@@ -541,70 +547,34 @@ void main() {
     expect(find.byKey(const Key('branch-library')), findsNothing);
   });
 
-  testWidgets('平板宽度：tab 组限宽 520 居中，顶栏保持 720，各空间保持搜索图标', (tester) async {
+  testWidgets('竖屏小平板（600–699dp）：底栏收成 460×64 居中胶囊，不切左侧轨', (tester) async {
     await pumpShell(
       tester,
       initialLocation: '/portal',
-      surface: const Size(1280, 800),
+      surface: const Size(640, 960),
     );
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
-    expect(tester.getSize(nav).width, 520.0);
-    expect(tester.getSize(nav).height, 70);
-    final navRect = tester.getRect(nav);
-    expect(navRect.left, closeTo((1280 - 520.0) / 2, 0.5));
-    // 宽档不切左侧 rail，顶栏保持 720 居中，底栏收拢为 520 居中胶囊。
-    final topBar = find.byKey(const ValueKey('omninest.mobile.top-bar'));
-    expect(tester.getSize(topBar).width, 720);
-    expect(tester.getRect(topBar).left, closeTo((1280 - 720) / 2, 0.5));
-    // 平板不切换左侧 rail。
-    expect(find.byType(NavigationRail), findsNothing);
-    await tapNav(tester, '媒体库');
-    expect(find.byIcon(Icons.wallpaper_rounded), findsNothing);
-    expect(find.byType(OmniIcon), findsAtLeastNWidgets(1));
+    expect(tester.getSize(nav), const Size(460.0, 64));
+    expect(tester.getRect(nav).left, closeTo((640 - 460.0) / 2, 0.5));
+    expect(
+      find.byKey(const ValueKey('omninest.mobile.tablet-rail')),
+      findsNothing,
+    );
   });
 
-  testWidgets('600-979 档：tab 组收成 520 胶囊，顶栏保持 720 限宽', (tester) async {
-    // >= 600 档 `.bottom-nav` 统一收拢为 520.0 居中，三档边界同式。
-    for (final width in <double>[600, 720, 979]) {
-      await pumpShell(
-        tester,
-        initialLocation: '/portal',
-        surface: Size(width, 900),
-      );
-      final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
-      expect(
-        tester.getSize(nav),
-        const Size(520.0, 70),
-        reason: '$width 视口下 tab 组收成 520.0',
-      );
-      expect(
-        tester.getRect(nav).left,
-        closeTo((width - 520.0) / 2, 0.5),
-        reason: '$width 视口下 tab 组居中',
-      );
-      expect(
-        tester
-            .getSize(find.byKey(const ValueKey('omninest.mobile.top-bar')))
-            .width,
-        width < 720 ? width : 720,
-        reason: '$width 视口下顶栏按壳层上限 720 收拢，窄于此档时铺满视口',
-      );
-    }
-  });
-
-  testWidgets('980 起 tab 组保持 520 居中，顶栏保持 720 上限', (tester) async {
+  testWidgets('平板横/竖宽（>= 700dp 且 < 900dp）：切 96dp 左侧玻璃轨并收起底栏', (tester) async {
     await pumpShell(
       tester,
       initialLocation: '/portal',
-      surface: const Size(980, 900),
+      surface: const Size(820, 1080),
     );
-    final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
-    expect(tester.getSize(nav), const Size(520.0, 70));
-    final navRect = tester.getRect(nav);
-    expect(navRect.left, closeTo((980 - 520.0) / 2, 0.5));
-    final topBar = find.byKey(const ValueKey('omninest.mobile.top-bar'));
-    expect(tester.getSize(topBar).width, 720);
-    expect(tester.getRect(topBar).left, closeTo((980 - 720) / 2, 0.5));
+    final rail = find.byKey(const ValueKey('omninest.mobile.tablet-rail'));
+    expect(rail, findsOneWidget);
+    expect(tester.getSize(rail).width, 96);
+    expect(
+      find.byKey(const ValueKey('omninest.mobile.bottom-nav')),
+      findsNothing,
+    );
   });
 }
 

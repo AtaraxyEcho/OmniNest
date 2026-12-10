@@ -133,8 +133,11 @@ void main() {
     expect(center.resetCalls, 1);
     expect(find.byType(ReaderSpaceContent), findsOneWidget);
     expect(find.byType(ReaderSearchField), findsNothing);
+    // 阅读首页按原型不挂顶部分段条，经页内「书架」入口进入书架页。
+    expect(find.byType(MobileSegmentedControl<ReaderHostedView>), findsNothing);
 
-    await tester.tap(tabLabel('书架'));
+    await tester.ensureVisible(find.text('书架').first);
+    await tester.tap(find.text('书架').first);
     await tester.pumpAndSettle();
 
     expect(find.byType(ReaderBookshelfPage), findsOneWidget);

@@ -16,6 +16,7 @@ const _paletteSources = <String>{
   'lib/features/music/presentation/theme/music_ambience_colors.dart',
   'lib/features/music/presentation/theme/music_visual_swatches.dart',
   'lib/features/photos/presentation/widgets/frame_palette.dart',
+  'lib/features/photos/presentation/widgets/photo_places_globe.dart',
   'lib/features/reader/presentation/theme/reader_space_colors.dart',
   'lib/features/reader/presentation/widgets/reader_page_curl.dart',
   'lib/features/reader/presentation/widgets/reader_reading_palette.dart',

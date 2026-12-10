@@ -50,11 +50,11 @@ class ReaderViewportMetrics {
     EdgeInsets safePadding = EdgeInsets.zero,
   }) {
     final isPageMode = settings.readingMode == 'page';
-    // 对齐样例 `.bookview.mode-flip`：仅 Book (cover) 模式在宽屏 >= 960px 启用双页。
+    // 以短边判设备类型，避免手机横屏宽度超过 700dp 后错误进入平板双页模式。
     final isSpread =
         isPageMode &&
         settings.pageTurnMode == 'cover' &&
-        viewportSize.width >= 960;
+        viewportSize.shortestSide >= 600;
 
     final frameSize =
         isSpread ? _resolveSpreadFrame(viewportSize) : viewportSize;
@@ -139,9 +139,12 @@ class ReaderViewportMetrics {
   }
 
   static Size _resolveSpreadFrame(Size viewport) {
-    final maxW = math.max(320.0, viewport.width - 140.0);
-    final maxH = math.max(320.0, viewport.height - 128.0);
-    final h = math.min(780.0, math.min(maxH, maxW / 1.42));
-    return Size(h * 1.42, h);
+    // 对齐原型 BookFlip.tsx:48-49：竖屏平板自适应展宽比例（1.02..1.42），上限 940px，避免双页压扁。
+    final horizontalPad = viewport.width >= 960 ? 120.0 : 32.0;
+    final maxW = math.max(320.0, viewport.width - horizontalPad);
+    final maxH = math.max(320.0, viewport.height - 120.0);
+    final ratio = (maxW / maxH).clamp(1.02, 1.42);
+    final h = math.min(940.0, math.min(maxH, maxW / ratio));
+    return Size(h * ratio, h);
   }
 }

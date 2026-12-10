@@ -392,11 +392,11 @@ class _Workspace extends ConsumerWidget {
         ),
         const DesktopPanelLayer(),
         const DesktopContextMenu(),
-        // 保持 DesktopPresence 常驻，关闭时才能完整播放 220ms pres-pop-out 退场动画。
+        // 保持 DesktopPresence 常驻，关闭时外层全屏遮罩原地纯淡出（不缩边露缝）。
         Positioned.fill(
           child: DesktopPresence(
             show: commandPaletteOpen,
-            pop: true,
+            pop: false,
             alignment: Alignment.topCenter,
             child: const Stack(children: [DesktopCommandPalette()]),
           ),
@@ -404,7 +404,7 @@ class _Workspace extends ConsumerWidget {
         Positioned.fill(
           child: DesktopPresence(
             show: shortcutsOpen,
-            pop: true,
+            pop: false,
             child: const Stack(children: [DesktopShortcutsSheet()]),
           ),
         ),

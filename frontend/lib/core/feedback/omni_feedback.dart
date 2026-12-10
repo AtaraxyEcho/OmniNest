@@ -1,7 +1,14 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:toastification/toastification.dart';
 
 /// 透出挂载 Wrapper 所需的类型，消费方只需导入本门面。
@@ -31,6 +38,17 @@ final ToastificationConfig omniFeedbackToastConfig = ToastificationConfig(
 const Duration _infoAutoClose = Duration(seconds: 2);
 const Duration _errorAutoClose = Duration(seconds: 4);
 const Duration _actionAutoClose = Duration(seconds: 6);
+const Duration _mobileInfoAutoClose = Duration(milliseconds: 2600);
+const Duration _mobileErrorAutoClose = Duration(milliseconds: 4200);
+const Duration _mobileActionAutoClose = Duration(milliseconds: 5000);
+const Duration _mobileDedupWindow = Duration(milliseconds: 1200);
+
+// 移动端 `.m-toast` 在双极性下均采用深烟熏磨砂底色 + 近白前景 + 错误边框（index.css:899 / foundation.css:85）。
+const Color _kMobileToastBg = Color(0xF21C2421);
+const Color _kMobileToastBorder = Color(0x26FFFFFF);
+
+String _lastMobileToastMsg = '';
+int _lastMobileToastAtMs = 0;
 
 /// 活动反馈注册表：key = severity|message|actionLabel。
 /// 依赖插入顺序维护「最旧」语义，展示前先剔除已自然消失的条目。
@@ -55,10 +73,19 @@ DesktopToastKind _desktopToastKind(OmniFeedbackSeverity severity) =>
 Duration _resolveAutoClose(
   OmniFeedbackSeverity severity,
   bool hasAction,
-  Duration? override,
-) {
+  Duration? override, {
+  bool hostedMobile = false,
+}) {
   if (override != null) {
     return override;
+  }
+  if (hostedMobile) {
+    if (hasAction) {
+      return _mobileActionAutoClose;
+    }
+    return severity == OmniFeedbackSeverity.error
+        ? _mobileErrorAutoClose
+        : _mobileInfoAutoClose;
   }
   if (hasAction) {
     return _actionAutoClose;
@@ -108,20 +135,174 @@ void showOmniFeedback(
     );
     return;
   }
-  _pruneStaleFeedback();
-  final key = '$severity|$trimmed|$actionLabel';
-  final existing = _activeFeedback.remove(key);
-  if (existing != null) {
-    toastification.dismiss(existing, showRemoveAnimation: false);
-  }
-  while (_activeFeedback.length >= _kFeedbackLimit) {
-    final oldestKey = _activeFeedback.keys.first;
-    final oldest = _activeFeedback.remove(oldestKey);
-    if (oldest != null) {
-      toastification.dismiss(oldest, showRemoveAnimation: false);
+  final hostedMobile = MobileShellScope.isHosted(context);
+  final hasAction = actionLabel != null && actionLabel.isNotEmpty;
+  if (hostedMobile) {
+    // 对齐原型 kit.tsx:83：`1.2s` 内相同无动作提示去重合并。
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (!hasAction &&
+        trimmed == _lastMobileToastMsg &&
+        nowMs - _lastMobileToastAtMs < _mobileDedupWindow.inMilliseconds) {
+      return;
+    }
+    _lastMobileToastMsg = trimmed;
+    _lastMobileToastAtMs = nowMs;
+    // 移动端原型为底栏上方单槽悬浮胶囊：新提示到来直接替换前一条。
+    toastification.dismissAll(delayForAnimation: false);
+    _activeFeedback.clear();
+  } else {
+    _pruneStaleFeedback();
+    final key = '$severity|$trimmed|$actionLabel';
+    final existing = _activeFeedback.remove(key);
+    if (existing != null) {
+      toastification.dismiss(existing, showRemoveAnimation: false);
+    }
+    while (_activeFeedback.length >= _kFeedbackLimit) {
+      final oldestKey = _activeFeedback.keys.first;
+      final oldest = _activeFeedback.remove(oldestKey);
+      if (oldest != null) {
+        toastification.dismiss(oldest, showRemoveAnimation: false);
+      }
     }
   }
-  final hasAction = actionLabel != null && actionLabel.isNotEmpty;
+  final key = '$severity|$trimmed|$actionLabel';
+  final autoClose = _resolveAutoClose(
+    severity,
+    hasAction,
+    duration,
+    hostedMobile: hostedMobile,
+  );
+  if (hostedMobile) {
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final env = context.env;
+    final shellInsets = MobileShellScope.overlayInsetsOf(context);
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final bottomOffset =
+        shellInsets.bottom > 0 ? shellInsets.bottom + 14.0 : safeBottom + 20.0;
+    final isError = severity == OmniFeedbackSeverity.error;
+    final popDuration = MotionToken.reduced(context, MotionToken.toastPop);
+    late ToastificationItem mobileItem;
+    mobileItem = toastification.showCustom(
+      context: context,
+      alignment: Alignment.bottomCenter,
+      autoCloseDuration: autoClose,
+      animationDuration: popDuration,
+      animationBuilder: (ctx, animation, alignment, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: MotionToken.easeOutMobile,
+        );
+        return FadeTransition(
+          opacity: curved,
+          alwaysIncludeSemantics: true,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.22),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          ),
+        );
+      },
+      builder: (ctx, holder) {
+        final borderColor =
+            isError
+                ? MobileEnvPalette.dark.statusDanger.withValues(alpha: 0.5)
+                : _kMobileToastBorder;
+        final body = Container(
+          constraints: const BoxConstraints(maxWidth: _kFeedbackWidth),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color:
+                solidSurface
+                    ? const Color(0xFF1C2421)
+                    : _kMobileToastBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.32),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    trimmed,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: MobileEnvPalette.dark.ink,
+                      fontSize: AppTypography.bodySmall,
+                      fontWeight: FontWeight.w500,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ),
+              if (hasAction) ...[
+                const SizedBox(width: 12),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: env.accent,
+                  ),
+                  onPressed: () {
+                    toastification.dismiss(mobileItem);
+                    onAction?.call();
+                  },
+                  child: Text(
+                    actionLabel,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: AppTypography.labelMedium,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+        return IgnorePointer(
+          ignoring: !hasAction,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, bottomOffset),
+            child: Center(
+              widthFactor: 1,
+              child:
+                  solidSurface
+                      ? body
+                      : ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                          child: body,
+                        ),
+                      ),
+            ),
+          ),
+        );
+      },
+    );
+    _activeFeedback[key] = mobileItem;
+    return;
+  }
+
   ToastificationItem? item;
   final foreground = Theme.of(context).colorScheme.primary;
   item = toastification.show(
@@ -129,7 +310,7 @@ void showOmniFeedback(
     alignment: Alignment.topCenter,
     type: _toastType(severity),
     style: ToastificationStyle.flat,
-    autoCloseDuration: _resolveAutoClose(severity, hasAction, duration),
+    autoCloseDuration: autoClose,
     title: Semantics(liveRegion: true, child: Text(trimmed)),
     description:
         hasAction
@@ -157,7 +338,7 @@ void showOmniFeedback(
                   actionLabel,
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 13,
+                    fontSize: AppTypography.bodyMedium,
                   ),
                 ),
               ),

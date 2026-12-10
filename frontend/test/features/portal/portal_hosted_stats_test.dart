@@ -5,7 +5,6 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
-import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/application/music_portal_integration.dart';
@@ -120,58 +119,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey<String>('portal-home-stat-reader')),
-      300,
+    // 原型 Home 收敛为四块，不再堆叠模块统计卡或存储/阅读工具卡。
+    expect(
+      find.byKey(const ValueKey<String>('portal-home-stat-video')),
+      findsNothing,
     );
-    await tester.pumpAndSettle();
-
-    void expectStat(String module, String value) {
-      expect(
-        find.descendant(
-          of: find.byKey(ValueKey<String>('portal-home-stat-$module')),
-          matching: find.text(value),
-        ),
-        findsOneWidget,
-      );
-    }
-
-    expectStat('video', '24');
-    expectStat('video', 'titles');
-    expect(find.textContaining('2 in progress'), findsOneWidget);
-    expectStat('music', '128');
-    expectStat('photos', '321');
-    expectStat('reader', '45');
-    expect(find.textContaining('3.5 h this week'), findsOneWidget);
-    expect(find.textContaining('+12 today'), findsOneWidget);
-    expect(find.textContaining('7-day streak'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey<String>('portal-home-storage')),
-      300,
-    );
-    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey<String>('portal-home-storage')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
-      find.byKey(const ValueKey<String>('portal-home-reading')),
+      find.byKey(const ValueKey<String>('portal-weather-setup-pill')),
       findsOneWidget,
     );
-    for (final key in const [
-      ValueKey<String>('portal-home-storage'),
-      ValueKey<String>('portal-home-reading'),
-    ]) {
-      final card = tester.widget<Container>(
-        find
-            .descendant(of: find.byKey(key), matching: find.byType(Container))
-            .first,
-      );
-      final decoration = card.decoration! as BoxDecoration;
-      expect(decoration.borderRadius, BorderRadius.circular(19));
-      expect(decoration.color, MobileEnvPalette.dark.surfaceRaised);
-    }
+    expect(find.text('Film one'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -288,11 +249,11 @@ void main() {
     expect(find.text('Unique Novel Title'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('portal-home-resume-video')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey<String>('portal-home-resume-music')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey<String>('portal-home-reading')),

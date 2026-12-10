@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/backdrop_translucent_colors.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 
 /// Music 在浅色主题动态背景上使用的局部主题。
 abstract final class MusicBackdropTheme {
@@ -20,8 +21,11 @@ abstract final class MusicBackdropTheme {
   }
 
   /// 动态背景启用时切换为烟熏透明表面，其他场景保持原主题。
+  /// 移动壳层（已注册 MobileEnvPalette）在浅色模式下铺有浅纸面纱，前景必须保持深墨而非反相为白字。
   static ThemeData resolve(ThemeData source, {required bool backdropActive}) {
-    if (!backdropActive || source.brightness != Brightness.light) {
+    if (!backdropActive ||
+        source.brightness != Brightness.light ||
+        source.extension<MobileEnvPalette>() != null) {
       return source;
     }
     final scheme = source.colorScheme.copyWith(

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/navigation/photo_transition_registry.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
@@ -23,7 +24,6 @@ import 'package:omninest/features/photos/domain/photo_repository.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_detail_page.dart';
 import 'package:omninest/features/photos/presentation/pages/photos_page.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_slideshow_page.dart';
-import 'package:omninest/features/photos/presentation/widgets/photo_grid_tile.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_info_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_share_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_viewer_chrome.dart';
@@ -528,9 +528,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 从真实网格点开第一张照片。
-    expect(find.byType(PhotoGridTile), findsNWidgets(3));
-    await tester.tap(find.byType(PhotoGridTile).first);
+    // 从真实网格点开第一张照片（托管网格采用原型 1:1 方形图块）。
+    final hostedTiles = find.byType(PhotoTransitionSourceVisibility);
+    expect(hostedTiles, findsNWidgets(3));
+    await tester.tap(hostedTiles.first);
     await tester.pumpAndSettle();
     expect(
       find.descendant(
@@ -548,13 +549,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('01 / 03'), findsOneWidget);
+    expect(find.text('01 — 03'), findsOneWidget);
     // 先推一帧让进度 ticker 记下起点，再推满 6s 停留间隔触发完成回调，
     // 最后消化 900ms 交叉淡入；否则完成点会落在测试时钟之外（差一帧）。
     await tester.pump();
     await tester.pump(const Duration(seconds: 6));
     await tester.pump(const Duration(milliseconds: 1000));
-    expect(find.text('02 / 03'), findsOneWidget);
+    expect(find.text('02 — 03'), findsOneWidget);
 
     // 清场：推时钟消化自动播放的后续切换 Timer 与 idle 计时器，
     // 避免测试结束时残留未触发 Timer（新状态机的就绪门控时序）。

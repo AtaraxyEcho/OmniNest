@@ -20,7 +20,6 @@ class _DesktopAdminShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
     final permissions =
         ref.watch(authSessionProvider).value?.user?.permissions ??
         const <String>{};
@@ -52,50 +51,93 @@ class _DesktopAdminShell extends ConsumerWidget {
             ),
           ),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 232,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(horizontal, 6, 14, 24),
-                    child: Column(
+            child:
+                width <= 1180
+                    // 对齐原型 desktop.css:493：视口 <= 1180px 折叠为顶部横排导航 + 单列内容。
+                    ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-                          child: Text(
-                            l10n.adminConsole.toUpperCase(),
-                            style: DesktopType.eyebrow(skin.text3),
+                          padding: EdgeInsets.fromLTRB(
+                            horizontal,
+                            4,
+                            horizontal,
+                            10,
+                          ),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final item in primary)
+                                SizedBox(
+                                  width: 148,
+                                  child: _DesktopAdminNavItem(
+                                    section: item,
+                                    label: _sectionGroupLabel(l10n, item.group),
+                                    selected: item.group == section.group,
+                                    badgeCount:
+                                        item.group ==
+                                                AdminSectionGroup.operations
+                                            ? operationsIssueCount
+                                            : 0,
+                                    onTap: () => onSectionChanged(item),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        for (final item in primary)
-                          _DesktopAdminNavItem(
-                            section: item,
-                            label: _sectionGroupLabel(l10n, item.group),
-                            selected: item.group == section.group,
-                            badgeCount:
-                                item.group == AdminSectionGroup.operations
-                                    ? operationsIssueCount
-                                    : 0,
-                            onTap: () => onSectionChanged(item),
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(left: horizontal),
+                            child: _AdminShellBody(
+                              section: section,
+                              isWide: true,
+                              isUltraWide: false,
+                              extraRightPadding: horizontal,
+                              child: child,
+                            ),
                           ),
+                        ),
+                      ],
+                    )
+                    : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 216,
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(horizontal, 6, 14, 24),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final item in primary)
+                                  _DesktopAdminNavItem(
+                                    section: item,
+                                    label: _sectionGroupLabel(l10n, item.group),
+                                    selected: item.group == section.group,
+                                    badgeCount:
+                                        item.group ==
+                                                AdminSectionGroup.operations
+                                            ? operationsIssueCount
+                                            : 0,
+                                    onTap: () => onSectionChanged(item),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          // 右缘呼吸位并入 _AdminShellBody 内边距，使右侧空白区也可响应滚轮与命中测试。
+                          child: _AdminShellBody(
+                            section: section,
+                            isWide: true,
+                            isUltraWide: width >= 1920,
+                            extraRightPadding: horizontal,
+                            child: child,
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                ),
-                Expanded(
-                  // 右缘呼吸位并入 _AdminShellBody 内边距，使右侧空白区也可响应滚轮与命中测试。
-                  child: _AdminShellBody(
-                    section: section,
-                    isWide: true,
-                    isUltraWide: width >= 1920,
-                    extraRightPadding: horizontal,
-                    child: child,
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),

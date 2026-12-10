@@ -11,7 +11,6 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
-import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
@@ -46,8 +45,12 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
-    show MediaImportButton;
+    show MediaImportButton, MediaImportCompletionState;
+import 'package:omninest/features/files/application/media_import_service.dart'
+    show MediaImportBatchResult;
+import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/music/application/music_scan_job_controller.dart';
+import 'package:omninest/features/video/application/media_import_task_waiter.dart';
 
 part 'music_deck_mobile_chrome.dart';
 
@@ -354,93 +357,177 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
     final colors = context.musicColors;
     final hosted = MobileShellScope.isHosted(context);
     final center = ref.watch(musicCenterControllerProvider).asData?.value;
-    final content = Padding(
-      padding: EdgeInsets.fromLTRB(hosted ? 20 : 12, 8, hosted ? 20 : 12, 8),
-      child: Column(
-        children: [
-          if (hosted) ...[
-            MobileModuleHeader(
-              title: l10n.moduleMusicTitle,
-              subtitle: l10n.musicModuleSubtitle(
-                center?.tracks.length ?? 0,
-                center?.albums.length ?? 0,
-              ),
-              onBack: () {
-                // 头部返回钮与系统侧滑同一阶梯：详情层先收，再离开模块。
-                if (_collection != null) {
-                  _closeCollection();
-                  return;
-                }
-                // 分区切换不是导航历史：早先「非首栏先回首页」要多按一次才出得去。
-                final navigator = Navigator.of(context);
-                if (navigator.canPop()) {
-                  navigator.pop();
-                } else {
-                  context.go('/library');
-                }
+    if (hosted) {
+      final headerTitle = switch (_collection) {
+        LocalMusicDeckCollection(:final playlist) => playlist.name,
+        OnlineMusicDeckCollection(:final playlist) => playlist.name,
+        DailyRecommendationMusicDeckCollection(:final recommendation) =>
+          recommendation.platform,
+        AlbumMusicDeckCollection(:final album) => album.title,
+        ArtistMusicDeckCollection(:final artist) => artist.name,
+        OnlineAlbumMusicDeckCollection(:final title) => title,
+        OnlineArtistMusicDeckCollection(:final name) => name,
+        null => l10n.moduleMusicTitle,
+      };
+      final headerSubtitle = switch (_collection) {
+        LocalMusicDeckCollection(:final playlist) => l10n.musicDeckTrackCount(
+          playlist.trackCount,
+        ),
+        OnlineMusicDeckCollection(:final playlist) => l10n.musicDeckTrackCount(
+          playlist.trackCount ?? 0,
+        ),
+        DailyRecommendationMusicDeckCollection(:final recommendation) => l10n
+            .musicDeckTrackCount(recommendation.tracks.length),
+        AlbumMusicDeckCollection(:final album) => l10n.musicDeckTrackCount(
+          album.trackCount,
+        ),
+        ArtistMusicDeckCollection(:final artist) => l10n.musicDeckTrackCount(
+          artist.trackCount,
+        ),
+        OnlineAlbumMusicDeckCollection(:final tracks) => l10n
+            .musicDeckTrackCount(tracks.length),
+        OnlineArtistMusicDeckCollection(:final tracks) => l10n
+            .musicDeckTrackCount(tracks.length),
+        null => l10n.musicModuleSubtitle(
+          center?.tracks.length ?? 0,
+          center?.albums.length ?? 0,
+        ),
+      };
+      final isTablet = MediaQuery.sizeOf(context).width >= 700;
+      return MobilePageSurface(
+        exposeBackdrop: true,
+        backdropOpacity: 0.92,
+        child: MobileOverlayScaffold(
+          title: headerTitle,
+          subtitle: headerSubtitle,
+          scrollResetKey: (_section, _collection),
+          onBack: () {
+            if (_collection != null) {
+              _closeCollection();
+              return;
+            }
+            final navigator = Navigator.of(context);
+            if (navigator.canPop()) {
+              navigator.pop();
+            } else {
+              context.go('/library');
+            }
+          },
+          actions: [
+            const _MusicImportGlassButton(),
+            MobileGlassIconButton(
+              tooltip: l10n.musicPlaybackSettings,
+              icon: Icons.tune_rounded,
+              onPressed: () {
+                unawaited(
+                  showMusicPlaybackSettingsDialog(
+                    context,
+                    ref,
+                    onManageSources:
+                        () => unawaited(_openHostedMoreSheet(context)),
+                  ),
+                );
               },
-              actions: [
-                MobileGlassIconButton(
-                  tooltip: l10n.musicSearch,
-                  vector: OmniIcons.search,
-                  onPressed: () => context.push('/search?scope=music'),
-                ),
-                // 队列即打开完整播放器（稿子里那颗的 aria-label 就是
-                // 「Open now playing」）。
-                MobileGlassIconButton(
-                  tooltip: l10n.musicDeckNowPlaying,
-                  vector: OmniIcons.queue,
-                  onPressed: _openImmersivePlayer,
-                ),
-                MobileGlassIconButton(
-                  tooltip: l10n.musicDeckMore,
-                  vector: OmniIcons.more,
-                  onPressed: () => unawaited(_openHostedMoreSheet(context)),
-                ),
-              ],
             ),
           ],
-          if (!hosted)
-            SizedBox(
-              height: 44,
-              child: Row(
-                children: [
-                  DesktopChromeOnly(
-                    child: WorkstationPortalLink(
-                      onTap: () => context.go(modulePortalLinkTarget(context)),
-                    ),
+          bodyBuilder:
+              (context, topInset) => Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  // 对齐原型 tablet.css:154-155：平板音乐主区放宽至 1320px，顶栏毛玻璃通栏铺满。
+                  constraints: BoxConstraints(
+                    maxWidth: isTablet ? 1320 : 650,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      _section.label(l10n),
-                      style: TextStyle(
-                        color: colors.onSurface,
-                        fontSize: AppTypography.titleLarge,
-                        fontWeight: FontWeight.w800,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isTablet ? 36 : 20,
+                    ),
+                    child: NestedScrollView(
+                      headerSliverBuilder:
+                          (context, _) => [
+                            SliverToBoxAdapter(
+                              child: SizedBox(height: topInset),
+                            ),
+                            if (_collection == null)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: MusicDeckMobileNavigation(
+                                      selected: _section,
+                                      onSelected: _selectSection,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                      body: MobileSegmentPager<MusicDeckSection>(
+                        sections: MusicDeckMobileNavigation.mobileSections,
+                        current: _section,
+                        onChanged: _selectSection,
+                        pageBuilder:
+                            (context, section) => MusicDeckContent(
+                              section: section,
+                              libraryView: _libraryView,
+                              sources: sources,
+                              collection:
+                                  section == _section ? _collection : null,
+                              onSectionChanged: _selectSection,
+                              onLibraryViewChanged:
+                                  (view) => setState(() => _libraryView = view),
+                              onOpenCollection: _openCollection,
+                              onCloseCollection: _closeCollection,
+                            ),
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: l10n.musicSearch,
-                    onPressed: _openMobileSearch,
-                    icon: const Icon(Icons.search_rounded),
+            ),
+          ),
+        ),
+      );
+    }
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                DesktopChromeOnly(
+                  child: WorkstationPortalLink(
+                    onTap: () => context.go(modulePortalLinkTarget(context)),
                   ),
-                  // 移动端不提供音源筛选（筛选为桌面悬浮控件职责）；
-                  // 仅保留平台账号管理，连接状态经徽标提示。
-                  IconButton(
-                    tooltip: l10n.musicDeckManageAccounts,
-                    onPressed: _openAccounts,
-                    icon: Badge(
-                      isLabelVisible: platform.isNotEmpty,
-                      child: const Icon(Icons.manage_accounts_rounded),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _section.label(l10n),
+                    style: TextStyle(
+                      color: colors.onSurface,
+                      fontSize: AppTypography.titleLarge,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                ],
-              ),
+                ),
+                IconButton(
+                  tooltip: l10n.musicSearch,
+                  onPressed: _openMobileSearch,
+                  icon: const Icon(Icons.search_rounded),
+                ),
+                IconButton(
+                  tooltip: l10n.musicDeckManageAccounts,
+                  onPressed: _openAccounts,
+                  icon: Badge(
+                    isLabelVisible: platform.isNotEmpty,
+                    child: const Icon(Icons.manage_accounts_rounded),
+                  ),
+                ),
+              ],
             ),
-          if (!hosted) ...[const SizedBox(height: 8)],
-          // 四段导航常驻（hosted 托管态同样直达，替代"仅 Home 内链接"）。
+          ),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: MusicDeckMobileNavigation(
@@ -448,11 +535,6 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
               onSelected: _selectSection,
             ),
           ),
-          if (hosted) ...[
-            const SizedBox(height: 14),
-            const _MobileSourceBanner(),
-            const SizedBox(height: 12),
-          ],
           const SizedBox(height: 8),
           Expanded(
             child: MobileSegmentPager<MusicDeckSection>(
@@ -464,8 +546,6 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                     section: section,
                     libraryView: _libraryView,
                     sources: sources,
-                    // 歌单/收藏集详情只属于当前分段：邻居页拿到它会在预览里画出
-                    // 另一段的详情视图。
                     collection: section == _section ? _collection : null,
                     onSectionChanged: _selectSection,
                     onLibraryViewChanged:
@@ -475,46 +555,15 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                   ),
             ),
           ),
-          if (!hosted) ...[
-            MusicDeckMiniPlayer(
-              compact: true,
-              onOpenQueue: () => showMusicDeckQueue(context),
-              onOpenPlayer: _openImmersivePlayer,
-            ),
-            const SizedBox(height: 7),
-          ],
+          MusicDeckMiniPlayer(
+            compact: true,
+            onOpenQueue: () => showMusicDeckQueue(context),
+            onOpenPlayer: _openImmersivePlayer,
+          ),
+          const SizedBox(height: 7),
         ],
       ),
     );
-    if (hosted) {
-      // 平板宽度触屏内容按壳层 chrome 同宽封顶居中：卡片行/列表行
-      // 不被整屏拉伸，与底栏 tab 组同语言；手机宽度无感直通。
-      // 右下播放设置 FAB 悬浮在壳层迷你播放条上方（样例 music-settings-fab）。
-      // 样例 module-overlay：深玻璃表面（≈.94 不透明）承载全模块。
-      return MobilePageSurface(
-        exposeBackdrop: true,
-        backdropOpacity: 0.92,
-        child: Stack(
-          children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 650),
-                child: content,
-              ),
-            ),
-            // 样例 music-settings-fab：模块页盖住壳层迷你条，FAB 贴内容底缘。
-            Positioned(
-              right: 16,
-              bottom: MediaQuery.paddingOf(context).bottom + 18,
-              child: _MobileSettingsFab(
-                onPressed: () => showMusicPlaybackSettingsDialog(context, ref),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
     return SafeArea(child: content);
   }
 
@@ -630,7 +679,7 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
 
   Future<void> _openHostedMoreSheet(BuildContext context) {
     final env = context.env;
-    return showModalBottomSheet<void>(
+    return showMobileModalSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

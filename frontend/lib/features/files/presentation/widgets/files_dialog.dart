@@ -55,7 +55,7 @@ Future<bool> showFilesConfirmDialog(
   );
 }
 
-/// 高危破坏性二次确认（Files 兼容入口）。
+/// 高危破坏性二次确认（Files 兼容入口；托管移动态走原生确认抽屉）。
 Future<bool> showFilesDestructiveConfirm(
   BuildContext context, {
   required String title,
@@ -63,6 +63,15 @@ Future<bool> showFilesDestructiveConfirm(
   required String confirmPhrase,
   String? confirmLabel,
 }) {
+  if (MobileShellScope.isHosted(context)) {
+    return showMobileConfirmSheet(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      destructive: true,
+    );
+  }
   return showWorkstationDestructiveConfirm(
     context,
     title: title,

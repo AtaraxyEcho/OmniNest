@@ -186,6 +186,105 @@ class DesktopContinueRail extends ConsumerWidget {
   }
 }
 
+/// 首页独立的「最近入库」影视分区（对齐原型 `Home.tsx:86-98` New movies）。
+class DesktopNewMoviesSection extends ConsumerWidget {
+  const DesktopNewMoviesSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final dashboard = ref.watch(movieDashboardProvider).asData?.value;
+    if (dashboard == null) {
+      return const SizedBox.shrink();
+    }
+    final resumeIds = <String>{};
+    final resumeSeries = <String>{};
+    for (final item in dashboard.continueWatching) {
+      resumeIds.add(item.id);
+      final sid = item.seriesId?.trim();
+      if (sid != null && sid.isNotEmpty) resumeSeries.add(sid);
+    }
+    final seen = <String>{};
+    final fresh = <MovieVideoItem>[];
+    for (final item in dashboard.recentlyAdded) {
+      final status = item.metadataStatus.toUpperCase();
+      if (status == 'FAILED' ||
+          status == 'PENDING' ||
+          item.title.trim().isEmpty) {
+        continue;
+      }
+      final sid = item.seriesId?.trim();
+      if (resumeIds.contains(item.id) ||
+          (sid != null && resumeSeries.contains(sid))) {
+        continue;
+      }
+      final key = (sid != null && sid.isNotEmpty) ? 's:$sid' : 'v:${item.id}';
+      if (!seen.add(key)) continue;
+      fresh.add(item);
+      if (fresh.length >= 6) break;
+    }
+    if (fresh.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final Widget rail;
+    if (narrow) {
+      rail = SizedBox(
+        height: 260 * 9 / 16 + 16,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 12, top: 4),
+          itemCount: fresh.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 19),
+          itemBuilder:
+              (_, i) => SizedBox(
+                width: 260,
+                child: DesktopStagger(
+                  index: i,
+                  child: _FreshCard(item: fresh[i]),
+                ),
+              ),
+        ),
+      );
+    } else {
+      final rows = <Widget>[];
+      for (var start = 0; start < fresh.length; start += 3) {
+        if (rows.isNotEmpty) rows.add(const SizedBox(height: 19));
+        rows.add(
+          Row(
+            children: [
+              for (var col = 0; col < 3; col++) ...[
+                if (col > 0) const SizedBox(width: 19),
+                Expanded(
+                  child:
+                      start + col < fresh.length
+                          ? DesktopStagger(
+                            index: start + col,
+                            child: _FreshCard(item: fresh[start + col]),
+                          )
+                          : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          ),
+        );
+      }
+      rail = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: rows,
+      );
+    }
+    return DesktopSection(
+      quiet: true,
+      eyebrow: l10n.desktopRecentlyAdded,
+      title: l10n.libraryNewMoviesTitle,
+      actionLabel: l10n.desktopAllMovies,
+      onAction: () => context.go(DesktopRoutes.movies),
+      child: rail,
+    );
+  }
+}
+
 class _ResumeCard extends ConsumerWidget {
   const _ResumeCard({required this.item});
 
@@ -236,13 +335,7 @@ class _ResumeCard extends ConsumerWidget {
       title: item.title,
       caption: l10n.desktopPercentLeft(remaining),
       progress: item.progressPercent / 100,
-      onTap:
-          () => context.push(
-            movieDetailRouteFromIds(
-              videoItemId: item.id,
-              seriesId: item.seriesId,
-            ),
-          ),
+      onTap: showQuickLook,
       onPlay: () => context.push(DesktopRoutes.moviePlay(item.id)),
       onSecondaryTapDown:
           (details) => _openFilmMenu(

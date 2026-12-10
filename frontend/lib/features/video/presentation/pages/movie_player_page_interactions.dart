@@ -152,7 +152,15 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
       _toggleFullscreen();
       return;
     }
-    _seekWithFeedback(details.localPosition.dx < width / 2 ? -10 : 10);
+    // 样例 .mxp 三段双击手势区：左侧 35% 快退 10s，中间 30% 播放/暂停，右侧 35% 快进 10s。
+    final fraction = width > 0 ? details.localPosition.dx / width : 0.5;
+    if (fraction < 0.35) {
+      _seekWithFeedback(-10);
+    } else if (fraction > 0.65) {
+      _seekWithFeedback(10);
+    } else {
+      unawaited(_requestPlayPause());
+    }
   }
 
   void _seekWithFeedback(int seconds) {
@@ -373,8 +381,67 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     );
   }
 
+  void _cyclePlaybackSpeed() {
+    const options = _MoviePlayerPageState._speedOptions;
+    final currentIdx = options.indexWhere(
+      (s) => (s - _playbackSpeed).abs() < 0.01,
+    );
+    final nextSpeed = options[(currentIdx + 1) % options.length];
+    _updateState(() => _playbackSpeed = nextSpeed);
+    unawaited(_player.setRate(nextSpeed));
+    _showTopOsd(
+      icon: Icons.speed_rounded,
+      label:
+          '${nextSpeed.toStringAsFixed(nextSpeed == nextSpeed.roundToDouble() ? 0 : 2)}x',
+    );
+  }
+
   void _showSettingsPanel(PlaybackPlan plan) {
     _onPanelOpening();
+    if (isMobilePlatform) {
+      showMergedMobileSettingsSheet(
+        context: context,
+        plan: plan,
+        playbackSpeed: _playbackSpeed,
+        speedOptions: _MoviePlayerPageState._speedOptions,
+        currentRatio: _aspectRatio,
+        isFill: _isFill,
+        currentRatioLabel: _currentRatioLabel,
+        audioMode: _audioMode,
+        activeSubtitleId: _activeSubtitleId,
+        subtitleScale: _subtitleScale,
+        isMuted: _isMuted,
+        onSelectSpeed: (speed) {
+          _updateState(() => _playbackSpeed = speed);
+          unawaited(_player.setRate(speed));
+          _showTopOsd(
+            icon: Icons.speed_rounded,
+            label:
+                '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2)}x',
+          );
+        },
+        onSelectAspectRatio: (option) {
+          _updateState(() {
+            _aspectRatio = option.ratio;
+            _isFill = option.isFill;
+          });
+          _showTopOsd(icon: option.icon, label: option.label);
+        },
+        onAudioTap:
+            _hasAudioControls(plan) ? () => _showAudioPanel(plan) : null,
+        onSubtitleTap: () => _showSubtitlePanel(plan),
+        onSubtitleScaleChanged: (scale) {
+          _updateState(() => _subtitleScale = scale);
+          unawaited(
+            ref.read(videoSubtitleScaleProvider.notifier).setScale(scale),
+          );
+        },
+        onToggleMute: _toggleMute,
+        onInfoTap: () => _showInfoPanel(plan),
+        onClosed: _onPanelClosed,
+      );
+      return;
+    }
     showSettingsSheet(
       context: context,
       plan: plan,

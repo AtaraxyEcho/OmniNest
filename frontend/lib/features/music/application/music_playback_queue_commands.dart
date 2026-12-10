@@ -393,7 +393,8 @@ extension MusicPlaybackQueueCommands on MusicCenterController {
   /// 按播放模式播放下一项；清空后的队列不会复活。
   ///
   /// [autoAdvance] 表示曲目自然播完的自动推进：单曲循环档原地重播当前曲目，
-  /// 顺序与随机档都是列表首尾循环。手动下一首（按钮/媒体键）总是前进一格。
+  /// 列表循环与随机档回绕到队首，顺序档播到队尾即停（原型 `order` 语义）。
+  /// 手动下一首（按钮/媒体键）总是前进一格且同样回绕。
   Future<void> nextTrack({bool autoAdvance = false}) async {
     final current = _currentState;
     if (current == null || current.playbackItems.isEmpty) {
@@ -438,7 +439,12 @@ extension MusicPlaybackQueueCommands on MusicCenterController {
       }
       // 空页（hasMore 陈旧）：落入回绕判定。
     }
-    // 列表末端：顺序档恒为列表首尾循环，自动推进与手动下一首都回绕队首。
+    // 队列末端：顺序档（原型 `order`）自动播完即停，不再回绕；
+    // 列表循环/随机档与手动手势都回绕队首。
+    if (autoAdvance && current.playMode == MusicPlayMode.sequential) {
+      _replaceState(_liveOr(current).copyWith(isPlaying: false));
+      return;
+    }
     await _playItemInQueue(current, queue, 0);
   }
 
@@ -582,7 +588,7 @@ extension MusicPlaybackQueueCommands on MusicCenterController {
     );
   }
 
-  /// 应用播放模式：三态互斥，进入随机档时按当前队列开一轮洗牌序，
+  /// 应用播放模式：四态互斥，进入随机档时按当前队列开一轮洗牌序，
   /// 离开随机档时丢弃未播序并回到线性队列顺序。
   void setPlayMode(MusicPlayMode playMode) {
     final current = _currentState;
@@ -602,7 +608,8 @@ extension MusicPlaybackQueueCommands on MusicCenterController {
     _queuePersistence.schedule(nextState);
   }
 
-  /// 单按钮轮换播放模式：顺序播放 → 随机播放 → 单曲循环 → 顺序播放。
+  /// 单按钮轮换播放模式：顺序 → 列表循环 → 随机 → 单曲循环 → 顺序
+  /// （对齐原型 `App.tsx` 的 `order → loop → shuffle → one`）。
   void cyclePlayMode() {
     final current = _currentState;
     if (current == null) {

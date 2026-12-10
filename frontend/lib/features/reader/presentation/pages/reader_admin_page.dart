@@ -38,7 +38,9 @@ class ReaderAdminPage extends ConsumerWidget {
         }).length;
     return ReaderPageScaffold(
       target: ReaderPageTarget.admin,
-      // 托管态此前只有深链进得来：页面顶端没有模块头，也就没有返回位。
+      hostedSurface: true,
+      enablePopGuard: false,
+      // 托管态已拆为独立二级页，仅留一层模块头，无壳层顶/底栏叠加。
       header:
           hosted
               ? MobileModuleHeader(

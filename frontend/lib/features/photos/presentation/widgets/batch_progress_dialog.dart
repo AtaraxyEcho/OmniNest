@@ -1,10 +1,11 @@
 import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/application/photo_batch_task_monitor.dart';
 import 'package:omninest/features/photos/platform/photo_batch_web_download.dart';
@@ -18,7 +19,6 @@ class BatchProgressDialog extends ConsumerStatefulWidget {
   const BatchProgressDialog({super.key, required this.taskId});
 
   final String taskId;
-
   @override
   ConsumerState<BatchProgressDialog> createState() =>
       _BatchProgressDialogState();
@@ -104,15 +104,50 @@ class _BatchProgressDialogState extends ConsumerState<BatchProgressDialog> {
     final l10n = AppLocalizations.of(context);
     final colors = context.frameColors;
     final photosColors = context.photosColors;
+    final hosted = MobileShellScope.isHosted(context);
+    final env = context.env;
+    final subColor = hosted ? env.inkMuted : colors.sub;
+    final dangerColor = hosted ? env.statusDanger : photosColors.danger;
+    final successColor = hosted ? env.accentInk : photosColors.success;
+    final progressBg = hosted ? env.line12 : colors.hover;
+    final progressColor = hosted ? env.accent : colors.accent;
+    Widget primaryAction(String label, VoidCallback? onPressed) {
+      if (!hosted) {
+        return FrameDialogActionButton(label: label, onPressed: onPressed);
+      }
+      return TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          backgroundColor: env.accent,
+          foregroundColor: env.onAccent,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          textStyle: const TextStyle(
+            fontSize: AppTypography.bodySmall,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        child: Text(label),
+      );
+    }
+
     return AlertDialog(
-      backgroundColor: colors.searchFill,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      backgroundColor: hosted ? env.sheetSolid : colors.searchFill,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(hosted ? 22 : 12),
+        side: hosted ? BorderSide(color: env.line12) : BorderSide.none,
+      ),
       title: Text(
         task == null ? l10n.photosLoading : _taskTitle(l10n, task.taskType),
         style: TextStyle(
-          fontFamily: FramePalette.serifFamily,
-          fontFamilyFallback: FramePalette.serifFallback,
-          color: colors.ink,
+          fontFamily: hosted ? AppTypography.serifFamily : FramePalette.serifFamily,
+          fontFamilyFallback:
+              hosted
+                  ? AppTypography.serifFamilyFallback
+                  : FramePalette.serifFallback,
+          color: hosted ? env.ink : colors.ink,
           fontSize: AppTypography.titleLarge,
         ),
       ),
@@ -124,23 +159,23 @@ class _BatchProgressDialogState extends ConsumerState<BatchProgressDialog> {
             if (monitor.hasError)
               Text(
                 l10n.photosTaskFailed,
-                style: TextStyle(color: photosColors.danger),
+                style: TextStyle(color: dangerColor),
               )
             else
               const Center(child: CircularProgressIndicator(strokeWidth: 2)),
           ] else if (task.isFailed) ...[
-            Icon(Icons.error_outline, color: photosColors.danger, size: 48),
+            Icon(Icons.error_outline, color: dangerColor, size: 48),
             const SizedBox(height: 16),
             Text(
               task.errorMessage ??
                   AppLocalizations.of(context).photosTaskFailed,
-              style: TextStyle(color: colors.sub),
+              style: TextStyle(color: subColor),
               textAlign: TextAlign.center,
             ),
           ] else if (task.isCompleted) ...[
             Icon(
               Icons.check_circle_outline,
-              color: photosColors.success,
+              color: successColor,
               size: 48,
             ),
             const SizedBox(height: 16),
@@ -148,21 +183,21 @@ class _BatchProgressDialogState extends ConsumerState<BatchProgressDialog> {
               AppLocalizations.of(
                 context,
               ).photosProcessedItems(task.processedItems),
-              style: TextStyle(color: colors.sub),
+              style: TextStyle(color: subColor),
             ),
           ] else ...[
             LinearProgressIndicator(
               value: task.progress,
               minHeight: 4,
               borderRadius: BorderRadius.circular(2),
-              backgroundColor: colors.hover,
-              color: colors.accent,
+              backgroundColor: progressBg,
+              color: progressColor,
             ),
             const SizedBox(height: 12),
             Text(
               '${task.processedItems} / ${task.totalItems}',
               style: TextStyle(
-                color: colors.sub,
+                color: subColor,
                 fontSize: AppTypography.bodyMedium,
               ),
             ),
@@ -176,7 +211,7 @@ class _BatchProgressDialogState extends ConsumerState<BatchProgressDialog> {
                   l10n.photosTaskMonitorTimedOut,
                 null => l10n.photosTaskStatusRefreshFailed,
               },
-              style: TextStyle(color: photosColors.danger),
+              style: TextStyle(color: dangerColor),
               textAlign: TextAlign.center,
             ),
           ],
@@ -189,35 +224,35 @@ class _BatchProgressDialogState extends ConsumerState<BatchProgressDialog> {
                 () => ref.invalidate(
                   photoBatchTaskMonitorProvider(widget.taskId),
                 ),
-            style: TextButton.styleFrom(foregroundColor: colors.sub),
+            style: TextButton.styleFrom(foregroundColor: subColor),
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: Text(l10n.photosRetryStatus),
           ),
         if (task == null)
           TextButton(
             onPressed: () => Navigator.pop(context),
-            style: TextButton.styleFrom(foregroundColor: colors.sub),
+            style: TextButton.styleFrom(foregroundColor: subColor),
             child: Text(l10n.photosDone),
           )
         else if (task.isCompleted && task.taskType == 'DOWNLOAD') ...[
           TextButton(
             onPressed: _isDownloading ? null : () => Navigator.pop(context),
-            style: TextButton.styleFrom(foregroundColor: colors.sub),
+            style: TextButton.styleFrom(foregroundColor: subColor),
             child: Text(AppLocalizations.of(context).photosDone),
           ),
-          FrameDialogActionButton(
-            label: AppLocalizations.of(context).photosSaveZip,
-            onPressed: _isDownloading ? null : _downloadArchive,
+          primaryAction(
+            AppLocalizations.of(context).photosSaveZip,
+            _isDownloading ? null : _downloadArchive,
           ),
         ] else if (task.isCompleted || task.isFailed)
-          FrameDialogActionButton(
-            label: AppLocalizations.of(context).photosDone,
-            onPressed: () => Navigator.pop(context),
+          primaryAction(
+            AppLocalizations.of(context).photosDone,
+            () => Navigator.pop(context),
           )
         else
           TextButton(
             onPressed: () => Navigator.pop(context),
-            style: TextButton.styleFrom(foregroundColor: colors.sub),
+            style: TextButton.styleFrom(foregroundColor: subColor),
             child: Text(AppLocalizations.of(context).photosRunInBackground),
           ),
       ],

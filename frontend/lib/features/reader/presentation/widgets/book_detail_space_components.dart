@@ -1,0 +1,947 @@
+part of 'book_detail_space.dart';
+
+/// 书籍身份排（原型 `.rd-hero`）：书封 + 标题 + 作者 + 胶囊行。
+class _BookIdentity extends StatelessWidget {
+  const _BookIdentity({
+    required this.item,
+    required this.chapterCount,
+    required this.comicPageCount,
+    this.pageCount,
+    required this.volumeCount,
+    required this.readingDirection,
+    required this.progress,
+    required this.isCompleted,
+    required this.centeredHero,
+    required this.compactLandscape,
+    required this.tabletLandscape,
+  });
+
+  final int chapterCount;
+  final int? comicPageCount;
+  final int? pageCount;
+  final int volumeCount;
+  final String? readingDirection;
+  final double progress;
+  final bool isCompleted;
+  final bool centeredHero;
+  final bool compactLandscape;
+  final bool tabletLandscape;
+  final ReaderItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final coverWidth =
+        compactLandscape
+            ? 96.0
+            : tabletLandscape
+            ? 190.0
+            : centeredHero
+            ? 150.0
+            : 190.0;
+    final coverHeight = coverWidth * 1.5;
+    final coverWidget = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.horizontal(
+          left: Radius.circular(3),
+          right: Radius.circular(9),
+        ),
+        boxShadow: [
+          BoxShadow(color: env.readerCoverSpine, offset: const Offset(-5, 0)),
+          const BoxShadow(
+            color: Colors.black45,
+            blurRadius: 30,
+            offset: Offset(0, 14),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.horizontal(
+          left: Radius.circular(3),
+          right: Radius.circular(9),
+        ),
+        child: SizedBox(
+          width: coverWidth,
+          height: coverHeight,
+          child: ReaderBookCover(item: item, size: ReaderCoverSize.large),
+        ),
+      ),
+    );
+
+    final titleStyle = TextStyle(
+      color: env.ink,
+      fontFamily: AppTypography.serifFamily,
+      fontFamilyFallback: AppTypography.serifFamilyFallback,
+      fontSize:
+          compactLandscape
+              ? AppTypography.titleLarge
+              : AppTypography.headlineLarge,
+      height: 1.04,
+      fontWeight: FontWeight.w400,
+    );
+    final author = item.authorName;
+    final chips = _BookChips(
+      item: item,
+      chapterCount: chapterCount,
+      comicPageCount: comicPageCount,
+      pageCount: pageCount,
+      volumeCount: volumeCount,
+      readingDirection: readingDirection,
+      progress: progress,
+      isCompleted: isCompleted,
+      centered: centeredHero,
+    );
+
+    return centeredHero
+        ? Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            coverWidget,
+            const SizedBox(height: 14),
+            Text(
+              item.title,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: titleStyle,
+            ),
+            if (author != null && author.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(
+                  author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: env.inkMuted,
+                    fontSize: AppTypography.bodyMedium,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+            chips,
+          ],
+        )
+        : Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            coverWidget,
+            const SizedBox(width: 24),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: titleStyle,
+                  ),
+                  if (author != null && author.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Text(
+                        author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: env.inkMuted,
+                          fontSize: AppTypography.bodyMedium,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  chips,
+                ],
+              ),
+            ),
+          ],
+        );
+  }
+}
+
+/// 书籍详情页全幅环境光晕背板（位于顶层 Stack 底部，彻底消除双栏竖向裁切缝）。
+class _BookDetailAmbientBackdrop extends StatelessWidget {
+  const _BookDetailAmbientBackdrop({required this.item});
+
+  final ReaderItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    if (item.hasCover) {
+      return IgnorePointer(
+        child: ClipRect(
+          child: Opacity(
+            opacity: env.brightness == Brightness.light ? 0.20 : 0.34,
+            alwaysIncludeSemantics: true,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 32,
+                sigmaY: 32,
+                tileMode: TileMode.clamp,
+              ),
+              child: ShaderMask(
+                shaderCallback:
+                    (rect) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.black, Colors.transparent],
+                      stops: [0.25, 1.0],
+                    ).createShader(rect),
+                blendMode: BlendMode.dstIn,
+                child: AuthCoverImage(
+                  itemId: item.id,
+                  coverUrl: item.coverUrl,
+                  thumbnailWidth: 320,
+                  fit: BoxFit.cover,
+                  fallback: const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -0.5),
+            radius: 1.0,
+            colors: [
+              env.readerCoverBg.withValues(
+                alpha: env.brightness == Brightness.light ? 0.22 : 0.16,
+              ),
+              Colors.transparent,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 身份胶囊行（原型 `.rd-chips`）：类型/卷号/页数/卷数/阅读方向 + 状态胶囊。
+class _BookChips extends StatelessWidget {
+  const _BookChips({
+    required this.item,
+    required this.chapterCount,
+    required this.comicPageCount,
+    this.pageCount,
+    required this.volumeCount,
+    required this.readingDirection,
+    required this.progress,
+    required this.isCompleted,
+    required this.centered,
+  });
+
+  final ReaderItem item;
+  final int chapterCount;
+  final int? comicPageCount;
+  final int? pageCount;
+  final int volumeCount;
+  final String? readingDirection;
+  final double progress;
+  final bool isCompleted;
+
+  /// 居中英雄排的胶囊跟随标题居中，行布局时靠左。
+  final bool centered;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final labels = <String>[];
+    if (item.isDisplayedAsComic) {
+      labels.add(
+        item.readerType == 'MANGA'
+            ? l10n.desktopBookTypeManga
+            : l10n.desktopBookTypeComic,
+      );
+      final volume = item.volumeNumber;
+      if (volume != null) {
+        labels.add(l10n.readerDetailVolumeChip(volume));
+      }
+      if (comicPageCount != null && comicPageCount! > 0) {
+        labels.add(l10n.readerPageCount(comicPageCount!));
+      }
+      if (volumeCount > 1) {
+        labels.add(l10n.readerSeriesVolumeCount(volumeCount));
+      }
+      final direction = readingDirection?.toUpperCase();
+      if (direction == 'RTL') {
+        labels.add(l10n.readerDetailDirectionRtl);
+      } else if (direction == 'LTR') {
+        labels.add(l10n.readerDetailDirectionLtr);
+      }
+    } else {
+      final totalPages = pageCount ?? comicPageCount;
+      if (totalPages != null && totalPages > 0) {
+        labels.add(l10n.readerPageCount(totalPages));
+      }
+      if (chapterCount > 0) {
+        labels.add(l10n.bookDetailChapterCount(chapterCount));
+      }
+    }
+    final statusColor =
+        isCompleted || progress >= 0.90
+            ? ReaderSpaceColors.statusFinished
+            : env.accentInk;
+    final statusLabel =
+        isCompleted || progress >= 0.90
+            ? l10n.readerStatsCompleted
+            : progress > 0
+            ? l10n.readerStatsInProgress
+            : l10n.desktopFilterUnread;
+
+    Widget chip(String label, {Color? foreground}) {
+      return Container(
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: env.surfaceTint,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: env.line09),
+        ),
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: foreground ?? env.inkMuted,
+              fontSize: AppTypography.labelSmall,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      alignment: centered ? WrapAlignment.center : WrapAlignment.start,
+      children: [
+        for (final label in labels) chip(label),
+        chip(statusLabel, foreground: statusColor),
+      ],
+    );
+  }
+}
+
+/// 阅读进度卡（原型 `.rd-prog`）：4px 进度条 + 位置小字。
+class _BookProgress extends StatelessWidget {
+  const _BookProgress({required this.percent, required this.positionLabel});
+
+  final double percent;
+  final String positionLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final pct = (percent.clamp(0.0, 1.0) * 100).round();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: env.surfaceTint,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: env.line07),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: percent.clamp(0, 1),
+              minHeight: 4,
+              color: env.accentInk,
+              backgroundColor: env.line10,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text.rich(
+            TextSpan(
+              children: [
+                if (positionLabel.isNotEmpty)
+                  TextSpan(text: '$positionLabel · '),
+                TextSpan(
+                  text: '$pct%',
+                  style: TextStyle(color: env.ink, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: env.inkMuted,
+              fontSize: AppTypography.labelSmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 关于本书（原型 `.rd-block`）：衬线简介 + 展开更多 + 标签。
+class _BookAbout extends StatelessWidget {
+  const _BookAbout({
+    required this.description,
+    required this.tags,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final String description;
+  final List<String> tags;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.bookDetailAbout.toUpperCase(),
+            style: TextStyle(
+              color: env.inkMuted,
+              fontSize: AppTypography.labelMicro,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.4,
+            ),
+          ),
+          const SizedBox(height: 10),
+          AnimatedSize(
+            duration: MotionToken.resolve(context, MotionToken.normal),
+            curve: MotionToken.curve,
+            alignment: Alignment.topLeft,
+            child: Text(
+              description,
+              key: ValueKey(expanded),
+              maxLines: expanded ? null : 4,
+              overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: TextStyle(
+                color: env.inkMuted,
+                fontFamily: AppTypography.serifFamily,
+                fontFamilyFallback: AppTypography.serifFamilyFallback,
+                fontSize: AppTypography.titleMedium,
+                height: 1.5,
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          TextButton(
+            onPressed: onToggle,
+            style: TextButton.styleFrom(
+              foregroundColor: env.accentInk,
+              minimumSize: const Size(48, 34),
+              padding: EdgeInsets.zero,
+              alignment: Alignment.centerLeft,
+              textStyle: const TextStyle(fontSize: AppTypography.labelSmall),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  expanded ? l10n.bookDetailShowLess : l10n.bookDetailShowMore,
+                ),
+                const OmniIcon(icon: OmniIcons.chevron, size: 16),
+              ],
+            ),
+          ),
+          if (tags.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in tags)
+                  Container(
+                    height: 24,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: env.surfaceTint,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      tag,
+                      style: TextStyle(
+                        color: env.inkMuted,
+                        fontSize: AppTypography.labelSmall,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 原型 `.rd-facts` 2×2 信息格：作者 / 页数 / 格式 / 状态，格间 1px 缝。
+class _BookFactsGrid extends StatelessWidget {
+  const _BookFactsGrid({
+    required this.item,
+    required this.pageCount,
+    required this.progress,
+    required this.isCompleted,
+  });
+
+  final ReaderItem item;
+  final int? pageCount;
+  final double progress;
+  final bool isCompleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final formatLabel = switch (item.readerType) {
+      'MANGA' => l10n.desktopBookTypeManga,
+      'COMIC' => l10n.desktopBookTypeComic,
+      _ => l10n.desktopBookTypeBook,
+    };
+    final statusLabel =
+        isCompleted || progress >= 0.90
+            ? l10n.readerStatsCompleted
+            : progress > 0
+            ? l10n.readerStatsInProgress
+            : l10n.desktopFilterUnread;
+    final pages =
+        pageCount == null || pageCount! <= 0
+            ? '—'
+            : l10n.readerPageCount(pageCount!);
+    final facts = <(String, String)>[
+      (
+        l10n.desktopBookAuthor,
+        item.authorName?.trim().isNotEmpty == true
+            ? item.authorName!.trim()
+            : '—',
+      ),
+      (l10n.readerDetailFilePages, pages),
+      (l10n.desktopBookFormat, formatLabel),
+      (l10n.bookDetailStatusLabel, statusLabel),
+    ];
+
+    Widget cell((String, String) entry) {
+      final (label, value) = entry;
+      return Container(
+        color: env.surfaceTint,
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: env.inkMuted,
+                fontSize: AppTypography.labelSmall,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: env.ink,
+                fontSize: AppTypography.bodyMedium,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: ColoredBox(
+          color: env.line07,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: cell(facts[0])),
+                  const SizedBox(width: 1),
+                  Expanded(child: cell(facts[1])),
+                ],
+              ),
+              const SizedBox(height: 1),
+              Row(
+                children: [
+                  Expanded(child: cell(facts[2])),
+                  const SizedBox(width: 1),
+                  Expanded(child: cell(facts[3])),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 个人笔记与高亮（原型 `.rd-block` 笔记段）：跳转、复制与导出。
+class _BookNotesPreview extends ConsumerWidget {
+  const _BookNotesPreview({
+    required this.itemId,
+    required this.item,
+    required this.chapters,
+    required this.onJump,
+    this.showAll = false,
+  });
+
+  final String itemId;
+  final ReaderItem item;
+  final List<ReaderChapter> chapters;
+  final void Function(String chapterId, int charOffset) onJump;
+  final bool showAll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final annotations =
+        ref.watch(readerItemAnnotationsProvider(itemId)).asData?.value ??
+        const <ReaderAnnotation>[];
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final chapterTitles = <String, String>{
+      for (final chapter in chapters) chapter.id: chapter.title,
+    };
+    final preview = (showAll ? annotations : annotations.take(3)).toList(
+      growable: false,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.bookDetailNotesTitle.toUpperCase(),
+                      style: TextStyle(
+                        color: env.inkMuted,
+                        fontSize: AppTypography.labelMicro,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      l10n.readerDetailHighlights,
+                      style: TextStyle(
+                        color: env.ink,
+                        fontFamily: AppTypography.serifFamily,
+                        fontFamilyFallback: AppTypography.serifFamilyFallback,
+                        fontSize: AppTypography.sectionHeadingLarge,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '${annotations.length}',
+                style: TextStyle(
+                  color: env.inkMuted,
+                  fontSize: AppTypography.labelSmall,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (annotations.isEmpty)
+            Text(
+              l10n.bookDetailNotesEmpty,
+              style: TextStyle(
+                color: env.inkMuted,
+                fontSize: AppTypography.bodyMedium,
+                height: 1.5,
+              ),
+            ),
+          for (final note in preview)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _NoteRow(
+                note: note,
+                chapterTitle:
+                    note.chapterId == null
+                        ? null
+                        : chapterTitles[note.chapterId],
+                onJump: onJump,
+              ),
+            ),
+          if (annotations.isNotEmpty)
+            MobilePressable(
+              semanticLabel: l10n.readerDetailExportNotes,
+              onTap:
+                  () => _exportNotes(
+                    context,
+                    annotations: annotations,
+                    chapterTitles: chapterTitles,
+                  ),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OmniIcon(
+                      icon: OmniIcons.download,
+                      size: 16,
+                      color: env.accentInk,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      l10n.readerDetailExportNotes,
+                      style: TextStyle(
+                        color: env.accentInk,
+                        fontSize: AppTypography.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportNotes(
+    BuildContext context, {
+    required List<ReaderAnnotation> annotations,
+    required Map<String, String> chapterTitles,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final author = item.authorName?.trim();
+    final buffer =
+        StringBuffer()..writeln(
+          author == null || author.isEmpty
+              ? item.title
+              : '${item.title} — $author',
+        );
+    for (final note in annotations) {
+      final quote = note.highlightText?.trim();
+      if (quote != null && quote.isNotEmpty) {
+        buffer.writeln('“$quote”');
+      }
+      final body = note.note?.trim();
+      if (body != null && body.isNotEmpty) {
+        buffer.writeln(body);
+      }
+      final chapter =
+          note.chapterId == null ? null : chapterTitles[note.chapterId];
+      if (chapter != null && chapter.isNotEmpty) {
+        buffer.writeln('  — $chapter');
+      }
+      buffer.writeln();
+    }
+    final safeName = '${item.title} notes.txt'.replaceAll(
+      RegExp(r'[/\\:*?"<>|]'),
+      '_',
+    );
+    try {
+      final saved = await saveReaderNotesText(
+        suggestedName: safeName,
+        content: buffer.toString(),
+      );
+      if (!context.mounted || saved == null) {
+        return;
+      }
+      showReaderSnackBar(context, l10n.readerDetailNotesExported);
+    } on Object catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      showReaderSnackBar(
+        context,
+        describeUserFacingError(error, l10n: l10n).displayMessage,
+      );
+    }
+  }
+}
+
+/// 单条笔记（原型 `.rd-hl`）：左侧色条 + 跳转主体 + 复制。
+class _NoteRow extends StatelessWidget {
+  const _NoteRow({
+    required this.note,
+    required this.chapterTitle,
+    required this.onJump,
+  });
+
+  static const int _quoteLimit = 110;
+
+  final ReaderAnnotation note;
+  final String? chapterTitle;
+  final void Function(String chapterId, int charOffset) onJump;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final quote = note.highlightText?.trim() ?? '';
+    final body = note.note?.trim() ?? '';
+    final shown =
+        quote.length > _quoteLimit
+            ? '${quote.substring(0, _quoteLimit)}…'
+            : quote;
+    final chapterId = note.chapterId;
+    return Container(
+      decoration: BoxDecoration(
+        color: env.surfaceTint,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(4),
+          bottomLeft: Radius.circular(4),
+          topRight: Radius.circular(12),
+          bottomRight: Radius.circular(12),
+        ),
+        border: Border(
+          left: BorderSide(color: _parseHexColor(note.color), width: 3),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: MobilePressable(
+              semanticLabel: shown.isNotEmpty ? shown : body,
+              onTap:
+                  chapterId == null
+                      ? null
+                      : () => onJump(chapterId, note.startOffset),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (shown.isNotEmpty)
+                      Text(
+                        '“$shown”',
+                        style: TextStyle(
+                          color: env.ink,
+                          fontFamily: AppTypography.serifFamily,
+                          fontFamilyFallback: AppTypography.serifFamilyFallback,
+                          fontSize: AppTypography.bodyMedium,
+                          height: 1.45,
+                        ),
+                      ),
+                    if (body.isNotEmpty)
+                      Padding(
+                        padding: EdgeInsets.only(top: shown.isEmpty ? 0 : 4),
+                        child: Text(
+                          body,
+                          style: TextStyle(
+                            color: env.inkMuted,
+                            fontSize: AppTypography.bodySmall,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    if (chapterTitle != null && chapterTitle!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          chapterTitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: env.inkMuted,
+                            fontSize: AppTypography.labelMicro,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          MobilePressable(
+            semanticLabel: l10n.readerCopy,
+            onTap: () => _copy(context, shown.isNotEmpty ? quote : body),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Center(
+                child: Text(
+                  l10n.readerCopy,
+                  style: TextStyle(
+                    color: env.inkMuted,
+                    fontSize: AppTypography.labelSmall,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _copy(BuildContext context, String text) async {
+    if (text.isEmpty) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final copied = await copyTextToClipboard(text);
+    if (!context.mounted) {
+      return;
+    }
+    showReaderSnackBar(
+      context,
+      copied ? l10n.readerDetailCopied : l10n.clipboardCopyFailed,
+    );
+  }
+}
+
+/// 批注颜色以 `#RRGGBB` 文本落库，展示时按原值着色；解析失败退回强调色。
+Color _parseHexColor(String value) {
+  final hex = value.replaceAll('#', '').trim();
+  final parsed =
+      hex.length == 6 || hex.length == 8 ? int.tryParse(hex, radix: 16) : null;
+  if (parsed == null) {
+    return ReaderSpaceColors.favoriteCoral;
+  }
+  if (hex.length == 8) {
+    return Color.fromARGB(
+      (parsed >> 24) & 0xFF,
+      (parsed >> 16) & 0xFF,
+      (parsed >> 8) & 0xFF,
+      parsed & 0xFF,
+    );
+  }
+  return Color.fromARGB(
+    0xFF,
+    (parsed >> 16) & 0xFF,
+    (parsed >> 8) & 0xFF,
+    parsed & 0xFF,
+  );
+}

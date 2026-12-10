@@ -14,25 +14,32 @@ import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
     show ImportButtonStyle;
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_import_queue_controller.dart';
+import 'package:omninest/features/reader/application/reader_bookshelf_controller.dart';
+import 'package:omninest/features/reader/application/reader_bookshelf_view_controller.dart';
 import 'package:omninest/features/reader/application/reader_progress_snapshot.dart';
+import 'package:omninest/features/reader/application/reader_progress_sync_service.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_empty_state.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_import_queue_cards.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_library_cards.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_library_import_action.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_mobile_catalog_view.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_fill.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_search_field.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_space_content.dart';
+import 'package:omninest/features/reader/presentation/theme/reader_space_metrics.dart';
 
 import 'package:omninest/features/reader/presentation/widgets/reader_parse_feedback.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_series_group.dart';
 
 /// 书库页：全部条目网格，支持分段过滤、排序与搜索。
 class ReaderCenterPage extends ConsumerStatefulWidget {
@@ -70,18 +77,38 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
     await ref.read(readerCenterControllerProvider.notifier).refresh();
   }
 
+  void _resetHostedLibraryFilters() {
+    ref.read(readerCenterControllerProvider.notifier).resetLibraryFilters();
+    final view = ref.read(readerBookshelfViewProvider.notifier);
+    unawaited(view.setSearch(''));
+    unawaited(view.setType(null));
+    unawaited(view.setGenre(null));
+  }
+
+  void _openHostedLibrary() {
+    _resetHostedLibraryFilters();
+    context.go('/reader?view=library');
+  }
+
+  void _returnToHostedOverview() {
+    _resetHostedLibraryFilters();
+    context.go('/reader');
+  }
+
   @override
   Widget build(BuildContext context) {
     final stateAsync = ref.watch(readerCenterControllerProvider);
-    final state = stateAsync.asData?.value;
-    // 分段/关键词已经下沉服务端；首屏不足一栅格两行时仍要把分页补到能触底，
-    // 否则 InfiniteScrollTrigger 永远不会被滚到。
-    scheduleReaderPageFill(
-      ref,
-      visibleCount: state?.visibleItems.length ?? 0,
-      hasMore: state?.itemsHasMore ?? false,
-      isLoadingMore: state?.itemsLoadingMore ?? false,
-    );
+    final hosted = MobileShellScope.isHosted(context);
+    if (hosted && _showLibrary) {
+      return ModuleEntryRefreshListener(
+        modulePath: '/reader',
+        onRefresh:
+            () => unawaited(
+              ref.read(readerCenterControllerProvider.notifier).refresh(),
+            ),
+        child: _buildHostedLibraryPage(stateAsync),
+      );
+    }
     return ModuleEntryRefreshListener(
       modulePath: '/reader',
       onRefresh:
@@ -90,39 +117,20 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
           ),
       child: ReaderPageScaffold(
         target: ReaderPageTarget.library,
+        hostedBackgroundColor:
+            hosted
+                ? context.env.stage.withValues(
+                  alpha: ReaderSpaceMetrics.contentSurfaceOpacity,
+                )
+                : null,
         onRefresh: _onRefresh,
         // 书库网格自带滚动体：续页只追加、不裁剪，必须交给视口惰性构建，
         // 否则滚到第 6 页时同屏挂着 300 张卡片与 300 个封面请求。
         childOwnScroll: true,
-        // 托管态通过页内分段进入全量书库；桌面端维持完整页头。
+        // 阅读首页保持内容优先；完整书库由 _buildHostedLibraryPage 承接。
         header:
-            MobileShellScope.isHosted(context)
-                ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ReaderHostedViewTabs(
-                      selected:
-                          _showLibrary
-                              ? ReaderHostedView.library
-                              : ReaderHostedView.reading,
-                    ),
-                    if (_showLibrary && state != null)
-                      _LibraryHeader(
-                        itemCount: state.visibleItems.length,
-                        searchController: _searchController,
-                        segment: state.librarySegment,
-                        onSearchChanged: (value) {
-                          ref
-                              .read(readerCenterControllerProvider.notifier)
-                              .setSearchQuery(value);
-                        },
-                        onSegmentChanged:
-                            (segment) => ref
-                                .read(readerCenterControllerProvider.notifier)
-                                .selectLibrarySegment(segment),
-                      ),
-                  ],
-                )
+            hosted
+                ? null
                 : stateAsync.asData?.value == null
                 ? null
                 : _LibraryHeader(
@@ -199,11 +207,176 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
     );
   }
 
+  Widget _buildHostedLibraryPage(AsyncValue<ReaderCenterState> stateAsync) {
+    final l10n = AppLocalizations.of(context);
+    final data = stateAsync.asData?.value;
+    final libraryView =
+        ref.watch(readerBookshelfViewProvider).asData?.value ??
+        const ReaderBookshelfViewState();
+    final layout = libraryView.layout ?? ReaderShelfLayout.grid;
+    final viewController = ref.read(readerBookshelfViewProvider.notifier);
+    final allItems = data?.items ?? const <ReaderItem>[];
+    final filtered = filterReaderBookshelf(allItems, libraryView);
+    if (data != null) {
+      scheduleReaderPageFill(
+        ref,
+        visibleCount: filtered.length,
+        hasMore: data.itemsHasMore,
+        isLoadingMore: data.itemsLoadingMore,
+      );
+    }
+    final importJobs = ref.watch(readerImportQueueProvider);
+
+    Future<void> markItemStatus(ReaderItem item, {required bool read}) async {
+      try {
+        final progressSync = ref.read(readerProgressSyncServiceProvider);
+        if (read) {
+          await progressSync.markRead(item);
+        } else {
+          await progressSync.markUnread(item);
+        }
+        if (!mounted) return;
+        ref.invalidate(readerBookshelfControllerProvider);
+        ref.invalidate(readerCenterControllerProvider);
+        ref.invalidate(readerDashboardProvider);
+        ref.invalidate(readerStatsProvider);
+        showReaderSnackBar(
+          context,
+          read ? l10n.desktopBookMarkedRead : l10n.desktopBookMarkedUnread,
+        );
+      } on Exception {
+        if (!mounted) return;
+        showReaderSnackBar(context, l10n.readerOperationFailed);
+      }
+    }
+
+    return ReaderMobileCatalogView(
+      isShelfPage: false,
+      title: l10n.readerNavLibrary,
+      allItems: allItems,
+      filteredItems: filtered,
+      view: libraryView.copyWith(layout: layout),
+      headerAction: ReaderLibraryImportAction(
+        style: ImportButtonStyle.outlinedButton,
+        label: l10n.filesImport,
+        buttonBuilder:
+            (context, {required onPressed, required busy}) =>
+                MobileGlassIconButton(
+                  tooltip: l10n.filesImport,
+                  vector: OmniIcons.plus,
+                  onPressed: onPressed ?? () {},
+                ),
+      ),
+      onBack: _returnToHostedOverview,
+      onRefresh: _onRefresh,
+      onSearch: (value) {
+        unawaited(viewController.setSearch(value));
+        ref.read(readerCenterControllerProvider.notifier).setSearchQuery(value);
+      },
+      onStatus: (value) => unawaited(viewController.setStatus(value)),
+      onType: (value) {
+        unawaited(viewController.setType(value));
+        ref.read(readerCenterControllerProvider.notifier).selectLibrarySegment(
+          switch (value) {
+            'BOOKS' => ReaderLibrarySegment.books,
+            'COMICS' => ReaderLibrarySegment.comics,
+            _ => ReaderLibrarySegment.all,
+          },
+        );
+      },
+      onGenre: (value) => unawaited(viewController.setGenre(value)),
+      onSort: (value) => unawaited(viewController.setSort(value)),
+      onSelectLayout: (target) {
+        if (target != layout) {
+          unawaited(viewController.toggleLayout(layout));
+        }
+      },
+      onClearFilters: () {
+        _resetHostedLibraryFilters();
+        unawaited(viewController.setStatus(ReaderShelfStatus.all));
+      },
+      onOpenItem: _onOpenItem,
+      onToggleBookshelf: _onToggleBookshelf,
+      onMarkReadSingle: (item) => markItemStatus(item, read: true),
+      onMarkUnreadSingle: (item) => markItemStatus(item, read: false),
+      onMarkSelectedRead: (ids) async {
+        final targets = allItems.where((item) => ids.contains(item.id));
+        try {
+          final progressSync = ref.read(readerProgressSyncServiceProvider);
+          for (final item in targets) {
+            await progressSync.markRead(item);
+          }
+          if (!mounted) return;
+          ref.invalidate(readerBookshelfControllerProvider);
+          ref.invalidate(readerCenterControllerProvider);
+          ref.invalidate(readerDashboardProvider);
+          ref.invalidate(readerStatsProvider);
+          showReaderSnackBar(context, l10n.desktopBookMarkedRead);
+        } on Exception {
+          if (!mounted) return;
+          showReaderSnackBar(context, l10n.readerOperationFailed);
+        }
+      },
+      onBulkShelfAction: (ids) async {
+        try {
+          await ref
+              .read(readerCenterControllerProvider.notifier)
+              .addManyToBookshelf(ids);
+          if (!mounted) return;
+          showReaderSnackBar(context, l10n.readerAddedToBookshelf);
+        } on Exception {
+          if (!mounted) return;
+          showReaderSnackBar(context, l10n.readerOperationFailed);
+        }
+      },
+      hasMore: data?.itemsHasMore ?? false,
+      loadingMore: data?.itemsLoadingMore ?? false,
+      onLoadMore:
+          () => unawaited(
+            ref.read(readerCenterControllerProvider.notifier).loadMoreItems(),
+          ),
+      errorBanner:
+          data?.errorMessage == null
+              ? null
+              : MaterialBanner(
+                content: Text(data!.errorMessage!),
+                actions: [
+                  TextButton(
+                    onPressed:
+                        () =>
+                            ref
+                                .read(readerCenterControllerProvider.notifier)
+                                .clearError(),
+                    child: Text(l10n.readerClose),
+                  ),
+                ],
+              ),
+      topBanner:
+          importJobs.isEmpty
+              ? null
+              : Column(
+                children: [
+                  for (final job in importJobs)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: ImportJobRow(job: job),
+                    ),
+                ],
+              ),
+    );
+  }
+
   Widget _buildContent(ReaderCenterState data) {
     final l10n = AppLocalizations.of(context);
-    final visibleItems = data.visibleItems;
-    final importJobs = ref.watch(readerImportQueueProvider);
     final hosted = MobileShellScope.isHosted(context);
+    final visibleItems = data.visibleItems;
+    scheduleReaderPageFill(
+      ref,
+      visibleCount: visibleItems.length,
+      hasMore: data.itemsHasMore,
+      isLoadingMore: data.itemsLoadingMore,
+    );
+    final importJobs = ref.watch(readerImportQueueProvider);
     final browseAll =
         data.librarySegment == ReaderLibrarySegment.all &&
         data.searchQuery.trim().isEmpty;
@@ -240,14 +413,14 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
         ),
     ];
 
-    if (hosted && browseAll && !_showLibrary) {
+    if (hosted && !_showLibrary) {
       slivers.add(
         SliverToBoxAdapter(child: _buildHostedSpace(data, visibleItems)),
       );
       return _buildScrollHost(slivers);
     }
 
-    final showContinue = browseAll && data.continueItems.isNotEmpty;
+    final showContinue = !hosted && browseAll && data.continueItems.isNotEmpty;
     if (showContinue) {
       slivers.add(
         SliverToBoxAdapter(
@@ -280,6 +453,7 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
             onOpenItem: _onOpenItem,
             onToggleBookshelf: _onToggleBookshelf,
             onDeleteItem: _onDeleteItem,
+            foldSeries: false,
           ),
     );
     return _buildScrollHost(slivers);
@@ -293,18 +467,49 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
     final l10n = AppLocalizations.of(context);
     // 复用控制器随下拉刷新一起更新的 dashboard：单独 watch readerDashboardProvider
     // 拿到的是没跟着刷新的旧缓存，导入或读完一本书后特写与书轨仍显示上一批书。
-    final recent = data.dashboard.recentItems;
+    final shelfState =
+        ref.watch(readerBookshelfControllerProvider).asData?.value;
+    final allItems = <String, ReaderItem>{
+      for (final item in <ReaderItem>[
+        ...data.items,
+        ...data.dashboard.recentItems,
+        ...data.continueItems,
+        ...?shelfState?.items,
+      ])
+        item.id: item,
+    }.values.toList(growable: false);
+    final recent = <String, ReaderItem>{
+      for (final item in <ReaderItem>[
+        ...data.dashboard.recentItems,
+        ...data.continueItems,
+      ])
+        item.id: item,
+    }.values.toList(growable: false);
     final pool = recent.isNotEmpty ? recent : visibleItems;
     final feature = data.continueItems.firstOrNull ?? pool.firstOrNull;
-    final railItems =
-        pool.where((item) => item.id != feature?.id).take(10).toList();
+    final shelfItems =
+        shelfState?.items ??
+        allItems.where((item) => item.addedToBookshelf).toList(growable: false);
+    final today = DateTime.now();
+    final freshItems =
+        data.dashboard.itemsAddedToday == 0
+            ? const <ReaderItem>[]
+            : allItems
+                .where((item) {
+                  final addedAt = item.createdAt?.toLocal();
+                  return addedAt != null &&
+                      addedAt.year == today.year &&
+                      addedAt.month == today.month &&
+                      addedAt.day == today.day;
+                })
+                .toList(growable: false);
+    final libraryItems = [...allItems]..sort(
+      (a, b) => (b.updatedAt ?? b.createdAt ?? DateTime(0)).compareTo(
+        a.updatedAt ?? a.createdAt ?? DateTime(0),
+      ),
+    );
 
     final overview = ref.watch(readerStatsOverviewProvider).asData?.value;
-    final streak = ref.watch(readerStatsProvider).asData?.value.currentStreak;
-    final weekMinutes = overview?.dailyMinutes.fold<int>(
-      0,
-      (sum, entry) => sum + entry.minutes,
-    );
 
     final annotations =
         ref.watch(readerRecentAnnotationsProvider).asData?.value ??
@@ -320,11 +525,11 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
           ),
     ];
     final bookTitles = <String, String>{
-      for (final item in pool)
+      for (final item in allItems)
         if (item.id.isNotEmpty) item.id: item.title,
     };
 
-    if (feature == null && railItems.isEmpty) {
+    if (feature == null && allItems.isEmpty) {
       // 整库为空：居中空态 + 导入 CTA（空态须可行动，而非纯提示）。
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -344,32 +549,22 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
         ],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // 托管态不渲染书库页头，这里是库里有了书之后唯一的导入入口。
-        Align(
-          alignment: Alignment.centerRight,
-          child: ReaderLibraryImportAction(
-            style: ImportButtonStyle.outlinedButton,
-            label: l10n.readerImportBooks,
-          ),
-        ),
-        ReaderSpaceContent(
-          featureItem: feature,
-          railItems: railItems,
-          notes: notes,
-          bookTitles: bookTitles,
-          insightMinutes: weekMinutes,
-          insightBooksFinished: overview?.completedCount ?? 0,
-          insightStreakDays: streak,
-          dailyMinutes: overview?.dailyMinutes ?? const [],
-          onResume: _openContinueReading,
-          onOpenItem: _onOpenItem,
-          onOpenBookshelf: () => context.push('/reader/bookshelf'),
-          onOpenStats: () => context.push('/reader/stats'),
-        ),
-      ],
+    return ReaderSpaceContent(
+      featureItem: feature,
+      freshItems: freshItems,
+      recentItems: recent,
+      shelfItems: shelfItems,
+      libraryItems: libraryItems,
+      notes: notes,
+      bookTitles: bookTitles,
+      insightInProgress: overview?.inProgressCount ?? 0,
+      insightFinished: overview?.completedCount ?? 0,
+      dailyMinutes: overview?.dailyMinutes ?? const [],
+      onResume: _openContinueReading,
+      onOpenItem: _onOpenItem,
+      onOpenBookshelf: () => context.push('/reader/bookshelf'),
+      onOpenLibrary: _openHostedLibrary,
+      onOpenStats: () => context.push('/reader/stats'),
     );
   }
 
@@ -619,11 +814,24 @@ class _FilterTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hosted = MobileShellScope.isHosted(context);
-    final rc = context.readerColors;
-    final ink = hosted ? context.env.ink : rc.onSurface;
-    final muted = hosted ? context.env.inkMuted : rc.onSurfaceVariant;
-    final indicator = hosted ? context.env.accentInk : rc.onSurface;
     final l10n = AppLocalizations.of(context);
+    if (hosted) {
+      return MobileSegmentedControl<ReaderLibrarySegment>(
+        values: ReaderLibrarySegment.values,
+        selected: segment,
+        labelBuilder:
+            (s) => switch (s) {
+              ReaderLibrarySegment.all => l10n.readerSegmentAll,
+              ReaderLibrarySegment.books => l10n.readerSegmentBooks,
+              ReaderLibrarySegment.comics => l10n.readerSegmentComics,
+            },
+        onSelected: onChanged,
+      );
+    }
+    final rc = context.readerColors;
+    final ink = rc.onSurface;
+    final muted = rc.onSurfaceVariant;
+    final indicator = rc.onSurface;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children:
@@ -719,15 +927,24 @@ class _LibraryGridSliver extends StatelessWidget {
     required this.onOpenItem,
     this.onToggleBookshelf,
     this.onDeleteItem,
+    this.foldSeries = false,
   });
 
   final List<ReaderItem> items;
   final ValueChanged<ReaderItem> onOpenItem;
   final ValueChanged<ReaderItem>? onToggleBookshelf;
   final ValueChanged<ReaderItem>? onDeleteItem;
+  final bool foldSeries;
 
   @override
   Widget build(BuildContext context) {
+    final groups =
+        foldSeries
+            ? groupReaderSeries(items)
+            : [
+              for (final item in items)
+                ReaderSeriesGroup(item: item, volumes: <ReaderItem>[item]),
+            ];
     // 列数与卡片高度都由可用横向尺寸决定，sliver 约束直接给出该尺寸。
     return SliverLayoutBuilder(
       builder: (context, constraints) {
@@ -741,7 +958,8 @@ class _LibraryGridSliver extends StatelessWidget {
             mainAxisExtent: _tileHeight(context, width, columns),
           ),
           delegate: SliverChildBuilderDelegate((context, index) {
-            final item = items[index];
+            final group = groups[index];
+            final item = group.item;
             return ReaderLibraryGridCard(
               item: item,
               onTap: () => onOpenItem(item),
@@ -750,8 +968,9 @@ class _LibraryGridSliver extends StatelessWidget {
               // 只有主网格参与转场：上方「继续阅读」横滑轨同屏出现同一条目。
               enableHero: true,
               showBookshelfAction: MobileShellScope.isHosted(context),
+              seriesVolumeCount: group.volumes.length,
             );
-          }, childCount: items.length),
+          }, childCount: groups.length),
         );
       },
     );

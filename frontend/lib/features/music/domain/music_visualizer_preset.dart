@@ -156,6 +156,7 @@ class PortalLyricVisualSettings {
     required this.wordFillEnabled,
     required this.fontSizePx,
     required this.currentFontSizePx,
+    this.fadePercent = 22,
     required this.inactiveOpacity,
     required this.visibleLines,
     required this.lineSpacing,
@@ -167,6 +168,7 @@ class PortalLyricVisualSettings {
     required this.focusBandEnabled,
     required this.layout,
     this.activeLineBackgroundEnabled = true,
+    this.glowEnabled = true,
     this.timeTagEnabled = false,
     this.activeFontSizePx,
     this.inactiveFontSizePx,
@@ -230,6 +232,8 @@ class PortalLyricVisualSettings {
           json['activeLineBackgroundEnabled'] as bool? ?? true,
       // 在读行下方的时间标签（样例 lyric-meta）：默认关闭。
       timeTagEnabled: json['timeTagEnabled'] as bool? ?? false,
+      // 移动端歌词页 Glow 开关（原型 Appearance → Lyrics）。
+      glowEnabled: json['glowEnabled'] as bool? ?? defaults.glowEnabled,
       // 桌面在读/未读字号：v16 起以 px 保存，旧的倍率字段按当时布局基准换算。
       activeFontSizePx: _readDesktopFontSizePx(
         json['activeFontSizePx'],
@@ -238,6 +242,9 @@ class PortalLyricVisualSettings {
         min: kMusicDesktopActiveFontMinPx,
         max: kMusicDesktopActiveFontMaxPx,
       ),
+      fadePercent:
+          (json['fadePercent'] as num?)?.toInt().clamp(0, 40) ??
+          defaults.fadePercent,
       inactiveFontSizePx: _readDesktopFontSizePx(
         json['inactiveFontSizePx'],
         legacyScale: json['inactiveFontScale'],
@@ -290,10 +297,8 @@ class PortalLyricVisualSettings {
     // 字号以 px 表达（主流方案）：整段歌词 18px，多行形态在读行 30px。
     fontSizePx: 18,
     currentFontSizePx: 30,
-    // 非当前句（已唱行与未唱行）统一按透明度压暗：默认 80%，主流播放器
-    // 的未读行仍可辨认。桌面把它当作样例透明度阶梯的倍率锚点
-    // （[kMusicLyricLadderOpacityAnchor]）来缩放。
-    inactiveOpacity: 0.8,
+    // 对齐原型 NpStyle.tsx:28 `NP_DEFAULT.baseOp = 32`：非当前句温和压暗至 32%，突出在读行焦点层次。
+    inactiveOpacity: 0.32,
     visibleLines: 3,
     lineSpacing: 1,
     // 两色模型（主流）：当前行满亮白色，其余行半透明白。
@@ -302,8 +307,8 @@ class PortalLyricVisualSettings {
     breathingEnabled: true,
     // 歌词时间轴校准默认 0：不做偏移，行为与历史一致。
     offsetMs: 0,
-    // 焦点行锚点默认 0.44：略高于正中，与顶部标题的间距更协调（主流区间）。
-    focusAnchor: 0.44,
+    // 对齐原型 App.tsx:408：焦点行锚点落在视口上三分之一（0.36）。
+    focusAnchor: 0.36,
     focusBandEnabled: false,
     // 桌面播放详情页默认布局居左：卡组在左、歌词列在右（用户确认的默认构图）。
     layout: PortalMusicLayout.left,
@@ -330,6 +335,9 @@ class PortalLyricVisualSettings {
   final double inactiveOpacity;
   final int visibleLines;
   final double lineSpacing;
+
+  /// 当前句发光开关（移动端外观设置）。
+  final bool glowEnabled;
 
   /// 在读色（含画法）：只作用于当前播放行。
   final LyricPaint currentPaint;
@@ -365,12 +373,16 @@ class PortalLyricVisualSettings {
   /// 桌面未读行字号（px）：null 表示跟随该布局的样例基准字号。
   final int? inactiveFontSizePx;
 
+  /// 移动端歌词上下渐隐百分比（原型 Appearance → Lyrics）。
+  final int fadePercent;
+
   PortalLyricVisualSettings copyWith({
     bool? enabled,
     bool? translationEnabled,
     bool? wordFillEnabled,
     int? fontSizePx,
     int? currentFontSizePx,
+    int? fadePercent,
     double? inactiveOpacity,
     int? visibleLines,
     double? lineSpacing,
@@ -382,6 +394,7 @@ class PortalLyricVisualSettings {
     bool? focusBandEnabled,
     PortalMusicLayout? layout,
     bool? activeLineBackgroundEnabled,
+    bool? glowEnabled,
     bool? timeTagEnabled,
     int? activeFontSizePx,
     int? inactiveFontSizePx,
@@ -404,9 +417,11 @@ class PortalLyricVisualSettings {
       layout: layout ?? this.layout,
       activeLineBackgroundEnabled:
           activeLineBackgroundEnabled ?? this.activeLineBackgroundEnabled,
+      glowEnabled: glowEnabled ?? this.glowEnabled,
       timeTagEnabled: timeTagEnabled ?? this.timeTagEnabled,
       activeFontSizePx: activeFontSizePx ?? this.activeFontSizePx,
       inactiveFontSizePx: inactiveFontSizePx ?? this.inactiveFontSizePx,
+      fadePercent: fadePercent ?? this.fadePercent,
     );
   }
 
@@ -428,9 +443,11 @@ class PortalLyricVisualSettings {
       'focusBandEnabled': focusBandEnabled,
       'layout': layout.name,
       'activeLineBackgroundEnabled': activeLineBackgroundEnabled,
+      'glowEnabled': glowEnabled,
       'timeTagEnabled': timeTagEnabled,
       if (activeFontSizePx != null) 'activeFontSizePx': activeFontSizePx,
       if (inactiveFontSizePx != null) 'inactiveFontSizePx': inactiveFontSizePx,
+      'fadePercent': fadePercent,
     };
   }
 }
@@ -486,20 +503,85 @@ class PortalGlassPlayerSettings {
   }
 }
 
+/// 移动端播放详情页背景预设。
+/// 移动端外观预设色：与原型 NpStyleSheet 的 PRESETS 同源。
+const Map<String, (int, int)> kMusicBackdropPresetColors = <String, (int, int)>{
+  'auto': (0xFF6F9A93, 0xFF0B1014),
+  'sunset': (0xFFFF7E5F, 0xFF3A1C71),
+  'ocean': (0xFF2193B0, 0xFF0B132B),
+  'forest': (0xFF4F9D3A, 0xFF0A1A10),
+  'rose': (0xFFE0568A, 0xFF240D2E),
+  'mono': (0xFF3C4147, 0xFF080909),
+};
+
+/// 移动端渐变背景可选色板（供外观面板顶/底色选择器使用，避免表现层硬编码颜色常量）。
+const List<int> kMusicGradientSwatches = <int>[
+  0xFF2193B0,
+  0xFFFF7E5F,
+  0xFF4F9D3A,
+  0xFFE0568A,
+  0xFF7B61FF,
+  0xFFD4A34A,
+  0xFF3C4147,
+  0xFF0B132B,
+  0xFF3A1C71,
+  0xFF0A1A10,
+  0xFF240D2E,
+  0xFF080909,
+];
+
+enum PortalMobileBackdropStyle { ambient, gradient, blurCover, library, plain }
+
 class PortalMusicVisualizerSettings {
   const PortalMusicVisualizerSettings({
     required this.lyrics,
     required this.player,
     this.deckEnabled = true,
+    this.mobileBackdropStyle = PortalMobileBackdropStyle.ambient,
+    this.mobileBackdropPreset,
+    this.mobileBackdropAssetId,
+    this.mobileBackdropBlur = 0.0,
+    this.mobileBackdropDarkness = 0.0,
+    this.mobileGradientFollowCover = true,
+    this.mobileGradientTopColor = 0xFF2193B0,
+    this.mobileGradientBottomColor = 0xFF0B132B,
+    this.mobileGradientAngle = 180.0,
   });
 
   factory PortalMusicVisualizerSettings.fromJson(Map<String, dynamic>? json) {
     // 旧 schema 的 spectrum / coverElements / coverParticles 键不再读取：
     // 频响与封面元素（含原始封面）已整体移除，载入时静默丢弃。
+    final rawStyle = json?['mobileBackdropStyle']?.toString();
+    final backdropStyle = switch (rawStyle) {
+      'gradient' => PortalMobileBackdropStyle.gradient,
+      'blurCover' => PortalMobileBackdropStyle.blurCover,
+      'library' => PortalMobileBackdropStyle.library,
+      'plain' => PortalMobileBackdropStyle.plain,
+      _ => PortalMobileBackdropStyle.ambient,
+    };
     return PortalMusicVisualizerSettings(
       lyrics: PortalLyricVisualSettings.fromJson(_readMap(json?['lyrics'])),
       player: PortalGlassPlayerSettings.fromJson(_readMap(json?['player'])),
       deckEnabled: json?['deckEnabled'] as bool? ?? true,
+      mobileBackdropStyle: backdropStyle,
+      mobileBackdropPreset: json?['mobileBackdropPreset']?.toString(),
+      mobileBackdropAssetId: json?['mobileBackdropAssetId']?.toString(),
+      mobileBackdropBlur: _readDouble(
+        json?['mobileBackdropBlur'],
+        0.0,
+      ).clamp(0.0, 60.0),
+      mobileBackdropDarkness: _readDouble(
+        json?['mobileBackdropDarkness'],
+        0.0,
+      ).clamp(0.0, 0.85),
+      mobileGradientFollowCover:
+          json?['mobileGradientFollowCover'] as bool? ?? true,
+      mobileGradientTopColor:
+          _readColorValue(json?['mobileGradientTopColor'], 0xFF2193B0),
+      mobileGradientBottomColor:
+          _readColorValue(json?['mobileGradientBottomColor'], 0xFF0B132B),
+      mobileGradientAngle:
+          _readDouble(json?['mobileGradientAngle'], 180.0).clamp(0.0, 360.0),
     );
   }
 
@@ -514,15 +596,56 @@ class PortalMusicVisualizerSettings {
   /// 沉浸页封面堆叠卡片（含其下方音频参数胶囊）显隐。
   final bool deckEnabled;
 
+  /// 移动端播放详情页背景渲染样式与模糊/压暗参数。
+  final PortalMobileBackdropStyle mobileBackdropStyle;
+
+  /// 外观面板选中的预设色；null 表示跟随曲目色。
+  final String? mobileBackdropPreset;
+
+  /// 背景样式为壁纸库时使用的素材 ID。
+  final String? mobileBackdropAssetId;
+  final double mobileBackdropBlur;
+  final double mobileBackdropDarkness;
+
+  /// 渐变背景自定义参数（原型 `NowPlaying.tsx` 顶/底色、0–360° 方向角与跟随封面开关）。
+  final bool mobileGradientFollowCover;
+  final int mobileGradientTopColor;
+  final int mobileGradientBottomColor;
+  final double mobileGradientAngle;
+
   PortalMusicVisualizerSettings copyWith({
     PortalLyricVisualSettings? lyrics,
     PortalGlassPlayerSettings? player,
     bool? deckEnabled,
+    PortalMobileBackdropStyle? mobileBackdropStyle,
+    String? preset,
+    String? mobileBackdropAssetId,
+    double? mobileBackdropBlur,
+    double? mobileBackdropDarkness,
+    bool? mobileGradientFollowCover,
+    int? mobileGradientTopColor,
+    int? mobileGradientBottomColor,
+    double? mobileGradientAngle,
   }) {
     return PortalMusicVisualizerSettings(
       lyrics: lyrics ?? this.lyrics,
       player: player ?? this.player,
       deckEnabled: deckEnabled ?? this.deckEnabled,
+      mobileBackdropStyle: mobileBackdropStyle ?? this.mobileBackdropStyle,
+      // ignore: unnecessary_this
+      mobileBackdropPreset: preset ?? this.mobileBackdropPreset,
+      mobileBackdropAssetId:
+          mobileBackdropAssetId ?? this.mobileBackdropAssetId,
+      mobileBackdropBlur: mobileBackdropBlur ?? this.mobileBackdropBlur,
+      mobileBackdropDarkness:
+          mobileBackdropDarkness ?? this.mobileBackdropDarkness,
+      mobileGradientFollowCover:
+          mobileGradientFollowCover ?? this.mobileGradientFollowCover,
+      mobileGradientTopColor:
+          mobileGradientTopColor ?? this.mobileGradientTopColor,
+      mobileGradientBottomColor:
+          mobileGradientBottomColor ?? this.mobileGradientBottomColor,
+      mobileGradientAngle: mobileGradientAngle ?? this.mobileGradientAngle,
     );
   }
 
@@ -531,6 +654,22 @@ class PortalMusicVisualizerSettings {
       'lyrics': lyrics.toJson(),
       'player': player.toJson(),
       'deckEnabled': deckEnabled,
+      if (mobileBackdropStyle != PortalMobileBackdropStyle.ambient)
+        'mobileBackdropStyle': mobileBackdropStyle.name,
+      if (mobileBackdropPreset != null)
+        'mobileBackdropPreset': mobileBackdropPreset,
+      if (mobileBackdropAssetId != null)
+        'mobileBackdropAssetId': mobileBackdropAssetId,
+      if (mobileBackdropBlur != 0.0) 'mobileBackdropBlur': mobileBackdropBlur,
+      if (mobileBackdropDarkness != 0.0)
+        'mobileBackdropDarkness': mobileBackdropDarkness,
+      if (!mobileGradientFollowCover) 'mobileGradientFollowCover': false,
+      if (mobileGradientTopColor != 0xFF2193B0)
+        'mobileGradientTopColor': mobileGradientTopColor,
+      if (mobileGradientBottomColor != 0xFF0B132B)
+        'mobileGradientBottomColor': mobileGradientBottomColor,
+      if (mobileGradientAngle != 180.0)
+        'mobileGradientAngle': mobileGradientAngle,
     };
   }
 }
@@ -616,7 +755,7 @@ PortalMusicLayout _parseLayout(Object? value, {Object? legacyPosition}) {
 }
 
 /// 读取 px 字号；缺失时按旧字段迁移：
-/// 档位名（v9 ontSize）→ px，比例（v8 及更早 currentFontScale）→ px。
+/// 档位名（v9 fontSize）→ px，比例（v8 及更早 currentFontScale）→ px。
 int _normalizeFontSizePx(
   Object? value, {
   Object? legacyPreset,

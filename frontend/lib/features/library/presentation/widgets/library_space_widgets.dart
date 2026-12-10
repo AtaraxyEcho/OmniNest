@@ -5,6 +5,8 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
@@ -13,6 +15,7 @@ import 'package:omninest/features/library/presentation/theme/library_space_color
 import 'package:omninest/features/library/presentation/widgets/library_space_tier.dart';
 import 'package:omninest/features/photos/application/photo_browse_scope.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
+import 'package:omninest/app/navigation/photo_transition_registry.dart';
 import 'package:omninest/features/portal/portal_ui.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 
@@ -21,8 +24,9 @@ part 'library_photo_mosaic.dart';
 /// Library 分段（All/Photos/Movies/Music）。
 enum LibrarySegment { all, photos, movies, music }
 
-/// 分段切换条：轻量胶囊分段，切换不离开 Library 空间。
-class LibrarySegmentBar extends StatelessWidget {
+/// 分段切换条（对齐原型 `.lb .segmented.ink` + `kit.tsx:useInk`）：
+/// 外层圆角 16dp 玻璃/实底容器包裹横向滚动，选中项变化时自动平滑居中。
+class LibrarySegmentBar extends StatefulWidget {
   const LibrarySegmentBar({
     required this.segment,
     required this.onChanged,
@@ -33,54 +37,146 @@ class LibrarySegmentBar extends StatelessWidget {
   final LibrarySegment segment;
   final ValueChanged<LibrarySegment> onChanged;
 
-  /// 与原生 PageView 同轴的连续档页码：传入后选中胶囊跟手滑过，
-  /// 而不是等页面落定才跳到新段。
+  /// 可选连续页码，供明确需要跟手滑块的其他场景使用；普通点选采用隐式补间。
   final double? page;
+
+  @override
+  State<LibrarySegmentBar> createState() => _LibrarySegmentBarState();
+}
+
+class _LibrarySegmentBarState extends State<LibrarySegmentBar> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollActiveIntoCenter(animate: false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant LibrarySegmentBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.segment != widget.segment) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollActiveIntoCenter(animate: true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  List<String> _labels(AppLocalizations l10n) => [
+    l10n.librarySegmentAll,
+    l10n.portalDockPhotos,
+    l10n.libraryStatsMovies,
+    l10n.mobileNavMusic,
+  ];
+
+  void _scrollActiveIntoCenter({required bool animate}) {
+    if (!mounted || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.maxScrollExtent <= 1.0) return;
+    final labels = _labels(AppLocalizations.of(context));
+    final centerX = MobileSlidingSegmentRow.segmentCenterOffset(
+      context: context,
+      labels: labels,
+      selectedIndex: widget.segment.index,
+      gap: 4,
+      containerPadding: 4,
+      minimumSegmentWidth: 66,
+      labelPadding: 14,
+      labelSize: AppTypography.bodySmall,
+    );
+    final target = (centerX - position.viewportDimension / 2).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
+    if ((target - position.pixels).abs() < 1.0) return;
+    final duration = MotionToken.reduced(context, MotionToken.pageSwitch);
+    if (!animate || duration == Duration.zero) {
+      _scrollController.jumpTo(target);
+    } else {
+      _scrollController.animateTo(
+        target,
+        duration: duration,
+        curve: MobileLayoutTokens.motionCurve,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // 顺序必须与 LibrarySegment.values 一致（all, photos, movies, music）。
-    final labels = [
-      l10n.librarySegmentAll,
-      l10n.portalDockPhotos,
-      l10n.portalDockMovies,
-      l10n.mobileNavMusic,
-    ];
-    // 分段是空间内主导航，按触控裁决抬到 48；标签总宽超出可用宽度时
-    // 横向可滚，不靠缩放或裁剪兜底。
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.env.segmentBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: context.env.line09),
-        ),
-        child: MobileSlidingSegmentRow(
-          labels: labels,
-          selectedIndex: segment.index,
-          page: page,
-          onTap: (index) => onChanged(LibrarySegment.values[index]),
-          activeInk: context.env.onAccentDeep,
-          idleInk: context.env.inkMuted,
-          // 媒体库分段按标签自定宽度、段间不留隙（与改造前的排布一致）。
-          gap: 0,
-          segmentHeight: MobileLayoutTokens.minimumTarget,
-          minimumSegmentWidth: 0,
-          labelPadding: 16,
-          labelSize: AppTypography.bodyMedium,
-          // 选中胶囊配方与模块分段同源：暗态黑 18%、浅态 6% 墨，都走 pillGlow。
-          pill: BoxDecoration(
-            color: context.env.accent,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: context.env.pillGlow,
-                offset: const Offset(0, 3),
-                blurRadius: 10,
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final labels = _labels(l10n);
+    final containerBg =
+        solidSurface
+            ? env.sheetSolid
+            : (isLight
+                ? env.sheetSolid.withValues(alpha: 0.86)
+                : env.stage.withValues(alpha: 0.72));
+    final containerBorder = solidSurface ? env.line12 : env.line09;
+
+    // 对齐原型 `.lb .segmented { width: max-content; max-width: 100%; }`：
+    // 左对齐自然包裹 4 项标签宽度，不在 ListView 紧约束下铺满屏宽。
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: MobileEnvBlur(
+          sigma: 22,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: containerBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: containerBorder),
+            ),
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: MobileSlidingSegmentRow(
+                labels: labels,
+                selectedIndex: widget.segment.index,
+                page: widget.page,
+                onTap:
+                    (index) => widget.onChanged(LibrarySegment.values[index]),
+                activeInk: env.onAccentDeep,
+                idleInk: env.inkMuted,
+                gap: 4,
+                segmentHeight:
+                    MediaQuery.sizeOf(context).width >= 700 ? 44 : 40,
+                minimumSegmentWidth:
+                    MediaQuery.sizeOf(context).width >= 700 ? 78 : 66,
+                labelPadding: MediaQuery.sizeOf(context).width >= 700 ? 18 : 14,
+                labelSize:
+                    MediaQuery.sizeOf(context).width >= 700
+                        ? AppTypography.labelMedium
+                        : AppTypography.bodySmall,
+                pill: BoxDecoration(
+                  color: env.accent,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow:
+                      solidSurface
+                          ? null
+                          : [
+                            BoxShadow(
+                              color: env.pillGlow,
+                              offset: const Offset(0, 3),
+                              blurRadius: 10,
+                            ),
+                          ],
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -105,6 +201,7 @@ class LibrarySectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -117,12 +214,12 @@ class LibrarySectionHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: context.env.groupLabelInk,
-                  // ignore: font_size_whitelist
-                  fontSize: 9,
+                  // 样例 `.mx-sect-head small` 取 `--muted`。
+                  color: context.env.inkMuted,
+                  fontSize: AppTypography.labelMicro,
                   height: 1.45,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 1.5,
+                  letterSpacing: 1.4,
                 ),
               ),
               const SizedBox(height: 3),
@@ -132,11 +229,14 @@ class LibrarySectionHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: context.env.ink,
-                  // ignore: font_size_whitelist
-                  fontSize: 21,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.4,
-                  height: 1.15,
+                  fontFamily: AppTypography.serifFamily,
+                  fontFamilyFallback: AppTypography.serifFamilyFallback,
+                  fontSize:
+                      isTablet
+                          ? AppTypography.headlineLarge
+                          : AppTypography.sectionHeadingLarge,
+                  fontWeight: FontWeight.w400,
+                  height: 1.0,
                 ),
               ),
             ],
@@ -146,20 +246,29 @@ class LibrarySectionHeader extends StatelessWidget {
           TextButton(
             onPressed: onAction,
             style: TextButton.styleFrom(
-              foregroundColor: context.env.white70,
-              minimumSize: const Size(48, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              textStyle: const TextStyle(fontSize: AppTypography.labelSmall),
+              // 样例 `.mx-sect-head > button` 胶囊浅底 + 柔和墨色（detail.css:157 / tablet.css:51）。
+              backgroundColor: context.env.surfaceTint,
+              foregroundColor: context.env.inkMuted,
+              minimumSize: Size(48, isTablet ? 36 : 32),
+              padding: EdgeInsets.symmetric(horizontal: isTablet ? 14 : 11),
+              shape: const StadiumBorder(),
+              textStyle: TextStyle(
+                fontSize:
+                    isTablet
+                        ? AppTypography.bodySmall
+                        : AppTypography.labelSmall,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(actionLabel!),
-                const SizedBox(width: 1),
+                const SizedBox(width: 2),
                 OmniIcon(
                   icon: OmniIcons.chevron,
-                  size: 16,
-                  color: context.env.white70,
+                  size: 14,
+                  color: context.env.inkMuted,
                 ),
               ],
             ),
@@ -315,6 +424,7 @@ class LibraryFeatureBanner extends StatelessWidget {
                                   icon: OmniIcons.play,
                                   size: 16,
                                   color: context.env.onButtonInk,
+                                  filled: true,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
@@ -398,6 +508,7 @@ class LibraryPosterCard extends StatelessWidget {
     required this.imageUrl,
     required this.title,
     required this.detail,
+    this.badgeLabel,
     this.progress,
     this.heroId,
     this.showPlayButton = true,
@@ -409,6 +520,7 @@ class LibraryPosterCard extends StatelessWidget {
   final String? imageUrl;
   final String title;
   final String? detail;
+  final String? badgeLabel;
 
   /// 0-1 播放进度；null 不显示进度条。
   final double? progress;
@@ -476,10 +588,45 @@ class LibraryPosterCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (badgeLabel != null && badgeLabel!.isNotEmpty)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: MobileEnvBlur(
+                          sigma: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: LibrarySpaceColors.panelScrim,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: MobileEnvPalette.dark.ink.withValues(
+                                  alpha: 0.16,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              badgeLabel!.toUpperCase(),
+                              style: TextStyle(
+                                color: MobileEnvPalette.dark.ink,
+                                fontSize: AppTypography.labelNano,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (showPlayButton)
                     Positioned(
-                      left: 10,
-                      bottom: 13,
+                      left: 9,
+                      bottom: 11,
                       child: _PosterPlayBadge(
                         onTap: onPlay,
                         semanticLabel:
@@ -533,7 +680,10 @@ class LibraryPosterCard extends StatelessWidget {
   }
 }
 
-/// 海报左下角的白色播放浮钮（原型 poster-play）。
+/// 封面左下角的播放浮钮（原型 `.mx-play`：30px 白 92% + 深色实心三角）。
+///
+/// 媒体库所有封面（海报 / 宽幅续看 / 专辑）共用这一枚，尺寸与图标一致，
+/// 不再混用「酸绿大圆钮」与「描边三角」两套。
 class _PosterPlayBadge extends StatelessWidget {
   const _PosterPlayBadge({this.onTap, required this.semanticLabel});
 
@@ -543,17 +693,21 @@ class _PosterPlayBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final badge = Container(
-      width: 35,
-      height: 35,
+      width: 30,
+      height: 30,
       decoration: BoxDecoration(
         color: context.env.posterPlayBg,
         shape: BoxShape.circle,
       ),
       child: Center(
-        child: OmniIcon(
-          icon: OmniIcons.play,
-          size: 16,
-          color: context.env.posterPlayFg,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 1.5),
+          child: OmniIcon(
+            icon: OmniIcons.play,
+            size: 14,
+            color: context.env.posterPlayFg,
+            filled: true,
+          ),
         ),
       ),
     );
@@ -580,6 +734,7 @@ class LibraryAlbumCard extends StatelessWidget {
     required this.detail,
     required this.onTap,
     this.onPlay,
+    this.transitionPhoto,
     super.key,
   });
 
@@ -590,34 +745,52 @@ class LibraryAlbumCard extends StatelessWidget {
 
   /// 角标小播放钮回调；非空时点击角标直接起播，不触发外层详情跳转。
   final VoidCallback? onPlay;
+  final PhotoItem? transitionPhoto;
 
   @override
   Widget build(BuildContext context) {
     final size = LibrarySpaceTier.resolve(context).albumSize;
-    final playBadge = Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        color: context.env.accent,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: context.env.accent.withValues(alpha: 0.35),
-            blurRadius: 12,
+    final photo = transitionPhoto;
+    final image = PortalMediaThumbnail(
+      imageUrl: imageUrl ?? '',
+      cacheHeight: 330,
+      fit: BoxFit.cover,
+      borderRadius: BorderRadius.zero,
+      fallback: ColoredBox(
+        color: context.env.surfaceTint,
+        child: Center(
+          child: OmniIcon(
+            icon: OmniIcons.music,
+            size: 26,
+            color: context.env.white46,
           ),
-        ],
-      ),
-      child: Center(
-        child: OmniIcon(
-          icon: OmniIcons.play,
-          size: 18,
-          color: context.env.onAccent,
         ),
       ),
     );
+    final playBadge = _PosterPlayBadge(
+      onTap: onPlay,
+      semanticLabel: '${AppLocalizations.of(context).corePlay} $title',
+    );
     return MobilePressable(
       semanticLabel: title,
-      onTap: onTap,
+      onTap: () {
+        if (photo != null && photo.hasCover && !photo.isVideo) {
+          final renderObject = context.findRenderObject();
+          if (renderObject is RenderBox && renderObject.hasSize) {
+            final origin = renderObject.localToGlobal(Offset.zero);
+            PhotoTransitionRegistry.capture(
+              context: context,
+              photoId: photo.id,
+              imageUrl: photo.coverUrl!,
+              cacheKey: photo.coverCacheKey,
+              sourceRadius: 17,
+              sourceRect: Rect.fromLTWH(origin.dx, origin.dy, size, size),
+              memCacheHeight: 330,
+            );
+          }
+        }
+        onTap();
+      },
       child: SizedBox(
         width: size,
         child: Column(
@@ -625,58 +798,52 @@ class LibraryAlbumCard extends StatelessWidget {
           children: [
             SizedBox(
               height: size,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(17),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.22),
-                          blurRadius: 25,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
+              child: PhotoTransitionSourceVisibility(
+                photoId: photo?.id ?? '',
+                sourceRadius: 17,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(17),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            blurRadius: 25,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(17),
+                        child: image,
+                      ),
                     ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(17),
-                      child: PortalMediaThumbnail(
-                        imageUrl: imageUrl ?? '',
-                        cacheHeight: 330,
-                        fit: BoxFit.cover,
-                        borderRadius: BorderRadius.zero,
-                        fallback: ColoredBox(
-                          color: context.env.surfaceTint,
-                          child: Center(
-                            child: OmniIcon(
-                              icon: OmniIcons.music,
-                              size: 26,
-                              color: context.env.white46,
+                    // 样例 `.mx-scrim`：封面整幅压一层底部渐深。
+                    const Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.all(Radius.circular(17)),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                LibrarySpaceColors.thumbnailFadeEnd,
+                              ],
+                              stops: [0.4, 1],
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    right: 10,
-                    bottom: 10,
-                    child:
-                        onPlay != null
-                            ? Semantics(
-                              button: true,
-                              label:
-                                  '${AppLocalizations.of(context).corePlay} $title',
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: onPlay,
-                                child: playBadge,
-                              ),
-                            )
-                            : playBadge,
-                  ),
-                ],
+                    // 仅音乐专辑/聆听轨（传入 onPlay）展示左下播放角标；相册、歌单与艺人卡不叠播放钮。
+                    if (onPlay != null)
+                      Positioned(left: 9, bottom: 11, child: playBadge),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 9),
@@ -728,4 +895,41 @@ String libraryContinueDetail(
     return '$percent%';
   }
   return '';
+}
+
+/// 媒体库顶部分段切换条吸顶代理（对齐原型 `index.css:90` `.segmented { position: sticky }`）。
+class LibraryStickySegmentDelegate extends SliverPersistentHeaderDelegate {
+  const LibraryStickySegmentDelegate({
+    required this.horizontalPadding,
+    required this.child,
+  });
+
+  final double horizontalPadding;
+  final Widget child;
+
+  static const double _barHeight = 52;
+
+  @override
+  double get minExtent => _barHeight;
+
+  @override
+  double get maxExtent => _barHeight;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+      child: Align(alignment: Alignment.center, child: child),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant LibraryStickySegmentDelegate oldDelegate) {
+    return oldDelegate.horizontalPadding != horizontalPadding ||
+        oldDelegate.child != child;
+  }
 }

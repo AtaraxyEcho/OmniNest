@@ -61,72 +61,78 @@ class _PmStorageSectionState extends ConsumerState<_PmStorageSection> {
     final l10n = AppLocalizations.of(context);
     final stats = ref.watch(fileStorageStatsProvider);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
-        _PmGroupLabel(l10n.desktopStorageCloudTitle),
-        stats.when(
-          loading:
-              () => const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: MobileSkeletonBlock(height: 120),
-              ),
-          error:
-              (error, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    failureToast(l10n, l10n.desktopStorageCloudTitle, error),
-                    style: TextStyle(
-                      fontSize: AppTypography.labelMicro,
-                      color: context.env.statusDanger,
-                    ),
+        MobileSettingsGroupCard(
+          title: l10n.desktopStorageCloudTitle,
+          padding: const EdgeInsets.all(16),
+          showDividers: false,
+          children: [
+            stats.when(
+              loading: () => const MobileSkeletonBlock(height: 120),
+              error:
+                  (error, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        failureToast(
+                          l10n,
+                          l10n.desktopStorageCloudTitle,
+                          error,
+                        ),
+                        style: TextStyle(
+                          fontSize: AppTypography.labelMicro,
+                          color: context.env.statusDanger,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _PmSecondaryButton(
+                        label: l10n.coreRetry,
+                        onPressed:
+                            () => ref.invalidate(fileStorageStatsProvider),
+                      ),
+                    ],
                   ),
-                  _PmSecondaryButton(
-                    label: l10n.coreRetry,
-                    onPressed: () => ref.invalidate(fileStorageStatsProvider),
-                  ),
-                ],
-              ),
-          data: (value) => _PmStorageDistribution(stats: value),
-        ),
-        const SizedBox(height: 18),
-        _PmGroupLabel(l10n.desktopStorageFindDuplicates),
-        if (_summary != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              _summary!.duplicateGroupCount == 0
-                  ? _summary!.filesWithoutVerifiedHash == 0
-                      ? l10n.desktopStorageDuplicateScanNone
-                      : l10n.desktopStorageDuplicateScanNonePartial
-                  : l10n.desktopStorageDuplicateScanFound(
-                    formatFileSize(_summary!.reclaimableBytes),
-                  ),
-              style: TextStyle(
-                fontSize: AppTypography.labelSmall,
-                color: context.env.ink,
-              ),
+              data: (value) => _PmStorageDistribution(stats: value),
             ),
-          ),
-        _PmPrimaryButton(
-          label:
-              _scanning
-                  ? l10n.musicScanStatusLabel
-                  : l10n.desktopStorageFindDuplicates,
-          onPressed: _scanning ? null : () => unawaited(_scan()),
+          ],
         ),
-        if (_summary != null && _summary!.duplicateGroupCount > 0) ...[
-          const SizedBox(height: 8),
-          _PmSecondaryButton(
-            label: l10n.filesDuplicateGroupsTitle,
-            onPressed:
-                _scanning ? null : () => unawaited(_openDuplicatesSheet()),
-          ),
-        ],
-        const SizedBox(height: 8),
-        _PmSecondaryButton(
-          label: l10n.desktopNavFiles,
-          onPressed: () => context.go('/files?section=storageStats'),
+        const SizedBox(height: 22),
+        MobileSettingsGroupCard(
+          children: [
+            _PmRow(
+              icon: Icons.storage_rounded,
+              label:
+                  _scanning
+                      ? l10n.musicScanStatusLabel
+                      : l10n.desktopStorageFindDuplicates,
+              subtitle:
+                  _summary == null
+                      ? ''
+                      : _summary!.duplicateGroupCount == 0
+                      ? (_summary!.filesWithoutVerifiedHash == 0
+                          ? l10n.desktopStorageDuplicateScanNone
+                          : l10n.desktopStorageDuplicateScanNonePartial)
+                      : l10n.desktopStorageDuplicateScanFound(
+                        formatFileSize(_summary!.reclaimableBytes),
+                      ),
+              showDivider: false,
+              onTap: _scanning ? null : () => unawaited(_scan()),
+            ),
+            if (_summary != null && _summary!.duplicateGroupCount > 0)
+              _PmRow(
+                icon: Icons.info_outline_rounded,
+                label: l10n.filesDuplicateGroupsTitle,
+                showDivider: false,
+                onTap:
+                    _scanning ? null : () => unawaited(_openDuplicatesSheet()),
+              ),
+          ],
         ),
       ],
     );
@@ -152,7 +158,7 @@ class _PmStorageDistribution extends StatelessWidget {
             'VIDEO' => scheme.primary,
             'IMAGE' => scheme.tertiary,
             'AUDIO' => scheme.secondary,
-            _ => scheme.onSurfaceVariant,
+            _ => context.env.accent,
           },
         ),
     ];
@@ -168,8 +174,11 @@ class _PmStorageDistribution extends StatelessWidget {
         Text(
           formatFileSize(stats.usedBytes),
           style: TextStyle(
-            fontSize: AppTypography.headlineMedium,
-            fontWeight: FontWeight.w500,
+            fontFamily: AppTypography.serifFamily,
+            fontFamilyFallback: AppTypography.serifFamilyFallback,
+            fontSize: AppTypography.displayLarge,
+            fontWeight: FontWeight.w400,
+            height: 1.0,
             color: context.env.ink,
           ),
         ),
@@ -188,9 +197,9 @@ class _PmStorageDistribution extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         ClipRRect(
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(6),
           child: SizedBox(
-            height: 12,
+            height: 10,
             child: Row(
               children: [
                 for (final row in rows)
@@ -218,7 +227,7 @@ class _PmStorageDistribution extends StatelessWidget {
         ),
         if (stats.typeDistribution.isEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.only(top: 12),
             child: Text(
               l10n.desktopStorageNoBreakdown,
               style: TextStyle(
@@ -228,39 +237,52 @@ class _PmStorageDistribution extends StatelessWidget {
             ),
           )
         else
-          for (final row in rows)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: row.color,
-                      borderRadius: BorderRadius.circular(3),
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 10,
+              children: [
+                for (final row in rows)
+                  SizedBox(
+                    width: 140,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: row.color,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            row.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppTypography.labelMicro,
+                              color: context.env.inkMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          formatFileSize(row.bytes),
+                          style: TextStyle(
+                            fontSize: AppTypography.labelMicro,
+                            fontWeight: FontWeight.w600,
+                            color: context.env.ink,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      row.label,
-                      style: TextStyle(
-                        fontSize: AppTypography.labelMicro,
-                        color: context.env.inkMuted,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    formatFileSize(row.bytes),
-                    style: TextStyle(
-                      fontSize: AppTypography.labelMicro,
-                      color: context.env.ink,
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
+          ),
       ],
     );
   }
@@ -322,44 +344,49 @@ class _PmServicesSection extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
       children: [
         _PmGroupLabel(l10n.desktopConnectedServices),
-        _PmRow(
-          icon: Icons.link_rounded,
-          label: l10n.musicPlatformNeteaseName,
-          subtitle: detail,
-          onTap:
-              user == null
-                  ? () => unawaited(PlatformLoginSheet.show(context))
-                  : null,
-          trailing:
-              user == null
-                  ? const Icon(Icons.chevron_right_rounded, size: 18)
-                  : TextButton(
-                    onPressed: () => unawaited(_logout(context, ref)),
-                    child: Text(l10n.musicPlatformLogout),
-                  ),
-        ),
-        _PmRow(
-          icon: Icons.library_music_outlined,
-          label: l10n.filesLocalLibrary,
-          subtitle: localSubtitle,
-          onTap: () => context.push('/music/scan'),
-          trailing: TextButton(
-            onPressed:
-                scan.polling
-                    ? null
-                    : () => unawaited(_confirmAndScanLocalMusic(context, ref)),
-            child: Text(
-              scan.polling ? l10n.musicScanStatusLabel : l10n.coreConfirm,
+        MobileSettingsGroupCard(
+          children: [
+            _PmRow(
+              icon: Icons.link_rounded,
+              label: l10n.musicPlatformNeteaseName,
+              subtitle: detail,
+              onTap:
+                  user == null
+                      ? () => unawaited(PlatformLoginSheet.show(context))
+                      : null,
+              trailing:
+                  user == null
+                      ? _PmServicePillButton(
+                        label: l10n.musicPlatformQrAction,
+                        onPressed:
+                            () => unawaited(PlatformLoginSheet.show(context)),
+                      )
+                      : _PmServicePillButton(
+                        label: l10n.musicPlatformLogout,
+                        destructive: true,
+                        onPressed: () => unawaited(_logout(context, ref)),
+                      ),
             ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        _PmGroupLabel(l10n.desktopServicesOther),
-        _PmRow(
-          icon: Icons.radio_outlined,
-          label: l10n.desktopLastFmScrobbling,
-          subtitle: l10n.desktopLastFmUnavailable,
-          trailing: Text(l10n.adminNotConfigured),
+            _PmRow(
+              icon: Icons.library_music_outlined,
+              label: l10n.filesLocalLibrary,
+              subtitle: localSubtitle,
+              showDivider: false,
+              onTap: () => context.push('/music/scan'),
+              trailing: _PmServicePillButton(
+                label:
+                    scan.polling
+                        ? l10n.musicScanStatusLabel
+                        : l10n.portalQuickScan,
+                accent: true,
+                onPressed:
+                    scan.polling
+                        ? null
+                        : () =>
+                            unawaited(_confirmAndScanLocalMusic(context, ref)),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -415,6 +442,59 @@ class _PmServicesSection extends ConsumerWidget {
         severity: OmniFeedbackSeverity.error,
       );
     }
+  }
+}
+
+/// 已连接服务行尾胶囊操作钮（对齐原型 `settings.css:121` `.sv-btn`）。
+class _PmServicePillButton extends StatelessWidget {
+  const _PmServicePillButton({
+    required this.label,
+    required this.onPressed,
+    this.destructive = false,
+    this.accent = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool destructive;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final disabled = onPressed == null;
+    final foreground =
+        disabled
+            ? env.inkMuted
+            : destructive
+            ? env.statusDanger
+            : accent
+            ? env.accentInk
+            : env.ink;
+    final borderColor =
+        destructive ? env.statusDanger.withValues(alpha: 0.28) : env.line12;
+    return MobilePressable(
+      semanticLabel: label,
+      onTap: onPressed,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: env.surfaceTint,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: borderColor),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: foreground,
+            fontSize: AppTypography.labelSmall,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -480,74 +560,98 @@ class _PmAboutSectionState extends ConsumerState<_PmAboutSection> {
         Uri.tryParse(ref.watch(appEnvironmentProvider)?.apiBaseUrl ?? '')?.host;
     final download = _info?.downloadUrl ?? _info?.releaseNotesUrl;
     final hasNewVersion = _info?.latestVersion != null;
+    final versionLine = [
+      version == null ? l10n.settingsAboutHint : 'v$version',
+      if (host?.isNotEmpty == true) host!,
+    ].join(' · ');
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
-        _PmGroupLabel(l10n.profileGroupAbout),
-        _PmRow(
-          icon: Icons.auto_awesome_rounded,
-          label: 'OmniNest',
-          subtitle: version == null ? l10n.settingsAboutHint : 'v$version',
-        ),
-        _PmRow(
-          icon: Icons.dns_outlined,
-          label: l10n.profileServerAddress,
-          subtitle: host?.isNotEmpty == true ? host! : '—',
-        ),
-        if (_failure != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(
-              _failure!,
-              style: TextStyle(
-                fontSize: AppTypography.labelMicro,
-                color: context.env.statusDanger,
-              ),
-            ),
-          )
-        else if (hasNewVersion)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(
-              l10n.settingsNewVersionFound(_info!.latestVersion!),
-              style: TextStyle(
-                fontSize: AppTypography.labelSmall,
-                color: context.env.accentInk,
-              ),
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.check_circle_outline_rounded,
-                  size: 16,
-                  color: context.env.accentInk,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  l10n.settingsAlreadyLatest,
-                  style: TextStyle(
-                    fontSize: AppTypography.labelSmall,
-                    color: context.env.inkMuted,
+        // 对齐原型 Settings.tsx:279-290 `.m-about`：单张居中卡片 + 28px Serif 标题 + 紧凑居中按钮。
+        MobileSettingsGroupCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 26, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'OmniNest',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AppTypography.serifFamily,
+                      fontFamilyFallback: AppTypography.serifFamilyFallback,
+                      // ignore: font_size_whitelist
+                      fontSize: 28,
+                      fontWeight: FontWeight.w400,
+                      height: 1.1,
+                      color: context.env.ink,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Text(
+                    versionLine,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      color: context.env.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (_failure != null)
+                    Text(
+                      _failure!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: AppTypography.labelMicro,
+                        color: context.env.statusDanger,
+                      ),
+                    )
+                  else if (hasNewVersion)
+                    Text(
+                      l10n.settingsNewVersionFound(_info!.latestVersion!),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: AppTypography.labelSmall,
+                        color: context.env.accentInk,
+                      ),
+                    )
+                  else if (_info != null)
+                    Text(
+                      l10n.settingsAlreadyLatest,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: AppTypography.labelSmall,
+                        color: context.env.inkMuted,
+                      ),
+                    ),
+                  const SizedBox(height: 18),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 180),
+                      child: _PmPrimaryButton(
+                        label: l10n.settingsCheckUpdate,
+                        onPressed: _checking ? null : () => unawaited(_check()),
+                      ),
+                    ),
+                  ),
+                  if (download != null && download.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 180),
+                        child: _PmSecondaryButton(
+                          label: l10n.settingsOpenDownloadPage,
+                          onPressed: () => unawaited(_open(download)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-        _PmPrimaryButton(
-          label: l10n.settingsCheckUpdate,
-          onPressed: _checking ? null : () => unawaited(_check()),
+          ],
         ),
-        if (download != null && download.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          _PmSecondaryButton(
-            label: l10n.settingsOpenDownloadPage,
-            onPressed: () => unawaited(_open(download)),
-          ),
-        ],
         const SizedBox(height: 20),
         Center(
           child: Text(

@@ -1,39 +1,42 @@
 import 'dart:async';
 
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:omninest/core/widgets/mobile_segment_pager.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/module_entry_refresh_listener.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
+import 'package:omninest/features/library/presentation/widgets/library_space_prototype_cards.dart';
 import 'package:omninest/features/library/presentation/widgets/library_space_tier.dart';
 import 'package:omninest/features/library/presentation/widgets/library_space_widgets.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
+import 'package:omninest/features/music/application/music_platform_library_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
 import 'package:omninest/features/music/application/music_portal_integration.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_album.dart';
+import 'package:omninest/features/photos/domain/photo_group.dart';
+import 'package:omninest/features/portal/portal_ui.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
+import 'package:omninest/features/video/application/movie_watchlist_controller.dart';
 import 'package:omninest/features/video/domain/movie_detail_routes.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart';
 
 part 'library_space_now_playing.dart';
-
-/// 分段条吸顶层几何：胶囊 48 + 容器内衬 4×2，顶距 8。
-const double _librarySegmentTopInset = 8;
-const double _librarySegmentBarHeight = 56;
-const double _librarySegmentOverlayExtent =
-    _librarySegmentTopInset + _librarySegmentBarHeight;
+part 'library_space_restored_sections.dart';
 
 /// Library 媒体空间：Photos/Movies/Music 的统一媒体首页。
 ///
@@ -46,20 +49,29 @@ class LibrarySpacePage extends ConsumerStatefulWidget {
   ConsumerState<LibrarySpacePage> createState() => _LibrarySpacePageState();
 }
 
-class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
+class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
+    with SingleTickerProviderStateMixin, _LibrarySpaceRestoredSections {
   LibrarySegment _segment = LibrarySegment.all;
-  final PageController _pageController = PageController();
+  late final AnimationController _contentController = AnimationController(
+    vsync: this,
+    duration: MotionToken.tabEnter,
+    value: 1,
+  );
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _contentController.dispose();
     super.dispose();
   }
 
   void _selectSegment(LibrarySegment segment) {
-    // 落页动画由分页器给出（外部改选 → animateToPage 280ms easeOutCubic），
-    // 本页不再自己调一次，否则同一目标被排两次动画。
+    if (_segment == segment) return;
     setState(() => _segment = segment);
+    if (MotionToken.prefersReduced(context)) {
+      _contentController.value = 1;
+      return;
+    }
+    _contentController.forward(from: 0);
   }
 
   /// 回到 Library 分支时按当前分段定向节流刷新对应媒体仪表盘。
@@ -84,6 +96,7 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
           await Future.wait(<Future<void>>[
             ref.read(photoDashboardProvider.notifier).reload(),
             ref.refresh(photoAlbumsProvider.future),
+            ref.refresh(photoLocationGroupsProvider.future),
           ]);
         case LibrarySegment.movies:
           final _ = await ref.refresh(movieDashboardProvider.future);
@@ -118,71 +131,64 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
       LibrarySegment.music => musicCenter.isLoading,
     };
 
-    Widget page(LibrarySegment segment, List<Widget> children) {
-      return MobileEnvironmentScope(
-        child: RefreshIndicator(
-          color: context.env.accent,
-          onRefresh: () => _refreshDashboardSections(segment),
-          // 原型 `.module-overlay > main` 限宽居中，平板与桌面宽窗下内容不摊
-          // 满整幅；650 基线在 ≥980 档抬到 760（见 LibrarySpaceTier）。
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: tier.contentMaxWidth),
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                // 分段条吸顶浮在内容之上，列表首屏需让出同等的顶部净高，
-                // 否则横幅被永久遮住。
-                padding: EdgeInsets.fromLTRB(
-                  padding,
-                  _librarySegmentOverlayExtent + 14,
-                  padding,
-                  28,
-                ),
-                children: [
-                  if (isLoadingFor(segment)) const MobileLoadingLine(top: true),
-                  ...children,
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    // 四段内容：顺序必须与 LibrarySegment 声明次序一致，分页器按该次序排页。
-    // 将 segment 显式透传给各区块构建器，根除横滑中途读全局 _segment 导致的跳变。
-    Widget pageFor(LibrarySegment segment) => switch (segment) {
-      LibrarySegment.all => page(segment, [
-        _buildBanner(l10n, albums, photos),
-        const SizedBox(height: 20),
-        _buildPhotosSection(l10n, photos, segment),
+    final shellInsets = MobileShellScope.overlayInsetsOf(context);
+    // 原型把分段条放在唯一的滚动容器内，切换内容时胶囊保持同一实例并沿
+    // 真实标签边界移动；所有分段共用滚动偏移，和 `.content-scroll` 一致。
+    final content = switch (_segment) {
+      LibrarySegment.all => <Widget>[
+        _buildAllSpotlight(l10n, albums, photos, movies),
+        const SizedBox(height: 14),
+        _buildQuickStatsStrip(l10n, photos, movies, musicCenter),
+        const SizedBox(height: 28),
+        _buildPhotosSection(l10n, photos, _segment),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesSection(l10n, movies, segment),
+        _buildMoviesSection(l10n, movies, _segment),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMusicSection(l10n, musicCenter, segment),
-      ]),
-      LibrarySegment.photos => page(segment, [
-        _buildBanner(l10n, albums, photos),
-        const SizedBox(height: 20),
-        _buildPhotosSection(l10n, photos, segment),
+        _buildRecentlyAddedMovies(l10n, movies, excludeSpotlight: true),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMusicPlaylistsRail(l10n, musicCenter),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMusicSection(l10n, musicCenter, _segment),
+      ],
+      LibrarySegment.photos => <Widget>[
+        _buildPhotosSection(l10n, photos, _segment),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildPhotoFavoritesSection(l10n, photos),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildAlbumsRail(l10n, albums),
-      ]),
-      LibrarySegment.movies => page(segment, [
-        _buildMoviesSection(l10n, movies, segment),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildRecentlyAddedRail(l10n, movies),
-      ]),
-      LibrarySegment.music => page(segment, [
-        _buildNowPlayingCard(l10n, musicCenter),
+        _LibraryPlacesSection(onSelectPlace: _openPhotoPlace),
+      ],
+      LibrarySegment.movies => <Widget>[
+        _buildMoviesHeroCard(l10n, movies),
         const SizedBox(height: 20),
-        _buildMusicSection(l10n, musicCenter, segment),
+        _buildMoviesSection(l10n, movies, _segment),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildTopPicksRail(l10n, movies),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.film),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.series),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.anime),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMoviesWatchlistRail(l10n),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMoviesFavoritesRail(l10n),
+      ],
+      LibrarySegment.music => <Widget>[
+        _buildMusicSection(l10n, musicCenter, _segment),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMusicPlaylistsRail(l10n, musicCenter),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMusicAlbumsRail(l10n, musicCenter),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildRecentTrackRows(l10n, musicCenter),
-      ]),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMusicArtistsRail(l10n, musicCenter),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildFavoriteTrackRows(l10n, musicCenter),
+      ],
     };
 
     return ModuleEntryRefreshListener(
@@ -203,107 +209,348 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
         },
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          body: Stack(
-            children: [
-              // 原生 PageView：手指跟手的丝滑横滑，分段点选带动画落页。
-              // 控制器由本页持有——分段滑块要读连续页码，见下方 ListenableBuilder。
-              Positioned.fill(
-                child: MobileSegmentPager<LibrarySegment>(
-                  sections: LibrarySegment.values,
-                  current: _segment,
-                  controller: _pageController,
-                  onChanged: (segment) => setState(() => _segment = segment),
-                  pageBuilder: (context, segment) => pageFor(segment),
-                ),
-              ),
-              // 分段条吸顶浮在内容之上：外层与内容列同宽居中，内层左对齐，
-              // 确保平板宽窗下吸顶分段条与下方内容列左边缘严格对齐。
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: tier.contentMaxWidth),
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          padding,
-                          _librarySegmentTopInset,
-                          padding,
-                          0,
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: MobileEnvBlur(
-                            sigma: 22,
-                            child: ListenableBuilder(
-                              // 滑块跟手：PageView 每帧通知，页码是连续值，段标签
-                              // 仍在 onPageChanged 落定时才换，避免中途双高亮。
-                              listenable: _pageController,
-                              builder:
-                                  (context, _) => LibrarySegmentBar(
-                                    segment: _segment,
-                                    page:
-                                        _pageController.hasClients
-                                            ? _pageController.page
-                                            : null,
-                                    onChanged: _selectSegment,
-                                  ),
-                            ),
+          body: MobileEnvironmentScope(
+            child: RefreshIndicator(
+              color: context.env.accent,
+              onRefresh: () => _refreshDashboardSections(_segment),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: tier.contentMaxWidth),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: shellInsets.top + 8),
+                      ),
+                      // 对齐原型 index.css:90 `.segmented { position: sticky; top: 0 }`：
+                      // 滚动媒体库长列表时分段条常驻吸顶，便于随时切换全/照/影/音。
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: LibraryStickySegmentDelegate(
+                          horizontalPadding: padding,
+                          child: LibrarySegmentBar(
+                            segment: _segment,
+                            onChanged: _selectSegment,
                           ),
                         ),
                       ),
-                    ),
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          padding,
+                          14,
+                          padding,
+                          shellInsets.bottom + 28,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (isLoadingFor(_segment))
+                                const MobileLoadingLine(top: true),
+                              AnimatedBuilder(
+                                animation: _contentController,
+                                child: Column(
+                                  key: ValueKey<LibrarySegment>(_segment),
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: content,
+                                ),
+                                builder: (context, child) {
+                                  final progress = MobileLayoutTokens
+                                      .motionCurve
+                                      .transform(
+                                        _contentController.value.clamp(
+                                          0.0,
+                                          1.0,
+                                        ),
+                                      )
+                                      .clamp(0.0, 1.0);
+                                  return Opacity(
+                                    opacity: progress,
+                                    alwaysIncludeSemantics: true,
+                                    child: Transform.translate(
+                                      offset: Offset(0, 10 * (1 - progress)),
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// 影集横滑（照片档补充内容）。
-  Widget _buildAlbumsRail(
+  /// 媒体库三项快跳统计条（对齐原型 All 段 Photos / Movies / Music 计数跳转条）。
+  Widget _buildQuickStatsStrip(
     AppLocalizations l10n,
-    AsyncValue<List<PhotoAlbum>> albums,
+    AsyncValue<PhotoDashboard> photos,
+    AsyncValue<MovieDashboard> movies,
+    AsyncValue<MusicCenterState> musicCenter,
   ) {
-    final albumList = albums.asData?.value ?? const <PhotoAlbum>[];
-    if (albumList.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
+    final numberFormat = NumberFormat.decimalPattern();
+    final photoCount = photos.asData?.value.totalPhotos;
+    final movieStats = movies.asData?.value.stats;
+    final movieCount =
+        movieStats == null
+            ? null
+            : movieStats.movieCount + movieStats.seriesCount;
+    final trackCount = musicCenter.asData?.value.dashboard.trackCount;
+    final entries = <(LibrarySegment, OmniIconsData, String, String)>[
+      (
+        LibrarySegment.photos,
+        OmniIcons.image,
+        l10n.portalDockPhotos,
+        photoCount == null ? '—' : numberFormat.format(photoCount),
+      ),
+      (
+        LibrarySegment.movies,
+        OmniIcons.film,
+        // 原型 `.lb-stats` 的第二格写的是「电影」，不是导航里的「影视」。
+        l10n.libraryStatsMovies,
+        movieCount == null ? '—' : numberFormat.format(movieCount),
+      ),
+      (
+        LibrarySegment.music,
+        OmniIcons.music,
+        l10n.desktopMusicTracks,
+        trackCount == null ? '—' : numberFormat.format(trackCount),
+      ),
+    ];
+    return Row(
       children: [
-        LibrarySectionHeader(
-          eyebrow: l10n.libraryCollectionEyebrow,
-          title: l10n.photosTabAlbums,
-          actionLabel: l10n.portalMobileViewAll,
-          onAction: () => context.push('/photos'),
-        ),
-        const SizedBox(height: 12),
-        LibraryRail(
-          height: libraryAlbumRailHeight(context),
-          children: [
-            for (final album in albumList.take(10))
-              LibraryAlbumCard(
-                imageUrl: album.coverUrl,
-                title: album.name,
-                detail: l10n.libraryBannerPhotoCount(album.photoCount),
-                onTap: () => context.push('/photos/albums/${album.id}'),
+        for (var i = 0; i < entries.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: MobilePressable(
+              semanticLabel: '${entries[i].$3} ${entries[i].$4}',
+              onTap: () {
+                OmniHaptic.tap();
+                _selectSegment(entries[i].$1);
+              },
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: isLight ? env.surfaceGlass : env.surfaceTint,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: isLight ? env.line07 : env.line09),
+                  boxShadow:
+                      isLight
+                          ? [
+                            BoxShadow(
+                              color: env.cardGlow,
+                              blurRadius: 20,
+                              spreadRadius: -14,
+                              offset: const Offset(0, 8),
+                            ),
+                            BoxShadow(
+                              color: env.line07,
+                              blurRadius: 2,
+                              offset: const Offset(0, 1),
+                            ),
+                          ]
+                          : null,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entries[i].$4,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontFamily: AppTypography.serifFamily,
+                          fontFamilyFallback: AppTypography.serifFamilyFallback,
+                          fontSize: AppTypography.headlineSmall,
+                          height: 1.05,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        entries[i].$3,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: env.inkMuted,
+                          fontSize: AppTypography.labelMicro,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  /// 最近上架影片轨（影视档补充内容）。
-  Widget _buildRecentlyAddedRail(
+  /// All 分段顶部聚焦大片卡：优先展示在看/新片 Spotlight，无影视时退回照片回忆横幅。
+  Widget _buildAllSpotlight(
+    AppLocalizations l10n,
+    AsyncValue<List<PhotoAlbum>> albums,
+    AsyncValue<PhotoDashboard> photos,
+    AsyncValue<MovieDashboard> movies,
+  ) {
+    final dashboard = movies.asData?.value;
+    final continueItem = dashboard?.continueWatching.firstOrNull;
+    if (continueItem != null) {
+      final pct = continueItem.progressPercent.clamp(0.0, 100.0).round();
+      // 续看条目本身不带年份/评分，回到最近添加里按 id 找同一作品补齐；
+      // 找不到就退回「剩 N 分钟」，不留空行。
+      final catalogItem =
+          dashboard?.recentlyAdded
+              .where((item) => item.id == continueItem.id)
+              .firstOrNull;
+      final subtitle =
+          catalogItem != null
+              ? _movieMetaSummary(catalogItem)
+              : libraryContinueDetail(l10n, continueItem);
+      return LibrarySpotlightCard(
+        imageUrl: continueItem.posterUrl,
+        chipLabel: '${l10n.libraryContinueWatchingTitle} · $pct%',
+        title: continueItem.title,
+        // 原型 `.lb-spot-copy p` 是 `年份 · 时长 · 评分`；
+        // 「剩 N 分钟」属于续看轨的副题，不是聚焦卡的描述。
+        subtitle: subtitle,
+        playSemanticLabel: '${l10n.corePlay} ${continueItem.title}',
+        progress: continueItem.progressPercent / 100,
+        heroId: _heroIdForVideo(
+          id: continueItem.id,
+          seriesId: continueItem.seriesId,
+        ),
+        onTap:
+            () => context.push(
+              movieDetailRouteFromIds(
+                videoItemId: continueItem.id,
+                seriesId: continueItem.seriesId,
+              ),
+            ),
+        onPlay: () => context.push(moviePlayRoute(continueItem.id)),
+      );
+    }
+    final recentItem = dashboard?.recentlyAdded.firstOrNull;
+    if (recentItem != null) {
+      return LibrarySpotlightCard(
+        imageUrl: recentItem.posterUrl,
+        chipLabel: l10n.videoHeroFeatured,
+        title: recentItem.title,
+        subtitle: _movieMetaSummary(recentItem),
+        playSemanticLabel: '${l10n.corePlay} ${recentItem.title}',
+        heroId: _heroIdForVideo(
+          id: recentItem.id,
+          seriesId: recentItem.seriesId,
+        ),
+        onTap: () => context.push(movieDetailRoute(recentItem)),
+        onPlay: () => context.push(moviePlayRoute(recentItem.id)),
+      );
+    }
+    return _buildBanner(l10n, albums, photos);
+  }
+
+  /// Movies 分段顶部 340dp Hero 大片卡（对齐原型 `.mx-hero.lb-feat`）。
+  Widget _buildMoviesHeroCard(
+    AppLocalizations l10n,
+    AsyncValue<MovieDashboard> movies,
+  ) {
+    final dashboard = movies.asData?.value;
+    if (dashboard == null) {
+      return const SizedBox.shrink();
+    }
+    final continueItem = dashboard.continueWatching.firstOrNull;
+    if (continueItem != null) {
+      final pct = continueItem.progressPercent.clamp(0.0, 100.0).round();
+      final catalogItem =
+          dashboard.recentlyAdded
+              .where((item) => item.id == continueItem.id)
+              .firstOrNull;
+      return LibraryMovieHeroCard(
+        imageUrl: continueItem.posterUrl,
+        badgeLabel: _libraryMovieQualityBadge(catalogItem),
+        eyebrow: '${l10n.libraryContinueWatchingTitle} · $pct%',
+        title: continueItem.title,
+        // 原型 `.mx-hero-copy p` 是 `★ 评分 · 年份 · 时长 · 类型`。
+        metaLine:
+            catalogItem != null
+                ? _movieMetaSummary(catalogItem)
+                : libraryContinueDetail(l10n, continueItem),
+        primaryLabel: l10n.videoHeroResume,
+        secondaryLabel: l10n.desktopAllMovies,
+        progress: continueItem.progressPercent / 100,
+        onPrimary: () => context.push(moviePlayRoute(continueItem.id)),
+        onSecondary: () => context.push('/video'),
+      );
+    }
+    final recentItem = dashboard.recentlyAdded.firstOrNull;
+    if (recentItem != null) {
+      return LibraryMovieHeroCard(
+        imageUrl: recentItem.posterUrl,
+        badgeLabel: _libraryMovieQualityBadge(recentItem),
+        eyebrow: l10n.videoHeroFeatured,
+        title: recentItem.title,
+        metaLine: _movieMetaSummary(recentItem),
+        primaryLabel: l10n.corePlay,
+        secondaryLabel: l10n.desktopAllMovies,
+        onPrimary: () => context.push(moviePlayRoute(recentItem.id)),
+        onSecondary: () => context.push('/video'),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  /// 按真实视频分辨率生成质量徽标，缺失时隐藏，避免硬编码 `4K · HDR`。
+  String? _libraryMovieQualityBadge(MovieVideoItem? item) {
+    final height = item?.resolutionHeight;
+    if (height == null || height <= 0) {
+      return null;
+    }
+    if (height >= 2000) {
+      return '4K';
+    }
+    if (height >= 1000) {
+      return '1080P';
+    }
+    return '${height}P';
+  }
+
+  String _movieMetaSummary(MovieVideoItem item) {
+    final runtime = item.runtimeSeconds;
+    final mins = runtime != null && runtime > 0 ? '${runtime ~/ 60}m' : '';
+    final rating =
+        item.rating != null && item.rating! > 0
+            ? '★ ${item.rating!.toStringAsFixed(1)}'
+            : '';
+    return [rating, item.year, mins].where((s) => s.isNotEmpty).join(' · ');
+  }
+
+  void _openPhotoPlace(PhotoGroup group) {
+    final name = Uri.encodeQueryComponent(group.groupKey);
+    context.push('/photos?tab=locations&location=$name');
+  }
+
+  /// 高分精选海报轨（Movies 分段第二轨，对齐原型 `Top picks`）。
+  Widget _buildTopPicksRail(
     AppLocalizations l10n,
     AsyncValue<MovieDashboard> movies,
   ) {
@@ -312,8 +559,10 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
           () => MobileSkeletonBlock(height: libraryPosterRailHeight(context)),
       error: (_, _) => const SizedBox.shrink(),
       data: (dashboard) {
-        final recent = dashboard.recentlyAdded.take(10).toList();
-        if (recent.isEmpty) {
+        final candidates = [...dashboard.recentlyAdded]
+          ..sort((a, b) => (b.rating ?? 0).compareTo(a.rating ?? 0));
+        final topPicks = candidates.take(8).toList(growable: false);
+        if (topPicks.isEmpty) {
           return const SizedBox.shrink();
         }
         final usedHeroIds = _moviesSectionHeroIds(
@@ -324,20 +573,24 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             LibrarySectionHeader(
-              eyebrow: l10n.libraryJustInEyebrow,
-              title: l10n.videoRedesignSubMovies,
+              eyebrow: l10n.libraryMoviesTopPicksEyebrow,
+              title: l10n.libraryMoviesTopPicks,
               actionLabel: l10n.portalMobileViewAll,
-              onAction: () => context.push('/video?section=continueWatching'),
+              onAction: () => context.push('/video?section=movies'),
             ),
             const SizedBox(height: 12),
             LibraryRail(
               height: libraryPosterRailHeight(context),
               children: [
-                for (final item in recent)
+                for (final item in topPicks)
                   LibraryPosterCard(
                     imageUrl: item.posterUrl,
                     title: item.title,
-                    detail: item.year,
+                    detail: _movieMetaSummary(item),
+                    badgeLabel:
+                        item.seriesId != null && item.seriesId!.isNotEmpty
+                            ? l10n.videoSectionSeries
+                            : null,
                     progress: null,
                     heroId: _claimHeroId(
                       usedHeroIds,
@@ -351,6 +604,48 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
           ],
         );
       },
+    );
+  }
+
+  /// 保留照片档 44×44+ 的影集横滑（Photos 分段中间段）。
+  ///
+  /// 原型这一栏恒在（没有相册时也要看得见入口），不能因为列表为空就整栏消失。
+  Widget _buildAlbumsRail(
+    AppLocalizations l10n,
+    AsyncValue<List<PhotoAlbum>> albums,
+  ) {
+    final albumList = albums.asData?.value ?? const <PhotoAlbum>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LibrarySectionHeader(
+          // 原型这一栏的眉标是 `COLLECTIONS`。
+          eyebrow: l10n.libraryCollectionsEyebrow,
+          title: l10n.photosTabAlbums,
+          actionLabel: l10n.portalMobileViewAll,
+          onAction: () => context.push('/photos?tab=albums'),
+        ),
+        const SizedBox(height: 12),
+        if (albumList.isEmpty)
+          EnvEmptyState(
+            icon: OmniIcons.image,
+            title: l10n.photosNoAlbums,
+            compact: true,
+          )
+        else
+          LibraryRail(
+            height: libraryAlbumRailHeight(context),
+            children: [
+              for (final album in albumList.take(10))
+                LibraryAlbumCard(
+                  imageUrl: album.coverUrl,
+                  title: album.name,
+                  detail: l10n.libraryBannerPhotoCount(album.photoCount),
+                  onTap: () => context.push('/photos/albums/${album.id}'),
+                ),
+            ],
+          ),
+      ],
     );
   }
 
@@ -368,7 +663,7 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
       eyebrow: l10n.musicDeckNowPlaying,
       title: track.title,
       subtitle: track.artistName,
-      imageUrl: track.coverUrl,
+      imageUrl: track.listCoverUrl ?? track.coverUrl,
       trackId: track.id,
       metadataDuration: Duration(seconds: track.durationSeconds ?? 0),
       onTap: () => context.push('/music/now-playing'),
@@ -387,34 +682,70 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
     }
     // 继续收听是一个队列：点击任意一行都从该行起播，并把整个可见列表入队。
     final recentItems = items.take(5).toList(growable: false);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final totalTracks = center?.tracks.length ?? items.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         LibrarySectionHeader(
-          eyebrow: l10n.libraryMadeForNowEyebrow,
-          title: l10n.musicDeckContinueListening,
+          eyebrow: l10n.libraryCollectionEyebrow,
+          title: isZh ? '最常播放' : 'Top tracks',
           actionLabel: l10n.portalMobileViewAll,
           onAction: () => context.push('/music'),
         ),
         const SizedBox(height: 4),
-        for (final (index, item) in recentItems.indexed)
-          SampleSerifRow(
-            number: '${index + 1}',
+        for (final item in recentItems)
+          _LibraryTrackRow(
+            imageUrl: item.track.coverUrl,
             title: item.track.title,
-            subtitle:
-                '${item.track.artistName} · ${_formatTrackDuration(Duration(seconds: item.track.durationSeconds ?? 0))}',
+            artistName: item.track.artistName,
             onTap:
                 () => unawaited(
                   ref
                       .read(musicCenterControllerProvider.notifier)
-                      .playItems(recentItems, startIndex: index),
+                      .playItems(
+                        recentItems,
+                        startIndex: recentItems.indexOf(item),
+                      ),
                 ),
-            trailing: Icon(
-              Icons.play_arrow_rounded,
-              size: 19,
-              color: context.env.inkFaint,
+          ),
+        if (totalTracks > 0) ...[
+          const SizedBox(height: 6),
+          MobilePressable(
+            semanticLabel:
+                isZh ? '查看全部 $totalTracks 首' : 'See all $totalTracks tracks',
+            onTap: () => context.push('/music'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: context.env.surfaceTint,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: context.env.line07),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      isZh
+                          ? '查看全部 $totalTracks 首'
+                          : 'See all $totalTracks tracks',
+                      style: TextStyle(
+                        color: context.env.inkMuted,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  OmniIcon(
+                    icon: OmniIcons.chevron,
+                    size: 15,
+                    color: context.env.inkMuted,
+                  ),
+                ],
+              ),
             ),
           ),
+        ],
       ],
     );
   }
@@ -460,7 +791,6 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
     AsyncValue<PhotoDashboard> photos,
     LibrarySegment segment,
   ) {
-    final showFavorites = segment == LibrarySegment.photos;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -496,45 +826,11 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
           data:
               (dashboard) => LibraryPhotoMosaic(
                 photos: dashboard.recentPhotos,
+                totalCount: dashboard.totalPhotos,
+                maxTiles: segment == LibrarySegment.all ? 5 : 7,
                 onOpenModule: () => context.push('/photos'),
               ),
         ),
-        if (showFavorites) ...[
-          const SizedBox(height: 20),
-          LibrarySectionHeader(
-            eyebrow: l10n.libraryCollectionEyebrow,
-            title: l10n.librarySectionFavorites,
-            actionLabel: l10n.portalMobileViewAll,
-            onAction: () => context.push('/photos'),
-          ),
-          const SizedBox(height: 12),
-          photos.when(
-            loading: () => const MobileSkeletonBlock(height: 118),
-            error: (_, _) => const SizedBox.shrink(),
-            data: (dashboard) {
-              final favorites = dashboard.favoritePhotos;
-              if (favorites.isEmpty) {
-                return EnvEmptyState(
-                  icon: OmniIcons.heart,
-                  title: l10n.libraryEmptyFavoritesTitle,
-                  message: l10n.libraryEmptyFavoritesMessage,
-                  compact: true,
-                );
-              }
-              return LibraryRail(
-                height: 118,
-                children: [
-                  for (
-                    var index = 0;
-                    index < favorites.length && index < 12;
-                    index++
-                  )
-                    LibraryFavoritePhotoTile(photos: favorites, index: index),
-                ],
-              );
-            },
-          ),
-        ],
       ],
     );
   }
@@ -545,26 +841,46 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
     LibrarySegment segment,
   ) {
     final isMoviesSegment = segment == LibrarySegment.movies;
+    final loaded = movies.asData?.value;
+    if (loaded != null &&
+        loaded.continueWatching.isEmpty &&
+        loaded.recentlyAdded.isEmpty &&
+        loaded.series.isEmpty) {
+      // 原型是静态演示数据，没有空媒体库形态；移动端必须给出空态，否则影视
+      // 分区整段消失（照片与音乐分区都有空态，影视不能是唯一没有的那个）。
+      return EnvEmptyState(
+        icon: OmniIcons.film,
+        title: l10n.libraryEmptyMoviesTitle,
+        message: l10n.libraryEmptyMoviesMessage,
+        compact: true,
+      );
+    }
+    if (loaded != null &&
+        (isMoviesSegment
+            ? loaded.continueWatching.isEmpty
+            : loaded.continueWatching.length <= 1)) {
+      // 原型 `filter !== "All" || resuming.length > 1`：All 段只在除首推外还有
+      // 其余在看项时显示续看轨；Movies 段只要存在在看项即展示全部在看条目。
+      return const SizedBox.shrink();
+    }
+    final spotlightId =
+        loaded?.continueWatching.firstOrNull?.id ??
+        loaded?.recentlyAdded.firstOrNull?.id;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         LibrarySectionHeader(
           eyebrow:
               isMoviesSegment
-                  ? l10n.libraryCollectionEyebrow
+                  ? l10n.libraryContinueEyebrow
                   : l10n.libraryPickUpEyebrow,
-          title:
-              isMoviesSegment
-                  ? l10n.portalDockMovies
-                  : l10n.libraryContinueWatchingTitle,
+          title: l10n.libraryContinueWatchingTitle,
           actionLabel: l10n.portalMobileViewAll,
           onAction: () => context.push('/video?section=continueWatching'),
         ),
         const SizedBox(height: 12),
         movies.when(
-          loading:
-              () =>
-                  MobileSkeletonBlock(height: libraryPosterRailHeight(context)),
+          loading: () => const MobileSkeletonBlock(height: 136),
           error:
               (_, _) => EnvEmptyState(
                 icon: OmniIcons.film,
@@ -575,66 +891,52 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
                     () => unawaited(ref.refresh(movieDashboardProvider.future)),
               ),
           data: (dashboard) {
-            final usedHeroIds = <String>{};
-            final continueItems =
-                dashboard.continueWatching
-                    .take(isMoviesSegment ? 10 : 6)
-                    .toList();
-            final children = <Widget>[
-              for (final item in continueItems)
-                LibraryPosterCard(
-                  imageUrl: item.posterUrl,
-                  title: item.title,
-                  detail: libraryContinueDetail(l10n, item),
-                  progress: item.progressPercent / 100,
-                  heroId: _claimHeroId(
-                    usedHeroIds,
-                    _heroIdForVideo(id: item.id, seriesId: item.seriesId),
-                  ),
-                  onTap:
-                      () => context.push(
-                        movieDetailRouteFromIds(
-                          videoItemId: item.id,
-                          seriesId: item.seriesId,
-                        ),
-                      ),
-                  onPlay: () => context.push(moviePlayRoute(item.id)),
+            final usedHeroIds = <String>{
+              if (!isMoviesSegment &&
+                  dashboard.continueWatching.firstOrNull != null)
+                _heroIdForVideo(
+                  id: dashboard.continueWatching.first.id,
+                  seriesId: dashboard.continueWatching.first.seriesId,
+                )
+              else if (!isMoviesSegment &&
+                  dashboard.recentlyAdded.firstOrNull != null)
+                _heroIdForVideo(
+                  id: dashboard.recentlyAdded.first.id,
+                  seriesId: dashboard.recentlyAdded.first.seriesId,
                 ),
-            ];
-            if (children.isNotEmpty) {
+            };
+            final continueItems = dashboard.continueWatching
+                .where((item) => isMoviesSegment || item.id != spotlightId)
+                .take(isMoviesSegment ? 10 : 6)
+                .toList(growable: false);
+            if (continueItems.isNotEmpty) {
               return LibraryRail(
-                height: libraryPosterRailHeight(context),
-                children: children,
-              );
-            }
-            final recent =
-                dashboard.recentlyAdded.take(isMoviesSegment ? 10 : 6).toList();
-            if (recent.isEmpty) {
-              return EnvEmptyState(
-                icon: OmniIcons.film,
-                title: l10n.libraryEmptyMoviesTitle,
-                message: l10n.libraryEmptyMoviesMessage,
-                compact: true,
-              );
-            }
-            return LibraryRail(
-              height: libraryPosterRailHeight(context),
-              children: [
-                for (final item in recent)
-                  LibraryPosterCard(
-                    imageUrl: item.posterUrl,
-                    title: item.title,
-                    detail: item.year,
-                    progress: null,
-                    heroId: _claimHeroId(
-                      usedHeroIds,
-                      _heroIdForVideo(id: item.id, seriesId: item.seriesId),
+                height: 136,
+                children: [
+                  for (final item in continueItems)
+                    LibraryContinueWideCard(
+                      imageUrl: item.posterUrl,
+                      title: item.title,
+                      detail: libraryContinueDetail(l10n, item),
+                      playSemanticLabel: '${l10n.corePlay} ${item.title}',
+                      progress: item.progressPercent / 100,
+                      heroId: _claimHeroId(
+                        usedHeroIds,
+                        _heroIdForVideo(id: item.id, seriesId: item.seriesId),
+                      ),
+                      onTap:
+                          () => context.push(
+                            movieDetailRouteFromIds(
+                              videoItemId: item.id,
+                              seriesId: item.seriesId,
+                            ),
+                          ),
+                      onPlay: () => context.push(moviePlayRoute(item.id)),
                     ),
-                    onTap: () => context.push(movieDetailRoute(item)),
-                    onPlay: () => context.push(moviePlayRoute(item.id)),
-                  ),
-              ],
-            );
+                ],
+              );
+            }
+            return const SizedBox.shrink();
           },
         ),
       ],
@@ -646,6 +948,46 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
     AsyncValue<MusicCenterState> musicCenter,
     LibrarySegment segment,
   ) {
+    if (segment == LibrarySegment.music) {
+      // 原型 Music 分段直接以 `.mu-now` 正在播放卡起头，顶部不重复叠 Music 栏标题。
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (musicCenter.asData?.value.activeTrack != null)
+            _buildNowPlayingCard(l10n, musicCenter),
+          musicCenter.when(
+            loading: () => const MobileSkeletonBlock(height: 92),
+            error:
+                (_, _) => EnvEmptyState(
+                  icon: OmniIcons.music,
+                  title: l10n.libraryEmptyMusicTitle,
+                  message: l10n.libraryEmptyMusicMessage,
+                  actionLabel: l10n.coreRetry,
+                  onAction:
+                      () => unawaited(
+                        ref
+                            .read(musicCenterControllerProvider.notifier)
+                            .refresh(),
+                      ),
+                ),
+            data: (center) {
+              if (center.activeTrack != null ||
+                  center.playlists.isNotEmpty ||
+                  center.albums.isNotEmpty ||
+                  center.tracks.isNotEmpty) {
+                return const SizedBox.shrink();
+              }
+              return EnvEmptyState(
+                icon: OmniIcons.music,
+                title: l10n.libraryEmptyMusicTitle,
+                message: l10n.libraryEmptyMusicMessage,
+                compact: true,
+              );
+            },
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -657,7 +999,7 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage> {
           title:
               segment == LibrarySegment.music
                   ? l10n.mobileNavMusic
-                  : l10n.libraryRecentListeningTitle,
+                  : l10n.libraryEveningListeningTitle,
           actionLabel: l10n.portalMobileViewAll,
           onAction: () => context.push('/music'),
         ),
@@ -751,4 +1093,150 @@ Set<String> _moviesSectionHeroIds(
     for (final item in dashboard.recentlyAdded.take(limit))
       _heroIdForVideo(id: item.id, seriesId: item.seriesId),
   };
+}
+
+class _LibraryPlacesSection extends ConsumerWidget {
+  const _LibraryPlacesSection({required this.onSelectPlace});
+
+  final ValueChanged<PhotoGroup> onSelectPlace;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final groupsAsync = ref.watch(photoLocationGroupsProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LibrarySectionHeader(
+          // 原型这一栏的眉标是 `TRAVEL`。
+          eyebrow: l10n.libraryTravelEyebrow,
+          title: l10n.photosTabPlaces,
+          actionLabel: l10n.portalMobileViewAll,
+          onAction: () => context.push('/photos?tab=locations'),
+        ),
+        const SizedBox(height: 12),
+        groupsAsync.when(
+          loading: () => const MobileSkeletonBlock(height: 184),
+          error:
+              (_, _) => EnvEmptyState(
+                icon: OmniIcons.pin,
+                title: l10n.photosNoPlaces,
+                compact: true,
+              ),
+          data:
+              (groups) => LibraryPlacesGrid(
+                groups: groups,
+                onSelectPlace: onSelectPlace,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Music 分段最近常听曲目行（对齐原型 `.lb-tracks`：46 r11 封面 + 13px 无衬线曲名）。
+class _LibraryTrackRow extends StatelessWidget {
+  const _LibraryTrackRow({
+    required this.imageUrl,
+    required this.title,
+    required this.artistName,
+    required this.onTap,
+  });
+
+  final String? imageUrl;
+  final String title;
+  final String artistName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return MobilePressable(
+      semanticLabel: title,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: env.line07)),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child:
+                    imageUrl != null && imageUrl!.isNotEmpty
+                        ? PortalMediaThumbnail(
+                          imageUrl: imageUrl!,
+                          cacheHeight: 140,
+                          fit: BoxFit.cover,
+                          borderRadius: BorderRadius.zero,
+                          fallback: ColoredBox(
+                            color: env.surfaceTint,
+                            child: Center(
+                              child: OmniIcon(
+                                icon: OmniIcons.music,
+                                size: 18,
+                                color: env.ink40,
+                              ),
+                            ),
+                          ),
+                        )
+                        : ColoredBox(
+                          color: env.surfaceTint,
+                          child: Center(
+                            child: OmniIcon(
+                              icon: OmniIcons.music,
+                              size: 18,
+                              color: env.ink40,
+                            ),
+                          ),
+                        ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: env.ink,
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (artistName.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      artistName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: env.inkMuted,
+                        fontSize: AppTypography.labelSmall,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            OmniIcon(
+              icon: OmniIcons.play,
+              size: 15,
+              color: env.inkFaint,
+              filled: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

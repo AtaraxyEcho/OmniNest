@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 
 import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
@@ -16,6 +17,7 @@ class MoviePlayerIconButton extends StatelessWidget {
     this.size,
     this.iconSize = 24,
     this.selected = false,
+    this.selectedColor,
     this.filled = false,
     super.key,
   }) : assert(icon != null || glyph != null);
@@ -29,6 +31,7 @@ class MoviePlayerIconButton extends StatelessWidget {
   final double? size;
   final double iconSize;
   final bool selected;
+  final Color? selectedColor;
   final bool filled;
 
   @override
@@ -53,9 +56,10 @@ class MoviePlayerIconButton extends StatelessWidget {
           if (states.contains(WidgetState.disabled)) {
             return colors.playerControlMuted.withValues(alpha: 0.38);
           }
-          return selected
-              ? colors.playerControlForeground
-              : colors.playerControlMuted;
+          if (selected) {
+            return selectedColor ?? colors.playerControlForeground;
+          }
+          return colors.playerControlMuted;
         }),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.pressed)) {
@@ -98,34 +102,47 @@ class SpeedButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.videoColors;
+    final env = context.env;
+    final isNonDefault = (speed - 1.0).abs() > 0.01;
+    final fg = isNonDefault ? env.onAccent : colors.playerControlForeground;
+    final bg =
+        isNonDefault
+            ? env.accent
+            : Colors.white.withValues(alpha: 0.14);
     return Tooltip(
       message: AppLocalizations.of(context).videoPlaybackSpeed,
       child: TextButton(
         onPressed: onTap,
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
+          minimumSize: const WidgetStatePropertyAll(Size(48, 36)),
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 10),
+            EdgeInsets.symmetric(horizontal: 12),
           ),
-          foregroundColor: WidgetStatePropertyAll(
-            colors.playerControlForeground,
-          ),
+          foregroundColor: WidgetStatePropertyAll(fg),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (isNonDefault) return bg;
             if (states.contains(WidgetState.hovered) ||
                 states.contains(WidgetState.focused) ||
                 states.contains(WidgetState.pressed)) {
               return colors.playerControlHover;
             }
-            return Colors.transparent;
+            return bg;
           }),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+            StadiumBorder(
+              side: BorderSide(
+                color:
+                    isNonDefault
+                        ? Colors.transparent
+                        : Colors.white.withValues(alpha: 0.2),
+              ),
+            ),
           ),
         ),
         child: Text(
           '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2)}x',
           style: TextStyle(
-            color: colors.playerControlForeground,
+            color: fg,
             fontSize: AppTypography.bodySmall,
             fontWeight: FontWeight.w700,
           ),

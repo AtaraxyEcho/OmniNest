@@ -1,16 +1,27 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
+import 'package:omninest/core/auth/auth_screen_chrome.dart';
 import 'package:omninest/core/auth/login_page_controller.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/workbench_panel.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
+
+part 'login_two_factor_enroll.dart';
 
 /// 登录页两步验证面板：已启用用户输入验证码/备份码，强制角色未注册走注册引导向导。
 class LoginTwoFactorPanel extends ConsumerStatefulWidget {
@@ -19,6 +30,7 @@ class LoginTwoFactorPanel extends ConsumerStatefulWidget {
     required this.errorMessage,
     required this.onLoginSucceeded,
     required this.onBackToLogin,
+    this.mode,
     super.key,
   });
 
@@ -26,6 +38,9 @@ class LoginTwoFactorPanel extends ConsumerStatefulWidget {
   final String? errorMessage;
   final VoidCallback onLoginSucceeded;
   final VoidCallback onBackToLogin;
+
+  /// 视口形态；为空时按认证屏共用判据自解析（桌面登录页走这一支）。
+  final AuthViewportMode? mode;
 
   @override
   ConsumerState<LoginTwoFactorPanel> createState() =>
@@ -36,6 +51,7 @@ enum _EnrollStep { password, scan, codes }
 
 class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
   final _codeController = TextEditingController();
+  final _codeFocusNode = FocusNode();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   bool _obscurePassword = true;
@@ -46,42 +62,102 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
   TwoFactorSetupData? _setupData;
   TwoFactorBootstrapEnableData? _enableData;
 
+  /// 扩展成员里不能直接调 protected 的 setState，统一经此转接。
+  void _updateState(VoidCallback update) => setState(update);
+
   @override
   void dispose() {
     _codeController.dispose();
+    _codeFocusNode.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
   }
 
+  /// 面板自身的视口形态：调用方传了就用，没传按共用判据解析。
+  ///
+  /// 断点此前是本文件自写的 920，与登录页的 900、两个配置页的 900 并存，
+  /// 同一块屏幕上三页落在不同档位。
+  AuthViewportMode get _mode {
+    final provided = widget.mode;
+    if (provided != null) {
+      return provided;
+    }
+    final viewport = MediaQuery.sizeOf(context);
+    return resolveAuthViewportMode(
+      viewport,
+      desktopShell:
+          !isMobilePlatform &&
+          viewport.width >= ResponsiveBreakpoints.desktop,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final mobileForm = MediaQuery.sizeOf(context).width < 920;
+    final mode = _mode;
+    final mobileForm = mode.isMobileForm;
+    final tabletForm = mode.isTablet;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          widget.challenge.isPasswordChange
-              ? l10n.loginInitialPasswordChangeTitle
-              : widget.challenge.isEnrollment
-              ? l10n.twoFactorEnrollTitle
-              : l10n.loginTwoFactorTitle,
-          style: Theme.of(context).textTheme.headlineLarge,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          widget.challenge.isPasswordChange
-              ? l10n.loginInitialPasswordChangeSubtitle
-              : widget.challenge.isEnrollment
-              ? l10n.twoFactorEnrollSubtitle
-              : l10n.loginTwoFactorSubtitle,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+        if (mobileForm && !mode.isTabletLandscape) ...[
+          const Center(child: MobileLoginBrandMark()),
+          SizedBox(height: mode.isShortLandscape ? 8 : 18),
+        ],
+        if (mobileForm)
+          AuthCardTitle(
+            label: widget.challenge.isPasswordChange
+                ? l10n.loginInitialPasswordChangeTitle
+                : widget.challenge.isEnrollment
+                ? l10n.twoFactorEnrollTitle
+                : l10n.loginTwoFactorTitle,
+            mode: mode,
+          )
+        else
+          Text(
+            widget.challenge.isPasswordChange
+                ? l10n.loginInitialPasswordChangeTitle
+                : widget.challenge.isEnrollment
+                ? l10n.twoFactorEnrollTitle
+                : l10n.loginTwoFactorTitle,
+            style: Theme.of(context).textTheme.headlineLarge,
           ),
+        SizedBox(
+          height: mode.isShortLandscape
+              ? 4
+              : tabletForm
+              ? 10
+              : 8,
         ),
-        const SizedBox(height: 24),
+        if (mobileForm)
+          AuthCardDescription(
+            label: widget.challenge.isPasswordChange
+                ? l10n.loginInitialPasswordChangeSubtitle
+                : widget.challenge.isEnrollment
+                ? l10n.twoFactorEnrollSubtitle
+                : l10n.loginTwoFactorSubtitle,
+            mode: mode,
+          )
+        else
+          Text(
+            widget.challenge.isPasswordChange
+                ? l10n.loginInitialPasswordChangeSubtitle
+                : widget.challenge.isEnrollment
+                ? l10n.twoFactorEnrollSubtitle
+                : l10n.loginTwoFactorSubtitle,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        SizedBox(
+          height: mode.isShortLandscape
+              ? 12
+              : tabletForm
+              ? 28
+              : 24,
+        ),
         if (widget.challenge.isPasswordChange)
           ..._buildInitialPasswordFields(l10n)
         else if (widget.challenge.isEnrollment)
@@ -93,15 +169,31 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
         else
           ..._buildVerifyFields(l10n),
         if (widget.errorMessage != null || _errorMessage != null) ...[
-          const SizedBox(height: 18),
-          _ErrorBanner(message: _errorMessage ?? widget.errorMessage!),
+          SizedBox(height: tabletForm ? 18 : 12),
+          _ErrorBanner(
+            message: _errorMessage ?? widget.errorMessage!,
+            mobile: mobileForm,
+          ),
         ],
-        const SizedBox(height: 16),
-        TextButton.icon(
-          onPressed: _submitting ? null : widget.onBackToLogin,
-          icon: const Icon(Icons.arrow_back_rounded, size: 18),
-          label: Text(l10n.loginTwoFactorBackToLogin),
+        SizedBox(
+          height: mode.isShortLandscape
+              ? 6
+              : tabletForm
+              ? 16
+              : 12,
         ),
+        if (mobileForm)
+          AuthTextLinkButton(
+            label: l10n.loginTwoFactorBackToLogin,
+            icon: OmniIcons.arrow,
+            onPressed: _submitting ? null : widget.onBackToLogin,
+          )
+        else
+          TextButton.icon(
+            onPressed: _submitting ? null : widget.onBackToLogin,
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            label: Text(l10n.loginTwoFactorBackToLogin),
+          ),
       ],
     );
     if (!mobileForm) {
@@ -111,22 +203,50 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
         child: body,
       );
     }
-    final env = context.env;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: env.sheetSolid,
-          borderRadius: const BorderRadius.all(Radius.circular(26)),
-          border: Border.fromBorderSide(BorderSide(color: env.line13)),
-          boxShadow: [BoxShadow(color: env.cardGlow, blurRadius: 35)],
-        ),
-        child: Padding(padding: const EdgeInsets.all(24), child: body),
-      ),
-    );
+    // 分栏形态下原型把卡片改成无底无描边无模糊，其余形态走 `.login-card` 壳体。
+    return AuthCardSurface(mode: mode, child: body);
   }
 
   List<Widget> _buildInitialPasswordFields(AppLocalizations l10n) {
+    final mode = _mode;
+    final metrics = AuthFieldMetrics.of(mode);
+    if (mode.isMobileForm) {
+      return [
+        AuthMobileField(
+          fieldKey: const Key('initialPasswordField'),
+          controller: _passwordController,
+          metrics: metrics,
+          hintText: l10n.loginInitialPasswordLabel,
+          obscureText: _obscurePassword,
+          autofocus: true,
+          textInputAction: TextInputAction.next,
+          suffix: _PasswordVisibilityToggle(
+            obscured: _obscurePassword,
+            onToggle: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+          ),
+        ),
+        SizedBox(height: metrics.gap),
+        AuthMobileField(
+          fieldKey: const Key('initialPasswordConfirmField'),
+          controller: _confirmPasswordController,
+          metrics: metrics,
+          hintText: l10n.loginInitialPasswordConfirmLabel,
+          obscureText: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submitInitialPasswordChange(),
+        ),
+        const SizedBox(height: 20),
+        AuthPrimaryButton(
+          buttonKey: const Key('initialPasswordChangeButton'),
+          label: l10n.loginInitialPasswordChangeAction,
+          onPressed: _submitInitialPasswordChange,
+          mode: mode,
+          busy: _submitting,
+          icon: OmniIcons.check,
+        ),
+      ];
+    }
     return [
       TextFormField(
         key: const Key('initialPasswordField'),
@@ -138,12 +258,11 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
           labelText: l10n.loginInitialPasswordLabel,
           prefixIcon: const Icon(Icons.lock_outline_rounded),
           suffixIcon: IconButton(
-            tooltip:
-                _obscurePassword
-                    ? l10n.loginShowPassword
-                    : l10n.loginHidePassword,
-            onPressed:
-                () => setState(() => _obscurePassword = !_obscurePassword),
+            tooltip: _obscurePassword
+                ? l10n.loginShowPassword
+                : l10n.loginHidePassword,
+            onPressed: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
             icon: Icon(
               _obscurePassword
                   ? Icons.visibility_outlined
@@ -169,14 +288,13 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
       FilledButton.icon(
         key: const Key('initialPasswordChangeButton'),
         onPressed: _submitting ? null : _submitInitialPasswordChange,
-        icon:
-            _submitting
-                ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-                : const Icon(Icons.check_rounded),
+        icon: _submitting
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.check_rounded),
         label: Text(l10n.loginInitialPasswordChangeAction),
       ),
     ];
@@ -217,55 +335,149 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
   // ── 已启用：验证码登录 ──
 
   List<Widget> _buildVerifyFields(AppLocalizations l10n) {
-    return [
-      TextFormField(
-        key: const Key('twoFactorCodeField'),
-        controller: _codeController,
-        autofocus: true,
-        keyboardType: TextInputType.text,
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'[0-9a-zA-Z\-]')),
-        ],
-        textInputAction: TextInputAction.done,
-        onFieldSubmitted: (_) => _submitVerifyCode(),
-        decoration: InputDecoration(
-          labelText: l10n.loginTwoFactorCodeLabel,
-          hintText: l10n.loginTwoFactorCodeHint,
-          prefixIcon: const Icon(Icons.pin_outlined),
-        ),
-        validator: (value) {
-          final cleaned = (value ?? '').trim();
-          if (cleaned.length < 6) {
-            return l10n.loginTwoFactorCodeHint;
-          }
-          return null;
-        },
+    final mode = _mode;
+    final mobileForm = mode.isMobileForm;
+    final tabletForm = mode.isTablet;
+    final metrics = AuthFieldMetrics.of(mode);
+    final env = context.env;
+    final codeField = TextFormField(
+      key: const Key('twoFactorCodeField'),
+      controller: _codeController,
+      focusNode: _codeFocusNode,
+      autofocus: true,
+      keyboardType: TextInputType.text,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9a-zA-Z\-]')),
+      ],
+      textInputAction: TextInputAction.done,
+      onFieldSubmitted: (_) => _submitVerifyCode(),
+      onChanged: (value) {
+        if (_errorMessage != null) {
+          setState(() => _errorMessage = null);
+        }
+        if (!_submitting && RegExp(r'^\d{6}$').hasMatch(value)) {
+          _codeFocusNode.unfocus();
+          unawaited(_submitVerifyCode());
+        }
+      },
+      style: TextStyle(
+        color: mobileForm ? env.ink : null,
+        fontFamily: mobileForm ? AppTypography.mobileFontFamily : null,
+        fontSize: mobileForm ? metrics.fontSize : null,
       ),
+      decoration: InputDecoration(
+        labelText: mobileForm ? null : l10n.loginTwoFactorCodeLabel,
+        hintText: mobileForm ? l10n.loginTwoFactorCodeHint : null,
+        hintStyle: mobileForm
+            ? TextStyle(color: env.white70.withValues(alpha: 0.6))
+            : null,
+        prefixIcon: mobileForm ? null : const Icon(Icons.pin_outlined),
+        filled: mobileForm,
+        fillColor: mobileForm
+            ? (env.brightness == Brightness.light
+                  ? env.surfaceGlass
+                  : env.surfaceTint.withValues(alpha: 0.075))
+            : null,
+        isDense: mobileForm,
+        constraints: mobileForm
+            ? BoxConstraints(minHeight: metrics.height)
+            : null,
+        contentPadding: mobileForm ? metrics.contentPadding : null,
+        enabledBorder: mobileForm
+            ? OutlineInputBorder(
+                borderRadius: BorderRadius.circular(metrics.radius),
+                borderSide: BorderSide(color: env.line10),
+              )
+            : null,
+        border: mobileForm
+            ? OutlineInputBorder(
+                borderRadius: BorderRadius.circular(metrics.radius),
+                borderSide: BorderSide(color: env.line10),
+              )
+            : null,
+        focusedBorder: mobileForm
+            ? OutlineInputBorder(
+                borderRadius: BorderRadius.circular(metrics.radius),
+                borderSide: BorderSide(color: env.accentInk),
+              )
+            : null,
+        errorBorder: mobileForm
+            ? OutlineInputBorder(
+                borderRadius: BorderRadius.circular(metrics.radius),
+                borderSide: BorderSide(color: env.statusDanger),
+              )
+            : null,
+        counterText: '',
+      ),
+      validator: (value) {
+        final cleaned = (value ?? '').trim();
+        if (cleaned.length < 6) {
+          return l10n.loginTwoFactorCodeHint;
+        }
+        return null;
+      },
+    );
+    return [
+      if (mobileForm)
+        _MobileOtpPinField(
+          controller: _codeController,
+          focusNode: _codeFocusNode,
+          hiddenField: codeField,
+        )
+      else
+        codeField,
       const SizedBox(height: 10),
       Text(
         l10n.loginTwoFactorUseBackupHint,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          color: mobileForm
+              ? env.inkMuted
+              : Theme.of(context).colorScheme.onSurfaceVariant,
+          fontFamily: mobileForm ? AppTypography.mobileFontFamily : null,
+          fontSize: tabletForm
+              ? AppTypography.bodySmall
+              : mobileForm
+              ? AppTypography.labelSmall
+              : null,
         ),
+        textAlign: mobileForm ? TextAlign.center : TextAlign.start,
       ),
-      const SizedBox(height: 20),
-      FilledButton.icon(
-        key: const Key('twoFactorVerifyButton'),
-        onPressed: _submitting ? null : _submitVerifyCode,
-        icon:
-            _submitting
-                ? const SizedBox(
+      SizedBox(
+        height: mode.isShortLandscape
+            ? 8
+            : tabletForm
+            ? 16
+            : 12,
+      ),
+      if (mobileForm)
+        AuthPrimaryButton(
+          buttonKey: const Key('twoFactorVerifyButton'),
+          label: l10n.loginTwoFactorVerifyAndSignIn,
+          onPressed: _submitVerifyCode,
+          mode: mode,
+          busy: _submitting,
+          icon: OmniIcons.check,
+        )
+      else
+        FilledButton.icon(
+          key: const Key('twoFactorVerifyButton'),
+          onPressed: _submitting ? null : _submitVerifyCode,
+          icon: _submitting
+              ? const SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-                : const Icon(Icons.verified_outlined),
-        label: Text(l10n.loginTwoFactorVerifyAndSignIn),
-      ),
+              : const Icon(Icons.check_rounded),
+          label: Text(l10n.loginTwoFactorVerifyAndSignIn),
+        ),
     ];
   }
 
   Future<void> _submitVerifyCode() async {
+    if (_submitting) {
+      return;
+    }
     final code = _codeController.text.trim();
     if (code.length < 6) {
       setState(
@@ -281,254 +493,6 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
             challengeToken: widget.challenge.challengeToken,
             code: code,
           ),
-      widget.onLoginSucceeded,
-    );
-  }
-
-  // ── 强制角色：注册引导 ──
-
-  Widget _buildEnrollPasswordStep(AppLocalizations l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextFormField(
-          key: const Key('twoFactorEnrollPasswordField'),
-          controller: _passwordController,
-          obscureText: _obscurePassword,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: l10n.twoFactorEnrollPasswordLabel,
-            hintText: l10n.twoFactorEnrollPasswordHint,
-            prefixIcon: const Icon(Icons.lock_outline_rounded),
-            suffixIcon: Semantics(
-              tooltip:
-                  _obscurePassword
-                      ? l10n.loginShowPassword
-                      : l10n.loginHidePassword,
-              child: IconButton(
-                tooltip: null,
-                onPressed:
-                    () => setState(() => _obscurePassword = !_obscurePassword),
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          key: const Key('twoFactorEnrollContinueButton'),
-          onPressed: _submitting ? null : _submitEnrollPassword,
-          icon:
-              _submitting
-                  ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                  : const Icon(Icons.qr_code_rounded),
-          label: Text(l10n.twoFactorEnrollContinue),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _submitEnrollPassword() async {
-    final password = _passwordController.text;
-    if (password.isEmpty) {
-      setState(
-        () =>
-            _errorMessage =
-                AppLocalizations.of(context).twoFactorEnrollPasswordHint,
-      );
-      return;
-    }
-    await _run(() async {
-      _setupData = await ref
-          .read(authClientProvider)
-          .bootstrapTwoFactorSetup(
-            challengeToken: widget.challenge.challengeToken,
-            password: password,
-          );
-      if (!mounted) {
-        return;
-      }
-      setState(() => _enrollStep = _EnrollStep.scan);
-    });
-  }
-
-  Widget _buildEnrollScanStep(AppLocalizations l10n) {
-    final setup = _setupData;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (setup != null) ...[
-          Center(
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: QrImageView(
-                key: const Key('twoFactorEnrollQr'),
-                data: setup.otpauthUri,
-                size: 176,
-                backgroundColor: Colors.white,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            l10n.twoFactorEnrollScanHint,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => _copyToClipboard(setup.secret, l10n),
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            label: Text(l10n.twoFactorEnrollSecretLabel),
-          ),
-          const SizedBox(height: 18),
-          TextFormField(
-            key: const Key('twoFactorEnrollCodeField'),
-            controller: _codeController,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _submitEnrollCode(),
-            decoration: InputDecoration(
-              labelText: l10n.loginTwoFactorCodeLabel,
-              hintText: l10n.loginTwoFactorCodeHint,
-              prefixIcon: const Icon(Icons.pin_outlined),
-            ),
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            key: const Key('twoFactorEnrollConfirmButton'),
-            onPressed: _submitting ? null : _submitEnrollCode,
-            icon:
-                _submitting
-                    ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                    : const Icon(Icons.check_rounded),
-            label: Text(l10n.twoFactorEnrollConfirmCode),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Future<void> _submitEnrollCode() async {
-    final code = _codeController.text.trim();
-    if (code.length != 6) {
-      setState(
-        () =>
-            _errorMessage = AppLocalizations.of(context).loginTwoFactorCodeHint,
-      );
-      return;
-    }
-    await _run(() async {
-      _enableData = await ref
-          .read(authClientProvider)
-          .bootstrapTwoFactorEnable(
-            challengeToken: widget.challenge.challengeToken,
-            code: code,
-          );
-      if (!mounted) {
-        return;
-      }
-      setState(() => _enrollStep = _EnrollStep.codes);
-    });
-  }
-
-  Widget _buildEnrollCodesStep(AppLocalizations l10n) {
-    final enableData = _enableData;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (enableData != null) ...[
-          Text(
-            l10n.twoFactorEnrollBackupTitle,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            l10n.twoFactorEnrollBackupHint,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final code in enableData.backupCodes)
-                SelectableText(
-                  code,
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed:
-                () => _copyToClipboard(enableData.backupCodes.join('\n'), l10n),
-            icon: const Icon(Icons.copy_all_rounded, size: 18),
-            label: Text(l10n.twoFactorCopyCodes),
-          ),
-          const SizedBox(height: 10),
-          CheckboxListTile(
-            key: const Key('twoFactorCodesSavedCheck'),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _codesSaved,
-            onChanged: (value) => setState(() => _codesSaved = value ?? false),
-            title: Text(l10n.twoFactorEnrollBackupSavedCheck),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            key: const Key('twoFactorEnrollFinishButton'),
-            onPressed:
-                (_submitting || !_codesSaved) ? null : _submitEnrollFinish,
-            icon:
-                _submitting
-                    ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                    : const Icon(Icons.login_rounded),
-            label: Text(l10n.twoFactorEnrollSavedAndFinish),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Future<void> _submitEnrollFinish() async {
-    final enableData = _enableData;
-    if (enableData == null) {
-      return;
-    }
-    await _run(
-      () => ref
-          .read(authSessionProvider.notifier)
-          .completeTwoFactorEnrollment(finalizeToken: enableData.finalizeToken),
       widget.onLoginSucceeded,
     );
   }
@@ -573,37 +537,173 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
   }
 }
 
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
+/// 口令可见性切换（移动态输入域的尾随控件，35–45dp 次级热区）。
+class _PasswordVisibilityToggle extends StatelessWidget {
+  const _PasswordVisibilityToggle({
+    required this.obscured,
+    required this.onToggle,
+  });
 
-  final String message;
+  final bool obscured;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    return Semantics(
+      button: true,
+      label: obscured ? l10n.loginShowPassword : l10n.loginHidePassword,
+      child: InkWell(
+        onTap: onToggle,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox.square(
+          dimension: 40,
+          child: Center(
+            child: OmniIcon(
+              icon: OmniIcons.eye,
+              size: 18,
+              color: env.inkMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileOtpPinField extends StatelessWidget {
+  const _MobileOtpPinField({
+    required this.controller,
+    required this.focusNode,
+    required this.hiddenField,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final Widget hiddenField;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final raw = value.text;
+        if (raw.length > 6 || raw.contains('-')) {
+          return hiddenField;
+        }
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final env = context.env;
+            final cellGap = MobileLayoutTokens.loginOtpCellGap;
+            final availableCellWidth = (constraints.maxWidth - cellGap * 5) / 6;
+            final cellWidth = availableCellWidth
+                .clamp(32.0, MobileLayoutTokens.loginOtpCellWidth)
+                .toDouble();
+            return AnimatedBuilder(
+              animation: focusNode,
+              builder: (context, _) {
+                final focused = focusNode.hasFocus;
+                final activeSlot = raw.length.clamp(0, 5);
+                final isLight = env.brightness == Brightness.light;
+                return Stack(
+                  children: [
+                    IgnorePointer(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (var i = 0; i < 6; i++) ...[
+                            if (i > 0) SizedBox(width: cellGap),
+                            Container(
+                              key: ValueKey<String>('twoFactorCodeCell-$i'),
+                              width: cellWidth,
+                              height: MobileLayoutTokens.loginOtpCellHeight,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: isLight
+                                    ? env.surfaceGlass
+                                    : env.surfaceTint.withValues(alpha: 0.075),
+                                borderRadius: BorderRadius.circular(
+                                  MobileLayoutTokens.loginOtpCellRadius,
+                                ),
+                                border: Border.all(
+                                  color: focused && i == activeSlot
+                                      ? env.accentInk
+                                      : (i < raw.length
+                                            ? env.accentInk
+                                            : env.line12),
+                                  width: focused && i == activeSlot ? 2 : 1,
+                                ),
+                              ),
+                              child: Text(
+                                i < raw.length ? raw[i] : '',
+                                style: TextStyle(
+                                  color: env.ink,
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  fontSize: AppTypography.loginOtpDigit,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: Opacity(
+                        opacity: 0,
+                        alwaysIncludeSemantics: true,
+                        child: hiddenField,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, this.mobile = false});
+
+  final String message;
+
+  /// 移动态取环境表的危险角色（两极性各自成值），桌面态沿用工位主题。
+  final bool mobile;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = mobile
+        ? context.env.statusDanger
+        : Theme.of(context).colorScheme.error;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.error.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.error.withValues(alpha: 0.34),
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.34)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.error_outline_rounded,
-              color: Theme.of(context).colorScheme.error,
-              size: 20,
-            ),
+            OmniIcon(icon: OmniIcons.key, size: 20, color: color),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 message,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
+                style: TextStyle(
+                  color: color,
+                  fontFamily: mobile ? AppTypography.mobileFontFamily : null,
+                  fontSize: AppTypography.bodySmall,
+                  height: 1.4,
                 ),
               ),
             ),

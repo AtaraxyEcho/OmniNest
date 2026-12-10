@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ import 'package:omninest/core/widgets/space_selector_sheet.dart';
 import 'package:omninest/features/files/application/media_import_file_picker.dart';
 import 'package:omninest/features/files/application/media_import_queue_controller.dart';
 import 'package:omninest/features/files/application/media_import_service.dart';
+import 'package:omninest/features/files/presentation/widgets/mobile_media_import_sheet.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
@@ -35,6 +37,19 @@ typedef MediaImportButtonBuilder =
       required bool busy,
     });
 
+typedef ExistingMediaImportHandler =
+    FutureOr<MediaImportCompletionState?> Function({
+      required List<String> fileNodeIds,
+      required String spaceType,
+      required bool matchMetadata,
+    });
+
+typedef MediaImportCompletionHandlerWithOptions =
+    FutureOr<MediaImportCompletionState?> Function(
+      MediaImportBatchResult result, {
+      required bool matchMetadata,
+    });
+
 /// 提供可替换的文件选择入口，便于隔离原生选择器并覆盖测试场景。
 final mediaImportFilePickerProvider = Provider<MediaImportFilePicker>((ref) {
   return pickMediaImportFiles;
@@ -49,6 +64,7 @@ class MediaImportButton extends ConsumerStatefulWidget {
     required this.subsystemDirectory,
     required this.onImportComplete,
     this.onImportCompleteWithResult,
+    this.onImportCompleteWithOptions,
     this.allowSharedSpace = true,
     this.style = ImportButtonStyle.textButton,
     this.color,
@@ -57,8 +73,11 @@ class MediaImportButton extends ConsumerStatefulWidget {
     this.reuseExistingFiles = false,
     this.enableCamera = false,
     this.onFilesPicked,
+    this.onExistingFilesPicked,
+    this.showMetadataMatching = false,
     this.onPressedOverride,
     this.label,
+    this.sheetTitle,
     this.buttonBuilder,
     super.key,
   });
@@ -74,6 +93,9 @@ class MediaImportButton extends ConsumerStatefulWidget {
     MediaImportBatchResult result,
   )?
   onImportCompleteWithResult;
+
+  /// 需要根据移动端导入选项执行后处理的模块可读取筛选结果。
+  final MediaImportCompletionHandlerWithOptions? onImportCompleteWithOptions;
 
   /// 是否允许导入到共享空间。
   final bool allowSharedSpace;
@@ -102,11 +124,20 @@ class MediaImportButton extends ConsumerStatefulWidget {
   /// 但跳过阻塞式上传对话框；上传、扫描与入库由调用方异步完成。
   final void Function(List<XFile> files, String spaceType)? onFilesPicked;
 
+  /// 从 OmniNest 文件库选择已有文件时，由业务模块接管媒体入库流程。
+  final ExistingMediaImportHandler? onExistingFilesPicked;
+
+  /// 是否显示影视导入后的刮削开关。
+  final bool showMetadataMatching;
+
   /// 页面需要先选择导入来源时覆盖默认设备文件选择动作。
   final VoidCallback? onPressedOverride;
 
   /// 按钮文案；不传则使用通用「导入文件」。
   final String? label;
+
+  /// 导入目标目录名与模块名不一致时，自定义紧凑布局来源抽屉标题。
+  final String? sheetTitle;
 
   /// 覆盖按钮外观，不改变文件选择、上传、取消和完成反馈流程。
   final MediaImportButtonBuilder? buttonBuilder;
@@ -118,6 +149,7 @@ class MediaImportButton extends ConsumerStatefulWidget {
 class MediaImportButtonState extends ConsumerState<MediaImportButton> {
   bool _busy = false;
   bool _routeClosing = false;
+  bool _matchMetadataForCurrentImport = true;
 
   @override
   Widget build(BuildContext context) {
@@ -175,6 +207,45 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
     setState(() => _busy = true);
     final l10n = AppLocalizations.of(context);
     try {
+      if (ResponsiveBreakpoints.isCompact(MediaQuery.sizeOf(context).width)) {
+        final selection = await showMobileMediaImportSheet(
+          context,
+          subsystemDirectory: widget.subsystemDirectory,
+          titleOverride: widget.sheetTitle,
+          acceptedExtensions: widget.acceptedExtensions,
+          allowSharedSpace: widget.allowSharedSpace,
+          showMetadataMatching: widget.showMetadataMatching,
+          onChooseDeviceFiles: () => _pickImportFiles(l10n),
+        );
+        if (!mounted || selection == null) return;
+        _matchMetadataForCurrentImport = selection.matchMetadata;
+        if (selection.deviceFiles.isNotEmpty) {
+          await _processPickedFiles(
+            selection.deviceFiles,
+            l10n,
+            spaceType: selection.spaceType,
+          );
+        } else if (selection.fileNodeIds.isNotEmpty) {
+          final handler = widget.onExistingFilesPicked;
+          if (handler == null) {
+            _showSnack(l10n.desktopMediaImportNoCompatibleFiles);
+            return;
+          }
+          final completionState = await handler(
+            fileNodeIds: selection.fileNodeIds,
+            spaceType: selection.spaceType,
+            matchMetadata: selection.matchMetadata,
+          );
+          if (!mounted) return;
+          if (completionState == MediaImportCompletionState.failed) return;
+          if (completionState == MediaImportCompletionState.processing) {
+            _showSnack(l10n.importProcessing(selection.fileNodeIds.length));
+            return;
+          }
+          _showSnack(l10n.importComplete(selection.fileNodeIds.length));
+        }
+        return;
+      }
       final files = await _pickImportFiles(l10n);
       if (files.isEmpty || !mounted) return;
       await _processPickedFiles(files, l10n);
@@ -308,7 +379,7 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
 
   Future<List<XFile>> _pickImportFiles(AppLocalizations l10n) async {
     if (widget.enableCamera && _cameraSupported) {
-      final source = await showModalBottomSheet<String>(
+      final source = await showMobileModalSheet<String>(
         context: context,
         builder: (sheetContext) {
           return MobileSheetSemantics(
@@ -372,7 +443,7 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
     required AppLocalizations l10n,
   }) async {
     _routeClosing = false;
-    final result = await showModalBottomSheet<MediaImportBatchResult>(
+    final result = await showMobileModalSheet<MediaImportBatchResult>(
       context: context,
       isScrollControlled: true,
       // 遮罩恒为 dismissible：不可关闭的 ModalBarrier 被点击会发系统 alert
@@ -424,8 +495,28 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
       return;
     }
     try {
+      final callbackWithOptions = widget.onImportCompleteWithOptions;
       final callback = widget.onImportCompleteWithResult;
-      if (callback != null) {
+      if (callbackWithOptions != null) {
+        final completionState = await callbackWithOptions(
+          result,
+          matchMetadata: _matchMetadataForCurrentImport,
+        );
+        if (completionState == MediaImportCompletionState.processing) {
+          if (!mounted || !context.mounted) return;
+          final failureSuffix =
+              result.failures.isEmpty
+                  ? ''
+                  : ' (${result.failures.take(2).map((f) => _failureSummary(f, l10n)).join('; ')})';
+          _showSnack(
+            '${l10n.importProcessing(result.imported.length)}$failureSuffix',
+          );
+          return;
+        }
+        if (completionState == MediaImportCompletionState.failed) {
+          return;
+        }
+      } else if (callback != null) {
         final completionState = await callback(result);
         if (completionState == MediaImportCompletionState.processing) {
           if (!mounted || !context.mounted) return;

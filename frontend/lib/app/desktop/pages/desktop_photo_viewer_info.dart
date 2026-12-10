@@ -1,7 +1,7 @@
 part of 'desktop_photo_viewer_page.dart';
 
 /// 右侧信息面板：独立成 part，避免查看器主文件继续膨胀。
-class _InfoPanel extends StatelessWidget {
+class _InfoPanel extends ConsumerWidget {
   const _InfoPanel({
     required this.open,
     required this.photo,
@@ -19,7 +19,7 @@ class _InfoPanel extends StatelessWidget {
   final ValueChanged<double> onZoom;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final exposure = [
@@ -38,186 +38,184 @@ class _InfoPanel extends StatelessWidget {
             : '—';
     // 样例 `.vw-info`：浮在舞台上的圆角暗色毛玻璃卡，顶栏之下（top 76）、胶片条之上
     // （bottom 96），宽 min(330, 100% - 32)，不挤压画面。
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select((v) => v.mobileChromeSolid),
+    );
     final panelWidth = math.min(330.0, MediaQuery.sizeOf(context).width - 32);
     final radius = BorderRadius.circular(DesktopMetrics.radiusLarge);
+    final panelBox = Container(
+      width: panelWidth,
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
+      decoration: BoxDecoration(
+        color: solidSurface ? const Color(0xFF12171B) : const Color(0xD10E1216),
+        borderRadius: radius,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        boxShadow: skin.shadow,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.desktopPhotosInfo.toUpperCase(),
+                    style: DesktopType.eyebrow(skin.text3),
+                  ),
+                ),
+                DesktopIconButton(
+                  icon: DesktopIcons.close,
+                  size: 28,
+                  iconSize: 14,
+                  onPressed: onClose,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(photo.title, style: DesktopType.displaySm(skin.text)),
+            const SizedBox(height: 16),
+            DesktopKeyValues(
+              entries: [
+                if (photo.dateTaken != null)
+                  MapEntry(
+                    l10n.desktopPhotosTaken,
+                    _formatDateTime(photo.dateTaken!),
+                  ),
+                if (_placeLabel(photo) != null)
+                  MapEntry(l10n.desktopPhotosLocation, _placeLabel(photo)!),
+                if (camera.isNotEmpty)
+                  MapEntry(l10n.desktopPhotosCamera, camera),
+                if (exposure.isNotEmpty)
+                  MapEntry(l10n.desktopPhotosExposure, exposure),
+                MapEntry(
+                  l10n.desktopPhotosDimensions,
+                  '$dimensions · ${formatFileSize(photo.fileSize)}',
+                ),
+              ],
+            ),
+            if (photo.contentAnalysis?.labels.isNotEmpty == true) ...[
+              const SizedBox(height: 18),
+              Text(
+                l10n.photosAIRecognition.toUpperCase(),
+                style: DesktopType.eyebrow(skin.text3),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final labelText in {
+                    for (final label in photo.contentAnalysis!.labels)
+                      _localizedDesktopPhotoLabel(l10n, label.code),
+                  })
+                    DesktopChip(labelText),
+                ],
+              ),
+            ],
+            if (photo.contentAnalysis?.hasOcrText == true) ...[
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.photosOcrText.toUpperCase(),
+                      style: DesktopType.eyebrow(skin.text3),
+                    ),
+                  ),
+                  DesktopIconButton(
+                    icon: DesktopIcons.copy,
+                    size: 26,
+                    iconSize: 14,
+                    tooltip: l10n.photosCopyOcrText,
+                    onPressed: () {
+                      unawaited(
+                        Clipboard.setData(
+                          ClipboardData(text: photo.contentAnalysis!.ocrText!),
+                        ),
+                      );
+                      showDesktopToast(
+                        context,
+                        l10n.photosOcrTextCopied,
+                        icon: DesktopIcons.check,
+                      );
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: skin.raise,
+                  borderRadius: BorderRadius.circular(DesktopMetrics.radiusSm),
+                  border: Border.all(color: skin.line),
+                ),
+                child: SelectableText(
+                  photo.contentAnalysis!.ocrText!,
+                  style: DesktopType.caption(skin.text2),
+                ),
+              ),
+            ],
+            if (photo.tags.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Text(
+                l10n.desktopPhotosTags.toUpperCase(),
+                style: DesktopType.eyebrow(skin.text3),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [for (final tag in photo.tags) DesktopChip(tag)],
+              ),
+            ],
+            const SizedBox(height: 18),
+            Text(
+              l10n.desktopPhotosZoom.toUpperCase(),
+              style: DesktopType.eyebrow(skin.text3),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                DesktopIconButton(
+                  icon: DesktopIcons.zoomOut,
+                  size: 28,
+                  iconSize: 14,
+                  onPressed: () => onZoom(scale - 0.5),
+                ),
+                Expanded(
+                  child: DesktopSlider(
+                    value: scale.clamp(1, 5),
+                    min: 1,
+                    max: 5,
+                    onChanged: onZoom,
+                  ),
+                ),
+                DesktopIconButton(
+                  icon: DesktopIcons.zoomIn,
+                  size: 28,
+                  iconSize: 14,
+                  onPressed: () => onZoom(scale + 0.5),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
     final panel = IgnorePointer(
       ignoring: !open,
       child: ClipRRect(
         borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            width: panelWidth,
-            padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
-            decoration: BoxDecoration(
-              color: const Color(0xD10E1216),
-              borderRadius: radius,
-              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-              boxShadow: skin.shadow,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.desktopPhotosInfo.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      DesktopIconButton(
-                        icon: DesktopIcons.close,
-                        size: 28,
-                        iconSize: 14,
-                        onPressed: onClose,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(photo.title, style: DesktopType.displaySm(skin.text)),
-                  const SizedBox(height: 16),
-                  DesktopKeyValues(
-                    entries: [
-                      if (photo.dateTaken != null)
-                        MapEntry(
-                          l10n.desktopPhotosTaken,
-                          _formatDateTime(photo.dateTaken!),
-                        ),
-                      if (_placeLabel(photo) != null)
-                        MapEntry(
-                          l10n.desktopPhotosLocation,
-                          _placeLabel(photo)!,
-                        ),
-                      if (camera.isNotEmpty)
-                        MapEntry(l10n.desktopPhotosCamera, camera),
-                      if (exposure.isNotEmpty)
-                        MapEntry(l10n.desktopPhotosExposure, exposure),
-                      MapEntry(
-                        l10n.desktopPhotosDimensions,
-                        '$dimensions · ${formatFileSize(photo.fileSize)}',
-                      ),
-                    ],
-                  ),
-                  if (photo.contentAnalysis?.labels.isNotEmpty == true) ...[
-                    const SizedBox(height: 18),
-                    Text(
-                      l10n.photosAIRecognition.toUpperCase(),
-                      style: DesktopType.eyebrow(skin.text3),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final labelText in {
-                          for (final label in photo.contentAnalysis!.labels)
-                            _localizedDesktopPhotoLabel(l10n, label.code),
-                        })
-                          DesktopChip(labelText),
-                      ],
-                    ),
-                  ],
-                  if (photo.contentAnalysis?.hasOcrText == true) ...[
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.photosOcrText.toUpperCase(),
-                            style: DesktopType.eyebrow(skin.text3),
-                          ),
-                        ),
-                        DesktopIconButton(
-                          icon: DesktopIcons.copy,
-                          size: 26,
-                          iconSize: 14,
-                          tooltip: l10n.photosCopyOcrText,
-                          onPressed: () {
-                            unawaited(
-                              Clipboard.setData(
-                                ClipboardData(
-                                  text: photo.contentAnalysis!.ocrText!,
-                                ),
-                              ),
-                            );
-                            showDesktopToast(
-                              context,
-                              l10n.photosOcrTextCopied,
-                              icon: DesktopIcons.check,
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: skin.raise,
-                        borderRadius: BorderRadius.circular(
-                          DesktopMetrics.radiusSm,
-                        ),
-                        border: Border.all(color: skin.line),
-                      ),
-                      child: SelectableText(
-                        photo.contentAnalysis!.ocrText!,
-                        style: DesktopType.caption(skin.text2),
-                      ),
-                    ),
-                  ],
-                  if (photo.tags.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    Text(
-                      l10n.desktopPhotosTags.toUpperCase(),
-                      style: DesktopType.eyebrow(skin.text3),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final tag in photo.tags) DesktopChip(tag),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  Text(
-                    l10n.desktopPhotosZoom.toUpperCase(),
-                    style: DesktopType.eyebrow(skin.text3),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      DesktopIconButton(
-                        icon: DesktopIcons.zoomOut,
-                        size: 28,
-                        iconSize: 14,
-                        onPressed: () => onZoom(scale - 0.5),
-                      ),
-                      Expanded(
-                        child: DesktopSlider(
-                          value: scale.clamp(1, 5),
-                          min: 1,
-                          max: 5,
-                          onChanged: onZoom,
-                        ),
-                      ),
-                      DesktopIconButton(
-                        icon: DesktopIcons.zoomIn,
-                        size: 28,
-                        iconSize: 14,
-                        onPressed: () => onZoom(scale + 0.5),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child:
+            solidSurface
+                ? panelBox
+                : BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: panelBox,
+                ),
       ),
     );
     return Positioned(

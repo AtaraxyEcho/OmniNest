@@ -34,6 +34,7 @@ class MusicPlaybackButton extends StatefulWidget {
     this.accentColor = MusicChromeColors.tealSoft,
     this.foregroundColor = MusicChromeColors.nearWhite,
     this.iconSize,
+    this.primaryDiameter,
     super.key,
   });
 
@@ -48,6 +49,9 @@ class MusicPlaybackButton extends StatefulWidget {
   /// 图标边长：留空时按直径比例取（常规档位受 22 上限约束，
   /// 大盘主播放钮需按样例单独给 30）。
   final double? iconSize;
+
+  /// 主播放按钮自定义直径（用于移动端 72/52dp 对齐原型而不影响桌面默认值）。
+  final double? primaryDiameter;
 
   @override
   State<MusicPlaybackButton> createState() => _MusicPlaybackButtonState();
@@ -69,8 +73,8 @@ class _MusicPlaybackButtonState extends State<MusicPlaybackButton> {
       MusicPlaybackButtonSize.compact => constrainedViewport ? 34.0 : 36.0,
       MusicPlaybackButtonSize.inline => constrainedViewport ? 26.0 : 28.0,
       // 主播放钮不随视口缩放：样例播放页的控制行是沉底固定构图，
-      // 64px 圆盘在短屏下由封面与间距让位，而不是压缩命中区。
-      MusicPlaybackButtonSize.primary => 64.0,
+      // 64px（移动端 72/52px）圆盘在短屏下由封面与间距让位，而不是压缩命中区。
+      MusicPlaybackButtonSize.primary => widget.primaryDiameter ?? 64.0,
     };
     final scale = _pressed ? 0.95 : (_hovered && enabled ? 1.035 : 1.0);
     // 播放三角在视觉重心偏左，相对暂停/图标略微右移做光学居中。
@@ -222,6 +226,8 @@ class MusicPlaybackProgressBar extends StatefulWidget {
     this.activeColor = MusicChromeColors.tealSoft,
     this.inactiveColor = MusicChromeColors.inactiveTrack,
     this.thumbColor = MusicChromeColors.nearWhite,
+    this.trackHeight = 4,
+    this.thumbRadius = 5.5,
     super.key,
   });
 
@@ -231,6 +237,8 @@ class MusicPlaybackProgressBar extends StatefulWidget {
   final Color activeColor;
   final Color inactiveColor;
   final Color thumbColor;
+  final double trackHeight;
+  final double thumbRadius;
 
   @override
   State<MusicPlaybackProgressBar> createState() =>
@@ -266,7 +274,7 @@ class _MusicPlaybackProgressBarState extends State<MusicPlaybackProgressBar> {
       slider: true,
       child: SliderTheme(
         data: SliderTheme.of(context).copyWith(
-          trackHeight: 4,
+          trackHeight: widget.trackHeight,
           activeTrackColor: widget.activeColor,
           inactiveTrackColor: widget.inactiveColor,
           disabledActiveTrackColor: widget.activeColor.withValues(alpha: 0.32),
@@ -276,7 +284,9 @@ class _MusicPlaybackProgressBarState extends State<MusicPlaybackProgressBar> {
           thumbColor: widget.thumbColor,
           disabledThumbColor: widget.thumbColor.withValues(alpha: 0.42),
           overlayColor: widget.activeColor.withValues(alpha: 0.16),
-          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5.5),
+          thumbShape: RoundSliderThumbShape(
+            enabledThumbRadius: widget.thumbRadius,
+          ),
           overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
           trackShape: const RoundedRectSliderTrackShape(),
           showValueIndicator: ShowValueIndicator.never,
@@ -342,10 +352,11 @@ class MusicPlayModeButton extends StatefulWidget {
   final double iconSize;
   final double padding;
 
-  /// 模式图标：三态互斥，每档一个图标。
+  /// 模式图标：四态互斥，每档一个图标（顺序档用列表序图标）。
   static IconData iconFor(MusicPlayMode playMode) {
     return switch (playMode) {
-      MusicPlayMode.sequential => Icons.repeat_rounded,
+      MusicPlayMode.sequential => Icons.format_list_numbered_rounded,
+      MusicPlayMode.repeatAll => Icons.repeat_rounded,
       MusicPlayMode.shuffle => Icons.shuffle_rounded,
       MusicPlayMode.repeatOne => Icons.repeat_one_rounded,
     };
@@ -355,6 +366,7 @@ class MusicPlayModeButton extends StatefulWidget {
   static String labelFor(AppLocalizations l10n, MusicPlayMode playMode) {
     return switch (playMode) {
       MusicPlayMode.sequential => l10n.musicPlayModeSequential,
+      MusicPlayMode.repeatAll => l10n.musicRepeatAll,
       MusicPlayMode.shuffle => l10n.musicShuffle,
       MusicPlayMode.repeatOne => l10n.musicRepeatOne,
     };

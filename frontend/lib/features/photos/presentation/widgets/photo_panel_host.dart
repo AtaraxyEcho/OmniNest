@@ -5,7 +5,10 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 
 /// 照片详情/幻灯片信息与分享面板的宿主。
 ///
@@ -34,32 +37,173 @@ class PhotoPanelHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    if (size.width < photoPanelCompactBreakpoint) {
-      return Positioned(
-        left: 0,
-        right: 0,
-        bottom: 0,
-        child: AnimatedSlide(
-          offset: visible ? Offset.zero : const Offset(0, 1),
-          duration: MotionToken.reduced(
-            context,
-            const Duration(milliseconds: 320),
-          ),
-          curve: Curves.easeOutCubic,
-          child: GestureDetector(
-            onVerticalDragEnd: (details) {
-              if (details.primaryVelocity != null &&
-                  details.primaryVelocity! > 240) {
-                onClose();
-              }
-            },
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: math.max(240, size.height * 0.8),
-              ),
-              // 底部安全区由面板装饰内侧的 SafeArea 处理，避免手势区空白。
-              child: child,
+    if (!desktopStyle && size.width >= 700 && size.height >= 540) {
+      // 平板居中圆角 32 弹窗（对齐原型 tablet.css:117-124），替代 320px 纯黑右侧栏。
+      return Positioned.fill(
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+            alwaysIncludeSemantics: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onClose,
+                  child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
+                ),
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: 560,
+                        maxHeight: math.min(
+                          math.max(280.0, size.height - 64),
+                          760.0,
+                        ),
+                      ),
+                      child: AnimatedScale(
+                        scale: visible ? 1.0 : 0.96,
+                        duration: MotionToken.reduced(
+                          context,
+                          MotionToken.pageSwitch,
+                        ),
+                        curve: MotionToken.curve,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(32),
+                          child: MobileEnvBlur(
+                            sigma: 24,
+                            child: Stack(
+                              children: [
+                                child,
+                                Positioned(
+                                  top: 12,
+                                  right: 12,
+                                  child: MobileGlassIconButton(
+                                    tooltip:
+                                        MaterialLocalizations.of(
+                                          context,
+                                        ).closeButtonTooltip,
+                                    vector: OmniIcons.close,
+                                    iconSize: 18,
+                                    onPressed: onClose,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
+          ),
+        ),
+      );
+    }
+    if (size.width < photoPanelCompactBreakpoint) {
+      return Positioned.fill(
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: Stack(
+            children: [
+              if (!desktopStyle)
+                Positioned.fill(
+                  child: AnimatedOpacity(
+                    opacity: visible ? 1 : 0,
+                    duration: MotionToken.reduced(
+                      context,
+                      MotionToken.pageSwitch,
+                    ),
+                    alwaysIncludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onClose,
+                      child: ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.45),
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: AnimatedSlide(
+                  offset: visible ? Offset.zero : const Offset(0, 1),
+                  duration: MotionToken.reduced(
+                    context,
+                    const Duration(milliseconds: 320),
+                  ),
+                  curve: Curves.easeOutCubic,
+                  child: GestureDetector(
+                    onVerticalDragEnd: (details) {
+                      if (details.primaryVelocity != null &&
+                          details.primaryVelocity! > 240) {
+                        onClose();
+                      }
+                    },
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: math.max(240, size.height * 0.8),
+                      ),
+                      // 底部安全区由面板装饰内侧的 SafeArea 处理，避免手势区空白。
+                      child:
+                          desktopStyle
+                              ? child
+                              : ClipRRect(
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(28),
+                                ),
+                                child: MobileEnvBlur(
+                                  sigma: 24,
+                                  child: Stack(
+                                    children: [
+                                      child,
+                                      Positioned(
+                                        top: 8,
+                                        left: 0,
+                                        right: 0,
+                                        child: Center(
+                                          child: Container(
+                                            width: 40,
+                                            height: 5,
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  MobileEnvPalette.dark.line25,
+                                              borderRadius:
+                                                  BorderRadius.circular(3),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 12,
+                                        right: 12,
+                                        child: MobileGlassIconButton(
+                                          tooltip:
+                                              MaterialLocalizations.of(
+                                                context,
+                                              ).closeButtonTooltip,
+                                          vector: OmniIcons.close,
+                                          iconSize: 18,
+                                          onPressed: onClose,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -96,13 +240,21 @@ BoxDecoration photoPanelContainerDecoration(
   BuildContext context, {
   bool desktopStyle = false,
 }) {
-  final compact =
-      MediaQuery.sizeOf(context).width < photoPanelCompactBreakpoint;
+  final size = MediaQuery.sizeOf(context);
+  final compact = size.width < photoPanelCompactBreakpoint;
+  final isTabletDialog = !desktopStyle && size.width >= 700 && size.height >= 540;
+  if (isTabletDialog) {
+    return BoxDecoration(
+      color: MobileEnvPalette.dark.sheetSolid.withValues(alpha: 0.94),
+      borderRadius: BorderRadius.circular(32),
+      border: Border.all(color: MobileEnvPalette.dark.line12),
+    );
+  }
   if (compact && !desktopStyle) {
-    return const BoxDecoration(
-      color: PhotosChromeColors.panelFill,
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      border: Border(top: BorderSide(color: PhotosChromeColors.white12)),
+    return BoxDecoration(
+      color: MobileEnvPalette.dark.sheetSolid.withValues(alpha: 0.94),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      border: Border(top: BorderSide(color: MobileEnvPalette.dark.line12)),
     );
   }
   if (desktopStyle) {

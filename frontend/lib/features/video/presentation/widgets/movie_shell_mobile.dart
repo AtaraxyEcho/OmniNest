@@ -21,12 +21,15 @@ class _MovieMobileShell extends ConsumerStatefulWidget {
   final ValueChanged<MovieSection>? onSectionSelected;
   final Future<void> Function()? onRefresh;
 
-  /// 托管四段次序（For you/Films/Series/Anime），横滑切换依据。
+  /// 托管七段次序（对齐原型：For you / Films / Series / Anime / Favorites / Watchlist / History）。
   static const List<MovieSection> hostedSections = [
     MovieSection.continueWatching,
     MovieSection.movies,
     MovieSection.tvShows,
     MovieSection.anime,
+    MovieSection.favorites,
+    MovieSection.watchlist,
+    MovieSection.history,
   ];
 
   @override
@@ -34,13 +37,39 @@ class _MovieMobileShell extends ConsumerStatefulWidget {
 }
 
 class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  bool _searchOpen = false;
+
   bool get _isMainSection =>
       _MovieMobileShell.hostedSections.contains(widget.section);
 
-  /// 搜索统一进全局覆盖层并预选影视档：页内不再自建过滤条，
-  /// 页内条只能过滤已加载分页，覆盖层走服务端关键词覆盖全库。
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
+  }
+
+  /// 原位折叠搜索栏（对齐原型 `Movies.tsx` 头部搜索交互）；同时保留「全库搜索」入口跳转 `/search?scope=video`。
+  void _toggleInlineSearch() {
+    setState(() {
+      _searchOpen = !_searchOpen;
+    });
+    if (_searchOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocusNode.requestFocus();
+      });
+    } else {
+      _searchController.clear();
+      ref.read(movieCenterControllerProvider.notifier).setSearchQuery('');
+    }
+  }
+
   void _openGlobalSearch() {
-    unawaited(context.push('/search?scope=video'));
+    final q = _searchController.text.trim();
+    final suffix = q.isEmpty ? '' : '&q=${Uri.encodeQueryComponent(q)}';
+    unawaited(context.push('/search?scope=video$suffix'));
   }
 
   /// 托管态左上角返回直接离开模块；分区切换不是导航历史，避免返回时
@@ -52,6 +81,35 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
     } else {
       context.go('/library');
     }
+  }
+
+  Future<void> _refreshImportedMovies() async {
+    await ref.read(movieCenterControllerProvider.notifier).refresh();
+    if (!mounted) return;
+    ref.invalidate(movieDashboardProvider);
+  }
+
+  Future<MediaImportCompletionState?> _importExistingMovieFiles(
+    List<String> fileNodeIds, {
+    required bool matchMetadata,
+  }) async {
+    final tasks = await ref
+        .read(fileBrowserControllerProvider.notifier)
+        .requestMediaImports(fileNodeIds: fileNodeIds, mediaType: 'VIDEO');
+    if (!mounted) return null;
+    final waiter = ref.read(mediaImportTaskWaiterProvider);
+    for (final task in tasks) {
+      await waiter.waitForTerminal(task.taskId);
+      if (!mounted) return null;
+      if (matchMetadata) {
+        await ref
+            .read(movieCenterControllerProvider.notifier)
+            .createScrapeTaskForFileNodeId(task.fileNodeId);
+      }
+    }
+    if (!mounted) return null;
+    await _refreshImportedMovies();
+    return MediaImportCompletionState.completed;
   }
 
   @override
@@ -104,87 +162,211 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
         body: Builder(
           builder: (context) {
             final l10n = AppLocalizations.of(context);
-            final content = Column(
-              children: [
-                MobileModuleHeader(
-                  title:
-                      _isMainSection
-                          ? l10n.moduleMoviesTitle
-                          : widget.section.labelOf(l10n),
-                  subtitle: l10n.moviesModuleSubtitle(
-                    widget.counts[MovieSection.movies] ?? 0,
-                    widget.counts[MovieSection.continueWatching] ?? 0,
+            final content = MobileOverlayScaffold(
+              title:
+                  _isMainSection
+                      ? l10n.moduleMoviesTitle
+                      : widget.section.labelOf(l10n),
+              subtitle: l10n.moviesModuleSubtitle(
+                (widget.counts[MovieSection.movies] ?? 0) +
+                    (widget.counts[MovieSection.tvShows] ?? 0) +
+                    (widget.counts[MovieSection.anime] ?? 0),
+                widget.counts[MovieSection.continueWatching] ?? 0,
+              ),
+              onBack: () => _handleBack(context),
+              scrollResetKey: widget.section,
+              actions: [
+                if (_isMainSection && widget.canManage)
+                  MediaImportButton(
+                    subsystemDirectory: 'Media',
+                    sheetTitle: l10n.desktopMediaImportMoviesTitle,
+                    allowSharedSpace: true,
+                    showMetadataMatching: true,
+                    acceptedExtensions: const <String>[
+                      'mkv',
+                      'mp4',
+                      'm4v',
+                      'mov',
+                      'avi',
+                      'wmv',
+                      'flv',
+                      'webm',
+                      'ts',
+                      'm2ts',
+                      'mpg',
+                      'mpeg',
+                      'rmvb',
+                    ],
+                    onImportComplete: _refreshImportedMovies,
+                    onImportCompleteWithOptions: (
+                      result, {
+                      required matchMetadata,
+                    }) async {
+                      final waiter = ref.read(mediaImportTaskWaiterProvider);
+                      for (final imported in result.imported) {
+                        final taskId = imported.mediaAutoImportTaskId;
+                        if (taskId != null) {
+                          await waiter.waitForTerminal(taskId);
+                        }
+                        if (!mounted) return null;
+                        if (matchMetadata) {
+                          await ref
+                              .read(movieCenterControllerProvider.notifier)
+                              .createScrapeTaskForFileNodeId(
+                                imported.fileNodeId,
+                              );
+                        }
+                      }
+                      if (!mounted) return null;
+                      await _refreshImportedMovies();
+                      return null;
+                    },
+                    onExistingFilesPicked:
+                        ({
+                          required fileNodeIds,
+                          required spaceType,
+                          required matchMetadata,
+                        }) => _importExistingMovieFiles(
+                          fileNodeIds,
+                          matchMetadata: matchMetadata,
+                        ),
+                    style: ImportButtonStyle.iconButton,
+                    buttonBuilder:
+                        (buttonContext, {required onPressed, required busy}) =>
+                            MobileGlassIconButton(
+                              tooltip: l10n.filesImport,
+                              vector: OmniIcons.plus,
+                              onPressed: busy ? () {} : () => onPressed?.call(),
+                            ),
                   ),
-                  onBack: () => _handleBack(context),
-                  actions: [
-                    if (_isMainSection)
-                      MobileGlassIconButton(
-                        tooltip: l10n.videoCollectionsSubtitle,
-                        icon: Icons.bookmarks_outlined,
-                        onPressed: () => _openLibraryHubSheet(context),
-                      ),
-                    MobileGlassIconButton(
-                      tooltip: l10n.videoSearch,
-                      icon: Icons.search_rounded,
-                      onPressed: _openGlobalSearch,
-                    ),
-                  ],
-                ),
                 if (_isMainSection)
-                  _MovieMobileSectionBar(
-                    section: widget.section,
-                    onSectionSelected: widget.onSectionSelected,
+                  MobileGlassIconButton(
+                    tooltip: l10n.videoSearch,
+                    vector: _searchOpen ? OmniIcons.close : OmniIcons.search,
+                    onPressed: _toggleInlineSearch,
                   ),
-                Expanded(
-                  child:
-                      _isMainSection
-                          ? MobileSegmentPager<MovieSection>(
-                            sections: _MovieMobileShell.hostedSections,
-                            current: widget.section,
-                            onChanged:
-                                (section) =>
-                                    widget.onSectionSelected?.call(section),
-                            pageBuilder:
-                                (context, section) => pageContentFor(section),
-                          )
-                          : pageContentFor(widget.section),
-                ),
               ],
+              bodyBuilder:
+                  (context, topInset) => NestedScrollView(
+                    headerSliverBuilder:
+                        (context, _) => [
+                          SliverToBoxAdapter(child: SizedBox(height: topInset)),
+                          if (_isMainSection && _searchOpen)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  4,
+                                  20,
+                                  6,
+                                ),
+                                child: Container(
+                                  height: 44,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: context.env.surfaceTint,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: context.env.line12,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      OmniIcon(
+                                        icon: OmniIcons.search,
+                                        size: 16,
+                                        color: context.env.inkMuted,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: _searchController,
+                                          focusNode: _searchFocusNode,
+                                          style: TextStyle(
+                                            color: context.env.ink,
+                                            fontSize: AppTypography.bodyMedium,
+                                          ),
+                                          decoration: InputDecoration(
+                                            isDense: true,
+                                            border: InputBorder.none,
+                                            hintText: l10n.videoSearch,
+                                            hintStyle: TextStyle(
+                                              color: context.env.inkMuted,
+                                              fontSize:
+                                                  AppTypography.bodyMedium,
+                                            ),
+                                          ),
+                                          onChanged:
+                                              (value) => ref
+                                                  .read(
+                                                    movieCenterControllerProvider
+                                                        .notifier,
+                                                  )
+                                                  .setSearchQuery(value),
+                                          onSubmitted:
+                                              (_) => _openGlobalSearch(),
+                                        ),
+                                      ),
+                                      if (_searchController.text.isNotEmpty)
+                                        GestureDetector(
+                                          onTap: () {
+                                            _searchController.clear();
+                                            ref
+                                                .read(
+                                                  movieCenterControllerProvider
+                                                      .notifier,
+                                                )
+                                                .setSearchQuery('');
+                                            setState(() {});
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(6),
+                                            child: OmniIcon(
+                                              icon: OmniIcons.close,
+                                              size: 14,
+                                              color: context.env.inkMuted,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_isMainSection)
+                            SliverToBoxAdapter(
+                              child: _MovieMobileSectionBar(
+                                section: widget.section,
+                                onSectionSelected: widget.onSectionSelected,
+                              ),
+                            ),
+                        ],
+                    body:
+                        _isMainSection
+                            ? MobileSegmentPager<MovieSection>(
+                              sections: _MovieMobileShell.hostedSections,
+                              current: widget.section,
+                              onChanged:
+                                  (section) =>
+                                      widget.onSectionSelected?.call(section),
+                              pageBuilder:
+                                  (context, section) => pageContentFor(section),
+                            )
+                            : pageContentFor(widget.section),
+                  ),
             );
-            // 样例 module-overlay：深玻璃表面（≈.94 不透明）+ 平板 650/760 限宽居中。
+            // 对齐原型 tablet.css:6-8：顶栏毛玻璃通栏铺满，主体按设备档位放宽。
             return MobilePageSurface(
               exposeBackdrop: true,
               backdropOpacity: 0.92,
-              child: MobileConstrainedContent(child: content),
+              child: content,
             );
           },
         ),
       ),
     );
-  }
-
-  /// 托管顶栏「片单/记录」入口：用贴底玻璃面板直达 收藏 / 待看清单 / 合集 / 观看历史。
-  Future<void> _openLibraryHubSheet(BuildContext hostContext) async {
-    final ambience = MobileSheetAmbience.capture(hostContext);
-    final targetSection = await showModalBottomSheet<MovieSection>(
-      context: hostContext,
-      backgroundColor: Colors.transparent,
-      barrierColor: hostContext.env.modalScrim,
-      builder:
-          (sheetContext) => MobileSheetSemantics(
-            child: ambience.wrap(
-              _HostedLibraryHubSheet(
-                counts: widget.counts,
-                canManage: widget.canManage,
-                onSelect: (section) => Navigator.of(sheetContext).pop(section),
-              ),
-            ),
-          ),
-    );
-    if (targetSection == null || !mounted) {
-      return;
-    }
-    unawaited(context.push('/video?section=${targetSection.name}'));
   }
 }
 

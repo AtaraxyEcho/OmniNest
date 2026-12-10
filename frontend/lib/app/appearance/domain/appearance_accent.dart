@@ -5,10 +5,11 @@ import 'package:material_ui/material_ui.dart';
 /// 数值对应桌面 `DesktopPalette` 柔化终值：集中放在 `app/appearance`，
 /// 避免移动端外壳与主题反向依赖 `app/desktop/`。
 enum DesktopAccent {
-  sage('Sage', Color(0xFFB8C4A6), Color(0xFF476138)),
-  mist('Mist', Color(0xFF9DB7D4), Color(0xFF3F6A93)),
-  copper('Copper', Color(0xFFD1A47C), Color(0xFF8F5624)),
-  iris('Iris', Color(0xFFB0A5D6), Color(0xFF6A58B0));
+  // 对齐原型 App.tsx:949 与 mobile_env_accent.dart 统一十六进制强调色板。
+  sage('Sage', Color(0xFFD5F17D), Color(0xFF476138)),
+  mist('Mist', Color(0xFF8FB2D6), Color(0xFF265380)),
+  copper('Copper', Color(0xFFD6A67A), Color(0xFF7D4514)),
+  iris('Iris', Color(0xFFA99BD8), Color(0xFF523FA0));
 
   const DesktopAccent(this.label, this.dark, this.light);
 

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,26 +12,32 @@ import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
-import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/env_empty_state.dart';
+import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
+import 'package:omninest/features/notifications/notification_ui.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
+import 'package:omninest/app/navigation/photo_transition_registry.dart';
 import 'package:omninest/features/portal/application/portal_dashboard_providers.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
 import 'package:omninest/features/portal/presentation/widgets/portal_media_thumbnail.dart';
 import 'package:omninest/features/portal/presentation/widgets/portal_mobile_tier.dart';
 import 'package:omninest/features/portal/presentation/widgets/weather_detail_sheet.dart';
-import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_cover_image.dart';
 import 'package:omninest/features/video/domain/movie_detail_routes.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 
 part 'portal_mobile_hosted_content.dart';
 part 'portal_mobile_hosted_recent.dart';
-part 'portal_mobile_hosted_stats.dart';
+part 'portal_mobile_home_sections.dart';
 
 /// Portal 移动托管入口：手机与平板共用 Spatial Home，宽屏由路由选择桌面首页。
 class PortalMobileShell extends ConsumerStatefulWidget {

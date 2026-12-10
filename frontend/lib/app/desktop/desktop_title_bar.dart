@@ -17,6 +17,8 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/features/backdrop/backdrop_ui.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
@@ -69,12 +71,19 @@ class DesktopTitleBar extends ConsumerWidget {
     final leftPad =
         isMacOS ? (isFullscreen ? 16.0 : 76.0) : (veryNarrow ? 16.0 : 26.0);
 
-    // 样例 `polish.css:656-657` + `quiet.css:185`：深色保持 38% 透底磨砂以平滑承接
-    // 右上角环境光或壁纸；浅色无论是否开启壁纸均保持暖白实体。
+    final backdropActive = ref.watch(
+      appBackdropControllerProvider.select(
+        (async) => async.asData?.value.hasActiveBackdrop ?? false,
+      ),
+    );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final bar = Container(
       height: barHeight,
       decoration: BoxDecoration(
-        color: skin.shellChromeSurface,
+        color: skin.shellChromeSurfaceFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+        ),
         border: Border(bottom: BorderSide(color: skin.line)),
       ),
       child: Stack(
@@ -195,14 +204,14 @@ class DesktopTitleBar extends ConsumerWidget {
       ),
     );
 
-    return skin.isDark
-        ? DesktopGlassSurface(
+    return (solidSurface || !backdropActive)
+        ? bar
+        : DesktopGlassSurface(
           borderRadius: BorderRadius.zero,
           blur: 26,
           saturation: 1.4,
           child: bar,
-        )
-        : bar;
+        );
   }
 }
 

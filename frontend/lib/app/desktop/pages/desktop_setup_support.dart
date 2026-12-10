@@ -4,6 +4,10 @@ part of 'desktop_setup_page.dart';
 ///
 /// 从主库拆出，避免向导越过 800 行源码棘轮；依赖仍走主库 import。
 class _BrandAside extends StatelessWidget {
+  const _BrandAside({this.compact = false});
+
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -13,16 +17,16 @@ class _BrandAside extends StatelessWidget {
       (DesktopIcons.film, l10n.setupBrandMedia),
       (DesktopIcons.book, l10n.setupBrandReading),
     ];
-    return Padding(
-      padding: const EdgeInsets.only(top: 40),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const DesktopBrandMark(height: 44),
-          const SizedBox(height: 22),
-          Text(l10n.appName, style: DesktopType.displayXl(skin.text, 1200)),
-          const SizedBox(height: 10),
-          Text(l10n.setupSubtitle, style: DesktopType.body(skin.text2)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const DesktopBrandMark(height: 44),
+        const SizedBox(height: 22),
+        Text(l10n.appName, style: DesktopType.displayXl(skin.text, 1200)),
+        const SizedBox(height: 10),
+        Text(l10n.setupSubtitle, style: DesktopType.body(skin.text2)),
+        if (!compact) ...[
           const SizedBox(height: 26),
           for (final (icon, label) in items)
             Padding(
@@ -46,7 +50,7 @@ class _BrandAside extends StatelessWidget {
               ),
             ),
         ],
-      ),
+      ],
     );
   }
 }

@@ -335,13 +335,14 @@ void main() {
     expect(find.byType(MobileLoadingLine), findsOneWidget);
 
     // 切到影视分段：影视已就绪，不应被照片加载态拖出加载线。
+    // 分段文案按原型 `tr("Movies")`（zh 合并链后为「电影」），不是门户底栏的「媒体」。
     final barL10n = AppLocalizations.of(
       tester.element(find.byType(LibrarySegmentBar)),
     );
     await tester.tap(
       find.descendant(
         of: find.byType(LibrarySegmentBar),
-        matching: find.text(barL10n.portalDockMovies),
+        matching: find.text(barL10n.libraryStatsMovies),
       ),
     );
     await tester.pumpAndSettle();

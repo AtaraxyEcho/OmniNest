@@ -11,7 +11,7 @@ Future<String?> showVideoSubtitleLanguageSheet(
   required String fileName,
 }) {
   final ambience = MobileSheetAmbience.capture(context);
-  return showModalBottomSheet<String>(
+  return showMobileModalSheet<String>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -56,35 +56,31 @@ class _VideoSubtitleLanguageSheetState
   Widget build(BuildContext context) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
+    final isTablet = isMobileTabletModal(context);
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+      heightFactor: isTablet ? null : 1.0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: Container(
           decoration: BoxDecoration(
             color: env.sheetSolid,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border(top: BorderSide(color: env.line13)),
+            borderRadius: mobileSheetBorderRadius(context),
+            border:
+                isTablet
+                    ? Border.all(color: env.line13)
+                    : Border(top: BorderSide(color: env.line13)),
           ),
           child: SafeArea(
             top: false,
+            bottom: !isTablet,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: env.line25,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
+                  const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
                   Text(
                     l10n.videoRedesignLanguage.toUpperCase(),
                     style: TextStyle(
