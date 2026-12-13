@@ -78,10 +78,29 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
 
     return detail.when(
       loading:
-          () => const Center(
-            child: SizedBox(
-              width: 320,
-              child: DesktopSkeletonRows(count: 6, avatar: false),
+          () => SingleChildScrollView(
+            child: DesktopPage(
+              topPadding: DesktopMetrics.pageTopPaddingCompact,
+              staggerChildren: false,
+              children: const [
+                SizedBox(height: 6),
+                DesktopSkeletonBox(
+                  height: 310,
+                  radius: DesktopMetrics.radiusHero,
+                  index: 0,
+                ),
+                SizedBox(height: 22),
+                DesktopSkeletonBox(height: 82, radius: 16, index: 1),
+                SizedBox(height: 22),
+                DesktopSkeletonBox(
+                  width: 260,
+                  height: 38,
+                  radius: 10,
+                  index: 2,
+                ),
+                SizedBox(height: 20),
+                DesktopSkeletonRows(count: 5, avatar: false),
+              ],
             ),
           ),
       error:
@@ -221,7 +240,7 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                               const SizedBox(height: 6),
                               Text(
                                 item.authorName ?? '',
-                                style: DesktopType.dense(skin.text2),
+                                style: DesktopType.medium(skin.text2),
                               ),
                               const SizedBox(height: 18),
                               ConstrainedBox(

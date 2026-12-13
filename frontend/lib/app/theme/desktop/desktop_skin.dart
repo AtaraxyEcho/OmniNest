@@ -34,11 +34,25 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
     required this.shadow,
   });
 
+  /// 桌面端强调色解析：消费 `quiet.css` 柔化终值，与移动端酸橙绿色板隔离。
+  static Color resolveAccent(DesktopAccent accent, {required bool isDark}) {
+    return switch (accent) {
+      DesktopAccent.sage =>
+        isDark ? DesktopPalette.sageDark : DesktopPalette.sageLight,
+      DesktopAccent.mist =>
+        isDark ? DesktopPalette.mistDark : DesktopPalette.mistLight,
+      DesktopAccent.copper =>
+        isDark ? DesktopPalette.copperDark : DesktopPalette.copperLight,
+      DesktopAccent.iris =>
+        isDark ? DesktopPalette.irisDark : DesktopPalette.irisLight,
+    };
+  }
+
   factory DesktopSkin.resolve({
     required bool isDark,
     required DesktopAccent accent,
   }) {
-    final tint = accent.resolve(isDark: isDark);
+    final tint = resolveAccent(accent, isDark: isDark);
     final raiseBase =
         isDark ? DesktopPalette.raiseBaseDark : DesktopPalette.raiseBaseLight;
     final lineBase =
@@ -46,27 +60,29 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
     final bg = isDark ? DesktopPalette.bgDark : DesktopPalette.bgLight;
     final panel =
         isDark ? DesktopPalette.panelBaseDark : DesktopPalette.panelBaseLight;
+    final panelSolid =
+        isDark ? DesktopPalette.panelSolidDark : DesktopPalette.panelSolidLight;
     return DesktopSkin(
       isDark: isDark,
       bg: bg,
       bg2: isDark ? DesktopPalette.bg2Dark : DesktopPalette.bg2Light,
       // quiet.css:3, 183：哑光面板底色（用于阅读卡、树栏、配置行等非 .card 表面）。
       panel: panel,
-      // polish.css:660-661（quiet.css:88 仅移除 backdrop-filter，保留背景规则）：
-      // 深色主区卡片用深黑 rgba(14,18,22,.58)，浅色用 55% --bg 半透通透底。
+      // polish.css:660 & motion.css:98：深色主区卡片用 rgba(14,18,22,.58)，
+      // 浅色统一为不透明纸白 var(--panel-solid)（#FDFCF9）。
       card:
           isDark
               ? DesktopPalette.cardBaseDark.withValues(alpha: 0.58)
-              : bg.withValues(alpha: 0.55),
-      panelSolid:
-          isDark
-              ? DesktopPalette.panelSolidDark
-              : DesktopPalette.panelSolidLight,
+              : panelSolid,
+      panelSolid: panelSolid,
       pop: (isDark ? DesktopPalette.popBaseDark : DesktopPalette.popBaseLight)
           .withValues(alpha: isDark ? 0.97 : 0.92),
       raise: raiseBase.withValues(alpha: isDark ? 0.035 : 0.045),
       raise2: raiseBase.withValues(alpha: isDark ? 0.065 : 0.080),
-      raise3: raiseBase.withValues(alpha: isDark ? 0.120 : 0.130),
+      raise3:
+          isDark
+              ? Colors.white.withValues(alpha: 0.120)
+              : raiseBase.withValues(alpha: 0.130),
       line: lineBase.withValues(alpha: isDark ? 0.075 : 0.130),
       line2: lineBase.withValues(alpha: isDark ? 0.160 : 0.240),
       text: isDark ? DesktopPalette.textDark : DesktopPalette.textLight,
@@ -121,17 +137,8 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
   final double ambientOpacity;
   final List<BoxShadow> shadow;
 
-  /// 标题栏与侧边栏的静谧底色（`quiet.css:18, 25, 185`）。
-  Color get chrome {
-    final t = lightProgress;
-    if (t == 0.0) {
-      return bg;
-    }
-    if (t == 1.0) {
-      return Color.lerp(bg, Colors.white, 0.30)!;
-    }
-    return Color.lerp(bg, Colors.white, 0.30 * t)!;
-  }
+  /// 标题栏与侧边栏的静谧底色（`motion.css:95` & `surface.css:15`：深浅均归位 `var(--bg)`）。
+  Color get chrome => bg;
 
   /// 深色 → 浅色连续进度（0 = 深色、1 = 浅色），在 AnimatedTheme 插值期平滑变化。
   double get lightProgress =>
@@ -141,39 +148,48 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
           ? 0.0
           : ((1.0 - ambientOpacity) / 0.45).clamp(0.0, 1.0);
 
-  /// 标题栏与侧边栏统一背景色（玻璃模式默认）：深色 38% 透底磨砂，浅色 54% 暖白透底磨砂。
+  /// 标题栏与侧边栏统一背景色（玻璃模式默认）。
   Color get shellChromeSurface => shellChromeSurfaceFor(solid: false);
 
   /// 按玻璃 / 实底表面模式与壁纸开关返回标题栏与侧边栏底色。
   ///
-  /// 对齐原型 `quiet.css:18,25` 与 `glassbar.css:53-55`：无壁纸或实底时保持不透明，
-  /// 开启壁纸且非实底时深浅均退让为 38% 透底磨砂。
+  /// 对齐原型 `polish.css:657`、`motion.css:95`、`surface.css:15` 与 `glassbar.css:53-55`：
+  /// 实底时深浅均不透明 `bg`；玻璃模式下深色恒为 `bg @ 38%`，浅色无壁纸保持不透明 `bg`、
+  /// 开壁纸时退让为 `bg @ 38%`。
   Color shellChromeSurfaceFor({
     required bool solid,
     bool backdropActive = true,
   }) {
-    if (solid || !backdropActive) {
+    if (solid) {
       return chrome;
     }
     final darkGlass = bg.withValues(alpha: 0.38);
-    final lightGlass = bg.withValues(alpha: 0.38);
+    final lightSurface = backdropActive ? bg.withValues(alpha: 0.38) : chrome;
     final t = lightProgress;
     if (t == 0.0) {
       return darkGlass;
     }
     if (t == 1.0) {
-      return lightGlass;
+      return lightSurface;
     }
-    return Color.lerp(darkGlass, lightGlass, t)!;
+    return Color.lerp(darkGlass, lightSurface, t)!;
   }
+
+  /// 主区卡片底色：实底模式（`surface.css:20-21`）或浅色模式（`motion.css:98`）均用不透明 `panelSolid`。
+  Color cardSurfaceFor({required bool solid}) => solid ? panelSolid : card;
 
   /// 浮动播放条玻璃表面色：深色 56% / 浅色 62% 透底磨砂（对齐 `glassbar.css` v2）。
   Color get playerBarSurface => playerBarSurfaceFor(solid: false);
 
   /// 按玻璃 / 实底表面模式与壁纸开关返回浮动播放条底色。
+  ///
+  /// 对齐 `surface.css:16`（实底不透明）、`motion.css:55`（无壁纸玻璃 88%）与 `glassbar.css:10,22`（开壁纸深 56%/浅 62%）。
   Color playerBarSurfaceFor({required bool solid, bool backdropActive = true}) {
-    if (solid || !backdropActive) {
+    if (solid) {
       return panelSolid;
+    }
+    if (!backdropActive) {
+      return panelSolid.withValues(alpha: 0.88);
     }
     final darkGlass = panelSolid.withValues(alpha: 0.56);
     final lightGlass = panelSolid.withValues(alpha: 0.62);
@@ -353,8 +369,9 @@ abstract final class DesktopMetrics {
   /// `.root --pb-space`：所有页面为浮动播放条预留的底部空间（116px）。
   static const double playerBarClearance = 116;
 
-  /// `.page` 最大宽度与上下内边距（`quiet.css:38, 141`）。
+  /// `.page` 最大宽度与上下内边距（`quiet.css:38, 141` & `motion.css:136-138`）。
   static const double pageMaxWidth = 1570;
+  static const double pageMaxWidthSlim = 1706;
   static const double pageTopPadding = 28;
   static const double pageTopPaddingCompact = 16;
   static const double pageHorizontalMin = 24;

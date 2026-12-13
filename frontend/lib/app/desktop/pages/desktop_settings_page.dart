@@ -28,6 +28,7 @@ import 'package:omninest/app/desktop/widgets/desktop_focus_outline.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/locale/application/locale_controller.dart';
@@ -204,14 +205,18 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
       ),
     );
 
+    final pageMaxWidth =
+        DesktopPageWidthScope.isSidebarSlim(context)
+            ? DesktopMetrics.pageMaxWidthSlim
+            : DesktopMetrics.pageMaxWidth;
     // 在页面根兜底吸收页边距与导航栏下方空白点击，避免独立挂载时穿透到 ModalBarrier。
+    // 对齐原型 `.page`（1570/1706）+ 左侧齐边 `.set-layout`（max-width 1120），与首页/管理台共用左基准线。
     return MetaData(
       behavior: HitTestBehavior.opaque,
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          // 样例 `.set-layout`：220px 固定侧栏 + 40px 间距 + 720px 主列，整体紧凑不拉伸。
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: BoxConstraints(maxWidth: pageMaxWidth),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               horizontal,
@@ -219,97 +224,106 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
               horizontal,
               0,
             ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final narrow = constraints.maxWidth < 900;
-                if (narrow) {
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.only(
-                      bottom: DesktopMetrics.playerBarClearance,
-                    ),
-                    child: Column(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final narrow = constraints.maxWidth < 900;
+                    if (narrow) {
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.only(
+                          bottom: DesktopMetrics.playerBarClearance,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            header,
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final section
+                                    in DesktopSettingsSection.values)
+                                  _NavRow(
+                                    label: labels[section] ?? '',
+                                    icon: icons[section]!,
+                                    active: _section == section,
+                                    liveDot:
+                                        section ==
+                                            DesktopSettingsSection.backdrop &&
+                                        backdropLive,
+                                    onTap: () => _selectSection(section),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            sectionContent,
+                          ],
+                        ),
+                      );
+                    }
+                    return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         header,
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final section in DesktopSettingsSection.values)
-                              _NavRow(
-                                label: labels[section] ?? '',
-                                icon: icons[section]!,
-                                active: _section == section,
-                                liveDot:
-                                    section ==
-                                        DesktopSettingsSection.backdrop &&
-                                    backdropLive,
-                                onTap: () => _selectSection(section),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        sectionContent,
-                      ],
-                    ),
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    header,
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 220,
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.only(
-                                bottom: DesktopMetrics.playerBarClearance,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  for (final section
-                                      in DesktopSettingsSection.values)
-                                    _NavRow(
-                                      label: labels[section] ?? '',
-                                      icon: icons[section]!,
-                                      active: _section == section,
-                                      liveDot:
-                                          section ==
-                                              DesktopSettingsSection.backdrop &&
-                                          backdropLive,
-                                      onTap: () => _selectSection(section),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 40),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.only(
-                                bottom: DesktopMetrics.playerBarClearance,
-                              ),
-                              child: Align(
-                                alignment: Alignment.topLeft,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 720,
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 220,
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.only(
+                                    bottom: DesktopMetrics.playerBarClearance,
                                   ),
-                                  child: sectionContent,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final section
+                                          in DesktopSettingsSection.values)
+                                        _NavRow(
+                                          label: labels[section] ?? '',
+                                          icon: icons[section]!,
+                                          active: _section == section,
+                                          liveDot:
+                                              section ==
+                                                  DesktopSettingsSection
+                                                      .backdrop &&
+                                              backdropLive,
+                                          onTap: () => _selectSection(section),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 40),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.only(
+                                    bottom: DesktopMetrics.playerBarClearance,
+                                  ),
+                                  child: Align(
+                                    alignment: Alignment.topLeft,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 720,
+                                      ),
+                                      child: sectionContent,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              },
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
@@ -550,9 +564,9 @@ class _SettingsPreferenceRow extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: DesktopType.denseStrong(skin.text)),
+                Text(title, style: DesktopType.bodyStrong(skin.text)),
                 const SizedBox(height: 2),
-                Text(hint, style: DesktopType.caption(skin.text3)),
+                Text(hint, style: DesktopType.secondary(skin.text3)),
               ],
             ),
           ),

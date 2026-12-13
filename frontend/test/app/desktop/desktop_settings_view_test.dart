@@ -76,7 +76,7 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     // 页头眉标与账户名输入框各出现一次。
     expect(find.text('Mira Han'), findsWidgets);
-    expect(find.text('SUPER_ADMIN'), findsWidgets);
+    expect(find.textContaining('Super Admin'), findsWidgets);
   });
 
   testWidgets('外观节列出主题、强调色与环境开关', (tester) async {
@@ -100,7 +100,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
 
     expect(find.text('Mira Han'), findsWidgets);
-    expect(find.text('SUPER_ADMIN'), findsWidgets);
+    expect(find.textContaining('Super Admin'), findsWidgets);
   });
 
   testWidgets('通知节列出偏好开关与免打扰时段', (tester) async {

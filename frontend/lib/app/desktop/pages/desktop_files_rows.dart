@@ -155,9 +155,7 @@ class _FileRow extends StatelessWidget {
                                   node.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: DesktopType.rowTitle(
-                                    selected ? skin.accent : skin.text,
-                                  ),
+                                  style: DesktopType.rowTitle(skin.text),
                                 ),
                               ),
                               if (node.favorited) ...[
@@ -187,7 +185,7 @@ class _FileRow extends StatelessWidget {
                         _formatModified(context, node.updatedAt),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.numeric(secondaryTextColor),
+                        style: DesktopType.secondary(skin.text3),
                       ),
                     ),
                     const SizedBox(width: _FileColumns.gap),
@@ -196,7 +194,7 @@ class _FileRow extends StatelessWidget {
                       child: Text(
                         node.isFolder ? '—' : formatFileSize(node.sizeBytes),
                         textAlign: TextAlign.right,
-                        style: DesktopType.numeric(secondaryTextColor),
+                        style: DesktopType.secondary(skin.text3),
                       ),
                     ),
                     const SizedBox(width: _FileColumns.gap),

@@ -594,51 +594,64 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                   )
                 else if (_tab == DesktopPhotosTab.favorites &&
                     favorites != null) ...[
-                  if (photoOrders.containsKey('favorites'))
+                  if (favorites.items.isEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: DesktopLink(
-                            label: l10n.desktopPhotosResetOrder,
-                            onPressed: () => _resetPhotoOrder('favorites'),
+                        padding: const EdgeInsets.symmetric(vertical: 40),
+                        child: DesktopEmpty(
+                          icon: DesktopIcons.heart,
+                          message: l10n.libraryEmptyFavoritesMessage,
+                          large: true,
+                        ),
+                      ),
+                    )
+                  else ...[
+                    if (photoOrders.containsKey('favorites'))
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: DesktopLink(
+                              label: l10n.desktopPhotosResetOrder,
+                              onPressed: () => _resetPhotoOrder('favorites'),
+                            ),
                           ),
                         ),
                       ),
+                    _SliverJustifiedPhotos(
+                      photos: applyPhotoDisplayOrder(
+                        favorites.items,
+                        photoOrders['favorites'],
+                      ),
+                      targetHeight: 200,
+                      selection: _selection,
+                      selectionMode: _selectionMode,
+                      onActivate:
+                          (photo, favoritePhotos) => _activatePhoto(
+                            photo,
+                            favoritePhotos,
+                            source: PhotoBrowseSource.favorites,
+                          ),
+                      onToggleSelect: _toggleSelect,
+                      onSecondaryTap:
+                          (photo, favoritePhotos, globalPos) =>
+                              _openPhotoContextMenu(
+                                photo,
+                                favoritePhotos,
+                                globalPos,
+                                source: PhotoBrowseSource.favorites,
+                              ),
+                      onInspect:
+                          (photo, favoritePhotos) => _inspectPhoto(
+                            photo,
+                            favoritePhotos,
+                            source: PhotoBrowseSource.favorites,
+                          ),
+                      orderContext: 'favorites',
+                      onOrderChanged: _savePhotoOrder,
                     ),
-                  _SliverJustifiedPhotos(
-                    photos: applyPhotoDisplayOrder(
-                      favorites.items,
-                      photoOrders['favorites'],
-                    ),
-                    targetHeight: 200,
-                    selection: _selection,
-                    selectionMode: _selectionMode,
-                    onActivate:
-                        (photo, favoritePhotos) => _activatePhoto(
-                          photo,
-                          favoritePhotos,
-                          source: PhotoBrowseSource.favorites,
-                        ),
-                    onToggleSelect: _toggleSelect,
-                    onSecondaryTap:
-                        (photo, favoritePhotos, globalPos) =>
-                            _openPhotoContextMenu(
-                              photo,
-                              favoritePhotos,
-                              globalPos,
-                              source: PhotoBrowseSource.favorites,
-                            ),
-                    onInspect:
-                        (photo, favoritePhotos) => _inspectPhoto(
-                          photo,
-                          favoritePhotos,
-                          source: PhotoBrowseSource.favorites,
-                        ),
-                    orderContext: 'favorites',
-                    onOrderChanged: _savePhotoOrder,
-                  ),
+                  ],
                 ] else
                   SliverToBoxAdapter(
                     child: switch (_tab) {

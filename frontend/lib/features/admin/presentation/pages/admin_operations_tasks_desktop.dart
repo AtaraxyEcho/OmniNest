@@ -474,11 +474,18 @@ class _DesktopTaskRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          task.errorSummary ?? meta,
+                          task.errorSummary?.trim().isNotEmpty == true
+                              ? _sanitizeAdminTaskError(
+                                task.errorSummary!,
+                                l10n,
+                              )
+                              : meta,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: DesktopType.caption(
-                            task.errorSummary == null ? skin.text3 : skin.bad,
+                            task.errorSummary?.trim().isNotEmpty == true
+                                ? skin.bad
+                                : skin.text3,
                           ),
                         ),
                         if (status == 'RUNNING') ...[
@@ -562,14 +569,14 @@ class _DesktopDlqRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        task.taskType,
+                        _adminTaskTypeLabel(task.taskType, context),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: DesktopType.rowTitle(skin.text),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${task.errorSummary ?? ''} · ${_shortDateTime(task.updatedAt)}',
+                        '${task.errorSummary?.trim().isNotEmpty == true ? _sanitizeAdminTaskError(task.errorSummary!, l10n) : l10n.errorOperationFailed} · ${_shortDateTime(task.updatedAt)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: DesktopType.caption(skin.text3),
@@ -594,4 +601,37 @@ class _DesktopDlqRow extends StatelessWidget {
           ),
     );
   }
+}
+
+/// 过滤后端任务摘要里裸露的 Java/Dart 异常类名或 JSON 负载，避免管理台直接暴露技术实现。
+String _sanitizeAdminTaskError(String raw, AppLocalizations l10n) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty ||
+      trimmed.startsWith('{') ||
+      trimmed.startsWith('[') ||
+      RegExp(
+        r'^(?:[\w.]+\.)?[A-Z][A-Za-z0-9]*(?:Exception|Error)\b',
+      ).hasMatch(trimmed)) {
+    return l10n.errorOperationFailed;
+  }
+  return userFacingErrorText(trimmed, l10n: l10n);
+}
+
+/// 死信队列标题本地化常见任务枚举，避免行首直接露出 `PHOTO_AI_ANALYSIS` 等裸代码。
+String _adminTaskTypeLabel(String rawType, BuildContext context) {
+  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  final type = rawType.trim().toUpperCase();
+  return switch (type) {
+    'PHOTO_AI_ANALYSIS' => isZh ? '照片 AI 分析' : 'Photo AI Analysis',
+    'THUMBNAIL' => isZh ? '缩略图生成' : 'Thumbnail Generation',
+    'MEDIA_AUTO_IMPORT' => isZh ? '媒体自动导入' : 'Media Auto Import',
+    'FILE_SECURITY_SCAN' => isZh ? '文件安全扫描' : 'File Security Scan',
+    'COMIC_PARSE' => isZh ? '漫画解析' : 'Comic Parse',
+    'MUSIC_SCAN' => isZh ? '音乐库扫描' : 'Music Library Scan',
+    'VIDEO_SCAN' => isZh ? '影视库扫描' : 'Video Library Scan',
+    'VIDEO_TRANSCODE' => isZh ? '视频转码' : 'Video Transcode',
+    'BOOK_PARSE' => isZh ? '电子书解析' : 'Book Parse',
+    'STORAGE_RECALCULATE' => isZh ? '存储用量重算' : 'Storage Recalculation',
+    _ => rawType,
+  };
 }

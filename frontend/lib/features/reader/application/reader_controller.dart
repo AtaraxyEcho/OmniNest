@@ -53,35 +53,62 @@ final readerDashboardProvider = FutureProvider<ReaderDashboard>((ref) async {
   return ref.watch(readerApiProvider).dashboard();
 });
 
+/// 在当前会话内缓存成功的异步读取：离开书籍详情或切换页签后再次进入直接复用，
+/// 避免有缓存时反复闪烁骨架；失败立即释放保活以便下次重试，换号随会话失效。
+Future<T> _keepReaderAliveOnSuccess<T>(
+  Ref ref,
+  Future<T> Function() load,
+) async {
+  ref.watch(sessionEpochProvider);
+  final link = ref.keepAlive();
+  try {
+    return await load();
+  } catch (_) {
+    link.close();
+    rethrow;
+  }
+}
+
 /// 条目批注（详情页批注页签）
 ///
 /// 必须走离线优先的 ReaderDataManager：阅读页里的增删改先落 SQLite 并排进同步队列，
 /// 直接打服务端会看不到未上传的改动，离线时整页报错。
 final readerItemAnnotationsProvider = FutureProvider.autoDispose
     .family<List<ReaderAnnotation>, String>(
-      (ref, itemId) =>
-          ref.watch(readerDataManagerProvider).loadAnnotations(itemId),
+      (ref, itemId) => _keepReaderAliveOnSuccess(
+        ref,
+        () => ref.watch(readerDataManagerProvider).loadAnnotations(itemId),
+      ),
     );
 
 /// Reader 空间「最近笔记」：跨书最近标注（本地缓存按创建时间倒序）。
-final readerRecentAnnotationsProvider =
-    FutureProvider.autoDispose<List<ReaderAnnotation>>((ref) {
-      final storage = ref.watch(readerLocalStorageProvider);
-      return storage.loadRecentAnnotations(limit: 6);
-    });
+final readerRecentAnnotationsProvider = FutureProvider.autoDispose<
+  List<ReaderAnnotation>
+>((ref) {
+  return _keepReaderAliveOnSuccess(
+    ref,
+    () => ref.watch(readerLocalStorageProvider).loadRecentAnnotations(limit: 6),
+  );
+});
 
 /// 条目书签（详情页书签页签）
 ///
 /// 与批注同源：书签在阅读页是本地先写、退出时才 flush 队列，直连接口会漏掉未同步的那份。
-final readerItemBookmarksProvider = FutureProvider.autoDispose.family<
-  List<ReaderBookmark>,
-  String
->((ref, itemId) => ref.watch(readerDataManagerProvider).loadBookmarks(itemId));
+final readerItemBookmarksProvider = FutureProvider.autoDispose
+    .family<List<ReaderBookmark>, String>(
+      (ref, itemId) => _keepReaderAliveOnSuccess(
+        ref,
+        () => ref.watch(readerDataManagerProvider).loadBookmarks(itemId),
+      ),
+    );
 
 /// 条目详情（含进度）
 final readerItemDetailProvider = FutureProvider.autoDispose
     .family<ReaderItemDetail, String>((ref, itemId) {
-      return ref.watch(readerApiProvider).detail(itemId);
+      return _keepReaderAliveOnSuccess(
+        ref,
+        () => ref.watch(readerApiProvider).detail(itemId),
+      );
     });
 
 /// 阅读统计（读取前先重放离线队列，保证进度上传后再统计）

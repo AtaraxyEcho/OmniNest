@@ -26,7 +26,11 @@ void main() {
 
     test('平板与阈值边界不算手机形态', () {
       expect(
-        resolvePhoneFormFactor(mobilePlatform: true, shortestSide: 600),
+        resolvePhoneFormFactor(mobilePlatform: true, shortestSide: 699),
+        isTrue,
+      );
+      expect(
+        resolvePhoneFormFactor(mobilePlatform: true, shortestSide: 700),
         isFalse,
       );
       expect(

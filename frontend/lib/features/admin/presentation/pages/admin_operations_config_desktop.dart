@@ -471,44 +471,57 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     final active = _group == value;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
-      child: GestureDetector(
-        onTap: () => setState(() => _group = value),
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: active ? skin.raise2 : Colors.transparent,
-            borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-          ),
-          child: Row(
-            children: [
-              if (dirty)
-                Container(
-                  width: 7,
-                  height: 7,
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: skin.warm,
+      child: DesktopHover(
+        builder:
+            (context, hovered) => GestureDetector(
+              onTap: () => setState(() => _group = value),
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedContainer(
+                duration: DesktopMotion.of(context, DesktopMotion.fast),
+                curve: DesktopMotion.ease,
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color:
+                      active
+                          ? skin.raise2
+                          : hovered
+                          ? skin.raise
+                          : Colors.transparent,
+                  borderRadius: BorderRadius.circular(
+                    DesktopMetrics.radiusSmall,
                   ),
                 ),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.dense(
-                    active ? skin.text : skin.text2,
-                  ).copyWith(
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                  ),
+                child: Row(
+                  children: [
+                    if (dirty)
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.only(right: 8),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: skin.warm,
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.dense(
+                          active || hovered ? skin.text : skin.text2,
+                        ).copyWith(
+                          fontWeight:
+                              active ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Text('$count', style: DesktopType.nano(skin.text3)),
+                  ],
                 ),
               ),
-              Text('$count', style: DesktopType.nano(skin.text3)),
-            ],
-          ),
-        ),
+            ),
       ),
     );
   }

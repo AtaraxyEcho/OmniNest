@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 
@@ -648,6 +649,20 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
         child: const ColoredBox(color: DesktopPalette.scrimNested),
       );
     }
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final skin = DesktopSkin.of(context);
+    if (solidSurface) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.dismissible ? widget.onDismiss : null,
+        child: ColoredBox(
+          color:
+              skin.isDark
+                  ? DesktopPalette.solidScrimDark
+                  : DesktopPalette.solidScrimLight,
+        ),
+      );
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.dismissible ? widget.onDismiss : null,
@@ -724,7 +739,7 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
                 return IgnorePointer(
                   ignoring: _closing,
                   child: Opacity(
-                    opacity: (1 - _exit.value).clamp(0.0, 1.0),
+                    opacity: (1 - t).clamp(0.0, 1.0),
                     alwaysIncludeSemantics: true,
                     child: Transform.translate(
                       offset: Offset(0, -6 * t),
@@ -751,12 +766,14 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
     );
     final scrim = AnimatedBuilder(
       animation: _exit,
-      builder:
-          (context, child) => Opacity(
-            opacity: (1 - _exit.value).clamp(0.0, 1.0),
-            alwaysIncludeSemantics: true,
-            child: IgnorePointer(ignoring: _closing, child: child),
-          ),
+      builder: (context, child) {
+        final t = DesktopMotion.ease.transform(_exit.value);
+        return Opacity(
+          opacity: (1 - t).clamp(0.0, 1.0),
+          alwaysIncludeSemantics: true,
+          child: IgnorePointer(ignoring: _closing, child: child),
+        );
+      },
       child: scrimIn,
     );
     final stack = Stack(

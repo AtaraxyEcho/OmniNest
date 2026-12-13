@@ -162,9 +162,25 @@ class MovieRedesignDetailNotifier extends Notifier<MovieVideoItem?> {
   }
 }
 
+/// 在当前会话内缓存成功的异步详情请求：退出详情页或切走子页签后再次进入时
+/// 直接命中内存态，不再重复弹出加载骨架；失败不保活以便下次重试，换号随会话失效。
+Future<T> _keepAliveOnSuccess<T>(Ref ref, Future<T> Function() load) async {
+  ref.watch(sessionEpochProvider);
+  final link = ref.keepAlive();
+  try {
+    return await load();
+  } catch (_) {
+    link.close();
+    rethrow;
+  }
+}
+
 final movieDetailProvider = FutureProvider.autoDispose
     .family<MovieVideoItem, String>((ref, videoItemId) {
-      return ref.watch(movieApiProvider).detail(videoItemId);
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref.watch(movieApiProvider).detail(videoItemId),
+      );
     });
 
 final movieVersionsProvider = FutureProvider.autoDispose
@@ -179,7 +195,10 @@ final moviePlaybackPlanProvider = FutureProvider.autoDispose
 
 final movieSubtitlesProvider = FutureProvider.autoDispose
     .family<List<SubtitleTrack>, String>((ref, videoItemId) {
-      return ref.watch(movieApiProvider).listSubtitles(videoItemId);
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref.watch(movieApiProvider).listSubtitles(videoItemId),
+      );
     });
 
 final movieNfoPreviewProvider = FutureProvider.autoDispose
@@ -195,42 +214,53 @@ final movieScrapeCandidatesProvider = FutureProvider.autoDispose
 
 final movieSeriesEpisodesProvider = FutureProvider.autoDispose
     .family<List<MovieVideoItem>, String>((ref, seriesId) {
-      return ref.watch(movieApiProvider).seriesEpisodes(seriesId);
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref.watch(movieApiProvider).seriesEpisodes(seriesId),
+      );
     });
 
 final movieFavoriteProvider = FutureProvider.autoDispose
     .family<MovieFavoriteState, String>((ref, videoItemId) {
-      return ref.watch(movieApiProvider).favoriteStatus(videoItemId);
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref.watch(movieApiProvider).favoriteStatus(videoItemId),
+      );
     });
 
 final movieSeriesDetailProvider = FutureProvider.autoDispose
     .family<MovieSeriesDetail, String>((ref, seriesId) {
-      return ref.watch(movieApiProvider).seriesDetail(seriesId);
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref.watch(movieApiProvider).seriesDetail(seriesId),
+      );
     });
 
 /// 系列 PLAY 意图（续播 / 下一集 / 首集），供详情页按钮文案与跳转使用。
 ///
 /// continue 与 history 任一失败时按空列表降级，回落为首集行为。
 final seriesPlayIntentProvider = FutureProvider.autoDispose
-    .family<SeriesPlayIntent, String>((ref, seriesId) async {
-      final api = ref.watch(movieApiProvider);
-      List<MovieContinueWatching> continues;
-      List<MovieWatchHistory> history;
-      try {
-        continues = await api.continueWatching();
-      } on Exception {
-        continues = const [];
-      }
-      try {
-        history = await api.seriesHistory(seriesId);
-      } on Exception {
-        history = const [];
-      }
-      return resolveSeriesPlayIntent(
-        seriesId: seriesId,
-        continueWatching: continues,
-        history: history,
-      );
+    .family<SeriesPlayIntent, String>((ref, seriesId) {
+      return _keepAliveOnSuccess(ref, () async {
+        final api = ref.watch(movieApiProvider);
+        List<MovieContinueWatching> continues;
+        List<MovieWatchHistory> history;
+        try {
+          continues = await api.continueWatching();
+        } on Exception {
+          continues = const [];
+        }
+        try {
+          history = await api.seriesHistory(seriesId);
+        } on Exception {
+          history = const [];
+        }
+        return resolveSeriesPlayIntent(
+          seriesId: seriesId,
+          continueWatching: continues,
+          history: history,
+        );
+      });
     });
 
 final activeMovieSeasonKeysProvider = Provider<Set<SeasonKey>>(
@@ -242,9 +272,12 @@ final movieSeasonDetailProvider = FutureProvider.autoDispose
       final activeKeys = ref.read(activeMovieSeasonKeysProvider);
       activeKeys.add(key);
       ref.onDispose(() => activeKeys.remove(key));
-      return ref
-          .watch(movieApiProvider)
-          .seasonDetail(key.seriesId, key.seasonNumber);
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref
+            .watch(movieApiProvider)
+            .seasonDetail(key.seriesId, key.seasonNumber),
+      );
     });
 
 final movieItemAssetsProvider = FutureProvider.autoDispose
@@ -254,11 +287,13 @@ final movieItemAssetsProvider = FutureProvider.autoDispose
 
 final movieItemFilesProvider = FutureProvider.autoDispose
     .family<MovieFiles, String>((ref, itemId) {
-      ref.watch(sessionEpochProvider);
       final activeItems = ref.read(activeMovieFileIdsProvider);
       activeItems.add(itemId);
       ref.onDispose(() => activeItems.remove(itemId));
-      return ref.watch(movieApiProvider).files(itemId);
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref.watch(movieApiProvider).files(itemId),
+      );
     });
 
 final activeMovieFileIdsProvider = Provider<Set<String>>((ref) => <String>{});
@@ -269,32 +304,43 @@ final collectionItemsProvider = FutureProvider.autoDispose
     });
 
 final movieItemHistoryProvider = FutureProvider.autoDispose
-    .family<MovieWatchHistory?, String>((ref, videoItemId) async {
-      return ref.watch(movieApiProvider).itemHistory(videoItemId);
+    .family<MovieWatchHistory?, String>((ref, videoItemId) {
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref.watch(movieApiProvider).itemHistory(videoItemId),
+      );
     });
 
 final videoFavoriteStatusProvider = FutureProvider.autoDispose
     .family<bool, String>((ref, videoItemId) {
-      return ref
-          .watch(movieApiProvider)
-          .favoriteStatus(videoItemId)
-          .then((state) => state.favorite);
+      return _keepAliveOnSuccess(
+        ref,
+        () => ref
+            .watch(movieApiProvider)
+            .favoriteStatus(videoItemId)
+            .then((state) => state.favorite),
+      );
     });
 
 final seriesFavoriteProvider = FutureProvider.autoDispose.family<bool, String>((
   ref,
   seriesId,
 ) {
-  return ref.watch(movieApiProvider).seriesFavoriteStatus(seriesId);
+  return _keepAliveOnSuccess(
+    ref,
+    () => ref.watch(movieApiProvider).seriesFavoriteStatus(seriesId),
+  );
 });
 
 final movieSeriesHistoryProvider = FutureProvider.autoDispose
-    .family<List<MovieWatchHistory>, String>((ref, seriesId) async {
-      try {
-        return await ref.watch(movieApiProvider).seriesHistory(seriesId);
-      } on Exception {
-        return const <MovieWatchHistory>[];
-      }
+    .family<List<MovieWatchHistory>, String>((ref, seriesId) {
+      return _keepAliveOnSuccess(ref, () async {
+        try {
+          return await ref.watch(movieApiProvider).seriesHistory(seriesId);
+        } on Exception {
+          return const <MovieWatchHistory>[];
+        }
+      });
     });
 
 /// 系列级刮削候选：按 seriesId 获取提供器候选列表。

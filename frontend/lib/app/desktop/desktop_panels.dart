@@ -13,6 +13,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 import 'package:omninest/features/notifications/domain/notification_models.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
@@ -702,17 +703,13 @@ class DesktopTaskRow extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  task.result?.trim().isNotEmpty == true
-                      ? task.result!
-                      : task.taskType,
+                  _desktopTaskTitle(task, context),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: DesktopType.rowTitle(skin.text),
                 ),
                 Text(
-                  task.errorMessage?.trim().isNotEmpty == true
-                      ? task.errorMessage!
-                      : task.taskType,
+                  _desktopTaskSubtitle(task, context),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: DesktopType.caption(skin.text3),
@@ -740,4 +737,62 @@ class DesktopTaskRow extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// 后端任务 result 经常返回 JSON 负载，桌面后台任务浮层统一展示本地化任务名与可读时间。
+String _desktopTaskTypeLabel(String rawType, bool isZh) {
+  final type = rawType.trim().toUpperCase();
+  return switch (type) {
+    'PHOTO_AI_ANALYSIS' => isZh ? '照片 AI 分析' : 'Photo AI Analysis',
+    'THUMBNAIL' => isZh ? '缩略图生成' : 'Thumbnail Generation',
+    'MEDIA_AUTO_IMPORT' => isZh ? '媒体自动导入' : 'Media Auto Import',
+    'FILE_SECURITY_SCAN' => isZh ? '文件安全扫描' : 'File Security Scan',
+    'COMIC_PARSE' => isZh ? '漫画解析' : 'Comic Parse',
+    'MUSIC_SCAN' => isZh ? '音乐库扫描' : 'Music Library Scan',
+    'VIDEO_SCAN' => isZh ? '影视库扫描' : 'Video Library Scan',
+    'VIDEO_TRANSCODE' => isZh ? '视频转码' : 'Video Transcode',
+    'BOOK_PARSE' => isZh ? '电子书解析' : 'Book Parse',
+    'STORAGE_RECALCULATE' => isZh ? '存储用量重算' : 'Storage Recalculation',
+    _ =>
+      type.isEmpty
+          ? (isZh ? '后台任务' : 'Background Task')
+          : type
+              .toLowerCase()
+              .split('_')
+              .where((s) => s.isNotEmpty)
+              .map((s) => '${s[0].toUpperCase()}${s.substring(1)}')
+              .join(' '),
+  };
+}
+
+String _desktopTaskTitle(TaskRecord task, BuildContext context) {
+  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  final raw = task.result?.trim() ?? '';
+  if (raw.isNotEmpty && !raw.startsWith('{') && !raw.startsWith('[')) {
+    return raw;
+  }
+  return _desktopTaskTypeLabel(task.taskType, isZh);
+}
+
+String _desktopTaskSubtitle(TaskRecord task, BuildContext context) {
+  final l10n = AppLocalizations.of(context);
+  final err = task.errorMessage?.trim() ?? '';
+  if (err.isNotEmpty) {
+    final isTechnical =
+        err.startsWith('{') ||
+        err.startsWith('[') ||
+        RegExp(
+          r'^(?:[\w.]+\.)?[A-Z][A-Za-z0-9]*(?:Exception|Error)\b',
+        ).hasMatch(err);
+    return isTechnical
+        ? l10n.errorOperationFailed
+        : userFacingErrorText(err, l10n: l10n);
+  }
+  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  final typeLabel = _desktopTaskTypeLabel(task.taskType, isZh);
+  final created = _notifTime(context, task.createdAt);
+  if (_desktopTaskTitle(task, context) == typeLabel) {
+    return created;
+  }
+  return '$typeLabel · $created';
 }

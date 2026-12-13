@@ -233,7 +233,7 @@ class _DesktopMediaLibraryPanelState
 
   Future<void> _delete(VideoLibrarySource source) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showWorkstationConfirmDialog(
+    final confirmed = await showDesktopConfirm(
       context,
       title: l10n.adminLibraryDeleteSourceTitle,
       message: l10n.adminLibraryDeleteSourceBody(source.name),

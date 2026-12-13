@@ -16,7 +16,6 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
-import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
@@ -32,8 +31,70 @@ class DesktopPhotoStrip extends ConsumerStatefulWidget {
   ConsumerState<DesktopPhotoStrip> createState() => _DesktopPhotoStripState();
 }
 
-class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip> {
+class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip>
+    with SingleTickerProviderStateMixin {
   int? _hovered;
+  late final AnimationController _flexController = AnimationController(
+    vsync: this,
+    duration: DesktopMotion.photoStrip,
+    value: 1.0,
+  );
+  late final Animation<double> _flexCurve = CurvedAnimation(
+    parent: _flexController,
+    curve: DesktopMotion.ease,
+  );
+  List<double> _fromWeights = const <double>[];
+  List<double> _targetWeights = const <double>[];
+
+  @override
+  void dispose() {
+    _flexController.dispose();
+    super.dispose();
+  }
+
+  void _ensureWeights(int count) {
+    if (_targetWeights.length == count) {
+      return;
+    }
+    final initial = List<double>.generate(
+      count,
+      (i) => _hovered == i ? 3.0 : 1.0,
+    );
+    _fromWeights = initial;
+    _targetWeights = List<double>.of(initial);
+    _flexController.value = 1.0;
+  }
+
+  double _currentWeight(int index) {
+    final t = _flexCurve.value;
+    final start = index < _fromWeights.length ? _fromWeights[index] : 1.0;
+    final end = index < _targetWeights.length ? _targetWeights[index] : 1.0;
+    return start + (end - start) * t;
+  }
+
+  void _setHovered(int? next, int count) {
+    if (_hovered == next) {
+      return;
+    }
+    _ensureWeights(count);
+    final current = List<double>.generate(count, _currentWeight);
+    setState(() {
+      _hovered = next;
+      _fromWeights = current;
+      _targetWeights = List<double>.generate(
+        count,
+        (i) => next == i ? 3.0 : 1.0,
+      );
+    });
+    final duration = DesktopMotion.of(context, DesktopMotion.photoStrip);
+    if (duration == Duration.zero) {
+      _flexController.value = 1.0;
+    } else {
+      _flexController
+        ..duration = duration
+        ..forward(from: 0);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +129,7 @@ class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip> {
         ],
       ),
     );
+    _ensureWeights(photos.length);
     final content =
         photos.isEmpty
             ? DesktopEmpty(
@@ -78,53 +140,35 @@ class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip> {
             )
             : SizedBox(
               height: 200,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
+              // 对齐原型 Home.tsx:109-113 & polish.css:619-620：
+              // 使用真实 flex 权重（1 ↔ 3）而非固定像素宽，保证侧栏展缩或窗口缩放时零溢出。
+              child: AnimatedBuilder(
+                animation: _flexCurve,
+                builder: (context, _) {
                   const gap = 10.0;
                   final count = photos.length;
-                  final available = (constraints.maxWidth - gap * (count - 1))
-                      .clamp(0.0, double.infinity);
-                  // 样例 `Home.tsx:109-113` & `polish.css:619-620`：
-                  // 默认所有缩略图严格等宽 `flex-grow: 1`，悬停项扩展为 `flex-grow: 3`。
-                  final grow = List<double>.filled(count, 1.0);
-                  if (_hovered != null && _hovered! < count) {
-                    grow[_hovered!] = 3.0;
-                  }
-                  final total = grow.fold<double>(
-                    0,
-                    (sum, value) => sum + value,
-                  );
                   return Row(
                     children: [
                       for (var index = 0; index < count; index++)
-                        () {
-                          final itemWidth =
-                              total == 0
-                                  ? 0.0
-                                  : available * grow[index] / total;
-                          final trailingGap = index == count - 1 ? 0.0 : gap;
-                          return MouseRegion(
+                        Expanded(
+                          flex: (_currentWeight(index) * 1000).round().clamp(
+                            100,
+                            10000,
+                          ),
+                          child: MouseRegion(
                             cursor: SystemMouseCursors.click,
-                            // 命中区包住卡片的间隙内边缘，宽度动画时指针不会因
+                            // 命中区包住卡片的间隙内边缘，权重变化时指针不会因
                             // padding 重新布局而短暂离开 MouseRegion。
-                            onEnter: (_) {
-                              if (_hovered != index) {
-                                setState(() => _hovered = index);
-                              }
-                            },
+                            onEnter: (_) => _setHovered(index, count),
                             onExit: (_) {
                               if (_hovered == index) {
-                                setState(() => _hovered = null);
+                                _setHovered(null, count);
                               }
                             },
-                            child: AnimatedContainer(
-                              duration: DesktopMotion.of(
-                                context,
-                                DesktopMotion.photoStrip,
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                right: index == count - 1 ? 0.0 : gap,
                               ),
-                              curve: Curves.easeOutCubic,
-                              width: itemWidth + trailingGap,
-                              padding: EdgeInsets.only(right: trailingGap),
                               child: GestureDetector(
                                 onTap: () {
                                   ref
@@ -148,16 +192,16 @@ class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip> {
                                           fallback: const SizedBox.expand(),
                                           cacheKey: photos[index].coverCacheKey,
                                           // 悬停会改变卡片宽度；固定解码宽度，避免
-                                          // LayoutBuilder 每帧生成新的图片提供器而闪回占位。
+                                          // 每帧生成新的图片提供器而闪回占位。
                                           cacheWidth: 800,
                                         ),
                                       ),
                                       AnimatedOpacity(
-                                        duration: MotionToken.reduced(
+                                        duration: DesktopMotion.of(
                                           context,
-                                          MotionToken.fast,
+                                          DesktopMotion.soft,
                                         ),
-                                        curve: MotionToken.curve,
+                                        curve: DesktopMotion.ease,
                                         opacity: _hovered == index ? 1 : 0,
                                         alwaysIncludeSemantics: true,
                                         child: DecoratedBox(
@@ -174,24 +218,36 @@ class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip> {
                                           ),
                                           child: Align(
                                             alignment: Alignment.bottomLeft,
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    12,
-                                                    12,
-                                                    12,
-                                                    10,
+                                            child: AnimatedSlide(
+                                              duration: DesktopMotion.of(
+                                                context,
+                                                DesktopMotion.soft,
+                                              ),
+                                              curve: DesktopMotion.ease,
+                                              offset:
+                                                  _hovered == index
+                                                      ? Offset.zero
+                                                      : const Offset(0, 0.28),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                      12,
+                                                      12,
+                                                      12,
+                                                      10,
+                                                    ),
+                                                child: Text(
+                                                  // 样例标签显示 `place`，不是照片标题。
+                                                  _photoPlaceLabel(
+                                                        photos[index],
+                                                      ) ??
+                                                      '',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: DesktopType.caption(
+                                                    DesktopPalette.onStage,
                                                   ),
-                                              child: Text(
-                                                // 样例标签显示 `place`，不是照片标题。
-                                                _photoPlaceLabel(
-                                                      photos[index],
-                                                    ) ??
-                                                    '',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: DesktopType.caption(
-                                                  DesktopPalette.onStage,
                                                 ),
                                               ),
                                             ),
@@ -203,8 +259,8 @@ class _DesktopPhotoStripState extends ConsumerState<DesktopPhotoStrip> {
                                 ),
                               ),
                             ),
-                          );
-                        }(),
+                          ),
+                        ),
                     ],
                   );
                 },
@@ -356,26 +412,26 @@ class DesktopRecentFiles extends ConsumerWidget {
                                     ),
                                   ),
                                   const SizedBox(width: 12),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        formatFileSize(files[index].sizeBytes),
+                                  Text(
+                                    formatFileSize(files[index].sizeBytes),
+                                    style: DesktopType.caption(skin.text3),
+                                  ),
+                                  if (files[index].updatedAt != null) ...[
+                                    const SizedBox(width: 12),
+                                    SizedBox(
+                                      width: 74,
+                                      child: Text(
+                                        _formatRelativeTime(
+                                          l10n,
+                                          files[index].updatedAt!,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.right,
                                         style: DesktopType.caption(skin.text3),
                                       ),
-                                      if (files[index].updatedAt != null) ...[
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          _formatRelativeTime(
-                                            l10n,
-                                            files[index].updatedAt!,
-                                          ),
-                                          style: DesktopType.micro(skin.text3),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

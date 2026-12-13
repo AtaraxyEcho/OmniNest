@@ -11,6 +11,7 @@ import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
+import 'package:omninest/app/desktop/widgets/desktop_tab_transition.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
@@ -79,12 +80,18 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
           ),
         ),
         const SizedBox(height: 20),
-        switch (_tab) {
-          0 => _overview(l10n, skin),
-          1 => _chapters(l10n, skin),
-          2 => _notes(l10n, skin),
-          _ => _activity(l10n, skin),
-        },
+        DesktopTabTransition(
+          tabIndex: _tab,
+          child: KeyedSubtree(
+            key: ValueKey<int>(_tab),
+            child: switch (_tab) {
+              0 => _overview(l10n, skin),
+              1 => _chapters(l10n, skin),
+              2 => _notes(l10n, skin),
+              _ => _activity(l10n, skin),
+            },
+          ),
+        ),
       ],
     );
   }
@@ -168,17 +175,15 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
         ),
       ],
     );
-    final spec = Container(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-      decoration: BoxDecoration(
-        color: skin.panel,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-        border: Border.all(color: skin.line),
-      ),
+    final spec = Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.desktopBookDetails, style: DesktopType.eyebrow(skin.text3)),
+          Text(
+            l10n.desktopBookDetails.toUpperCase(),
+            style: DesktopType.eyebrow(skin.isDark ? skin.text3 : skin.text2),
+          ),
           const SizedBox(height: 12),
           _specRow(skin, l10n.desktopBookFormat, item.itemType),
           _specRow(skin, l10n.desktopBookContent, item.contentKind),

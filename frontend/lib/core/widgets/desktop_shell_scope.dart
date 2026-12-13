@@ -13,6 +13,7 @@ class DesktopShellScope extends InheritedWidget {
   const DesktopShellScope({
     required this.hosted,
     this.backdropActive = false,
+    this.sidebarSlim = false,
     required super.child,
     super.key,
   });
@@ -22,6 +23,10 @@ class DesktopShellScope extends InheritedWidget {
   /// 当前壳层是否已经在绘制背景库。页面内容使用这一位决定是否让出
   /// 实时天象/实底，避免各页面各自读取异步背景状态造成一帧分歧。
   final bool backdropActive;
+
+  /// 桌面侧边栏是否处于折叠态（`motion.css:136-138` `.body.slim`），
+  /// 用于驱动页面最大宽度在 1570 → 1706 间平滑让出给内容区。
+  final bool sidebarSlim;
 
   /// 当前页面是否由桌面统一壳承载。
   static bool isHosted(BuildContext context) {
@@ -38,9 +43,17 @@ class DesktopShellScope extends InheritedWidget {
         false;
   }
 
+  static bool isSidebarSlim(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<DesktopShellScope>()
+            ?.sidebarSlim ??
+        false;
+  }
+
   @override
   bool updateShouldNotify(DesktopShellScope oldWidget) {
     return hosted != oldWidget.hosted ||
-        backdropActive != oldWidget.backdropActive;
+        backdropActive != oldWidget.backdropActive ||
+        sidebarSlim != oldWidget.sidebarSlim;
   }
 }

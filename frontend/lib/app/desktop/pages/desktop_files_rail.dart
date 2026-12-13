@@ -545,8 +545,10 @@ class _RailItemState extends State<_RailItem> {
                   widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: DesktopType.navItem(
-                    widget.active ? skin.text : skin.text2,
+                  style: DesktopType.dense(
+                    widget.active
+                        ? (skin.isDark ? skin.text : skin.accent)
+                        : skin.text2,
                   ),
                 ),
               ),

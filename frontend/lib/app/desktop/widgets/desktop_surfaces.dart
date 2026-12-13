@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -10,6 +9,7 @@ import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 part 'desktop_empty.dart';
@@ -39,23 +39,62 @@ class DesktopEyebrow extends StatelessWidget {
   }
 }
 
-/// 计算桌面页面内容区左右留白，使 [DesktopSliverPage] 与 [DesktopPage] 对齐。
-double _desktopContentSideInset(
-  double viewportWidth, {
-  double maxWidth = DesktopMetrics.pageMaxWidth,
-}) {
-  final horizontal = (viewportWidth * 0.035).clamp(
+/// 将侧栏收起态下发给 `.page` 布局容器，驱动 `motion.css:136-138` 的
+/// `max-width: 1570px ↔ 1706px` 同步平滑过渡；脱离桌面壳层时默认展开态。
+class DesktopPageWidthScope extends InheritedWidget {
+  const DesktopPageWidthScope({
+    required this.sidebarSlim,
+    required super.child,
+    super.key,
+  });
+
+  final bool sidebarSlim;
+
+  static bool isSidebarSlim(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<DesktopPageWidthScope>()
+            ?.sidebarSlim ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(DesktopPageWidthScope oldWidget) =>
+      oldWidget.sidebarSlim != sidebarSlim;
+}
+
+double _desktopResolvedPageMaxWidth(BuildContext context, double baseMaxWidth) {
+  if (baseMaxWidth == DesktopMetrics.pageMaxWidth &&
+      DesktopPageWidthScope.isSidebarSlim(context)) {
+    return DesktopMetrics.pageMaxWidthSlim;
+  }
+  return baseMaxWidth;
+}
+
+double _desktopHorizontalPadding(double windowWidth) {
+  if (windowWidth <= 700) {
+    return 20;
+  }
+  return (windowWidth * 0.035).clamp(
     DesktopMetrics.pageHorizontalMin,
     DesktopMetrics.pageHorizontalMax,
   );
-  if (!maxWidth.isFinite || viewportWidth <= maxWidth) {
-    return horizontal;
-  }
-  return (viewportWidth - maxWidth) / 2 + horizontal;
 }
 
-/// 样例 `.page`（`quiet.css:38` + `motion.css:7-13`）：
-/// 限宽 1570、左右 24–58 自适应、顶层区块默认按 40/110/180/250/320ms 级联入场。
+/// 计算桌面页面内容区左右留白，使 [DesktopSliverPage] 与 [DesktopPage] 对齐。
+double _desktopContentSideInset(
+  double containerWidth, {
+  double? windowWidth,
+  double maxWidth = DesktopMetrics.pageMaxWidth,
+}) {
+  final horizontal = _desktopHorizontalPadding(windowWidth ?? containerWidth);
+  if (!maxWidth.isFinite || containerWidth <= maxWidth) {
+    return horizontal;
+  }
+  return (containerWidth - maxWidth) / 2 + horizontal;
+}
+
+/// 样例 `.page`（`quiet.css:38` + `motion.css:7-13, 136-138`）：
+/// 限宽 1570↔1706（随侧栏折叠平滑过渡）、左右 24–58 自适应、顶层区块按 40/110/180/250/320ms 级联入场。
 class DesktopPage extends StatelessWidget {
   const DesktopPage({
     required this.children,
@@ -72,42 +111,68 @@ class DesktopPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final horizontal = (width * 0.035).clamp(
-      DesktopMetrics.pageHorizontalMin,
-      DesktopMetrics.pageHorizontalMax,
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final horizontal = _desktopHorizontalPadding(windowWidth);
+    final resolvedTop =
+        topPadding ??
+        (windowWidth <= 700 ? 22.0 : DesktopMetrics.pageTopPadding);
+    final targetMaxWidth = _desktopResolvedPageMaxWidth(context, maxWidth);
+    // 跳过纯间距 SizedBox，避免占位间距消耗 40/110/180/250/320ms 级联槽位并分配多余动画控制器。
+    var stageIndex = 0;
+    final builtChildren = <Widget>[
+      for (final child in children)
+        if (!staggerChildren || _isLayoutSpacer(child))
+          child
+        else
+          _wrapStageChild(stageIndex++, child),
+    ];
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: builtChildren,
     );
     // 页面壳层在非滚动宿主页（如文件管理）下也需吸收外边距点击，防止穿透到 ModalBarrier。
     return MetaData(
       behavior: HitTestBehavior.opaque,
       child: Align(
         alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              horizontal,
-              topPadding ?? DesktopMetrics.pageTopPadding,
-              horizontal,
-              DesktopMetrics.playerBarClearance,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < children.length; i++)
-                  _wrapStageChild(i, children[i]),
-              ],
-            ),
-          ),
-        ),
+        child:
+            targetMaxWidth.isFinite
+                ? TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: targetMaxWidth),
+                  duration: DesktopMotion.of(context, DesktopMotion.sidebar),
+                  curve: DesktopMotion.ease,
+                  builder:
+                      (context, animatedMaxWidth, content) => ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: animatedMaxWidth),
+                        child: content,
+                      ),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontal,
+                      resolvedTop,
+                      horizontal,
+                      DesktopMetrics.playerBarClearance,
+                    ),
+                    child: body,
+                  ),
+                )
+                : Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontal,
+                    resolvedTop,
+                    horizontal,
+                    DesktopMetrics.playerBarClearance,
+                  ),
+                  child: body,
+                ),
       ),
     );
   }
 
+  static bool _isLayoutSpacer(Widget child) =>
+      child is SizedBox && child.child == null;
+
   Widget _wrapStageChild(int index, Widget child) {
-    if (!staggerChildren) {
-      return child;
-    }
     if (child is Flexible) {
       return Flexible(
         key: child.key,
@@ -174,37 +239,60 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
   @override
   Widget build(BuildContext context) {
     final effectiveController = widget.controller ?? _fallbackController!;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final viewportWidth =
-            constraints.hasBoundedWidth
-                ? constraints.maxWidth
-                : MediaQuery.sizeOf(context).width;
-        final sideInset = _desktopContentSideInset(viewportWidth);
-        return Scrollbar(
-          controller: effectiveController,
-          child: CustomScrollView(
-            key: widget.scrollStorageKey,
-            controller: effectiveController,
-            primary: false,
-            slivers: [
-              if (widget.topPadding > 0)
-                SliverToBoxAdapter(child: SizedBox(height: widget.topPadding)),
-              for (final sliver in widget.slivers)
-                sliver is DesktopStickySliver
-                    ? sliver
-                    : SliverPadding(
-                      padding: EdgeInsets.symmetric(horizontal: sideInset),
-                      sliver: sliver,
-                    ),
-              if (widget.bottomPadding > 0)
-                SliverToBoxAdapter(
-                  child: SizedBox(height: widget.bottomPadding),
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final targetMaxWidth = _desktopResolvedPageMaxWidth(
+      context,
+      DesktopMetrics.pageMaxWidth,
+    );
+    final resolvedTopPadding =
+        windowWidth <= 700 && widget.topPadding == DesktopMetrics.pageTopPadding
+            ? 22.0
+            : widget.topPadding;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: targetMaxWidth),
+      duration: DesktopMotion.of(context, DesktopMotion.sidebar),
+      curve: DesktopMotion.ease,
+      builder:
+          (context, animatedMaxWidth, _) => LayoutBuilder(
+            builder: (context, constraints) {
+              final containerWidth =
+                  constraints.hasBoundedWidth
+                      ? constraints.maxWidth
+                      : windowWidth;
+              final sideInset = _desktopContentSideInset(
+                containerWidth,
+                windowWidth: windowWidth,
+                maxWidth: animatedMaxWidth,
+              );
+              return Scrollbar(
+                controller: effectiveController,
+                child: CustomScrollView(
+                  key: widget.scrollStorageKey,
+                  controller: effectiveController,
+                  primary: false,
+                  slivers: [
+                    if (resolvedTopPadding > 0)
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: resolvedTopPadding),
+                      ),
+                    for (final sliver in widget.slivers)
+                      sliver is DesktopStickySliver
+                          ? sliver
+                          : SliverPadding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: sideInset,
+                            ),
+                            sliver: sliver,
+                          ),
+                    if (widget.bottomPadding > 0)
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: widget.bottomPadding),
+                      ),
+                  ],
                 ),
-            ],
+              );
+            },
           ),
-        );
-      },
     );
   }
 }
@@ -309,92 +397,118 @@ class _DesktopStickySliverDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     final skin = DesktopSkin.of(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final stuck = shrinkOffset > 0.5 || overlapsContent;
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final targetMaxWidth = _desktopResolvedPageMaxWidth(
+      context,
+      DesktopMetrics.pageMaxWidth,
+    );
     final duration = MotionToken.reduced(
       context,
       const Duration(milliseconds: 250),
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final viewportWidth =
-            constraints.hasBoundedWidth
-                ? constraints.maxWidth
-                : MediaQuery.sizeOf(context).width;
-        final sideInset = _desktopContentSideInset(viewportWidth);
-        Widget content = Padding(
-          padding: EdgeInsets.symmetric(horizontal: sideInset),
-          child: child,
-        );
-        if (onMeasured != null) {
-          content = _StickyMeasureSize(onChange: onMeasured!, child: content);
-        }
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned.fill(
-              child: ExcludeSemantics(
-                child: IgnorePointer(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(end: stuck ? 1.0 : 0.0),
-                    duration: duration,
-                    curve: DesktopMotion.ease,
-                    builder: (context, opacity, _) {
-                      if (opacity <= 0.01) {
-                        return const SizedBox.shrink();
-                      }
-                      final t = opacity.clamp(0.0, 1.0);
-                      return ClipRect(
-                        child: BackdropFilter.grouped(
-                          filterConfig: ImageFilterConfig(
-                            desktopGlassFilter(
-                              blur: 26 * t,
-                              saturation: 1.0 + 0.4 * t,
-                            ),
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: skin.bg.withValues(alpha: 0.38 * t),
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: skin.line.withValues(
-                                    alpha: skin.line.a * t,
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: targetMaxWidth),
+      duration: DesktopMotion.of(context, DesktopMotion.sidebar),
+      curve: DesktopMotion.ease,
+      builder:
+          (context, animatedMaxWidth, _) => LayoutBuilder(
+            builder: (context, constraints) {
+              final containerWidth =
+                  constraints.hasBoundedWidth
+                      ? constraints.maxWidth
+                      : windowWidth;
+              final sideInset = _desktopContentSideInset(
+                containerWidth,
+                windowWidth: windowWidth,
+                maxWidth: animatedMaxWidth,
+              );
+              Widget content = Padding(
+                padding: EdgeInsets.symmetric(horizontal: sideInset),
+                child: child,
+              );
+              if (onMeasured != null) {
+                content = _StickyMeasureSize(
+                  onChange: onMeasured!,
+                  child: content,
+                );
+              }
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: ExcludeSemantics(
+                      child: IgnorePointer(
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween<double>(end: stuck ? 1.0 : 0.0),
+                          duration: duration,
+                          curve: DesktopMotion.ease,
+                          builder: (context, opacity, _) {
+                            if (opacity <= 0.01) {
+                              return const SizedBox.shrink();
+                            }
+                            final t = opacity.clamp(0.0, 1.0);
+                            final barBox = DecoratedBox(
+                              decoration: BoxDecoration(
+                                // 对齐 surface.css:17：Solid 模式吸顶栏使用实底 var(--bg) 且不启用模糊。
+                                color: skin.bg.withValues(
+                                  alpha: (solidSurface ? 1.0 : 0.38) * t,
+                                ),
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: skin.line.withValues(
+                                      alpha: skin.line.a * t,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              boxShadow:
-                                  skin.isDark
-                                      ? [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.60 * t,
+                                boxShadow:
+                                    skin.isDark
+                                        ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.60 * t,
+                                            ),
+                                            blurRadius: 24,
+                                            spreadRadius: -18,
+                                            offset: const Offset(0, 12),
                                           ),
-                                          blurRadius: 24,
-                                          spreadRadius: -18,
-                                          offset: const Offset(0, 12),
-                                        ),
-                                      ]
-                                      : null,
-                            ),
-                          ),
+                                        ]
+                                        : null,
+                              ),
+                            );
+                            if (solidSurface) {
+                              return barBox;
+                            }
+                            return ClipRect(
+                              child: BackdropFilter.grouped(
+                                filterConfig: ImageFilterConfig(
+                                  desktopGlassFilter(
+                                    blur: 26 * t,
+                                    saturation: 1.0 + 0.4 * t,
+                                  ),
+                                ),
+                                child: barBox,
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
-            // 用不可滚的单子滚动容器包裹内容，确保首帧测量尚未完成或窄窗
-            // 换行时绝不触发 RenderFlex overflow。
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: content,
-              ),
-            ),
-          ],
-        );
-      },
+                  // 用不可滚的单子滚动容器包裹内容，确保首帧测量尚未完成或窄窗
+                  // 换行时绝不触发 RenderFlex overflow。
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: content,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
     );
   }
 
@@ -631,7 +745,9 @@ class DesktopSection extends StatelessWidget {
                               padding: const EdgeInsets.only(bottom: 5),
                               child: Text(
                                 eyebrow!.toUpperCase(),
-                                style: DesktopType.quietEyebrow(skin.text3),
+                                style: DesktopType.quietEyebrow(
+                                  skin.isDark ? skin.text3 : skin.text2,
+                                ),
                               ),
                             )
                             : DesktopEyebrow(eyebrow!),
@@ -747,11 +863,12 @@ class DesktopCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
     Widget inner = Container(
       decoration: BoxDecoration(
-        color: skin.card,
+        color: skin.cardSurfaceFor(solid: solidSurface),
         borderRadius: radius,
         border: Border.all(color: skin.line),
       ),
@@ -786,7 +903,7 @@ class DesktopCard extends StatelessWidget {
         ),
       ),
     );
-    if (backdropActive) {
+    if (backdropActive && skin.isDark && !solidSurface) {
       inner = ClipRRect(
         borderRadius: radius,
         child: BackdropFilter.grouped(

@@ -12,6 +12,7 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 
 export 'package:omninest/app/desktop/widgets/desktop_chart_tooltip.dart';
@@ -125,12 +126,22 @@ class DesktopButton extends StatelessWidget {
         skin.text,
         null,
       ),
-      DesktopButtonVariant.glass => (
-        active ? skin.onStageWash(0.28) : skin.onStageWash(0.14),
-        active ? skin.onStageWash(0.34) : skin.onStageWash(0.24),
-        active ? skin.accent : skin.onStage,
-        active ? skin.accentWash(0.55) : skin.onStageWash(0.22),
-      ),
+      DesktopButtonVariant.glass =>
+        LowPerfScope.isSolidSurface(context)
+            ? (
+              active
+                  ? DesktopPalette.solidGlassFillHover
+                  : DesktopPalette.solidGlassFill,
+              DesktopPalette.solidGlassFillHover,
+              active ? skin.accent : DesktopPalette.solidGlassInk,
+              active ? skin.accentWash(0.55) : DesktopPalette.solidGlassEdge,
+            )
+            : (
+              active ? skin.onStageWash(0.28) : skin.onStageWash(0.14),
+              active ? skin.onStageWash(0.34) : skin.onStageWash(0.24),
+              active ? skin.accent : skin.onStage,
+              active ? skin.accentWash(0.55) : skin.onStageWash(0.22),
+            ),
       DesktopButtonVariant.danger => (
         DesktopPalette.danger,
         Color.lerp(DesktopPalette.danger, Colors.white, 0.12)!,
@@ -159,8 +170,8 @@ class DesktopButton extends StatelessWidget {
                 ? DesktopPalette.danger.withValues(alpha: 0.45)
                 : border;
         final box = AnimatedContainer(
-          duration: MotionToken.reduced(context, MotionToken.fast),
-          curve: MotionToken.curve,
+          duration: DesktopMotion.of(context, DesktopMotion.fast),
+          curve: DesktopMotion.ease,
           height: height,
           // 样例 `desktop.css:70-74`：primary hover 抬 1px，按下整体缩到 0.96。
           transform: Matrix4.translationValues(
@@ -463,7 +474,12 @@ class DesktopChip extends StatelessWidget {
             Icon(icon, size: 11, color: foreground),
             const SizedBox(width: 4),
           ],
-          Text(label, style: DesktopType.chip(foreground)),
+          Text(
+            label,
+            style: DesktopType.chip(
+              foreground,
+            ).copyWith(fontWeight: solid ? FontWeight.w600 : FontWeight.w500),
+          ),
         ],
       ),
     );
@@ -706,13 +722,13 @@ class _DesktopSegState<T> extends State<DesktopSeg<T>> {
                                 child: Text(
                                   widget.labelOf(option),
                                   style: (widget.small
-                                          ? DesktopType.caption(
-                                            option == widget.value
+                                          ? DesktopType.navItem(
+                                            option == widget.value || hovered
                                                 ? skin.text
                                                 : skin.text2,
                                           )
                                           : DesktopType.dense(
-                                            option == widget.value
+                                            option == widget.value || hovered
                                                 ? skin.text
                                                 : skin.text2,
                                           ))

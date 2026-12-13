@@ -16,6 +16,7 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 
 /// 居中模态的共同外壳（样例 `.scrim` + `.modal`）。
 class DesktopModal extends StatelessWidget {
@@ -48,17 +49,26 @@ class DesktopModal extends StatelessWidget {
             curve: DesktopMotion.ease,
             builder: (context, scrimT, content) {
               final factor = scrimT.clamp(0.0, 1.0);
+              final solidSurface = LowPerfScope.isSolidSurface(context);
+              final scrimBase =
+                  solidSurface
+                      ? (skin.isDark
+                          ? DesktopPalette.solidScrimDark
+                          : DesktopPalette.solidScrimLight)
+                      : DesktopPalette.scrim;
+              final scrimBox = ColoredBox(
+                color: scrimBase.withValues(alpha: scrimBase.a * factor),
+                child: content,
+              );
+              if (solidSurface) {
+                return scrimBox;
+              }
               return BackdropFilter(
                 filter: ImageFilter.blur(
                   sigmaX: 4 * factor,
                   sigmaY: 4 * factor,
                 ),
-                child: ColoredBox(
-                  color: DesktopPalette.scrim.withValues(
-                    alpha: DesktopPalette.scrim.a * factor,
-                  ),
-                  child: content,
-                ),
+                child: scrimBox,
               );
             },
             child: Center(

@@ -104,15 +104,29 @@ final photoLocationGroupsForRangeProvider = FutureProvider.autoDispose
 final photoDetailProvider = FutureProvider.autoDispose
     .family<PhotoItem, String>((ref, photoId) async {
       ref.watch(sessionEpochProvider);
-      final photo = await ref.watch(photoRepositoryProvider).getPhoto(photoId);
-      ref.read(photoDetailMemoryCacheProvider).put(photo);
-      return photo;
+      final link = ref.keepAlive();
+      try {
+        final photo = await ref
+            .watch(photoRepositoryProvider)
+            .getPhoto(photoId);
+        ref.read(photoDetailMemoryCacheProvider).put(photo);
+        return photo;
+      } catch (_) {
+        link.close();
+        rethrow;
+      }
     });
 
 final photoAlbumDetailProvider = FutureProvider.autoDispose
-    .family<PhotoAlbumDetail, String>((ref, albumId) {
+    .family<PhotoAlbumDetail, String>((ref, albumId) async {
       ref.watch(sessionEpochProvider);
-      return ref.watch(photoRepositoryProvider).getAlbumDetail(albumId);
+      final link = ref.keepAlive();
+      try {
+        return await ref.watch(photoRepositoryProvider).getAlbumDetail(albumId);
+      } catch (_) {
+        link.close();
+        rethrow;
+      }
     });
 
 /// 照片中心控制器

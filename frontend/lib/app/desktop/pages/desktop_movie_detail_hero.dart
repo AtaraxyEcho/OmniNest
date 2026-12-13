@@ -66,6 +66,7 @@ class _HeroState extends State<_Hero> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
+          border: Border.all(color: skin.line2),
           boxShadow: skin.shadow,
         ),
         child: ClipRRect(

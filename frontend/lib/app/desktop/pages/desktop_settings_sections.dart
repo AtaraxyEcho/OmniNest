@@ -141,7 +141,7 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
                       subtitleParts.isEmpty ? '—' : subtitleParts.join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.dense(skin.text3),
+                      style: DesktopType.body(skin.text2),
                     ),
                   ],
                 ),
@@ -429,12 +429,13 @@ class _Card extends ConsumerWidget {
     final compact = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.compact),
     );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
     // 仅对密度内边距做 AnimatedPadding；容器底色直接随 AnimatedTheme 同步插值，避免滞后发灰。
     final box = Container(
       decoration: BoxDecoration(
-        // 对齐 polish.css:660-661 `.main .card`：深色深黑 58%，浅色 55% --bg。
-        color: skin.card,
+        // 对齐 surface.css:20 + polish.css:660-661：Solid 实底 panelSolid，Glass 走 skin.card。
+        color: solidSurface ? skin.panelSolid : skin.card,
         borderRadius: radius,
         border: Border.all(color: skin.line),
       ),

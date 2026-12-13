@@ -459,7 +459,7 @@ class _CinemaCopy extends ConsumerWidget {
               duration: DesktopMotion.slow,
               child: Text(
                 meta,
-                style: DesktopType.dense(Colors.white.withValues(alpha: 0.80)),
+                style: DesktopType.body(Colors.white.withValues(alpha: 0.80)),
               ),
             ),
           ],
@@ -468,13 +468,16 @@ class _CinemaCopy extends ConsumerWidget {
             DesktopRise(
               delay: const Duration(milliseconds: 400),
               duration: DesktopMotion.slow,
-              child: Text(
-                item.overview!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: DesktopType.buttonLarge(
-                  Colors.white.withValues(alpha: 0.72),
-                ).copyWith(height: 1.6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Text(
+                  item.overview!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: DesktopType.body(
+                    Colors.white.withValues(alpha: 0.72),
+                  ).copyWith(height: 1.6),
+                ),
               ),
             ),
           ],

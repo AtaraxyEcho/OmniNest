@@ -69,7 +69,7 @@ class _DesktopTabTransitionState extends State<DesktopTabTransition> {
         duration: inDuration,
         reverseDuration: outDuration,
         switchInCurve: DesktopMotion.ease,
-        switchOutCurve: DesktopMotion.exitCurve,
+        switchOutCurve: DesktopMotion.easeOutExit.flipped,
         layoutBuilder:
             (currentChild, previousChildren) => excludeExitingSemanticsStack(
               currentChild,

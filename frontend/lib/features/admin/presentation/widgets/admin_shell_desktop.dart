@@ -175,8 +175,8 @@ class _DesktopAdminNavItem extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: AnimatedContainer(
                   duration: DesktopMotion.of(context, DesktopMotion.fast),
-                  height: DesktopMetrics.navItemHeightCompact + 3,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     // 对齐 `.set-nav`：选中态使用中性 skin.raise2 底，仅图标染 skin.accent。
                     color:
@@ -193,16 +193,16 @@ class _DesktopAdminNavItem extends StatelessWidget {
                     children: [
                       Icon(
                         _iconFor(section),
-                        size: DesktopMetrics.iconSmall,
+                        size: 16,
                         color: selected ? skin.accent : skin.text2,
                       ),
-                      const SizedBox(width: 9),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: DesktopType.navItem(
+                          style: DesktopType.bodyStrong(
                             selected ? skin.text : skin.text2,
                           ),
                         ),

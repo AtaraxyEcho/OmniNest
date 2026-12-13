@@ -62,9 +62,13 @@ class _QuietWeatherGlass extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final data = weather != null && weather!.status == 'OK' ? weather : null;
-    final ink = backdropActive ? skin.text : DesktopPalette.quietWindowInk;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final lightSolid = solidSurface && !skin.isDark;
+    // 玻璃与深色态悬于 Hero 视窗上，保持暖白字与暖金图标；浅色纯色态退为不透明纸面，
+    // 必须切换深墨文字与强调色图标，避免白底白字失对比。
+    final ink = lightSolid ? skin.text : DesktopPalette.quietWindowInk;
     final iconColor =
-        backdropActive ? skin.accent : DesktopPalette.quietWeatherIcon;
+        lightSolid ? skin.accent : DesktopPalette.quietWeatherIcon;
     final radius = BorderRadius.circular(14);
 
     // 样例 quiet.css:169 / 149：默认在 Hero 视窗上直接模糊身后像素；
@@ -81,185 +85,201 @@ class _QuietWeatherGlass extends StatelessWidget {
       ],
       child: ClipRRect(
         borderRadius: radius,
-        child: BackdropFilter(
-          filter:
-              backdropActive
-                  ? desktopGlassFilter(blur: 18, saturation: 1.3)
-                  : desktopGlassFilter(blur: 22, saturation: 1.5),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: backdropActive ? skin.bg.withValues(alpha: 0.52) : null,
-              gradient:
-                  backdropActive
-                      ? null
-                      : LinearGradient(
-                        begin: const Alignment(-0.7, -0.7),
-                        end: const Alignment(0.7, 0.7),
-                        colors: [
-                          Colors.white.withValues(alpha: 0.20),
-                          Colors.white.withValues(alpha: 0.07),
-                        ],
-                      ),
-              borderRadius: radius,
-              border: Border.all(
+        child: Builder(
+          builder: (context) {
+            final surfaceBox = DecoratedBox(
+              decoration: BoxDecoration(
                 color:
-                    backdropActive
-                        ? skin.line2
-                        : Colors.white.withValues(alpha: 0.26),
+                    solidSurface
+                        ? skin.panelSolid
+                        : backdropActive
+                        ? skin.bg.withValues(alpha: 0.52)
+                        : null,
+                gradient:
+                    solidSurface || backdropActive
+                        ? null
+                        : LinearGradient(
+                          begin: const Alignment(-0.7, -0.7),
+                          end: const Alignment(0.7, 0.7),
+                          colors: [
+                            Colors.white.withValues(alpha: 0.20),
+                            Colors.white.withValues(alpha: 0.07),
+                          ],
+                        ),
+                borderRadius: radius,
+                border: Border.all(
+                  color:
+                      solidSurface || backdropActive
+                          ? skin.line2
+                          : Colors.white.withValues(alpha: 0.26),
+                ),
               ),
-            ),
-            child: Stack(
-              children: [
-                if (!backdropActive)
-                  Positioned(
-                    top: 0,
-                    left: 12,
-                    right: 12,
-                    height: 1,
-                    child: IgnorePointer(
-                      child: ColoredBox(
-                        color: Colors.white.withValues(alpha: 0.30),
+              child: Stack(
+                children: [
+                  if (!backdropActive && !solidSurface)
+                    Positioned(
+                      top: 0,
+                      left: 12,
+                      right: 12,
+                      height: 1,
+                      child: IgnorePointer(
+                        child: ColoredBox(
+                          color: Colors.white.withValues(alpha: 0.30),
+                        ),
                       ),
                     ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Icon(
-                            _iconForWeather(data),
-                            size: 32,
-                            color: iconColor,
-                          ),
-                          const SizedBox(width: 10),
-                          if (data != null)
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '${_displayTemp(data.temp)}',
-                                  style: DesktopType.quietFigure(ink),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: 2,
-                                    top: 4,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _iconForWeather(data),
+                              size: 32,
+                              color: iconColor,
+                            ),
+                            const SizedBox(width: 10),
+                            if (data != null)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${_displayTemp(data.temp)}',
+                                    style: DesktopType.quietFigure(ink),
                                   ),
-                                  child: Text(
-                                    fahrenheit ? '°F' : '°C',
-                                    style: DesktopType.dense(
-                                      ink.withValues(alpha: 0.65),
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: 2,
+                                      top: 4,
+                                    ),
+                                    child: Text(
+                                      fahrenheit ? '°F' : '°C',
+                                      style: DesktopType.dense(
+                                        ink.withValues(alpha: 0.65),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            )
-                          else
-                            Text('--', style: DesktopType.quietFigure(ink)),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  data?.text ?? l10n.desktopHomeQuietMoment,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: DesktopType.micro(
-                                    ink,
-                                  ).copyWith(fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  data?.locationName ??
-                                      l10n.desktopWeatherUnavailable,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: DesktopType.quietSmall(
-                                    ink.withValues(alpha: 0.70),
+                                ],
+                              )
+                            else
+                              Text('--', style: DesktopType.quietFigure(ink)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    data?.text ?? l10n.desktopHomeQuietMoment,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: DesktopType.micro(
+                                      ink,
+                                    ).copyWith(fontWeight: FontWeight.w600),
                                   ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    data?.locationName ??
+                                        l10n.desktopWeatherUnavailable,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: DesktopType.quietSmall(
+                                      ink.withValues(alpha: 0.70),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (data != null && !compact) ...[
+                          const SizedBox(height: 11),
+                          Container(
+                            padding: const EdgeInsets.only(top: 10),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                top: BorderSide(
+                                  color:
+                                      backdropActive
+                                          ? skin.line
+                                          : Colors.white.withValues(
+                                            alpha: 0.20,
+                                          ),
+                                ),
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _WeatherDatum(
+                                        label: l10n.desktopWeatherFeelsLabel,
+                                        value:
+                                            '${_displayTemp(data.feelsLike)}°',
+                                        ink: ink,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _WeatherDatum(
+                                        label: l10n.desktopWeatherHighLowLabel,
+                                        value:
+                                            '${_displayTemp(data.tempMax)}° / ${_displayTemp(data.tempMin)}°',
+                                        ink: ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 9),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _WeatherDatum(
+                                        label: l10n.desktopWeatherHumidityLabel,
+                                        value: _displayHumidity(data.humidity),
+                                        ink: ink,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _WeatherDatum(
+                                        label: l10n.desktopWeatherWindLabel,
+                                        value: _displayWind(data.windSpeed),
+                                        ink: ink,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
                           ),
                         ],
-                      ),
-                      if (data != null && !compact) ...[
-                        const SizedBox(height: 11),
-                        Container(
-                          padding: const EdgeInsets.only(top: 10),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(
-                                color:
-                                    backdropActive
-                                        ? skin.line
-                                        : Colors.white.withValues(alpha: 0.20),
-                              ),
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _WeatherDatum(
-                                      label: l10n.desktopWeatherFeelsLabel,
-                                      value: '${_displayTemp(data.feelsLike)}°',
-                                      ink: ink,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: _WeatherDatum(
-                                      label: l10n.desktopWeatherHighLowLabel,
-                                      value:
-                                          '${_displayTemp(data.tempMax)}° / ${_displayTemp(data.tempMin)}°',
-                                      ink: ink,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 9),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _WeatherDatum(
-                                      label: l10n.desktopWeatherHumidityLabel,
-                                      value: _displayHumidity(data.humidity),
-                                      ink: ink,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: _WeatherDatum(
-                                      label: l10n.desktopWeatherWindLabel,
-                                      value: _displayWind(data.windSpeed),
-                                      ink: ink,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
+                ],
+              ),
+            );
+            if (solidSurface) {
+              return surfaceBox;
+            }
+            return BackdropFilter(
+              filter:
+                  backdropActive
+                      ? desktopGlassFilter(blur: 18, saturation: 1.3)
+                      : desktopGlassFilter(blur: 22, saturation: 1.5),
+              child: surfaceBox,
+            );
+          },
         ),
       ),
     );

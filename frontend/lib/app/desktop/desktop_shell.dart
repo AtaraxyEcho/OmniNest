@@ -31,6 +31,7 @@ import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_boundary.dart';
 import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
+import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_track_hue.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_frame.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
@@ -106,9 +107,15 @@ DesktopShellMode desktopShellModeForPath(String path) {
 /// `/portal`，于是查看器被当成普通内容页，侧栏/顶栏/播放条继续盖在上面。
 String desktopActiveRouteLocation(GoRouter router) {
   final configuration = router.routerDelegate.currentConfiguration;
-  final matches = configuration.matches;
-  if (matches.isNotEmpty) {
-    return matches.last.matchedLocation;
+  RouteMatchBase? current =
+      configuration.matches.isNotEmpty ? configuration.matches.last : null;
+  // 桌面详情页（/video/:id、/video/series/:id、/reader/items/:id）挂在 ShellRoute 内，
+  // 必须递归穿透 ShellRouteMatch 才能拿到真正压在栈顶的叶子路由位置。
+  while (current is ShellRouteMatch && current.matches.isNotEmpty) {
+    current = current.matches.last;
+  }
+  if (current != null && current.matchedLocation.isNotEmpty) {
+    return current.matchedLocation;
   }
   return configuration.uri.toString();
 }
@@ -159,18 +166,66 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
 
   static bool _isDetailAutoFoldRoute(String path) {
     final routePath = Uri.tryParse(path)?.path ?? path.split('?').first;
-    if (routePath.startsWith('/video/series/')) {
+    if (routePath.startsWith('/video/series/') &&
+        routePath.length > '/video/series/'.length) {
       return true;
     }
-    if (routePath.startsWith('/video/') && !routePath.endsWith('/play')) {
+    if (routePath.startsWith('/video/') &&
+        routePath.length > '/video/'.length &&
+        !routePath.endsWith('/play')) {
       return true;
     }
     if (routePath.startsWith('/reader/items/') &&
+        routePath.length > '/reader/items/'.length &&
         !routePath.contains('/chapters/') &&
         !routePath.endsWith('/import-status')) {
       return true;
     }
     return false;
+  }
+
+  /// 对齐原型 DesktopApp.tsx:52-59（`useEffect` 在路由提交后触发）：
+  /// 1) 仅在工作区 chrome 路由间同步自动折叠/恢复；推入沉浸全屏层时不破坏 `_autoFoldedSidebar`；
+  /// 2) 统一在帧尾提交状态，让侧栏 300ms 缓出动画从干净首帧起跑，避免被路由首帧构建吞掉前 100ms。
+  void _syncSidebarAutoFold(String nextPath, {required bool allowSync}) {
+    final routePath = Uri.tryParse(nextPath)?.path ?? nextPath.split('?').first;
+    if (desktopShellModeForPath(routePath) != DesktopShellMode.chrome) {
+      return;
+    }
+    void applyCurrent() {
+      if (!mounted) {
+        return;
+      }
+      final livePath = _routePath;
+      if (desktopShellModeForPath(livePath) != DesktopShellMode.chrome) {
+        return;
+      }
+      final wantsAutoFold = _isDetailAutoFoldRoute(livePath);
+      final shellState = ref.read(desktopShellProvider);
+      if (wantsAutoFold && !_autoFoldedSidebar) {
+        if (shellState.sidebarExpanded) {
+          _autoFoldedSidebar = true;
+          ref.read(desktopShellProvider.notifier).setSidebarExpanded(false);
+        }
+      } else if (!wantsAutoFold && _autoFoldedSidebar) {
+        _autoFoldedSidebar = false;
+        if (!shellState.sidebarExpanded) {
+          ref.read(desktopShellProvider.notifier).setSidebarExpanded(true);
+        }
+      }
+    }
+
+    if (allowSync) {
+      applyCurrent();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        applyCurrent();
+        if (mounted) {
+          WidgetsBinding.instance.scheduleFrame();
+        }
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
   }
 
   /// 用独立 ValueNotifier 向下游分发路由变化，避免每次切页在顶层
@@ -227,6 +282,8 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
       ref.read(windowChromeControllerProvider.notifier).setFrameless(true);
       // 冷启动时把已恢复的播放计划交给音频会话；后续状态变化由 build 里的监听接管。
       _schedulePlaybackSync();
+      // 若冷启动或深链直接落在影视/书籍详情页，自动折叠侧栏。
+      _syncSidebarAutoFold(_path, allowSync: true);
     });
   }
 
@@ -340,28 +397,8 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
         ref.read(desktopShellProvider.notifier).clearDetail();
       });
     }
-    // 对齐原型 DesktopApp.tsx:52-59：进入影视/书籍详情页时自动折叠侧栏，退出时自动恢复。
-    final wantsAutoFold = _isDetailAutoFoldRoute(nextPath);
-    if (wantsAutoFold && !_autoFoldedSidebar) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
-        final shellState = ref.read(desktopShellProvider);
-        if (shellState.sidebarExpanded) {
-          _autoFoldedSidebar = true;
-          ref.read(desktopShellProvider.notifier).setSidebarExpanded(false);
-        }
-      });
-    } else if (!wantsAutoFold && _autoFoldedSidebar) {
-      _autoFoldedSidebar = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
-        ref.read(desktopShellProvider.notifier).setSidebarExpanded(true);
-      });
-    }
+    // 对齐原型 DesktopApp.tsx:52-59：路由提交后的帧尾触发侧栏收放，避免首帧页面构建吞掉动画前段。
+    _syncSidebarAutoFold(nextPath, allowSync: false);
     if (_historySyncScheduled) {
       return;
     }

@@ -4,6 +4,7 @@ import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_pager.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
 /// 管理台桌面分区的共用骨架（样例 `desktop.css` 的 `.card` / `.adm-stats` /
@@ -37,12 +38,12 @@ class AdminCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
     final card = Container(
       decoration: BoxDecoration(
-        // polish.css:660-661 `.main .card`：深色深黑 58%，浅色 55% --bg。
-        color: skin.card,
+        color: skin.cardSurfaceFor(solid: solidSurface),
         borderRadius: radius,
         border: Border.all(color: skin.line),
       ),
@@ -81,7 +82,7 @@ class AdminCard extends StatelessWidget {
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 6),
-                Text(subtitle!, style: DesktopType.caption(skin.text3)),
+                Text(subtitle!, style: DesktopType.body(skin.text2)),
               ],
               SizedBox(height: childGap),
               child,
@@ -90,7 +91,7 @@ class AdminCard extends StatelessWidget {
         ),
       ),
     );
-    return backdropActive
+    return backdropActive && skin.isDark && !solidSurface
         ? DesktopGlassSurface(
           borderRadius: radius,
           blur: 24,
@@ -117,32 +118,36 @@ class AdminStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
     final card = Container(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       decoration: BoxDecoration(
-        color: skin.card,
+        color: skin.cardSurfaceFor(solid: solidSurface),
         borderRadius: radius,
         border: Border.all(color: skin.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label.toUpperCase(), style: DesktopType.eyebrow(skin.text3)),
+          Text(
+            label.toUpperCase(),
+            style: DesktopType.eyebrow(skin.isDark ? skin.text3 : skin.text2),
+          ),
           const SizedBox(height: 8),
           Text(value, style: DesktopType.adminStatValue(skin.text)),
           const SizedBox(height: 2),
           Text(
             hint,
-            style: DesktopType.caption(skin.text3),
+            style: DesktopType.secondary(skin.text3),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
     );
-    return backdropActive
+    return backdropActive && skin.isDark && !solidSurface
         ? DesktopGlassSurface(
           borderRadius: radius,
           blur: 24,

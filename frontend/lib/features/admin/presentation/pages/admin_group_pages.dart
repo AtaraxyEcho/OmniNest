@@ -92,12 +92,26 @@ class _AdminGroupPageState extends State<AdminGroupPage> {
         stackedDesktopGroup
             ? _StackedAdminGroupContent(group: widget.group)
             : AdminSectionContent(section: active);
-    // 外壳已按 URL 段决定是否套滚动；带 TabBarView 的页签必须有界高度。
-    final fills = active == AdminSection.logs || active == AdminSection.tasks;
+    // 外壳已按 URL 段决定是否套滚动；带 TabBarView 或内部独立滚动的页签（日志/任务/桌面系统配置）必须有界高度。
+    final fills =
+        active == AdminSection.logs ||
+        active == AdminSection.tasks ||
+        (desktop && active == AdminSection.config);
     if (fills) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [seg, Expanded(child: content)],
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          if (!constraints.hasBoundedHeight) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [seg, content],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [seg, Expanded(child: content)],
+          );
+        },
       );
     }
     return Column(

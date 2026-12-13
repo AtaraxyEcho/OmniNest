@@ -490,7 +490,7 @@ Future<void> _confirmToggleStatus(
 ) async {
   final l10n = AppLocalizations.of(context);
   final disabling = user.status == AdminUserStatus.active;
-  final confirmed = await showWorkstationConfirmDialog(
+  final confirmed = await showDesktopConfirm(
     context,
     title:
         disabling
@@ -530,7 +530,7 @@ Future<void> _confirmResetTwoFactor(
   AdminUser user,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final confirmed = await showWorkstationConfirmDialog(
+  final confirmed = await showDesktopConfirm(
     context,
     title: l10n.adminResetTwoFactor,
     message: l10n.adminResetTwoFactorConfirmMessage(user.title),

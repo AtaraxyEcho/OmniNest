@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/pages/desktop_home_page.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 
 import 'desktop_test_harness.dart';
 import 'tolerant_golden.dart';
@@ -150,7 +151,10 @@ void main() {
     final context = tester.element(find.byType(DesktopHomePage));
     final scheme = Theme.of(context).colorScheme;
     expect(scheme.brightness, Brightness.light);
-    expect(scheme.primary, DesktopAccent.copper.light);
+    expect(
+      scheme.primary,
+      DesktopSkin.resolveAccent(DesktopAccent.copper, isDark: false),
+    );
   });
 
   testWidgets('1280 宽下两栏叠成单列，卡片不溢出', (tester) async {

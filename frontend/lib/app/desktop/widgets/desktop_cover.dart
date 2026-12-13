@@ -90,11 +90,8 @@ class DesktopCover extends StatelessWidget {
       );
     }
     final tiltHovered = DesktopTiltHoverScope.of(context);
-    if (!tiltHovered) {
-      return image;
-    }
     return AnimatedScale(
-      scale: 1.04,
+      scale: tiltHovered ? 1.04 : 1.0,
       duration: DesktopMotion.of(context, DesktopMotion.slow),
       curve: DesktopMotion.ease,
       child: image,
@@ -533,11 +530,8 @@ class DesktopBookTilt extends StatelessWidget {
         // 改用标量 TweenAnimationBuilder 每帧重拼纯净 Matrix4，严格对齐样例 rotateY -> rotateX 顺序。
         return TweenAnimationBuilder<double>(
           tween: Tween<double>(end: active ? 1.0 : 0.0),
-          duration: MotionToken.reduced(
-            context,
-            const Duration(milliseconds: 560),
-          ),
-          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+          duration: DesktopMotion.of(context, DesktopMotion.slow),
+          curve: DesktopMotion.spring,
           builder: (context, t, content) {
             final y = restY + (hoverY - restY) * t;
             final x = restX + (hoverX - restX) * t;

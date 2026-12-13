@@ -125,11 +125,10 @@ class _AmbientLayer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
     final poolColor = _resolvePoolColor(ref);
-    // 跟随 AnimatedTheme 中的 skin.ambientOpacity (1.0 -> 0.55) 连续过渡深浅光池强度，
-    // 避免主题切换跨越 t=0.5 时在 1 帧内突跳。
+    // 对齐原型 motion.css:94：浅色模式关闭角部光池（opacity: 0），保持纸面清透。
     final lightBlend = skin.lightProgress;
-    final primaryAlpha = ui.lerpDouble(0.17, 0.22, lightBlend)!;
-    final counterAlpha = ui.lerpDouble(0.07, 0.16, lightBlend)!;
+    final primaryAlpha = ui.lerpDouble(0.17, 0.0, lightBlend)!;
+    final counterAlpha = ui.lerpDouble(0.07, 0.0, lightBlend)!;
 
     return ExcludeSemantics(
       child: IgnorePointer(

@@ -25,6 +25,7 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/music_portal.dart';
@@ -66,8 +67,19 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
   bool _isAsyncSettled(AsyncValue<Object?> state) =>
       !(state.isLoading && !state.hasValue);
 
+  bool _hasAnyCachedTrunk() {
+    return ref.read(movieDashboardProvider).hasValue ||
+        ref.read(photoDashboardProvider).hasValue ||
+        ref.read(musicPortalSnapshotProvider).hasValue ||
+        ref.read(readerDashboardProvider).hasValue;
+  }
+
   bool _isCoreTrunkSettled() {
-    // 实时天气不阻塞首屏主干，仅等待 4 个核心媒体库概览 + 文件存储统计。
+    // 已有任一核心模块缓存时立即直出（对齐原型 ui.tsx:169-178 会话内不再重复闪骨架）；
+    // 仅冷启动完全无缓存时等待核心概览与存储统计或 500ms 软超时门控。
+    if (_hasAnyCachedTrunk()) {
+      return true;
+    }
     return _isAsyncSettled(ref.read(movieDashboardProvider)) &&
         _isAsyncSettled(ref.read(photoDashboardProvider)) &&
         _isAsyncSettled(ref.read(musicPortalSnapshotProvider)) &&

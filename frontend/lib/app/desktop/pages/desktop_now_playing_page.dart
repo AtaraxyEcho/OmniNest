@@ -77,12 +77,19 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
   bool _styleOpen = false;
   bool _showTranslation = true;
   double _lastAudibleVolume = 100;
+  bool Function(KeyEvent)? _keyHandler;
 
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleHardwareKey);
     unawaited(ref.read(desktopNpStyleProvider.notifier).load());
     unawaited(_loadBilingualPref());
+  }
+
+  bool _handleHardwareKey(KeyEvent event) {
+    if (!mounted || !isDesktopImmersiveKeyboardReady(context)) return false;
+    return _keyHandler?.call(event) ?? false;
   }
 
   Future<void> _loadBilingualPref() async {
@@ -159,6 +166,7 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
     _spin.dispose();
     super.dispose();
   }
@@ -268,6 +276,42 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
     final mergedExtensions = outerTheme.extensions.values
       .where((ext) => ext is! DesktopSkin)
       .toList(growable: true)..add(darkSkin);
+    _keyHandler = (event) {
+      final isDown = event is KeyDownEvent;
+      final isRepeat = event is KeyRepeatEvent;
+      if (!isDown && !isRepeat) return false;
+      final key = event.logicalKey;
+      if (isDown && key == LogicalKeyboardKey.escape) {
+        _styleOpen ? setState(() => _styleOpen = false) : _close();
+        return true;
+      }
+      if (isDown && key == LogicalKeyboardKey.space && track != null) {
+        unawaited(actions.togglePlayback());
+        return true;
+      }
+      if (key == LogicalKeyboardKey.arrowLeft && track != null) {
+        seekBy(-_seekStep);
+        return true;
+      }
+      if (key == LogicalKeyboardKey.arrowRight && track != null) {
+        seekBy(_seekStep);
+        return true;
+      }
+      if (key == LogicalKeyboardKey.arrowUp && engine != null) {
+        setEngineVolume(engine.state.volume + _volumeStep);
+        return true;
+      }
+      if (key == LogicalKeyboardKey.arrowDown && engine != null) {
+        setEngineVolume(engine.state.volume - _volumeStep);
+        return true;
+      }
+      if (isDown && key == LogicalKeyboardKey.keyM && engine != null) {
+        toggleMute();
+        return true;
+      }
+      return false;
+    };
+
     return Theme(
       data: outerTheme.copyWith(
         brightness: Brightness.dark,
@@ -275,44 +319,6 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
       ),
       child: Focus(
         autofocus: true,
-        onKeyEvent: (node, event) {
-          if (isDesktopTextInputFocused() || hasDesktopControlModifier()) {
-            return KeyEventResult.ignored;
-          }
-          final isDown = event is KeyDownEvent;
-          final isRepeat = event is KeyRepeatEvent;
-          if (!isDown && !isRepeat) return KeyEventResult.ignored;
-          final key = event.logicalKey;
-          if (isDown && key == LogicalKeyboardKey.escape) {
-            _styleOpen ? setState(() => _styleOpen = false) : _close();
-            return KeyEventResult.handled;
-          }
-          if (isDown && key == LogicalKeyboardKey.space && track != null) {
-            unawaited(actions.togglePlayback());
-            return KeyEventResult.handled;
-          }
-          if (key == LogicalKeyboardKey.arrowLeft && track != null) {
-            seekBy(-_seekStep);
-            return KeyEventResult.handled;
-          }
-          if (key == LogicalKeyboardKey.arrowRight && track != null) {
-            seekBy(_seekStep);
-            return KeyEventResult.handled;
-          }
-          if (key == LogicalKeyboardKey.arrowUp && engine != null) {
-            setEngineVolume(engine.state.volume + _volumeStep);
-            return KeyEventResult.handled;
-          }
-          if (key == LogicalKeyboardKey.arrowDown && engine != null) {
-            setEngineVolume(engine.state.volume - _volumeStep);
-            return KeyEventResult.handled;
-          }
-          if (isDown && key == LogicalKeyboardKey.keyM && engine != null) {
-            toggleMute();
-            return KeyEventResult.handled;
-          }
-          return KeyEventResult.ignored;
-        },
         child: ColoredBox(
           color: const Color(0xFF07090B),
           child: Stack(

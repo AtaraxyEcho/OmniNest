@@ -129,13 +129,18 @@ class _FilesToolbar extends StatelessWidget {
               DesktopButton(
                 label: l10n.filesNewFolder,
                 icon: DesktopIcons.plus,
-                variant: DesktopButtonVariant.ghost,
+                variant: DesktopButtonVariant.soft,
                 onPressed: onNewFolder,
               ),
+            if ((section == FileManagerSection.allFiles ||
+                    section == FileManagerSection.sharedSpace) &&
+                canUpload)
+              const SizedBox(width: 8),
             if (canUpload)
               DesktopButton(
                 label: l10n.desktopFilesUpload,
                 icon: DesktopIcons.upload,
+                variant: DesktopButtonVariant.primary,
                 onPressed: onUpload,
               ),
           ],
@@ -770,9 +775,7 @@ class _FileTableHead extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color:
-                skin.isDark
-                    ? skin.bg.withValues(alpha: 0.7)
-                    : DesktopPalette.filesHeadSurfaceLight,
+                skin.isDark ? skin.bg.withValues(alpha: 0.7) : skin.panelSolid,
             borderRadius: radius,
             border:
                 skin.isDark

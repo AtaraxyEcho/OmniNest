@@ -469,7 +469,7 @@ Future<void> _confirmDeleteRole(
   AdminRoleDetail role,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final confirmed = await showWorkstationConfirmDialog(
+  final confirmed = await showDesktopConfirm(
     context,
     title: l10n.adminRoleDelete,
     message: l10n.adminRoleDeleteConfirmMessage(role.name, role.code),

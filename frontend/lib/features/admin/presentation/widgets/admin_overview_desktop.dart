@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
@@ -13,6 +14,7 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
@@ -196,7 +198,7 @@ class _UploadsCard extends StatelessWidget {
         child: Text(error!, style: DesktopType.caption(skin.bad)),
       );
     }
-    if (metrics.isEmpty) {
+    if (analytics == null) {
       return AdminCard(
         title: l10n.adminUploads14Days,
         child: SizedBox(
@@ -223,6 +225,15 @@ class _UploadsCard extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      );
+    }
+    if (metrics.isEmpty) {
+      return AdminCard(
+        title: l10n.adminUploads14Days,
+        child: DesktopEmpty(
+          icon: DesktopIcons.upload,
+          message: l10n.adminListEmpty,
         ),
       );
     }
@@ -299,11 +310,13 @@ class _RecalculateStorageCardState
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final useGlass = backdropActive && skin.isDark && !solidSurface;
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
     final card = Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
       decoration: BoxDecoration(
-        color: skin.card,
+        color: solidSurface ? skin.panelSolid : skin.card,
         borderRadius: radius,
         border: Border.all(color: skin.line),
       ),
@@ -334,7 +347,7 @@ class _RecalculateStorageCardState
         ],
       ),
     );
-    return backdropActive
+    return useGlass
         ? DesktopGlassSurface(
           borderRadius: radius,
           blur: 24,

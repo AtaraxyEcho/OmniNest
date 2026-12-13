@@ -36,8 +36,11 @@ abstract final class DesktopMotion {
   /// 入场 `cubic-bezier(.2,.8,.2,1)`。
   static const Cubic riseCurve = Cubic(0.2, 0.8, 0.2, 1);
 
-  /// 退场 `cubic-bezier(.5,0,.75,.2)`。
+  /// 退场 `cubic-bezier(.5,0,.75,.2)`（抽屉 `dr-out`）。
   static const Cubic exitCurve = Cubic(0.5, 0, 0.75, 0.2);
+
+  /// 共享退场曲线 `--motion-ease-out: cubic-bezier(.4, 0, .6, 1)`（`motion-tokens.css:7`）。
+  static const Cubic easeOutExit = Cubic(0.4, 0, 0.6, 1);
 
   // ── 时长（样例实测）─────────────────────────────────────────────────
   /// `.tb-btn` 的背景/颜色过渡。
@@ -126,8 +129,8 @@ abstract final class DesktopMotion {
   /// 桌面视频播放器入场（原型 `motion.css:118-119` `--motion-t-slow: .5s`）与退场（`--motion-t-fast: .3s`）。
   static const Duration videoEnter = Duration(milliseconds: 500);
 
-  /// `.sidebar` 的宽度收展（`quiet.css:223` `--motion-t-fast: .3s`）。
-  static const Duration sidebar = Duration(milliseconds: 300);
+  /// `.sidebar` 的宽度收展（对齐 `desktop.css:186` `.5s var(--ease)`，并与 `quiet.css:228` 380ms 文字淡入节奏及 500ms Dock 保持一致）。
+  static const Duration sidebar = Duration(milliseconds: 500);
 
   /// `.sidebar` 标签收展延迟与时长（`quiet.css:228-235`）。
   static const Duration sidebarLabelIn = Duration(milliseconds: 220);
@@ -140,19 +143,25 @@ abstract final class DesktopMotion {
   static const Duration dockContentSlide = Duration(milliseconds: 500);
   static const Duration dockContentDelay = Duration(milliseconds: 80);
 
-  /// `.route` 的交叉淡入转场时长。
-  static const Duration routeFade = Duration(milliseconds: 260);
+  /// `.route` / `::view-transition-*(page)` 切换时长（`motion-tokens.css:3`：`--motion-t-fast: .3s`）。
+  static const Duration routeFade = Duration(milliseconds: 300);
 
   /// `.route` 兼容旧引用别名。
   static const Duration route = routeFade;
 
-  /// `.route .page > *` 区块级联入场（收紧节奏避免切页后下半屏近 1 秒才显现）。
-  static const Duration stage = Duration(milliseconds: 320);
-  static const Duration stageDelayBase = Duration.zero;
-  static const Duration stageDelayStep = Duration(milliseconds: 32);
+  /// `::view-transition-new(page)` 入场延迟（`motion.css:112`：`calc(.3s * .4) = 120ms`）。
+  static const Duration routeEnterDelay = Duration(milliseconds: 120);
 
-  /// 路由退场淡出时长。
-  static const Duration routeExit = Duration(milliseconds: 200);
+  /// 页面 View Transition 总时长（旧页 0..300ms 退场 + 新页 120..420ms 入场）。
+  static const Duration routeTransitionTotal = Duration(milliseconds: 420);
+
+  /// `.route .page > *` 区块级联入场（`motion.css:7-13`：`stage .6s var(--ease)`，40/110/180/250/320ms）。
+  static const Duration stage = Duration(milliseconds: 600);
+  static const Duration stageDelayBase = Duration(milliseconds: 40);
+  static const Duration stageDelayStep = Duration(milliseconds: 70);
+
+  /// 路由退场淡出时长（`motion-tokens.css:3`：`--motion-t-fast: .3s`）。
+  static const Duration routeExit = Duration(milliseconds: 300);
 
   /// 主题切换全表面同步淡变（`motion.css:2, 47`）。
   static const Duration themeFade = Duration(milliseconds: 450);

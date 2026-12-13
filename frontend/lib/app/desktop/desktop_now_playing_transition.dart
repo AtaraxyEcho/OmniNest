@@ -60,7 +60,7 @@ class DesktopNowPlayingTransitionWrapper extends StatelessWidget {
     final curved = CurvedAnimation(
       parent: animation,
       curve: DesktopMotion.ease,
-      reverseCurve: DesktopMotion.exitCurve,
+      reverseCurve: DesktopMotion.ease.flipped,
     );
 
     final pageLayer = FadeTransition(
@@ -68,7 +68,7 @@ class DesktopNowPlayingTransitionWrapper extends StatelessWidget {
       alwaysIncludeSemantics: true,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.08),
+          begin: const Offset(0, 0.06),
           end: Offset.zero,
         ).animate(curved),
         child: ScaleTransition(

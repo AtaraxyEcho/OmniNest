@@ -117,7 +117,7 @@ void main() {
     // 四页签与 About 的 spec 卡
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
-    expect(find.text('Details'), findsOneWidget);
+    expect(find.text('DETAILS'), findsOneWidget);
     expect(find.text('Publisher'), findsOneWidget);
 
     await tester.tap(find.text('Notes'));

@@ -246,7 +246,12 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
           children: [
             DesktopRise(
               key: ValueKey('pl-eyebrow-${widget.selectedName}'),
-              child: Text(indexLabel, style: DesktopType.eyebrow(fg3)),
+              child: Text(
+                indexLabel,
+                style: DesktopType.eyebrow(
+                  isDark ? DesktopPalette.onStage.withValues(alpha: 0.70) : fg3,
+                ),
+              ),
             ),
             const SizedBox(height: 8),
             DesktopRise(
@@ -256,7 +261,7 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                 city,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: DesktopType.displayXl(fg, constraints.maxWidth),
+                style: DesktopType.placesHeroTitle(fg, constraints.maxWidth),
               ),
             ),
             const SizedBox(height: 10),

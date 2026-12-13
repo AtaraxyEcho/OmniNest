@@ -352,8 +352,11 @@ final parsedBookProvider = FutureProvider.autoDispose.family<
     // 写入内存 LRU
     memoryCache.write(itemId, book);
     return book;
-  } finally {
+  } catch (_) {
+    // 仅在解析失败时释放保活以便下次重试；解析成功则随 readerItemDetailProvider 会话周期缓存，
+    // 避免退出书本详情再次进入时闪烁章节骨架。
     keepAliveLink.close();
+    rethrow;
   }
 });
 

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
@@ -40,6 +41,8 @@ final musicArtistAlbumsControllerProvider = NotifierProvider.autoDispose<
 class MusicArtistAlbumsController extends Notifier<MusicArtistAlbumsState> {
   @override
   MusicArtistAlbumsState build() {
+    ref.watch(sessionEpochProvider);
+    ref.keepAlive();
     return const MusicArtistAlbumsState();
   }
 

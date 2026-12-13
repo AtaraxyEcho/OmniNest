@@ -30,7 +30,7 @@ class _NavRow extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: AnimatedContainer(
                   duration: DesktopMotion.of(context, DesktopMotion.fast),
-                  height: DesktopMetrics.navItemHeight,
+                  height: 38,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     color:
@@ -47,16 +47,16 @@ class _NavRow extends StatelessWidget {
                     children: [
                       Icon(
                         icon,
-                        size: DesktopMetrics.iconSmall,
+                        size: 16,
                         color: active ? skin.accent : skin.text2,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: DesktopType.navItem(
+                          style: DesktopType.bodyStrong(
                             active ? skin.text : skin.text2,
                           ),
                         ),
@@ -151,7 +151,10 @@ class _AccentSwatch extends StatelessWidget {
                           width: 34,
                           height: 34,
                           decoration: BoxDecoration(
-                            color: skin.isDark ? accent.dark : accent.light,
+                            color: DesktopSkin.resolveAccent(
+                              accent,
+                              isDark: skin.isDark,
+                            ),
                             shape: BoxShape.circle,
                             boxShadow:
                                 selected

@@ -11,14 +11,18 @@ class DesktopPressScale extends StatefulWidget {
     required this.enabled,
     required this.child,
     this.scale = 0.88,
+    this.duration,
+    this.curve,
     super.key,
   });
 
   final bool enabled;
   final Widget child;
 
-  /// `.tb-btn:active` 是 0.88；`.btn:active` 只有 0.96。
+  /// `.tb-btn:active` 是 0.88；`.btn:active` 只有 0.96；`.nav-item:active` 是 0.975。
   final double scale;
+  final Duration? duration;
+  final Curve? curve;
 
   @override
   State<DesktopPressScale> createState() => DesktopPressScaleState();
@@ -42,8 +46,11 @@ class DesktopPressScaleState extends State<DesktopPressScale> {
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
-        duration: DesktopMotion.of(context, DesktopMotion.springHover),
-        curve: DesktopMotion.spring,
+        duration: DesktopMotion.of(
+          context,
+          widget.duration ?? DesktopMotion.springHover,
+        ),
+        curve: widget.curve ?? DesktopMotion.spring,
         child: widget.child,
       ),
     );

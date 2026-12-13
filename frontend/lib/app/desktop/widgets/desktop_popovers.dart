@@ -11,10 +11,12 @@ import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/locale/application/locale_controller.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 
 /// 顶栏浮层的共同外壳（样例 `.pop`）：不透明玻璃 + 描边 + 投影，
@@ -82,6 +84,7 @@ class _DesktopPopoverState extends State<DesktopPopover>
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final radius = BorderRadius.circular(widget.borderRadius);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
@@ -117,7 +120,7 @@ class _DesktopPopoverState extends State<DesktopPopover>
               ),
               padding: widget.padding,
               decoration: BoxDecoration(
-                color: skin.pop,
+                color: solidSurface ? skin.panelSolid : skin.pop,
                 borderRadius: radius,
                 border: Border.all(color: skin.line2),
               ),
@@ -166,7 +169,12 @@ class DesktopPanelLayer extends ConsumerWidget {
       alignment: Alignment.topRight,
       child: Stack(
         children: [
-          Positioned.fill(
+          // 从标题栏下沿起铺设点击关闭层，确保点击顶栏其他浮层按钮时单次即可直切（样例 Shell.tsx:65-68）。
+          Positioned(
+            top: topOffset - 2,
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onTap: () => controller.setPanel(DesktopPanel.none),
@@ -246,6 +254,8 @@ class _AccountMenu extends ConsumerWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                     colors: [
                       skin.accent,
                       Color.lerp(const Color(0xFF6B4A8A), skin.accent, 0.45)!,
@@ -361,6 +371,36 @@ class _AccountMenu extends ConsumerWidget {
             onTap: () => run(() => desktopGo(context, DesktopRoutes.admin)),
           ),
         _MenuDivider(),
+        _AccountSegRow<String>(
+          icon: DesktopIcons.language,
+          label: l10n.desktopLanguage,
+          value: ref.watch(localeControllerProvider) == 'en' ? 'en' : 'zh',
+          options: const ['zh', 'en'],
+          labelOf:
+              (code) =>
+                  code == 'zh'
+                      ? l10n.settingsLanguageChinese
+                      : l10n.settingsLanguageEnglish,
+          onChanged:
+              (code) =>
+                  ref.read(localeControllerProvider.notifier).setLanguage(code),
+        ),
+        _AccountSegRow<bool>(
+          icon: DesktopIcons.wallpaper,
+          label: l10n.mobileChromeSurfaceLabel,
+          value: ref.watch(desktopAppearanceProvider).mobileChromeSolid,
+          options: const [false, true],
+          labelOf:
+              (solid) =>
+                  solid
+                      ? l10n.mobileChromeSurfaceSolid
+                      : l10n.mobileChromeSurfaceGlass,
+          onChanged:
+              (solid) => ref
+                  .read(desktopAppearanceProvider.notifier)
+                  .setMobileChromeSolid(solid),
+        ),
+        _MenuDivider(),
         DesktopMenuTile(
           enterIndex: 8,
           icon: DesktopIcons.signOut,
@@ -371,6 +411,103 @@ class _AccountMenu extends ConsumerWidget {
               ),
         ),
       ],
+    );
+  }
+}
+
+/// 账户菜单内联分段行（样例 `Shell.tsx:98-101` + `desktop.css:503-506`）。
+class _AccountSegRow<T> extends StatelessWidget {
+  const _AccountSegRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.labelOf,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final T value;
+  final List<T> options;
+  final String Function(T) labelOf;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Row(
+        children: [
+          SizedBox(width: 16, child: Icon(icon, size: 16, color: skin.text)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.dense(skin.text),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: skin.raise2,
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusButton),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < options.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 2),
+                  _AccountSegChip(
+                    label: labelOf(options[i]),
+                    selected: options[i] == value,
+                    onTap: () => onChanged(options[i]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountSegChip extends StatelessWidget {
+  const _AccountSegChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: selected ? skin.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(DesktopMetrics.radiusNav),
+          ),
+          child: Text(
+            label,
+            style: DesktopType.caption(selected ? skin.accentInk : skin.text3),
+          ),
+        ),
+      ),
     );
   }
 }

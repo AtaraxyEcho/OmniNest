@@ -495,6 +495,7 @@ class _WideCard extends StatelessWidget {
     return AspectRatio(
       aspectRatio: 16 / 9,
       child: DesktopTilt(
+        radius: 8,
         child: DesktopHover(
           builder:
               (context, hovered) => GestureDetector(

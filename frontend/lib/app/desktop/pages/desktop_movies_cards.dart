@@ -259,6 +259,7 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: DesktopTilt(
+        maxDegrees: 7,
         onTap: () => desktopPush(context, movieDetailRoute(item)),
         onSecondaryTapDown:
             (details) => _openContextMenu(context, details.globalPosition),
@@ -695,13 +696,18 @@ class _WideCardState extends ConsumerState<_WideCard> {
       l10n.desktopContinue,
     ].join(' · ');
 
+    final detailRoute = movieDetailRouteFromIds(
+      videoItemId: item.id,
+      seriesId: item.seriesId,
+      seasonNumber: item.seasonNumber,
+    );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: DesktopTilt(
         radius: 16,
-        maxDegrees: 5,
-        onTap: () => desktopPush(context, DesktopRoutes.moviePlay(item.id)),
+        maxDegrees: 7,
+        onTap: () => desktopPush(context, detailRoute),
         onSecondaryTapDown:
             (details) => _openContextMenu(context, details.globalPosition),
         child: AspectRatio(
@@ -741,14 +747,14 @@ class _WideCardState extends ConsumerState<_WideCard> {
                       item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.cardTitle(Colors.white),
+                      style: DesktopType.posterTitle(Colors.white),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.caption(
+                      style: DesktopType.secondary(
                         Colors.white.withValues(alpha: 0.75),
                       ),
                     ),
@@ -769,26 +775,20 @@ class _WideCardState extends ConsumerState<_WideCard> {
                 ),
               ),
               if (item.progressPercent > 0.5)
-                // 对齐原型 quiet.css:75 `.wc-prog`：内缩 17px、距底 10px 圆角进度条。
+                // 对齐原型 desktop.css:258：影视页 .wc-prog 贴底 3px 全宽，轨道为 white @ 20%。
                 Positioned(
-                  left: 17,
-                  right: 17,
-                  bottom: 10,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: Container(
-                      height: 3,
-                      color: Colors.black.withValues(alpha: 0.42),
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: (item.progressPercent / 100).clamp(
-                          0.0,
-                          1.0,
-                        ),
-                        child: ColoredBox(
-                          color: DesktopSkin.of(context).accent,
-                          child: const SizedBox.expand(),
-                        ),
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    height: 3,
+                    color: Colors.white.withValues(alpha: 0.20),
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: (item.progressPercent / 100).clamp(0.0, 1.0),
+                      child: ColoredBox(
+                        color: DesktopSkin.of(context).accent,
+                        child: const SizedBox.expand(),
                       ),
                     ),
                   ),

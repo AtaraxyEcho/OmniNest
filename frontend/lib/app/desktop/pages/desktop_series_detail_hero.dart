@@ -32,7 +32,7 @@ class _SeriesMetaStrip extends StatelessWidget {
       (
         l10n.videoYear,
         series.firstAirDate?.year.toString() ?? '—',
-        series.seriesType,
+        _seriesTypeLabel(series.seriesType, l10n),
         null,
       ),
       (
@@ -239,6 +239,7 @@ class _SeriesHeroState extends State<_SeriesHero> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
+          border: Border.all(color: skin.line2),
           boxShadow: skin.shadow,
         ),
         child: ClipRRect(
@@ -317,7 +318,7 @@ class _SeriesHeroState extends State<_SeriesHero> {
                               runSpacing: 6,
                               children: [
                                 DesktopChip(
-                                  series.seriesType.toUpperCase(),
+                                  _seriesTypeLabel(series.seriesType, l10n),
                                   solid: true,
                                 ),
                                 DesktopChip(series.year, tone: Colors.white),
@@ -500,8 +501,31 @@ class _SeriesHeroState extends State<_SeriesHero> {
                                           alignment: Alignment.topLeft,
                                           child: Padding(
                                             padding: const EdgeInsets.all(8),
-                                            child: DesktopChip(
-                                              '★ ${series.rating!.toStringAsFixed(1)}',
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.52,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.18),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                '★ ${series.rating!.toStringAsFixed(1)}',
+                                                style: DesktopType.micro(
+                                                  DesktopPalette.onStage,
+                                                ).copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -529,6 +553,26 @@ bool _seriesNotScraped(MovieSeries series) {
   return status.isEmpty || status == 'PENDING' || status == 'FAILED';
 }
 
+String _seriesTypeLabel(String rawType, AppLocalizations l10n) {
+  return switch (rawType.trim().toUpperCase()) {
+    'ANIME' => l10n.videoLibraryTypeAnime,
+    'TV' || 'SERIES' => l10n.videoLibraryTypeTvSeries,
+    'MOVIE' => l10n.videoLibraryTypeMovie,
+    _ => rawType,
+  };
+}
+
+String _seriesMetadataStatusLabel(String rawStatus, BuildContext context) {
+  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  return switch (rawStatus.trim().toUpperCase()) {
+    'MATCHED' => isZh ? '已匹配' : 'Matched',
+    'MANUAL' => isZh ? '手动编辑' : 'Manual',
+    'PENDING' => isZh ? '待刮削' : 'Pending',
+    'FAILED' => isZh ? '匹配失败' : 'Failed',
+    _ => rawStatus.isEmpty ? '—' : rawStatus,
+  };
+}
+
 class _SeriesFactsCard extends StatelessWidget {
   const _SeriesFactsCard({
     required this.series,
@@ -544,54 +588,49 @@ class _SeriesFactsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: skin.panel,
-        border: Border.all(color: skin.line),
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+    final rows = <(String, String)>[
+      (l10n.videoType, _seriesTypeLabel(series.seriesType, l10n)),
+      (l10n.videoYear, series.firstAirDate?.year.toString() ?? '—'),
+      (l10n.desktopSeriesSeasonCountLabel, '${seasons.length}'),
+      if (series.contentRating?.isNotEmpty == true)
+        (l10n.videoContentRating, series.contentRating!),
+      (
+        l10n.videoScrapeStatus,
+        _seriesMetadataStatusLabel(series.metadataStatus, context),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text(
-                l10n.videoHeroInfo.toUpperCase(),
-                style: DesktopType.eyebrow(skin.text3),
-              ),
-              const Spacer(),
-              if (seasons.isNotEmpty && onOpenEpisodes != null)
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onOpenEpisodes,
-                    child: Icon(
-                      DesktopIcons.chevron,
-                      size: 14,
-                      color: skin.accent,
-                    ),
+    ];
+    // 对齐原型 MovieDetail.tsx 与电影详情 `_SpecCard`：无外框、左对齐双列键值表。
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.desktopBookDetails.toUpperCase(),
+          style: DesktopType.eyebrow(skin.text3),
+        ),
+        const SizedBox(height: 16),
+        for (final row in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 140,
+                  child: Text(row.$1, style: DesktopType.dense(skin.text3)),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    row.$2,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: DesktopType.dense(skin.text),
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          DesktopKeyValues(
-            entries: [
-              MapEntry(l10n.videoType, series.seriesType),
-              MapEntry(
-                l10n.videoYear,
-                series.firstAirDate?.year.toString() ?? '—',
-              ),
-              MapEntry(l10n.desktopSeriesSeasonCountLabel, '${seasons.length}'),
-              if (series.contentRating?.isNotEmpty == true)
-                MapEntry(l10n.videoContentRating, series.contentRating!),
-              MapEntry(l10n.videoScrapeStatus, series.metadataStatus),
-            ],
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

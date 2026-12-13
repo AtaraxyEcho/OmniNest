@@ -60,6 +60,7 @@ class _StorageDistributionBody extends StatelessWidget {
               child: SizedBox(
                 height: 8,
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var index = 0; index < segments.length; index++) ...[
                       if (index > 0) const SizedBox(width: 2),

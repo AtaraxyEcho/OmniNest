@@ -20,6 +20,7 @@ class _DensitySlider extends StatelessWidget {
             value: value,
             min: 150,
             max: 320,
+            thumbAlwaysVisible: true,
             onChanged: (next) => onChanged(next.clamp(150, 320)),
             keyboardStep: 1,
           ),

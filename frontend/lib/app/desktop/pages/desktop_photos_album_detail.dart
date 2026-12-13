@@ -36,7 +36,23 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
   @override
   void initState() {
     super.initState();
+    _seedFromCache();
     unawaited(_loadAlbum());
+  }
+
+  /// 命中会话内已缓存相册时同步填充首帧，避免返回相册后再点开重复闪骨架。
+  void _seedFromCache() {
+    final cached =
+        ref.read(photoAlbumDetailProvider(widget.albumId)).asData?.value;
+    if (cached == null) {
+      return;
+    }
+    _album = cached.album;
+    _photos = List<PhotoItem>.of(cached.photos);
+    _page = 0;
+    _loading = false;
+    _initialLoadFinished = true;
+    _loadError = null;
   }
 
   @override
@@ -50,6 +66,7 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
       _loadingMore = false;
       _initialLoadFinished = false;
       _loadError = null;
+      _seedFromCache();
       unawaited(_loadAlbum());
     }
   }

@@ -22,6 +22,7 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/music_portal.dart';
@@ -419,14 +420,23 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
           curve: DesktopMotion.ease,
           builder: (context, scrimT, child) {
             final factor = scrimT.clamp(0.0, 1.0);
+            final solidSurface = LowPerfScope.isSolidSurface(context);
+            final scrimBase =
+                solidSurface
+                    ? (skin.isDark
+                        ? DesktopPalette.solidScrimDark
+                        : DesktopPalette.solidScrimLight)
+                    : DesktopPalette.scrim;
+            final scrimBox = ColoredBox(
+              color: scrimBase.withValues(alpha: scrimBase.a * factor),
+              child: child,
+            );
+            if (solidSurface) {
+              return scrimBox;
+            }
             return BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 4 * factor, sigmaY: 4 * factor),
-              child: ColoredBox(
-                color: DesktopPalette.scrim.withValues(
-                  alpha: DesktopPalette.scrim.a * factor,
-                ),
-                child: child,
-              ),
+              child: scrimBox,
             );
           },
           child: Align(
@@ -475,7 +485,10 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
                             maxWidth: MediaQuery.sizeOf(context).width - 40,
                           ),
                           decoration: BoxDecoration(
-                            color: skin.pop,
+                            color:
+                                LowPerfScope.isSolidSurface(context)
+                                    ? skin.panelSolid
+                                    : skin.pop,
                             borderRadius: BorderRadius.circular(
                               DesktopMetrics.radiusDialog,
                             ),
@@ -484,6 +497,7 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
                           clipBehavior: Clip.antiAlias,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _SearchField(
                                 controller: _query,
@@ -641,6 +655,10 @@ class _SearchField extends StatelessWidget {
                 ).copyWith(fontSize: 16), // ignore: font_size_whitelist
                 decoration: InputDecoration(
                   isDense: true,
+                  filled: false,
+                  fillColor: Colors.transparent,
+                  hoverColor: Colors.transparent,
+                  contentPadding: EdgeInsets.zero,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,

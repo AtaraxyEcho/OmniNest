@@ -94,10 +94,13 @@ class _ContinueCard extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  item.currentChapterTitle == null
-                                      ? l10n.desktopReaderContinue
-                                      : '${l10n.desktopReaderContinue} · ${item.currentChapterTitle}',
-                                  style: DesktopType.eyebrow(skin.text3),
+                                  (item.currentChapterTitle == null
+                                          ? l10n.desktopReaderContinue
+                                          : '${l10n.desktopReaderContinue} · ${item.currentChapterTitle}')
+                                      .toUpperCase(),
+                                  style: DesktopType.eyebrow(
+                                    skin.isDark ? skin.text3 : skin.text2,
+                                  ),
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
@@ -112,7 +115,7 @@ class _ContinueCard extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 Text(
                                   item.authorName ?? '',
-                                  style: DesktopType.dense(skin.text2),
+                                  style: DesktopType.body(skin.text2),
                                 ),
                                 if ((item.description ?? '').isNotEmpty) ...[
                                   const SizedBox(height: 20),
@@ -129,44 +132,39 @@ class _ContinueCard extends StatelessWidget {
                                   ),
                                 ],
                                 const SizedBox(height: 18),
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 320,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Container(
-                                          height: 4,
-                                          decoration: BoxDecoration(
-                                            color: skin.raise3,
-                                            borderRadius: BorderRadius.circular(
-                                              4,
-                                            ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Container(
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: skin.raise3,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
                                           ),
-                                          alignment: Alignment.centerLeft,
-                                          child: FractionallySizedBox(
-                                            widthFactor: (progress / 100).clamp(
-                                              0.0,
-                                              1.0,
-                                            ),
-                                            child: Container(
-                                              decoration: BoxDecoration(
-                                                color: skin.accent,
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
+                                        ),
+                                        alignment: Alignment.centerLeft,
+                                        child: FractionallySizedBox(
+                                          widthFactor: (progress / 100).clamp(
+                                            0.0,
+                                            1.0,
+                                          ),
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: skin.accent,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
                                             ),
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 12),
-                                      Text(
-                                        '${progress.round()}%',
-                                        style: DesktopType.numeric(skin.text3),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      '${progress.round()}%',
+                                      style: DesktopType.numeric(skin.text3),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 22),
                                 Row(

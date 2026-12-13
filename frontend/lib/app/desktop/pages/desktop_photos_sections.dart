@@ -308,6 +308,12 @@ class _PlacesSection extends ConsumerStatefulWidget {
 
 class _PlacesSectionState extends ConsumerState<_PlacesSection> {
   static const int _pageSize = 60;
+  static int _cacheSessionEpoch = -1;
+  static final Map<
+    String,
+    ({List<PhotoItem> photos, int total, int nextPage, bool hasMore})
+  >
+  _locationPageCache = {};
 
   String? _selected;
   int _requestToken = 0;
@@ -318,6 +324,29 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
   int? _loadedTotal;
   String? _loadedLocation;
   final Map<String, ({double lat, double lon})> _resolvedCoords = {};
+
+  void _ensureSessionCache() {
+    final epoch = ref.read(sessionEpochProvider);
+    if (_cacheSessionEpoch != epoch) {
+      _cacheSessionEpoch = epoch;
+      _locationPageCache.clear();
+    }
+  }
+
+  bool _seedFromCache(String location) {
+    _ensureSessionCache();
+    final cached = _locationPageCache[location];
+    if (cached == null) {
+      return false;
+    }
+    _loadedLocation = location;
+    _loadedPhotos = List<PhotoItem>.of(cached.photos);
+    _loadedTotal = cached.total;
+    _nextPage = cached.nextPage;
+    _hasMore = cached.hasMore;
+    _loading = false;
+    return true;
+  }
 
   String? get _effectiveSelectedName {
     if (widget.groups.isEmpty) {
@@ -363,7 +392,7 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
   void initState() {
     super.initState();
     final initial = _effectiveSelectedName;
-    if (initial != null) {
+    if (initial != null && !_seedFromCache(initial)) {
       unawaited(_loadLocationPage(initial, reset: true));
     }
   }
@@ -372,7 +401,9 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
   void didUpdateWidget(covariant _PlacesSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     final current = _effectiveSelectedName;
-    if (current != null && current != _loadedLocation) {
+    if (current != null &&
+        current != _loadedLocation &&
+        !_seedFromCache(current)) {
       unawaited(_loadLocationPage(current, reset: true));
     }
   }
@@ -383,8 +414,13 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
     }
     setState(() {
       _selected = location;
+      if (_seedFromCache(location)) {
+        return;
+      }
     });
-    unawaited(_loadLocationPage(location, reset: true));
+    if (_loadedLocation != location) {
+      unawaited(_loadLocationPage(location, reset: true));
+    }
   }
 
   Future<void> _loadLocationPage(String location, {required bool reset}) async {
@@ -427,6 +463,13 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
                 (item) => item.gpsLatitude != null && item.gpsLongitude != null,
               )
               .firstOrNull;
+      _ensureSessionCache();
+      _locationPageCache[location] = (
+        photos: List<PhotoItem>.of(base),
+        total: page.totalElements,
+        nextPage: page.page + 1,
+        hasMore: page.hasMore,
+      );
       setState(() {
         _loadedLocation = location;
         _loadedPhotos = base;

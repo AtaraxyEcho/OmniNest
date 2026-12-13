@@ -17,27 +17,20 @@ class _ExternalSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
     final accounts =
         state?.externalAccounts ?? const <ExternalStorageAccount>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.filesExternalStorage,
-                style: DesktopType.sectionTitle(skin.text),
-              ),
-            ),
-            DesktopButton(
-              label: l10n.filesAddExternalStorage,
-              icon: DesktopIcons.plus,
-              variant: DesktopButtonVariant.soft,
-              onPressed: () => unawaited(_showExternalAccountDialog(context)),
-            ),
-          ],
+        // 卡片顶栏已展示「外部存储」主标题，内容区只保留右对齐的新增动作，避免双标题叠放。
+        Align(
+          alignment: Alignment.centerRight,
+          child: DesktopButton(
+            label: l10n.filesAddExternalStorage,
+            icon: DesktopIcons.plus,
+            variant: DesktopButtonVariant.soft,
+            onPressed: () => unawaited(_showExternalAccountDialog(context)),
+          ),
         ),
         const SizedBox(height: 14),
         if (accounts.isEmpty)

@@ -291,12 +291,8 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
     final mainCardBody = Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
-        // 严格对齐样例 polish.css:547-549 的 `.fx-main`：深色为低亮通透舱 `rgba(12,16,19,.66)`，
-        // 浅色为柔白磨砂面 `rgba(247,249,246,.80)` 与发丝描边 `rgba(24,36,30,.14)`。
-        color:
-            skin.isDark
-                ? const Color(0xA80C1013)
-                : DesktopPalette.filesMainSurfaceLight,
+        // 对齐原型 motion.css:99：浅色 .fx-main 使用不透明纸白 var(--panel-solid)，深色为低亮通透舱。
+        color: skin.isDark ? const Color(0xA80C1013) : skin.panelSolid,
         borderRadius: cardRadius,
         border: Border.all(
           color: skin.isDark ? skin.line : const Color(0x2418241E),

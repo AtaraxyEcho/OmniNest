@@ -189,11 +189,18 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
       _updateState(() => _showControls = true);
       return;
     }
-    if (_showControls) {
+    final isDesktopShell =
+        !shouldUseResponsiveMobileShell(
+          mobilePlatform: isMobilePlatform,
+          width: MediaQuery.sizeOf(context).width,
+        );
+    // 桌面阅读器顶栏常驻（样例 ReaderView.tsx:256）：无面板/朗读/全屏时按 Esc 直接退出阅读器，
+    // 避免第一次 Esc 仅收起工具栏把用户留在阅读页。
+    if (!isDesktopShell && _showControls) {
       _updateState(() => _showControls = false);
       return;
     }
-    if (_settings.immersiveMode) {
+    if (!isDesktopShell && _settings.immersiveMode) {
       _toggleReaderImmersive();
       return;
     }

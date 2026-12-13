@@ -107,13 +107,8 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
     if (dockOpen && !_mountedContent) {
       _mountedContent = true;
     }
-    if (_lastOpen != dockOpen) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _syncContentAnimation(context, dockOpen);
-        }
-      });
-    }
+    // 同帧驱动内容滑入/淡出，消除 post-frame 晚一帧脱节。
+    _syncContentAnimation(context, dockOpen);
 
     final innerContent =
         _mountedContent
@@ -125,14 +120,26 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
                 child: AnimatedBuilder(
                   animation: _contentSlide,
                   builder: (context, child) {
-                    final t = DesktopMotion.ease
-                        .transform(_contentSlide.value)
-                        .clamp(0.0, 1.0);
-                    final fadeT = DesktopMotion.ease
-                        .transform(
-                          (_contentSlide.value / (350 / 500)).clamp(0.0, 1.0),
-                        )
-                        .clamp(0.0, 1.0);
+                    final raw = _contentSlide.value.clamp(0.0, 1.0);
+                    final closing =
+                        _contentSlide.status == AnimationStatus.reverse;
+                    // 展开 500ms 缓出滑入 + 前 350ms 淡入；关闭立即 0..350ms 缓出淡出 + 500ms 缓出滑出。
+                    final t =
+                        closing
+                            ? DesktopMotion.ease.flipped.transform(raw)
+                            : DesktopMotion.ease.transform(raw);
+                    final fadeRaw =
+                        closing
+                            ? ((raw - 150 / 500) / (350 / 500)).clamp(0.0, 1.0)
+                            : (raw / (350 / 500)).clamp(0.0, 1.0);
+                    final fadeT =
+                        closing
+                            ? DesktopMotion.ease.flipped
+                                .transform(fadeRaw)
+                                .clamp(0.0, 1.0)
+                            : DesktopMotion.ease
+                                .transform(fadeRaw)
+                                .clamp(0.0, 1.0);
                     return Opacity(
                       opacity: fadeT,
                       alwaysIncludeSemantics: true,
@@ -192,7 +199,8 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
             )
             : const Offstage(offstage: true, child: SizedBox.shrink());
 
-    final useGlass = backdropActive && !LowPerfScope.isSolidSurface(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final useGlass = backdropActive && !solidSurface;
     final dockBox = AnimatedContainer(
       duration: DesktopMotion.of(context, DesktopMotion.dock),
       curve: DesktopMotion.ease,
@@ -208,13 +216,15 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
       },
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
-        // 自定义壁纸在场且处于 Glass 模式时对齐样例 `.bd-on .dock`（磨砂透底），Solid 模式回落实底 chrome。
+        // 对齐原型 polish.css:656-657 + motion.css:95 + surface.css:15：
+        // 与顶栏/侧栏共用同一 chrome 表面决策，深色 Glass 透底、浅色无壁纸实底、Solid 全实底。
         color:
             !_mountedContent
                 ? null
-                : useGlass
-                ? skin.shellChromeSurfaceFor(solid: false)
-                : skin.chrome,
+                : skin.shellChromeSurfaceFor(
+                  solid: solidSurface,
+                  backdropActive: backdropActive,
+                ),
         border: Border(
           left: BorderSide(
             color: skin.line,
@@ -224,8 +234,10 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
       ),
       child:
           _mountedContent && useGlass
-              ? BackdropFilter(
-                filter: desktopGlassFilter(blur: 26, saturation: 1.4),
+              ? BackdropFilter.grouped(
+                filterConfig: ImageFilterConfig(
+                  desktopGlassFilter(blur: 26, saturation: 1.4),
+                ),
                 child: innerContent,
               )
               : innerContent,
@@ -363,7 +375,8 @@ class _DetailsBody extends ConsumerWidget {
             Text(
               data.title,
               style:
-                  data.squareArt
+                  data.fallbackIcon == DesktopIcons.folder ||
+                          data.fallbackIcon == DesktopIcons.file
                       ? DesktopType.displaySm(skin.text)
                       : DesktopType.display(skin.text),
             ),
@@ -458,11 +471,22 @@ class _DetailsBody extends ConsumerWidget {
     }
 
     return AnimatedSwitcher(
-      duration: DesktopMotion.of(context, DesktopMotion.fast),
+      duration: DesktopMotion.of(context, DesktopMotion.pane),
       switchInCurve: DesktopMotion.ease,
-      switchOutCurve: DesktopMotion.ease,
+      switchOutCurve: DesktopMotion.easeOutExit.flipped,
       layoutBuilder: excludeExitingSemanticsStack,
-      transitionBuilder: semanticsSafeFadeTransition,
+      transitionBuilder:
+          (child, animation) => FadeTransition(
+            opacity: animation,
+            alwaysIncludeSemantics: true,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.02),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
       child: content,
     );
   }

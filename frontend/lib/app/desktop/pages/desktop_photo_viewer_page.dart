@@ -107,11 +107,17 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleHardwareKey);
     _zoom.addListener(_syncScale);
     _slideProgress.addStatusListener(_onSlideProgressStatus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _rememberCurrentPhotoAmbient();
     });
+  }
+
+  bool _handleHardwareKey(KeyEvent event) {
+    if (!mounted || !isDesktopImmersiveKeyboardReady(context)) return false;
+    return _onKey(event) == KeyEventResult.handled;
   }
 
   @override
@@ -154,6 +160,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
     _slideshowIdleTimer?.cancel();
     DesktopPhotoTransitionRegistry.instance.clearViewerStage(this);
     _slideProgress
@@ -283,7 +290,6 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
       child: Focus(
         focusNode: _focus,
         autofocus: true,
-        onKeyEvent: (node, event) => _onKey(event),
         child: MouseRegion(
           cursor:
               _slideshow && _slideshowIdle

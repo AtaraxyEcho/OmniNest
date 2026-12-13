@@ -106,7 +106,7 @@ class _SidePanel extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: DesktopType.medium(
                       Colors.white.withValues(alpha: 0.65),
-                    ),
+                    ).copyWith(fontSize: DesktopType.sizeLarge),
                   ),
                 ],
               ),
@@ -122,7 +122,7 @@ class _SidePanel extends ConsumerWidget {
               iconSize: 22,
               color:
                   track.favorite
-                      ? skin.liked
+                      ? DesktopPalette.likedImmersive
                       : Colors.white.withValues(alpha: 0.78),
               tooltip: l10n.desktopFavorite,
               onPressed: onToggleFavorite,

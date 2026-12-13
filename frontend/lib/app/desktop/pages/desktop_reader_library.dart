@@ -361,13 +361,7 @@ class _ReaderLibraryBody extends StatelessWidget {
         if (loadingMore)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
+            child: Center(child: DesktopSpinner(size: 20)),
           ),
       ],
     );

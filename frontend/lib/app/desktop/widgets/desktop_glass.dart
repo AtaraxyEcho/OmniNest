@@ -2,6 +2,7 @@ import 'dart:ui' show BlurStyle, ImageFilter, MaskFilter;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 
 /// CSS `backdrop-filter: blur(Npx) saturate(s) brightness(b)` 的等价组合。
 ///
@@ -95,6 +96,10 @@ class DesktopGlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 对齐 surface.css:11-12：Solid 模式与低性能降级全局关闭 backdrop-filter。
+    if (LowPerfScope.isSolidSurface(context)) {
+      return ClipRRect(borderRadius: borderRadius, child: child);
+    }
     return ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter.grouped(
@@ -160,7 +165,7 @@ class _OutsetShadowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (shadows.isEmpty) {
+    if (shadows.isEmpty || size.isEmpty) {
       return;
     }
     final resolved = borderRadius.resolve(TextDirection.ltr);
@@ -188,12 +193,11 @@ class _OutsetShadowPainter extends CustomPainter {
 
     canvas.saveLayer(layerBounds, Paint());
     for (final shadow in shadows) {
-      canvas.drawRRect(
-        boxFor(shadow),
-        Paint()
-          ..color = shadow.color
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, shadow.blurSigma),
-      );
+      final paint = Paint()..color = shadow.color;
+      if (shadow.blurSigma > 0) {
+        paint.maskFilter = MaskFilter.blur(BlurStyle.normal, shadow.blurSigma);
+      }
+      canvas.drawRRect(boxFor(shadow), paint);
     }
     // 内部挖空：只留边框盒外侧的模糊带，不给透明填充染底色。
     canvas.drawRRect(

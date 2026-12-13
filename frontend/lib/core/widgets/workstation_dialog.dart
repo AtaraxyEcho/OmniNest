@@ -8,6 +8,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/workstation_controls.dart';
 import 'package:omninest/core/widgets/workstation_mobile_sheet.dart';
@@ -105,19 +106,28 @@ class WorkstationBlurScrim extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = Theme.of(context).extension<DesktopSkin>() != null;
+    final skin = Theme.of(context).extension<DesktopSkin>();
+    final isDesktop = skin != null;
+    final solidSurface = isDesktop && LowPerfScope.isSolidSurface(context);
     final sigma = isDesktop ? 4.0 : 12.0;
     final tint =
         color ??
-        (isDesktop
+        (solidSurface
+            ? (skin.isDark
+                ? DesktopPalette.solidScrimDark
+                : DesktopPalette.solidScrimLight)
+            : isDesktop
             ? DesktopPalette.scrim
             : Colors.black.withValues(alpha: 0.45));
-    final surface = ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-        child: ColoredBox(color: tint),
-      ),
-    );
+    final surface =
+        solidSurface
+            ? ColoredBox(color: tint)
+            : ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                child: ColoredBox(color: tint),
+              ),
+            );
     return Positioned.fill(
       child: IgnorePointer(
         child:

@@ -369,10 +369,12 @@ class _Workspace extends ConsumerWidget {
                 children: [
                   DesktopSidebar(path: path),
                   Expanded(
-                    child: _RouteEnter(
-                      path: path,
-                      suppressEnter: suppressRouteEnter,
-                      child: child,
+                    child: _DesktopPageWidthBridge(
+                      child: _RouteEnter(
+                        path: path,
+                        suppressEnter: suppressRouteEnter,
+                        child: child,
+                      ),
                     ),
                   ),
                   const DesktopDock(),
@@ -392,11 +394,11 @@ class _Workspace extends ConsumerWidget {
         ),
         const DesktopPanelLayer(),
         const DesktopContextMenu(),
-        // 保持 DesktopPresence 常驻，关闭时外层全屏遮罩原地纯淡出（不缩边露缝）。
+        // 保持 DesktopPresence 常驻，关闭时按 motion.css:71 走 pop-out（-6px scale .95）。
         Positioned.fill(
           child: DesktopPresence(
             show: commandPaletteOpen,
-            pop: false,
+            pop: true,
             alignment: Alignment.topCenter,
             child: const Stack(children: [DesktopCommandPalette()]),
           ),
@@ -404,12 +406,28 @@ class _Workspace extends ConsumerWidget {
         Positioned.fill(
           child: DesktopPresence(
             show: shortcutsOpen,
-            pop: false,
+            pop: true,
             child: const Stack(children: [DesktopShortcutsSheet()]),
           ),
         ),
       ],
     );
+  }
+}
+
+/// 独立细粒度桥接：仅订阅侧栏展开态并注入 [DesktopPageWidthScope]，
+/// 避免侧栏收放触发外层 `_Workspace` 重建。
+class _DesktopPageWidthBridge extends ConsumerWidget {
+  const _DesktopPageWidthBridge({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sidebarSlim = ref.watch(
+      desktopShellProvider.select((s) => !s.sidebarExpanded),
+    );
+    return DesktopPageWidthScope(sidebarSlim: sidebarSlim, child: child);
   }
 }
 

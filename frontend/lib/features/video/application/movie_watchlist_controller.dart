@@ -22,6 +22,7 @@ class MovieWatchlistController extends Notifier<List<MovieVideoItem>> {
   @override
   List<MovieVideoItem> build() {
     ref.watch(sessionEpochProvider);
+    ref.keepAlive();
     _initialLoad = _load(++_stateRevision);
     unawaited(_initialLoad);
     return const <MovieVideoItem>[];

@@ -8,6 +8,7 @@ import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 
 /// 标记当前子树已挂载桌面新版 Toast 容器。
 ///
@@ -387,8 +388,9 @@ class _ToastItemState extends State<_ToastItem> with TickerProviderStateMixin {
           final dy = (1 - enter) * 18 + leave * 8;
           final scale = 0.92 + 0.08 * enter - 0.06 * leave;
           // 进/退场 Opacity < 1 时挂 BackdropFilter 会每帧分配额外离屏 saveLayer，
-          // 仅在稳态停驻时启用与壳层共享取样的 BackdropFilter.grouped。
-          final settled = opacity >= 0.999 && !_leaving;
+          // 仅在非 Solid 模式的稳态停驻时启用与壳层共享取样的 BackdropFilter.grouped。
+          final solidSurface = LowPerfScope.isSolidSurface(context);
+          final settled = !solidSurface && opacity >= 0.999 && !_leaving;
           final surface = DecoratedBox(
             decoration: BoxDecoration(
               color: settled ? skin.pop : skin.panelSolid,

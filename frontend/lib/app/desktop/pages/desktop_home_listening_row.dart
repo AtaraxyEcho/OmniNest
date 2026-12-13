@@ -241,7 +241,7 @@ class DesktopListeningRow extends ConsumerWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: DesktopType.quietLink(
-                                          hovered ? skin.accent : skin.text,
+                                          skin.text,
                                         ).copyWith(fontWeight: FontWeight.w500),
                                       ),
                                       Text(

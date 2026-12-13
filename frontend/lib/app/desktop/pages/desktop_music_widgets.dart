@@ -132,7 +132,7 @@ class _FocusHero extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text(
                         track?.title ?? l10n.desktopNothingPlaying,
-                        maxLines: 1,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: DesktopType.displayXl(
                           Colors.white,
@@ -146,11 +146,11 @@ class _FocusHero extends StatelessWidget {
                             : '${track.artistName} · ${track.albumTitle}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.dense(
-                          Colors.white.withValues(alpha: 0.78),
+                        style: DesktopType.medium(
+                          Colors.white.withValues(alpha: 0.75),
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 24),
                       Row(
                         children: [
                           DesktopButton(

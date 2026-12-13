@@ -17,10 +17,10 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
-import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/files/application/media_import_queue_controller.dart';
@@ -71,11 +71,7 @@ class DesktopTitleBar extends ConsumerWidget {
     final leftPad =
         isMacOS ? (isFullscreen ? 16.0 : 76.0) : (veryNarrow ? 16.0 : 26.0);
 
-    final backdropActive = ref.watch(
-      appBackdropControllerProvider.select(
-        (async) => async.asData?.value.hasActiveBackdrop ?? false,
-      ),
-    );
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final bar = Container(
       height: barHeight,
@@ -405,7 +401,11 @@ class _ThemeGlyph extends StatelessWidget {
             duration: spinDuration,
             curve: DesktopMotion.spring,
             scale: visible ? 1 : 0.3,
-            child: Icon(icon, size: 17, color: skin.text2),
+            child: Icon(
+              icon,
+              size: 17,
+              color: IconTheme.of(context).color ?? skin.text2,
+            ),
           ),
         ),
       );

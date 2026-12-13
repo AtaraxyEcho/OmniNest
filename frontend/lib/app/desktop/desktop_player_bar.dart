@@ -23,7 +23,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
-import 'package:omninest/features/backdrop/backdrop_ui.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart'
     show LocalMusicRef;
 import 'package:omninest/features/music/music_portal.dart';
@@ -137,7 +137,9 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
         // left/right 0 + margin auto；more.css 覆盖成 width:min(1080,100%-40)。
         // 所以终值是「居中、面板宽 1080、两侧至少留 20px」，不是贴左。
         final margin =
-            compact
+            viewport.maxWidth <= 700
+                ? 9.0
+                : compact
                 ? DesktopMetrics.playerBarCompactMargin
                 : DesktopMetrics.playerBarWideMargin;
         final maxPanelWidth =
@@ -148,13 +150,10 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
         final panelWidth =
             available <= 0 ? 0.0 : math.min(maxPanelWidth, available);
 
-        final backdropActive = ref.watch(
-          appBackdropControllerProvider.select(
-            (async) => async.asData?.value.hasActiveBackdrop ?? false,
-          ),
-        );
+        final backdropActive = DesktopShellScope.isBackdropActive(context);
         final solidSurface = LowPerfScope.isSolidSurface(context);
         final useGlass = backdropActive && !solidSurface;
+        final useFrostedCard = !backdropActive && !solidSurface;
         // 对齐原型 glassbar.css & FLUTTER-GLASS.md:26：开壁纸且非实底时用 20px 圆角
         // 液态玻璃（blur 12 / sat 1.5 / 三层深浅投影 + 高光边）；无壁纸或实底回退不透明抬升面。
         final radius = BorderRadius.circular(
@@ -592,16 +591,26 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                               },
                             ),
                   );
-                  if (!useGlass) {
-                    return ClipRRect(borderRadius: radius, child: panel);
+                  if (useGlass) {
+                    return DesktopGlassSurface(
+                      key: const ValueKey('desktop-player-bar-glass'),
+                      borderRadius: radius,
+                      blur: 12,
+                      saturation: 1.5,
+                      child: panel,
+                    );
                   }
-                  return DesktopGlassSurface(
-                    key: const ValueKey('desktop-player-bar-glass'),
-                    borderRadius: radius,
-                    blur: 12,
-                    saturation: 1.5,
-                    child: panel,
-                  );
+                  if (useFrostedCard) {
+                    // 对齐 motion.css:55：无壁纸 Glass 态仍保留 blur(28px) saturate(1.4) 磨砂卡片。
+                    return DesktopGlassSurface(
+                      key: const ValueKey('desktop-player-bar-frosted'),
+                      borderRadius: radius,
+                      blur: 28,
+                      saturation: 1.4,
+                      child: panel,
+                    );
+                  }
+                  return ClipRRect(borderRadius: radius, child: panel);
                 },
               ),
             ),
@@ -709,7 +718,10 @@ class _SpinningArtState extends State<_SpinningArt>
     with SingleTickerProviderStateMixin {
   late final AnimationController _breathe = AnimationController(
     vsync: this,
-    duration: DesktopMotion.playerBreathe,
+    // repeat(reverse: true) 单程取半周期（1400ms），使完整呼吸引擎严格等于 2800ms（polish.css:709）。
+    duration: Duration(
+      milliseconds: DesktopMotion.playerBreathe.inMilliseconds ~/ 2,
+    ),
   );
 
   bool _reducedMotion = false;

@@ -86,6 +86,16 @@ abstract final class DesktopPalette {
   /// 弹窗/抽屉遮罩（样例 `--scrim-bg: rgba(4,7,9,.4)`）。
   static const Color scrim = Color(0x66040809);
 
+  /// Solid 模式弹窗遮罩（样例 `surface.css:5, 9`：`rgba(4,7,9,.62)` / `rgba(20,28,24,.42)`）。
+  static const Color solidScrimDark = Color(0x9E040709);
+  static const Color solidScrimLight = Color(0x6B141C18);
+
+  /// Solid 模式浮于影像之上的深底控件（样例 `surface.css:6, 28-30`）。
+  static const Color solidGlassFill = Color(0xBD080A0C);
+  static const Color solidGlassFillHover = Color(0xD8080A0C);
+  static const Color solidGlassEdge = Color(0x29FFFFFF);
+  static const Color solidGlassInk = Color(0xFFF6F6F2);
+
   /// 已有一层弹层时的浅遮罩（样例 `desktop.css:140` 的 `.2` alpha）。
   static const Color scrimNested = Color(0x33040809);
 

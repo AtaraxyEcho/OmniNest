@@ -545,13 +545,7 @@ class _PlaylistDetail extends StatelessWidget {
         if (loadingMore)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 22),
-            child: Center(
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
+            child: Center(child: DesktopSpinner(size: 18)),
           ),
       ],
     );

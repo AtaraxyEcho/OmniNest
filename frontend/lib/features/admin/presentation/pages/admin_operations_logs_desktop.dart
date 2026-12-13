@@ -333,8 +333,9 @@ class _DesktopAuditRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
+                  // 放宽资源类型徽章列宽，避免 config / library 等常见英文标识被过早截断为省略号。
                   SizedBox(
-                    width: 62,
+                    width: 96,
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: _DesktopPill(

@@ -83,8 +83,8 @@ class _PlayButton extends StatelessWidget {
                     curve: DesktopMotion.spring,
                     scale: hovered ? 1.1 : 1,
                     child: Container(
-                      width: 36,
-                      height: 36,
+                      width: 34,
+                      height: 34,
                       decoration: BoxDecoration(
                         color: skin.text,
                         shape: BoxShape.circle,

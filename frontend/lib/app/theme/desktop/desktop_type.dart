@@ -199,9 +199,17 @@ abstract final class DesktopType {
   static TextStyle navItem(Color color) =>
       _ui(sizeSmall, color, weight: FontWeight.w500, height: 1.2);
 
-  /// `.sidebar .nav-item.sub`：`quiet.css:32` 为 11px w400。
-  static TextStyle navSub(Color color) =>
-      _ui(sizeCaption, color, weight: FontWeight.w400, height: 1.2);
+  /// `.sidebar .nav-item.sub`：`quiet.css:32` + `desktop.css:193` 为 11px w450。
+  static TextStyle navSub(Color color) => _ui(
+    sizeCaption,
+    color,
+    weight: FontWeight.w400,
+    height: 1.2,
+  ).copyWith(fontVariations: const [FontVariation('wght', 450)]);
+
+  /// `.sidebar .nav-item kbd`：`desktop.css:192` 9.5px 键帽。
+  static TextStyle kbdSmall(Color color) =>
+      _ui(9.5, color, weight: FontWeight.w500, height: 1.2);
 
   /// `.sidebar .eyebrow` / `.nav-group::before`：`quiet.css:27, 34` 9px 宽字距。
   static TextStyle sidebarEyebrow(Color color) => _ui(

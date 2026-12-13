@@ -190,6 +190,7 @@ class _InfoPanel extends ConsumerWidget {
                     value: scale.clamp(1, 5),
                     min: 1,
                     max: 5,
+                    thumbAlwaysVisible: true,
                     onChanged: onZoom,
                   ),
                 ),

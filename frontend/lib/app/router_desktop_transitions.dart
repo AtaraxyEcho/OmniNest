@@ -130,8 +130,8 @@ Page<void> _immersiveTransitionPage(
         curve: DesktopMotion.ease,
         reverseCurve:
             (readerMode || videoMode)
-                ? DesktopMotion.exitCurve
-                : DesktopMotion.ease,
+                ? DesktopMotion.easeOutExit.flipped
+                : DesktopMotion.ease.flipped,
       );
       if (videoMode && isDesktop) {
         // 对齐原型 desktop/motion.css:118-119：桌面视频 500ms scale(1.02→1) 入场，300ms 纯淡出。
@@ -218,40 +218,74 @@ GoRoute _desktopViewerRoute(
   );
 }
 
-/// 桌面工作区页面统一跨路由交叉淡入淡出过渡（用于 `ShellRoute` 内同级模块与详情页）。
+/// 桌面工作区页面统一跨路由交错过渡（严格对齐原型 `motion.css:107-115` View Transitions）：
 ///
-/// 同时驱动 `animation`（新页淡入 + 10px 轻柔上浮 + 0.992→1.0 微缩放）与
-/// `secondaryAnimation`（旧页同步淡出 + 6px 上移退让），彻底消除 `NoTransitionPage`
-/// 造成的 0ms 硬切黑闪；退场期间自动屏蔽指针与语义，保持 Windows `ui::AXTree` 稳定。
+/// 旧页在 `0..300ms` 按 `--motion-ease-out`（`cubic-bezier(.4,0,.6,1)`）淡出并上移
+/// `-6px`、微缩 `0.992`；新页延迟 `120ms`（`calc(.3s * .4)`）后在 `120..420ms`
+/// 按 `--motion-ease`（`cubic-bezier(.22,.8,.24,1)`）淡入并由 `+14px / 0.992` 落位。
+/// `opaque: false` 避免压出黑底闪屏，退场期间屏蔽指针与语义保持 Windows `ui::AXTree` 稳定。
 Page<void> _desktopWorkspaceTransitionPage(
   BuildContext context,
   LocalKey key,
   Widget child,
 ) {
+  const double outEnd = 300 / 420;
+  const double inStart = 120 / 420;
   return CustomTransitionPage<void>(
     key: key,
-    transitionDuration: DesktopMotion.routeFade,
-    reverseTransitionDuration: DesktopMotion.routeExit,
+    opaque: false,
+    transitionDuration: DesktopMotion.routeTransitionTotal,
+    reverseTransitionDuration: DesktopMotion.routeTransitionTotal,
     child: child,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
         return child;
       }
-      final merged = Listenable.merge([animation, secondaryAnimation]);
+      final primaryEnter = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(inStart, 1.0, curve: DesktopMotion.ease),
+        reverseCurve: Interval(
+          inStart,
+          1.0,
+          curve: DesktopMotion.easeOutExit.flipped,
+        ),
+      );
+      final secondaryExit = CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: const Interval(0.0, outEnd, curve: DesktopMotion.easeOutExit),
+        reverseCurve: Interval(0.0, outEnd, curve: DesktopMotion.ease.flipped),
+      );
+
       return AnimatedBuilder(
-        animation: merged,
-        child: RepaintBoundary(child: child),
+        animation: Listenable.merge(<Listenable>[
+          animation,
+          secondaryAnimation,
+        ]),
         builder: (context, inner) {
-          final enterT = DesktopMotion.ease
-              .transform(animation.value.clamp(0.0, 1.0))
-              .clamp(0.0, 1.0);
-          final exitT = Curves.easeOut
-              .transform(secondaryAnimation.value.clamp(0.0, 1.0))
-              .clamp(0.0, 1.0);
-          final isExiting = secondaryAnimation.value > 0.001;
-          final opacity = (enterT * (1.0 - exitT)).clamp(0.0, 1.0);
-          final dy = (1.0 - enterT) * 10.0 - exitT * 6.0;
-          final scale = (0.992 + 0.008 * enterT) * (1.0 - 0.006 * exitT);
+          final isPrimaryExiting = animation.status == AnimationStatus.reverse;
+          final isSecondaryActive = secondaryAnimation.value > 0.001;
+          final isSecondaryExiting =
+              isSecondaryActive &&
+              secondaryAnimation.status != AnimationStatus.reverse;
+          final isExiting = isPrimaryExiting || isSecondaryExiting;
+
+          final pVal = primaryEnter.value.clamp(0.0, 1.0);
+          final sVal = secondaryExit.value.clamp(0.0, 1.0);
+          final opacity = (pVal * (1.0 - sVal)).clamp(0.0, 1.0);
+
+          // 区分主进/主退与次退/次返：进场自 +14px 落位，退场向 -6px 退让。
+          final primaryDy =
+              isPrimaryExiting ? -6.0 * (1.0 - pVal) : 14.0 * (1.0 - pVal);
+          final secondaryDy =
+              secondaryAnimation.status == AnimationStatus.reverse
+                  ? 14.0 * sVal
+                  : -6.0 * sVal;
+          final dy = primaryDy + secondaryDy;
+
+          final primaryScale = 0.992 + 0.008 * pVal;
+          final secondaryScale = 1.0 - 0.008 * sVal;
+          final scale = primaryScale * secondaryScale;
+
           return IgnorePointer(
             ignoring: isExiting,
             child: ExcludeSemantics(
@@ -271,6 +305,7 @@ Page<void> _desktopWorkspaceTransitionPage(
             ),
           );
         },
+        child: RepaintBoundary(child: child),
       );
     },
   );
@@ -300,7 +335,7 @@ class _DesktopBranchTransitionContainerState
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: DesktopMotion.routeFade,
+    duration: DesktopMotion.routeTransitionTotal,
     value: 1,
   )..addStatusListener(_onStatusChanged);
   int? _exitingIndex;
@@ -358,9 +393,15 @@ class _DesktopBranchTransitionContainerState
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) {
+          const double outEnd = 300 / 420;
+          const double inStart = 120 / 420;
           final raw = _controller.value.clamp(0.0, 1.0);
-          final enterT = DesktopMotion.ease.transform(raw).clamp(0.0, 1.0);
-          final exitProgress = Curves.easeOut.transform(raw).clamp(0.0, 1.0);
+          final enterRaw = ((raw - inStart) / (1.0 - inStart)).clamp(0.0, 1.0);
+          final exitRaw = (raw / outEnd).clamp(0.0, 1.0);
+          final enterT = DesktopMotion.ease.transform(enterRaw).clamp(0.0, 1.0);
+          final exitProgress = DesktopMotion.easeOutExit
+              .transform(exitRaw)
+              .clamp(0.0, 1.0);
           final exitT = 1.0 - exitProgress;
           return Stack(
             fit: StackFit.expand,
@@ -376,13 +417,13 @@ class _DesktopBranchTransitionContainerState
                           : (index == exiting ? exitT : 0.0),
                   dy:
                       index == current
-                          ? (1.0 - enterT) * 10.0
+                          ? (1.0 - enterT) * 14.0
                           : (index == exiting ? -exitProgress * 6.0 : 0.0),
                   scale:
                       index == current
                           ? 0.992 + 0.008 * enterT
                           : (index == exiting
-                              ? 1.0 - 0.006 * exitProgress
+                              ? 1.0 - 0.008 * exitProgress
                               : 1.0),
                   epoch: _branchEpochs[index],
                   child: widget.children[index],
@@ -486,7 +527,7 @@ Page<void> _desktopRoutePage(
       final curved = CurvedAnimation(
         parent: animation,
         curve: DesktopMotion.ease,
-        reverseCurve: DesktopMotion.exitCurve,
+        reverseCurve: DesktopMotion.easeOutExit.flipped,
       );
       return FadeTransition(
         opacity: curved,

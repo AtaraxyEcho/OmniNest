@@ -263,7 +263,12 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        playing ? '33⅓ RPM' : 'STANDBY',
+                        playing
+                            ? '33⅓ RPM'
+                            : (Localizations.localeOf(context).languageCode ==
+                                    'zh'
+                                ? '待机'
+                                : 'STANDBY'),
                         style: DesktopType.nano(
                           Colors.white.withValues(alpha: 0.5),
                         ).copyWith(letterSpacing: 1.4),

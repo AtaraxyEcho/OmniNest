@@ -57,8 +57,8 @@ class _ImageShimmerState extends State<_ImageShimmer>
   }
 }
 
-/// 解码完成后的柔焦清晰化入场（样例 `motion.css:15-18`）：
-/// 透明度 600ms 淡入、同时从 18px 模糊收束至 0（900ms）；收束完毕卸载滤镜避免稳态开销。
+/// 解码完成后的柔滑淡入（纯图层合成 FadeTransition，避免 Windows 上 20+ 封面并发
+/// 跑 900ms 逐帧 ImageFilter.blur 导致切页掉帧与卡顿）。
 class _ImageFadeIn extends StatefulWidget {
   const _ImageFadeIn({required this.child});
 
@@ -72,7 +72,11 @@ class _ImageFadeInState extends State<_ImageFadeIn>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: DesktopMotion.imageBlur,
+    duration: DesktopMotion.routeFade,
+  );
+  late final Animation<double> _opacity = CurvedAnimation(
+    parent: _controller,
+    curve: DesktopMotion.ease,
   );
   bool _started = false;
 
@@ -101,36 +105,9 @@ class _ImageFadeInState extends State<_ImageFadeIn>
     if (_controller.value >= 1) {
       return widget.child;
     }
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final raw = _controller.value;
-        if (raw >= 0.999) {
-          return child!;
-        }
-        // 透明度 600ms 先完成，模糊 900ms 缓慢收清。
-        final opacityT = DesktopMotion.ease
-            .transform((raw / (600 / 900)).clamp(0.0, 1.0))
-            .clamp(0.0, 1.0);
-        final blurT = DesktopMotion.ease.transform(raw).clamp(0.0, 1.0);
-        final sigma = 18.0 * (1 - blurT);
-        Widget content = Opacity(
-          opacity: opacityT,
-          alwaysIncludeSemantics: true,
-          child: child,
-        );
-        if (sigma > 0.2) {
-          content = ImageFiltered(
-            imageFilter: ImageFilter.blur(
-              sigmaX: sigma,
-              sigmaY: sigma,
-              tileMode: TileMode.clamp,
-            ),
-            child: content,
-          );
-        }
-        return content;
-      },
+    return FadeTransition(
+      opacity: _opacity,
+      alwaysIncludeSemantics: true,
       child: widget.child,
     );
   }

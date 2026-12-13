@@ -301,16 +301,7 @@ class _MovieFilesTab extends ConsumerWidget {
     final skin = DesktopSkin.of(context);
     final files = ref.watch(movieItemFilesProvider(videoItemId));
     return files.when(
-      loading:
-          () => const SizedBox(
-            height: 120,
-            child: Center(
-              child: SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          ),
+      loading: () => const DesktopSkeletonRows(count: 3, avatar: false),
       error:
           (error, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
