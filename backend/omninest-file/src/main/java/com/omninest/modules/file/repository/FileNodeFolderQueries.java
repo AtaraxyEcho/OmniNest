@@ -25,7 +25,7 @@ public interface FileNodeFolderQueries {
               AND n.parentId IS NULL
               AND n.deleted = false
               AND n.nodeType = 'FOLDER'
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisiblePersonalRootFolders(
             @Param("ownerUserId") UUID ownerUserId,
@@ -38,7 +38,7 @@ public interface FileNodeFolderQueries {
               AND n.parentId = :parentId
               AND n.deleted = false
               AND n.nodeType = 'FOLDER'
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisiblePersonalChildFolders(
             @Param("ownerUserId") UUID ownerUserId,
@@ -51,7 +51,7 @@ public interface FileNodeFolderQueries {
               AND n.parentId IS NULL
               AND n.deleted = false
               AND n.nodeType = 'FOLDER'
-              AND (n.sourceType IS NULL OR n.sourceType <> 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisibleSharedRootFolders(
             @Param("spaceType") SpaceType spaceType,
@@ -63,7 +63,7 @@ public interface FileNodeFolderQueries {
               AND n.parentId = :parentId
               AND n.deleted = false
               AND n.nodeType = 'FOLDER'
-              AND (n.sourceType IS NULL OR n.sourceType <> 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisibleSharedChildFolders(
             @Param("spaceType") SpaceType spaceType,
@@ -74,7 +74,7 @@ public interface FileNodeFolderQueries {
             SELECT n FROM FileNode n
             WHERE n.spaceType = :spaceType
               AND n.deleted = false
-              AND (n.sourceType IS NULL OR n.sourceType <> 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND (:onlyFolders = false OR n.nodeType = 'FOLDER')
               AND (:onlyFiles = false OR n.nodeType = 'FILE')
               AND (:uploadedBy IS NULL OR n.uploadedBy = :uploadedBy)

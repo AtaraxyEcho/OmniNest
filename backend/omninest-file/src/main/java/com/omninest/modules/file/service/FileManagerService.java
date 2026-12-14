@@ -236,10 +236,9 @@ public class FileManagerService {
                     : fileNodeRepository.findByOwnerUserIdAndSpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
                             source.getOwnerUserId(), SpaceType.PERSONAL, prefix);
             subtree.addAll(descendants.stream()
-                    // 派生资产与本地只读挂载节点没有可下载的内容对象：复制会生成
+                    // 派生资产与只读引用节点（本地挂载/外部云端）没有受管对象：复制会生成
                     // currentObjectId 为空的僵尸文件，并把不计费的字节计入配额。
-                    .filter(node -> !"DERIVED".equals(node.getSourceType()))
-                    .filter(node -> !SourceType.LOCAL_FILESYSTEM.getValue().equals(node.getSourceType()))
+                    .filter(node -> !SourceType.isHiddenFromFileManager(node.getSourceType()))
                     // 父节点必须先于子节点建副本，才能按父子映射推导新路径
                     .sorted(Comparator.comparingInt(node -> node.getNormalizedPath().length()))
                     .toList());
@@ -564,6 +563,10 @@ public class FileManagerService {
                 continue;
             }
             if (node.getCurrentObjectId() == null) {
+                if (SourceType.EXTERNAL.getValue().equals(node.getSourceType())) {
+                    // 外部远程引用节点严禁在数据库事务内发起远程网络 IO，禁止批量 ZIP 打包。
+                    throw new BusinessException(ErrorCode.FORBIDDEN, "远程引用文件不支持批量打包下载");
+                }
                 // 本地只读来源没有对象行，但内容可通过 File 模块统一下载接口读取。
                 // 直接跳过会让整批只剩空 ZIP；这里先打开再关闭，验证内容确实可读，
                 // 避免响应头发出后才发现本地文件缺失。

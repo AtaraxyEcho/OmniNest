@@ -12,6 +12,7 @@ import java.util.Base64;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +26,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class MediaPlaybackTokenService {
-    private static final Duration TOKEN_TTL = Duration.ofMinutes(30);
+    private static final Duration ASSET_TOKEN_TTL = Duration.ofMinutes(30);
+    private static final long DEFAULT_PLAYBACK_TTL_MINUTES = 120L;
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String TOKEN_VERSION = "v2";
     private static final String PURPOSE_PLAYBACK = "PLAYBACK";
@@ -39,8 +41,13 @@ public class MediaPlaybackTokenService {
     private static final Base64.Decoder BASE64_DECODER = Base64.getUrlDecoder();
 
     private final SecretKeySpec signingKey;
+    private final Duration playbackTokenTtl;
 
-    public MediaPlaybackTokenService(@Value("${omninest.security.jwt-secret}") String secret) {
+    @Autowired
+    public MediaPlaybackTokenService(
+            @Value("${omninest.security.jwt-secret}") String secret,
+            @Value("${omninest.media.playback-token-ttl-minutes:120}") long playbackTtlMinutes
+    ) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("媒体播放令牌签名密钥不能为空");
         }
@@ -51,30 +58,43 @@ public class MediaPlaybackTokenService {
                 KEY_LENGTH_BYTES
         );
         this.signingKey = new SecretKeySpec(derivedKey, HMAC_ALGORITHM);
+        long clamped = Math.max(15L, Math.min(playbackTtlMinutes, 720L));
+        this.playbackTokenTtl = Duration.ofMinutes(clamped);
     }
 
-    /** 签发指定用户和影片的短期播放媒体令牌。 */
+    /** 兼容旧单测的单参构造器。 */
+    public MediaPlaybackTokenService(String secret) {
+        this(secret, DEFAULT_PLAYBACK_TTL_MINUTES);
+    }
+
+    /** 签发指定用户和影片的短期播放媒体令牌（作为 Redis 滑动会话的降级令牌，默认 2 小时）。 */
     public IssuedMediaToken issue(UUID requesterUserId, UUID videoItemId) {
-        return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_PLAYBACK);
+        return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_PLAYBACK, playbackTokenTtl);
+    }
+
+    /** 签发仅用于海报/剧照等影片派生资源的 30 分钟短期令牌，不得用于拉取原片。 */
+    public IssuedMediaToken issueAsset(UUID requesterUserId, UUID videoItemId) {
+        return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_ASSET, ASSET_TOKEN_TTL);
     }
 
     /** 签发仅用于预览抽帧/动图的短期媒体令牌，不可用于拉取完整原始视频流。 */
     public IssuedMediaToken issuePreview(UUID requesterUserId, UUID videoItemId) {
-        return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_PREVIEW);
+        return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_PREVIEW, ASSET_TOKEN_TTL);
     }
 
     /** 签发指定用户和系列的短期派生资源令牌。 */
     public IssuedMediaToken issueSeries(UUID requesterUserId, UUID seriesId) {
-        return issue(requesterUserId, "TV_SERIES", seriesId, PURPOSE_ASSET);
+        return issue(requesterUserId, "TV_SERIES", seriesId, PURPOSE_ASSET, ASSET_TOKEN_TTL);
     }
 
     private IssuedMediaToken issue(
             UUID requesterUserId,
             String resourceType,
             UUID resourceId,
-            String purpose
+            String purpose,
+            Duration ttl
     ) {
-        Instant expiresAt = Instant.now().plus(TOKEN_TTL);
+        Instant expiresAt = Instant.now().plus(ttl);
         byte[] nonce = new byte[TOKEN_BYTES];
         SECURE_RANDOM.nextBytes(nonce);
         String payload = String.join("|",
@@ -90,16 +110,30 @@ public class MediaPlaybackTokenService {
         return new IssuedMediaToken(token, expiresAt);
     }
 
-    /** 校验令牌是否属于目标影片（允许 PLAYBACK 与 PREVIEW 令牌访问预览/字幕/转码辅助接口）。 */
-    public MediaGrant requireGrant(String token, UUID videoItemId) {
+    /** 校验令牌是否属于目标影片（允许 PLAYBACK 与 PREVIEW 令牌访问预览抽帧/动图，拒绝 ASSET 海报令牌）。 */
+    public MediaGrant requirePreviewGrant(String token, UUID videoItemId) {
         MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId, null);
-        if (grant == null) {
+        if (grant == null || PURPOSE_ASSET.equals(grant.purpose())) {
             throw invalidToken();
         }
         return grant;
     }
 
-    /** 校验令牌是否具备目标影片的完整播放授权（拒绝仅用于悬停预览的 PREVIEW 令牌）。 */
+    /** 校验令牌是否允许读取目标影片派生资源（允许 ASSET 与 PLAYBACK 令牌，拒绝 PREVIEW 令牌）。 */
+    public MediaGrant requireAssetGrant(String token, UUID videoItemId) {
+        MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId, null);
+        if (grant == null || PURPOSE_PREVIEW.equals(grant.purpose())) {
+            throw invalidToken();
+        }
+        return grant;
+    }
+
+    /** 校验令牌是否属于目标影片（兼容旧调用，拒绝 ASSET 令牌用于流/字幕接口）。 */
+    public MediaGrant requireGrant(String token, UUID videoItemId) {
+        return requirePreviewGrant(token, videoItemId);
+    }
+
+    /** 校验令牌是否具备目标影片的完整播放授权（拒绝仅用于悬停预览或海报的 PREVIEW/ASSET 令牌）。 */
     public MediaGrant requirePlaybackGrant(String token, UUID videoItemId) {
         MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId, PURPOSE_PLAYBACK);
         if (grant == null) {
@@ -170,7 +204,7 @@ public class MediaPlaybackTokenService {
         if (expiresAt.isBefore(Instant.now())) {
             return null;
         }
-        return new MediaGrant(requesterUserId, resourceType, tokenResourceId, expiresAt);
+        return new MediaGrant(requesterUserId, resourceType, tokenResourceId, expiresAt, parts[6]);
     }
 
     private byte[] sign(String payload) {
@@ -190,6 +224,15 @@ public class MediaPlaybackTokenService {
     public record IssuedMediaToken(String token, Instant expiresAt) {
     }
 
-    public record MediaGrant(UUID requesterUserId, String resourceType, UUID resourceId, Instant expiresAt) {
+    public record MediaGrant(
+            UUID requesterUserId,
+            String resourceType,
+            UUID resourceId,
+            Instant expiresAt,
+            String purpose
+    ) {
+        public MediaGrant(UUID requesterUserId, String resourceType, UUID resourceId, Instant expiresAt) {
+            this(requesterUserId, resourceType, resourceId, expiresAt, PURPOSE_PLAYBACK);
+        }
     }
 }

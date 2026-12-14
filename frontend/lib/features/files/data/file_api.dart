@@ -7,6 +7,7 @@ import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/errors/envelope_guard.dart';
 import 'package:omninest/core/errors/error_codes.dart';
 import 'package:omninest/core/network/api_client.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 import 'package:omninest/core/network/capability_gate_interceptor.dart';
 import 'package:omninest/core/utils/text_file_decoder.dart';
 import 'package:omninest/features/files/data/file_api_response_parser.dart';
@@ -14,6 +15,7 @@ import 'package:omninest/features/files/domain/file_duplicate_models.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/application/file_download_url_provider.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
+import 'package:omninest/features/files/domain/file_preview_target.dart';
 import 'package:omninest/features/files/domain/file_upload_complete_result.dart';
 import 'package:omninest/features/files/domain/file_upload_session.dart';
 import 'package:omninest/features/files/domain/file_media_import_task.dart';
@@ -56,6 +58,12 @@ abstract class FileApiBase {
 
   final ApiClient apiClient;
   final Dio _uploadDio;
+
+  /// 将后端下发的相对内容访问地址按当前 API baseUrl 解析（兼容子路径部署）。
+  String resolveRelativeContentUrl(String rawUrl) {
+    return resolveServerApiUrl(apiClient.dio.options.baseUrl, rawUrl);
+  }
+
   final Map<String, _CachedShareSession> _shareSessionTokens =
       <String, _CachedShareSession>{};
 

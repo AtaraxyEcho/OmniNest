@@ -79,6 +79,7 @@ class MovieVideoItem {
     this.writable = true,
     this.librarySourceName,
     this.libraryVisibility,
+    this.storageSourceKind = 'MANAGED',
   });
 
   final String id;
@@ -122,11 +123,15 @@ class MovieVideoItem {
   final String availabilityStatus;
   final String? librarySourceName;
   final String? libraryVisibility;
+  final String storageSourceKind;
 
   /// 服务端判定的元数据可写性：所有者或具备媒体库管理权限的管理员。
   final bool writable;
 
   bool get available => availabilityStatus == 'AVAILABLE';
+  bool get isExternalSource =>
+      storageSourceKind == 'S3_EXTERNAL' ||
+      storageSourceKind == 'RCLONE_EXTERNAL';
 
   factory MovieVideoItem.fromJson(Map<String, dynamic> json) {
     return MovieVideoItem(
@@ -200,6 +205,7 @@ class MovieVideoItem {
       writable: json['writable'] != false,
       librarySourceName: json['librarySourceName']?.toString(),
       libraryVisibility: json['libraryVisibility']?.toString(),
+      storageSourceKind: json['storageSourceKind']?.toString() ?? 'MANAGED',
     );
   }
 

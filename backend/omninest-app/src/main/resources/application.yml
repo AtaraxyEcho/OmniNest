@@ -146,6 +146,8 @@ reader:
 omninest:
   runtime:
     role: ${OMNINEST_ROLE:api}
+  media:
+    accel-enabled: ${OMNINEST_MEDIA_ACCEL_ENABLED:false}
   processing:
     root: ${OMNINEST_PROCESSING_ROOT:${java.io.tmpdir}/omninest-processing}
   music:
@@ -280,6 +282,10 @@ omninest:
     metadata-cache-ttl: 60m
   minio:
     api-call-timeout-seconds: 1800
+    region: ${OMNINEST_MINIO_REGION:us-east-1}
+    path-style-access-enabled: ${OMNINEST_MINIO_PATH_STYLE_ACCESS:true}
+    auto-create-buckets: ${OMNINEST_MINIO_AUTO_CREATE_BUCKETS:true}
+    enforce-private-bucket-policy: ${OMNINEST_MINIO_ENFORCE_PRIVATE_BUCKET_POLICY:true}
     buckets:
       user-files: user-files
       derived-assets: derived-assets

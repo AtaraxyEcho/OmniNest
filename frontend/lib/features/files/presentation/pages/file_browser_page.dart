@@ -43,6 +43,8 @@ import 'package:omninest/features/files/application/file_browser_controller.dart
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/domain/file_operation.dart';
+import 'package:omninest/features/files/domain/file_preview_target.dart';
+import 'package:omninest/features/files/presentation/pages/external_file_preview_page.dart';
 import 'package:omninest/features/files/presentation/pages/file_preview_page.dart';
 import 'package:omninest/features/files/presentation/theme/files_workstation_theme.dart';
 import 'package:omninest/features/files/presentation/widgets/external_storage_account_dialog.dart';

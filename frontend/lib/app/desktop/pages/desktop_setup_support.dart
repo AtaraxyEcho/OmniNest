@@ -296,6 +296,7 @@ class _TimezoneSelect extends StatelessWidget {
       child: DesktopSelect<String>(
         value: value,
         variant: DesktopSelectVariant.field,
+        height: 36,
         keyName: 'setupTimezone',
         options: options,
         onChanged: onChanged,

@@ -43,6 +43,24 @@ class MinioConfigTest {
         }
     }
 
+    @Test
+    void presignerHonorsCustomRegionAndVirtualHostStyle() {
+        MinioProperties properties = properties();
+        properties.setEndpoint("https://oss-cn-hangzhou.aliyuncs.com");
+        properties.setRegion("cn-hangzhou");
+        properties.setPathStyleAccessEnabled(false);
+
+        MinioConfig config = new MinioConfig();
+        try (S3Presigner presigner = config.s3Presigner(properties)) {
+            PresignedGetObjectRequest request = presigner.presignGetObject(builder -> builder
+                    .signatureDuration(Duration.ofMinutes(5))
+                    .getObjectRequest(object -> object.bucket("omninest-prod").key("video.mkv")));
+
+            assertThat(request.url().getHost()).isEqualTo("omninest-prod.oss-cn-hangzhou.aliyuncs.com");
+            assertThat(request.url().getQuery()).contains("cn-hangzhou");
+        }
+    }
+
     private MinioProperties properties() {
         MinioProperties properties = new MinioProperties();
         properties.setEndpoint("http://localhost:9000");

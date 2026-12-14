@@ -19,6 +19,7 @@ import com.omninest.modules.file.domain.StorageExternalAccount;
 import com.omninest.modules.file.domain.ExternalStorageStatus;
 import com.omninest.modules.file.dto.ConnectorOAuthAppDto;
 import com.omninest.modules.file.dto.SaveConnectorOAuthAppRequest;
+import com.omninest.modules.file.event.ExternalStorageAccountChangedEvent;
 import com.omninest.modules.file.repository.StorageConnectorOAuthAppRepository;
 import com.omninest.modules.file.repository.StorageExternalAccountRepository;
 import com.omninest.modules.quota.port.AdminActorVerifier;
@@ -38,6 +39,8 @@ import java.util.UUID;
 import tools.jackson.core.type.TypeReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,6 +71,12 @@ public class ExternalStorageOAuthService {
     private final UserSyncEventRecorder syncEventRecorder;
     private final ExternalStorageOAuthTokenClient tokenClient;
     private final TransactionTemplate transactionTemplate;
+    private ApplicationEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
 
     /**
      * 同账户刷新在本实例内串行；跨实例由分布式锁协调。
@@ -252,6 +261,7 @@ public class ExternalStorageOAuthService {
                     Map.of()
             ));
         });
+        publishAccountUpdated(accountId);
         log.info("OAuth 授权成功: accountId={}, connector={}", accountId, connectorCode);
     }
 
@@ -361,6 +371,7 @@ public class ExternalStorageOAuthService {
             }
             account.setEncryptedCredentials(credentialService.encrypt(JsonSupport.toJson(canonical)));
             accountRepository.save(account);
+            publishAccountUpdated(accountId);
             return new TokenRefreshResult(canonical, true);
         } finally {
             if (locked) {
@@ -513,6 +524,15 @@ public class ExternalStorageOAuthService {
                     + stateParam;
             default -> throw new BusinessException(ErrorCode.PARAM_ERROR, "该连接器暂不支持 OAuth");
         };
+    }
+
+    private void publishAccountUpdated(UUID accountId) {
+        if (eventPublisher != null && accountId != null) {
+            eventPublisher.publishEvent(new ExternalStorageAccountChangedEvent(
+                    accountId,
+                    ExternalStorageAccountChangedEvent.ChangeType.UPDATED
+            ));
+        }
     }
 
     private ConnectorOAuthAppDto toDto(StorageConnectorOAuthApp app) {

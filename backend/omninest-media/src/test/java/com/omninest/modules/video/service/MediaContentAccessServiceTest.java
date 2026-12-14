@@ -57,7 +57,7 @@ class MediaContentAccessServiceTest {
     @Test
     void revokedLibraryAccessBlocksAssetEvenWhenTokenStillExists() {
         MediaVideoItem item = item();
-        when(tokenService.requireGrant("token", ITEM_ID)).thenReturn(new MediaPlaybackTokenService.MediaGrant(
+        when(tokenService.requireAssetGrant("token", ITEM_ID)).thenReturn(new MediaPlaybackTokenService.MediaGrant(
                 USER_ID,
                 "VIDEO_ITEM",
                 ITEM_ID,
@@ -78,7 +78,7 @@ class MediaContentAccessServiceTest {
         ContentAsset asset = new ContentAsset();
         asset.setResourceType(ResourceType.MOVIE.getValue());
         asset.setResourceId(UUID.randomUUID());
-        when(tokenService.requireGrant("token", ITEM_ID)).thenReturn(new MediaPlaybackTokenService.MediaGrant(
+        when(tokenService.requireAssetGrant("token", ITEM_ID)).thenReturn(new MediaPlaybackTokenService.MediaGrant(
                 USER_ID,
                 "VIDEO_ITEM",
                 ITEM_ID,
@@ -99,7 +99,7 @@ class MediaContentAccessServiceTest {
         movie.setId(MOVIE_ID);
         movie.setOwnerUserId(OWNER_ID);
         movie.setPosterFileId(FILE_ID);
-        when(tokenService.requireGrant("token", ITEM_ID)).thenReturn(new MediaPlaybackTokenService.MediaGrant(
+        when(tokenService.requireAssetGrant("token", ITEM_ID)).thenReturn(new MediaPlaybackTokenService.MediaGrant(
                 USER_ID,
                 "VIDEO_ITEM",
                 ITEM_ID,

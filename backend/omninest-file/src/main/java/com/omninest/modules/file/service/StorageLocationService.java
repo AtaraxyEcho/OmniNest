@@ -5,13 +5,17 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.Permissions;
 import com.omninest.modules.file.config.LocalMediaStorageProperties;
+import com.omninest.modules.file.domain.ExternalStorageStatus;
+import com.omninest.modules.file.domain.StorageExternalAccount;
 import com.omninest.modules.file.domain.StorageLocation;
+import com.omninest.modules.file.dto.StorageLocationDtos;
 import com.omninest.modules.file.dto.StorageLocationDtos.CreateStorageLocationRequest;
 import com.omninest.modules.file.dto.StorageLocationDtos.StorageLocationDescriptor;
 import com.omninest.modules.file.dto.StorageLocationDtos.StorageLocationDto;
 import com.omninest.modules.file.dto.StorageLocationDtos.UpdateStorageLocationRequest;
 import com.omninest.modules.file.dto.StorageLocationDtos.TrustedMountDto;
 import com.omninest.modules.file.repository.FileContentRefRepository;
+import com.omninest.modules.file.repository.StorageExternalAccountRepository;
 import com.omninest.modules.file.repository.StorageLocationRepository;
 import com.omninest.modules.quota.port.AdminActorVerifier;
 import java.nio.file.Files;
@@ -22,25 +26,28 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 本地只读存储位置管理与授权服务。
+ * 本地与远程只读存储位置管理与授权服务。
  *
  * @author OmniNest
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class StorageLocationService {
-    private static final String LOCAL_FILESYSTEM = "LOCAL_FILESYSTEM";
+    public static final String LOCAL_FILESYSTEM = "LOCAL_FILESYSTEM";
+    public static final String S3_EXTERNAL = S3ExternalContentProvider.PROVIDER_TYPE;
+    public static final String RCLONE_EXTERNAL = RcloneContentProvider.PROVIDER_TYPE;
     private static final String READ_ONLY = "READ_ONLY";
     private static final String SYSTEM = "SYSTEM";
     private static final String USER = "USER";
+    private static final int MIN_PRESIGN_TTL_SECONDS = 300;
+    private static final int MAX_PRESIGN_TTL_SECONDS = 21600;
 
     private final StorageLocationRepository storageLocationRepository;
     private final FileContentRefRepository contentRefRepository;
@@ -51,6 +58,51 @@ public class StorageLocationService {
     private final List<StorageLocationUsageInspector> usageInspectors;
     private final AdminActorVerifier adminActorVerifier;
     private final AdminAuditRecorder adminAuditRecorder;
+    private final StorageExternalAccountRepository externalAccountRepository;
+    private final RemoteStorageDirectoryService remoteStorageDirectoryService;
+
+    @Autowired
+    public StorageLocationService(
+            StorageLocationRepository storageLocationRepository,
+            FileContentRefRepository contentRefRepository,
+            LocalMediaPathResolver pathResolver,
+            LocalMediaStorageProperties properties,
+            LocalMediaRuntimeConfigService runtimeConfigService,
+            StorageLocationInserter locationInserter,
+            List<StorageLocationUsageInspector> usageInspectors,
+            AdminActorVerifier adminActorVerifier,
+            AdminAuditRecorder adminAuditRecorder,
+            StorageExternalAccountRepository externalAccountRepository,
+            RemoteStorageDirectoryService remoteStorageDirectoryService
+    ) {
+        this.storageLocationRepository = storageLocationRepository;
+        this.contentRefRepository = contentRefRepository;
+        this.pathResolver = pathResolver;
+        this.properties = properties;
+        this.runtimeConfigService = runtimeConfigService;
+        this.locationInserter = locationInserter;
+        this.usageInspectors = usageInspectors;
+        this.adminActorVerifier = adminActorVerifier;
+        this.adminAuditRecorder = adminAuditRecorder;
+        this.externalAccountRepository = externalAccountRepository;
+        this.remoteStorageDirectoryService = remoteStorageDirectoryService;
+    }
+
+    /** 兼容旧单测的 9 参构造器（仅本地存储位置场景）。 */
+    public StorageLocationService(
+            StorageLocationRepository storageLocationRepository,
+            FileContentRefRepository contentRefRepository,
+            LocalMediaPathResolver pathResolver,
+            LocalMediaStorageProperties properties,
+            LocalMediaRuntimeConfigService runtimeConfigService,
+            StorageLocationInserter locationInserter,
+            List<StorageLocationUsageInspector> usageInspectors,
+            AdminActorVerifier adminActorVerifier,
+            AdminAuditRecorder adminAuditRecorder
+    ) {
+        this(storageLocationRepository, contentRefRepository, pathResolver, properties, runtimeConfigService,
+                locationInserter, usageInspectors, adminActorVerifier, adminAuditRecorder, null, null);
+    }
 
     /**
      * 管理员列出全部存储位置。
@@ -91,13 +143,21 @@ public class StorageLocationService {
     @Transactional(rollbackFor = Exception.class)
     public StorageLocationDto create(UUID operatorId, CreateStorageLocationRequest request) {
         adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
+        String providerType = normalizeProviderType(request.providerType());
         StorageLocation location = new StorageLocation();
         location.setName(normalizeName(request.name()));
-        location.setProviderType(LOCAL_FILESYSTEM);
+        location.setProviderType(providerType);
         location.setManagementMode(READ_ONLY);
-        location.setMountKey(normalizeMountKey(request.mountKey()));
-        location.setRelativeRoot(normalizeRelativeRoot(request.relativeRoot()));
         applyScope(location, request.scopeType(), request.scopeId());
+        if (isRemoteProvider(providerType)) {
+            configureRemoteLocation(operatorId, location, request);
+        } else {
+            location.setMountKey(normalizeMountKey(request.mountKey()));
+            location.setRelativeRoot(normalizeRelativeRoot(request.relativeRoot()));
+            location.setExternalAccountId(null);
+            location.setDirectAccessible(false);
+            location.setPresignTtlSeconds(StorageLocationDtos.DEFAULT_PRESIGN_TTL_SECONDS);
+        }
         location.setEnabled(request.enabled());
         location.setCreatedBy(operatorId);
         if (isDuplicateLocation(location)) {
@@ -110,14 +170,18 @@ public class StorageLocationService {
                 "STORAGE_LOCATION_CREATE",
                 "storage_locations",
                 saved.getId(),
-                Map.of("mountKey", saved.getMountKey(), "scopeType", saved.getScopeType()));
-        log.info("本地媒体存储位置已创建: locationId={}, mountKey={}, scopeType={}",
-                saved.getId(), saved.getMountKey(), saved.getScopeType());
+                Map.of(
+                        "providerType", saved.getProviderType(),
+                        "mountKey", saved.getMountKey(),
+                        "scopeType", saved.getScopeType()
+                ));
+        log.info("存储位置已创建: locationId={}, providerType={}, mountKey={}, scopeType={}",
+                saved.getId(), saved.getProviderType(), saved.getMountKey(), saved.getScopeType());
         return toDto(saved);
     }
 
     /**
-     * 更新本地只读存储位置的名称与启用状态。
+     * 更新只读存储位置的名称、启用状态及远程直连参数。
      *
      * @param locationId 存储位置 ID
      * @param request 更新请求
@@ -129,6 +193,14 @@ public class StorageLocationService {
         StorageLocation location = requireLocation(locationId);
         location.setName(normalizeName(request.name()));
         location.setEnabled(request.enabled());
+        if (S3_EXTERNAL.equals(location.getProviderType())) {
+            if (request.directAccessible() != null) {
+                location.setDirectAccessible(request.directAccessible());
+            }
+            if (request.presignTtlSeconds() != null) {
+                location.setPresignTtlSeconds(clampPresignTtl(request.presignTtlSeconds()));
+            }
+        }
         if (request.enabled()) {
             validateLocation(location);
         }
@@ -139,7 +211,7 @@ public class StorageLocationService {
                 "storage_locations",
                 locationId,
                 Map.of("enabled", saved.isEnabled()));
-        log.info("本地媒体存储位置状态已更新: locationId={}, enabled={}", saved.getId(), saved.isEnabled());
+        log.info("存储位置状态已更新: locationId={}, enabled={}", saved.getId(), saved.isEnabled());
         return toDto(saved);
     }
 
@@ -176,11 +248,13 @@ public class StorageLocationService {
      */
     @Transactional(readOnly = true)
     public List<StorageLocationDescriptor> listAccessible(UUID userId) {
-        if (!runtimeConfigService.isEnabled()) {
+        boolean localEnabled = runtimeConfigService.isEnabled();
+        if (!localEnabled && remoteStorageDirectoryService == null) {
             return List.of();
         }
         return storageLocationRepository.findAllByOrderByNameAsc().stream()
                 .filter(StorageLocation::isEnabled)
+                .filter(location -> isRemoteProvider(location.getProviderType()) || localEnabled)
                 .filter(location -> isInScope(location, userId))
                 .map(this::toDescriptor)
                 .toList();
@@ -195,10 +269,24 @@ public class StorageLocationService {
      */
     @Transactional(readOnly = true)
     public StorageLocation requireAccessibleLocation(UUID userId, UUID locationId) {
-        ensureRuntimeEnabled();
+        if (!runtimeConfigService.isEnabled() && remoteStorageDirectoryService == null) {
+            ensureRuntimeEnabled();
+        }
         StorageLocation location = requireLocation(locationId);
+        if (!isRemoteProvider(location.getProviderType())) {
+            ensureRuntimeEnabled();
+        }
         if (!location.isEnabled() || !isInScope(location, userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权使用该存储位置");
+        }
+        if (isRemoteProvider(location.getProviderType())) {
+            if (remoteStorageDirectoryService == null || !remoteStorageDirectoryService.isAccountActive(location)) {
+                throw new BusinessException(
+                        ErrorCode.DEPENDENCY_UNAVAILABLE,
+                        "远程存储位置关联的外部存储账户不可用或已停用"
+                );
+            }
+            return location;
         }
         if (!pathResolver.isAvailable(location)) {
             throw new BusinessException(
@@ -337,8 +425,84 @@ public class StorageLocationService {
     }
 
     private void validateLocation(StorageLocation location) {
+        if (isRemoteProvider(location.getProviderType())) {
+            if (remoteStorageDirectoryService == null) {
+                throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "远程存储位置服务未就绪");
+            }
+            remoteStorageDirectoryService.validateRemoteLocation(location);
+            return;
+        }
         ensureRuntimeEnabled();
         pathResolver.resolveLocationRoot(location);
+    }
+
+    private void configureRemoteLocation(
+            UUID operatorId,
+            StorageLocation location,
+            CreateStorageLocationRequest request
+    ) {
+        UUID accountId = request.externalAccountId();
+        if (accountId == null) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "远程存储位置必须指定外部存储账户");
+        }
+        if (externalAccountRepository == null) {
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "外部存储仓储未就绪");
+        }
+        StorageExternalAccount account = externalAccountRepository.findById(accountId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "外部存储账户不存在"));
+        if (!ExternalStorageStatus.ACTIVE.getValue().equals(account.getStatus())) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "外部存储账户未启用，无法创建存储位置");
+        }
+        // 安全边界：SYSTEM 级远程位置只允许绑定当前操作管理员本人拥有的外部账户；
+        // USER 级远程位置只允许绑定目标用户本人拥有的外部账户，严禁管理员或他人将任意用户私有凭据暴露给全站。
+        UUID requiredOwner = SYSTEM.equals(location.getScopeType()) ? operatorId : location.getScopeId();
+        if (requiredOwner == null || !requiredOwner.equals(account.getOwnerUserId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只能将本人名下的外部存储账户绑定为当前作用域的存储位置");
+        }
+        String accountProvider = account.getProvider() == null
+                ? ""
+                : account.getProvider().trim().toUpperCase(Locale.ROOT);
+        boolean isS3Account = "S3".equals(accountProvider) || "MINIO".equals(accountProvider);
+        if (S3_EXTERNAL.equals(location.getProviderType()) && !isS3Account) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "S3_EXTERNAL 存储位置必须绑定 S3/MinIO 类型外部账户");
+        }
+        if (RCLONE_EXTERNAL.equals(location.getProviderType()) && isS3Account) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "S3/MinIO 账户请使用 S3_EXTERNAL 类型创建存储位置");
+        }
+        location.setExternalAccountId(accountId);
+        location.setMountKey("ext:" + accountId);
+        location.setRelativeRoot(RemoteStoragePathNormalizer.normalizeRoot(request.relativeRoot()));
+        if (S3_EXTERNAL.equals(location.getProviderType())) {
+            location.setDirectAccessible(request.directAccessible() == null || request.directAccessible());
+            location.setPresignTtlSeconds(clampPresignTtl(request.presignTtlSeconds()));
+        } else {
+            location.setDirectAccessible(false);
+            location.setPresignTtlSeconds(StorageLocationDtos.DEFAULT_PRESIGN_TTL_SECONDS);
+        }
+    }
+
+    private String normalizeProviderType(String rawProviderType) {
+        if (rawProviderType == null || rawProviderType.isBlank()) {
+            return LOCAL_FILESYSTEM;
+        }
+        String normalized = rawProviderType.trim().toUpperCase(Locale.ROOT);
+        if (LOCAL_FILESYSTEM.equals(normalized)
+                || S3_EXTERNAL.equals(normalized)
+                || RCLONE_EXTERNAL.equals(normalized)) {
+            return normalized;
+        }
+        throw new BusinessException(ErrorCode.PARAM_ERROR, "不支持的存储位置提供者类型: " + rawProviderType);
+    }
+
+    public static boolean isRemoteProvider(String providerType) {
+        return S3_EXTERNAL.equals(providerType) || RCLONE_EXTERNAL.equals(providerType);
+    }
+
+    private int clampPresignTtl(Integer value) {
+        if (value == null) {
+            return StorageLocationDtos.DEFAULT_PRESIGN_TTL_SECONDS;
+        }
+        return Math.max(MIN_PRESIGN_TTL_SECONDS, Math.min(value, MAX_PRESIGN_TTL_SECONDS));
     }
 
     private void ensureRuntimeEnabled() {
@@ -415,6 +579,9 @@ public class StorageLocationService {
     }
 
     private StorageLocationDto toDto(StorageLocation location) {
+        int ttl = location.getPresignTtlSeconds() <= 0
+                ? StorageLocationDtos.DEFAULT_PRESIGN_TTL_SECONDS
+                : location.getPresignTtlSeconds();
         return new StorageLocationDto(
                 location.getId(),
                 location.getName(),
@@ -428,11 +595,17 @@ public class StorageLocationService {
                 healthStatus(location),
                 properties.getNodeId(),
                 location.getCreatedAt(),
-                location.getUpdatedAt()
+                location.getUpdatedAt(),
+                location.getExternalAccountId(),
+                location.isDirectAccessible(),
+                ttl
         );
     }
 
     private StorageLocationDescriptor toDescriptor(StorageLocation location) {
+        int ttl = location.getPresignTtlSeconds() <= 0
+                ? StorageLocationDtos.DEFAULT_PRESIGN_TTL_SECONDS
+                : location.getPresignTtlSeconds();
         return new StorageLocationDescriptor(
                 location.getId(),
                 location.getName(),
@@ -443,11 +616,22 @@ public class StorageLocationService {
                 location.getScopeId(),
                 location.isEnabled(),
                 healthStatus(location),
-                rootDisplayName(location)
+                rootDisplayName(location),
+                location.getExternalAccountId(),
+                location.isDirectAccessible(),
+                ttl
         );
     }
 
     private String rootDisplayName(StorageLocation location) {
+        if (isRemoteProvider(location.getProviderType())) {
+            String root = location.getRelativeRoot();
+            if (root == null || root.isBlank() || ".".equals(root)) {
+                return location.getName();
+            }
+            int slash = root.lastIndexOf('/');
+            return slash < 0 ? root : root.substring(slash + 1);
+        }
         LocalMediaStorageProperties.MountProperties mount = properties.getMounts().get(location.getMountKey());
         if (mount == null || mount.getHostPath() == null || mount.getHostPath().isBlank()) {
             return location.getName();
@@ -464,7 +648,15 @@ public class StorageLocationService {
     }
 
     private String healthStatus(StorageLocation location) {
-        if (!runtimeConfigService.isEnabled() || !location.isEnabled()) {
+        if (!location.isEnabled()) {
+            return "DISABLED";
+        }
+        if (isRemoteProvider(location.getProviderType())) {
+            return remoteStorageDirectoryService != null && remoteStorageDirectoryService.isAccountActive(location)
+                    ? "AVAILABLE"
+                    : "UNAVAILABLE";
+        }
+        if (!runtimeConfigService.isEnabled()) {
             return "DISABLED";
         }
         return pathResolver.isAvailable(location) ? "AVAILABLE" : "UNAVAILABLE";

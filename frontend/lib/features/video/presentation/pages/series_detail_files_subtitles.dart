@@ -109,6 +109,37 @@ class _SeriesFilesTabState extends ConsumerState<_SeriesFilesTab> {
     }
   }
 
+  Future<void> _promoteEpisode(MovieVideoItem episode) async {
+    final l10n = AppLocalizations.of(context);
+    final permissions =
+        ref.read(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
+    final mode = resolveExternalPromoteMode(episode, permissions);
+    setState(() => _busyEpisodeId = episode.id);
+    try {
+      await ref
+          .read(movieDetailBackendActionsProvider)
+          .promoteExternalVideo(episode.id, mode: mode);
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(activeTaskSummaryProvider);
+      showMovieFeedback(context, l10n.videoPromoteQueued);
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          movieErrorMessage(error, l10n),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busyEpisodeId = null);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final env = context.env;
@@ -116,6 +147,9 @@ class _SeriesFilesTabState extends ConsumerState<_SeriesFilesTab> {
     final episodesAsync = ref.watch(
       movieSeriesEpisodesProvider(widget.seriesId),
     );
+    final permissions =
+        ref.watch(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
 
     return episodesAsync.when(
       loading: () => const Center(child: AppLoading()),
@@ -151,10 +185,12 @@ class _SeriesFilesTabState extends ConsumerState<_SeriesFilesTab> {
                 _SeriesFileEpisodeRow(
                   episode: episodes[i],
                   canEdit: widget.canEdit,
+                  permissions: permissions,
                   busy: _busyEpisodeId == episodes[i].id,
                   anyBusy: _busyEpisodeId != null,
                   onProbe: () => unawaited(_probeEpisode(episodes[i])),
                   onExportNfo: () => unawaited(_exportEpisodeNfo(episodes[i])),
+                  onPromote: () => unawaited(_promoteEpisode(episodes[i])),
                 ),
               ],
             ],
@@ -169,18 +205,22 @@ class _SeriesFileEpisodeRow extends StatelessWidget {
   const _SeriesFileEpisodeRow({
     required this.episode,
     required this.canEdit,
+    required this.permissions,
     required this.busy,
     required this.anyBusy,
     required this.onProbe,
     required this.onExportNfo,
+    required this.onPromote,
   });
 
   final MovieVideoItem episode;
   final bool canEdit;
+  final Set<String> permissions;
   final bool busy;
   final bool anyBusy;
   final VoidCallback onProbe;
   final VoidCallback onExportNfo;
+  final VoidCallback onPromote;
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +269,13 @@ class _SeriesFileEpisodeRow extends StatelessWidget {
               ],
             ),
           ),
+          if (episode.isExternalSource) ...[
+            const SizedBox(width: 8),
+            MovieSourceBadge(
+              storageSourceKind: episode.storageSourceKind,
+              hideWhenManaged: true,
+            ),
+          ],
           if (!episode.available) ...[
             const SizedBox(width: 8),
             _SeriesBadge(
@@ -237,7 +284,7 @@ class _SeriesFileEpisodeRow extends StatelessWidget {
               background: StatusTintColors.dangerFill,
             ),
           ],
-          if (canEdit) ...[
+          if (canEdit || episode.isExternalSource) ...[
             const SizedBox(width: 4),
             if (busy)
               Padding(
@@ -249,16 +296,28 @@ class _SeriesFileEpisodeRow extends StatelessWidget {
                 ),
               )
             else ...[
-              MobileEnvInlineIconButton(
-                tooltip: l10n.desktopMoviesReprobe,
-                icon: Icons.refresh_rounded,
-                onTap: anyBusy ? () {} : onProbe,
-              ),
-              MobileEnvInlineIconButton(
-                tooltip: l10n.desktopSeriesExportEpisodeNfo,
-                icon: Icons.download_outlined,
-                onTap: anyBusy ? () {} : onExportNfo,
-              ),
+              if (episode.isExternalSource)
+                MobileEnvInlineIconButton(
+                  tooltip: externalPromoteActionLabel(
+                    l10n,
+                    episode,
+                    permissions,
+                  ),
+                  icon: Icons.cloud_download_outlined,
+                  onTap: anyBusy ? () {} : onPromote,
+                ),
+              if (canEdit) ...[
+                MobileEnvInlineIconButton(
+                  tooltip: l10n.desktopMoviesReprobe,
+                  icon: Icons.refresh_rounded,
+                  onTap: anyBusy ? () {} : onProbe,
+                ),
+                MobileEnvInlineIconButton(
+                  tooltip: l10n.desktopSeriesExportEpisodeNfo,
+                  icon: Icons.download_outlined,
+                  onTap: anyBusy ? () {} : onExportNfo,
+                ),
+              ],
             ],
           ],
         ],

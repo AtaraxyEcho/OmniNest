@@ -66,7 +66,7 @@ public class AdminAnalyticsRepository {
                               - make_interval(days => :days - 1)
                           ) AT TIME ZONE :zoneId
                       and node_type = 'FILE'
-                      and source_type <> 'DERIVED'
+                      and (source_type is null or source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
                     group by d
                 ) t on t.d = series_day
                 order by series_day

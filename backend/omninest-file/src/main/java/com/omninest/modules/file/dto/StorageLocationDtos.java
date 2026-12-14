@@ -1,17 +1,21 @@
 package com.omninest.modules.file.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * 存储位置接口数据结构。
+ * 存储位置接口数据结构（覆盖本地只读挂载、外部 S3 与外部 Rclone 网盘位置）。
  *
  * @author OmniNest
  */
 public final class StorageLocationDtos {
+
+    public static final int DEFAULT_PRESIGN_TTL_SECONDS = 7200;
 
     private StorageLocationDtos() {
     }
@@ -20,21 +24,41 @@ public final class StorageLocationDtos {
      * 创建存储位置请求。
      *
      * @param name 显示名称
-     * @param mountKey 部署挂载键
-     * @param relativeRoot 挂载点内相对根目录
-     * @param scopeType 作用域类型
+     * @param mountKey 部署挂载键（本地位置必填；远程位置留空时自动生成 {@code ext:<accountId>}）
+     * @param relativeRoot 挂载点或远端内相对根目录
+     * @param scopeType 作用域类型（SYSTEM / USER）
      * @param scopeId 作用域 ID
      * @param enabled 是否启用
+     * @param providerType 提供者类型（留空默认 {@code LOCAL_FILESYSTEM}，可选 {@code S3_EXTERNAL} / {@code RCLONE_EXTERNAL}）
+     * @param externalAccountId 远程提供者绑定的外部存储账户 ID
+     * @param directAccessible 是否允许客户端直连预签名 URL（仅 {@code S3_EXTERNAL} 生效）
+     * @param presignTtlSeconds 预签名有效期（秒，300~21600，默认 7200）
      */
-    @Schema(description = "创建本地只读存储位置请求")
+    @Schema(description = "创建只读存储位置请求")
     public record CreateStorageLocationRequest(
             @NotBlank @Size(max = 160) String name,
-            @NotBlank @Size(max = 80) String mountKey,
+            @Size(max = 80) String mountKey,
             @Size(max = 2048) String relativeRoot,
             @NotBlank @Size(max = 24) String scopeType,
             UUID scopeId,
-            boolean enabled
+            boolean enabled,
+            @Size(max = 32) String providerType,
+            UUID externalAccountId,
+            Boolean directAccessible,
+            @Min(300) @Max(21600) Integer presignTtlSeconds
     ) {
+        /** 兼容仅本地存储位置的 6 参构造器。 */
+        public CreateStorageLocationRequest(
+                String name,
+                String mountKey,
+                String relativeRoot,
+                String scopeType,
+                UUID scopeId,
+                boolean enabled
+        ) {
+            this(name, mountKey, relativeRoot, scopeType, scopeId, enabled,
+                    null, null, null, null);
+        }
     }
 
     /**
@@ -42,32 +66,26 @@ public final class StorageLocationDtos {
      *
      * @param name 显示名称
      * @param enabled 是否启用
+     * @param directAccessible 可选更新 S3 直连开关
+     * @param presignTtlSeconds 可选更新 S3 预签名有效期（秒，300~21600）
      */
-    @Schema(description = "更新本地只读存储位置请求")
+    @Schema(description = "更新只读存储位置请求")
     public record UpdateStorageLocationRequest(
             @NotBlank @Size(max = 160) String name,
-            boolean enabled
+            boolean enabled,
+            Boolean directAccessible,
+            @Min(300) @Max(21600) Integer presignTtlSeconds
     ) {
+        /** 兼容仅更新名称与启用状态的 2 参构造器。 */
+        public UpdateStorageLocationRequest(String name, boolean enabled) {
+            this(name, enabled, null, null);
+        }
     }
 
     /**
      * 存储位置响应。
-     *
-     * @param id 存储位置 ID
-     * @param name 显示名称
-     * @param providerType 提供者类型
-     * @param managementMode 管理模式
-     * @param mountKey 部署挂载键
-     * @param relativeRoot 相对根目录
-     * @param scopeType 作用域类型
-     * @param scopeId 作用域 ID
-     * @param enabled 是否启用
-     * @param healthStatus 健康状态
-     * @param nodeId 当前节点 ID
-     * @param createdAt 创建时间
-     * @param updatedAt 更新时间
      */
-    @Schema(description = "本地只读存储位置")
+    @Schema(description = "只读存储位置")
     public record StorageLocationDto(
             UUID id,
             String name,
@@ -81,23 +99,34 @@ public final class StorageLocationDtos {
             String healthStatus,
             String nodeId,
             Instant createdAt,
-            Instant updatedAt
+            Instant updatedAt,
+            UUID externalAccountId,
+            boolean directAccessible,
+            int presignTtlSeconds
     ) {
+        public StorageLocationDto(
+                UUID id,
+                String name,
+                String providerType,
+                String managementMode,
+                String mountKey,
+                String relativeRoot,
+                String scopeType,
+                UUID scopeId,
+                boolean enabled,
+                String healthStatus,
+                String nodeId,
+                Instant createdAt,
+                Instant updatedAt
+        ) {
+            this(id, name, providerType, managementMode, mountKey, relativeRoot, scopeType, scopeId,
+                    enabled, healthStatus, nodeId, createdAt, updatedAt,
+                    null, false, DEFAULT_PRESIGN_TTL_SECONDS);
+        }
     }
 
     /**
      * 跨模块使用的存储位置描述符。
-     *
-     * @param id 存储位置 ID
-     * @param name 显示名称
-     * @param providerType 提供者类型
-     * @param mountKey 挂载键
-     * @param relativeRoot 相对根目录
-     * @param scopeType 作用域类型
-     * @param scopeId 作用域 ID
-     * @param enabled 是否启用
-     * @param healthStatus 健康状态
-     * @param rootName 根目录显示名称，不包含宿主机路径
      */
     public record StorageLocationDescriptor(
             UUID id,
@@ -109,8 +138,27 @@ public final class StorageLocationDtos {
             UUID scopeId,
             boolean enabled,
             String healthStatus,
-            String rootName
+            String rootName,
+            UUID externalAccountId,
+            boolean directAccessible,
+            int presignTtlSeconds
     ) {
+        public StorageLocationDescriptor(
+                UUID id,
+                String name,
+                String providerType,
+                String mountKey,
+                String relativeRoot,
+                String scopeType,
+                UUID scopeId,
+                boolean enabled,
+                String healthStatus,
+                String rootName
+        ) {
+            this(id, name, providerType, mountKey, relativeRoot, scopeType, scopeId,
+                    enabled, healthStatus, rootName,
+                    null, false, DEFAULT_PRESIGN_TTL_SECONDS);
+        }
     }
 
     /**

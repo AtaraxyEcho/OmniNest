@@ -113,7 +113,8 @@ public class LocalMediaAvailabilityService {
                 reference.getFileNodeId(),
                 reference.getRelativePath(),
                 reference.getProviderEtag(),
-                reference.getAvailabilityStatus()
+                reference.getAvailabilityStatus(),
+                reference.isPromotedToManaged()
         );
     }
 }

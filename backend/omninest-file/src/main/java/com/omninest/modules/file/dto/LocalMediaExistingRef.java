@@ -14,6 +14,16 @@ public record LocalMediaExistingRef(
         UUID fileNodeId,
         String relativePath,
         String providerEtag,
-        String availabilityStatus
+        String availabilityStatus,
+        boolean promotedToManaged
 ) {
+    /** 兼容未提供晋升标记的 4 参构造器。 */
+    public LocalMediaExistingRef(
+            UUID fileNodeId,
+            String relativePath,
+            String providerEtag,
+            String availabilityStatus
+    ) {
+        this(fileNodeId, relativePath, providerEtag, availabilityStatus, false);
+    }
 }

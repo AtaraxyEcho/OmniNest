@@ -17,13 +17,15 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:omninest/core/utils/fullscreen_helper.dart' as fs;
 import 'package:omninest/core/media/active_media_players.dart';
-import 'package:omninest/core/media/media_kit_ready.dart';
+import 'package:omninest/core/media/media_kit_player_factory.dart';
+import 'package:omninest/core/media/playback_session_heartbeat_service.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
+import 'package:omninest/features/video/application/movie_detail_backend_actions.dart';
 import 'package:omninest/features/video/application/movie_playback_service.dart';
 import 'package:omninest/features/video/application/movie_progress_sync_service.dart';
 import 'package:omninest/features/video/application/video_local_preferences_controller.dart';
@@ -79,6 +81,10 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   late final MovieProgressSyncService _progressSyncService;
   late final WindowChromeController _windowChromeController;
   WindowChromeLease? _windowChromeLease;
+  PlaybackSessionLease? _playbackSessionLease;
+  int? _pendingRetryResumeSeconds;
+  bool _autoRefreshTriedForCurrentUrl = false;
+  bool _promotingFallback = false;
   int _currentDurationSeconds = 0;
   int _openGeneration = 0;
   int _seekGeneration = 0;
@@ -193,8 +199,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     if (!isWebPlatform && isMobilePlatform) {
       WidgetsBinding.instance.addObserver(this);
     }
-    ensureMediaKitReady();
-    _player = Player();
+    _player = createOmniNestMediaPlayer();
     registerActiveMediaPlayer(_player);
     _controller = VideoController(_player);
     _playbackService = ref.read(moviePlaybackServiceProvider);
@@ -243,6 +248,10 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoItemId != widget.videoItemId) {
       _onLongPressSpeedEnd();
+      _playbackSessionLease?.dispose();
+      _playbackSessionLease = null;
+      _pendingRetryResumeSeconds = null;
+      _autoRefreshTriedForCurrentUrl = false;
     }
   }
 
@@ -252,6 +261,8 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     _seekGeneration++;
     _subtitleGeneration++;
     _progressSyncService.stop();
+    _playbackSessionLease?.dispose();
+    _playbackSessionLease = null;
     _hideTimer?.cancel();
     _feedbackTimer?.cancel();
     _flashTimer?.cancel();
@@ -283,6 +294,34 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
       WidgetsBinding.instance.removeObserver(this);
     }
     super.dispose();
+  }
+
+  Future<void> _promoteFromWebFallback() async {
+    if (_promotingFallback) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() => _promotingFallback = true);
+    try {
+      await ref
+          .read(movieDetailBackendActionsProvider)
+          .promoteExternalVideo(widget.videoItemId);
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        l10n.videoPromoteQueued,
+        severity: OmniFeedbackSeverity.success,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        userFacingErrorText(error, l10n: l10n),
+        severity: OmniFeedbackSeverity.error,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _promotingFallback = false);
+      }
+    }
   }
 
   /// 退出播放页兜底释放方向锁：不释放会把横屏锁泄漏到整个应用。
@@ -770,13 +809,41 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                               runSpacing: 12,
                               alignment: WrapAlignment.center,
                               children: [
+                                if (isWebPlatform &&
+                                    plan.webFallbackReason ==
+                                        'EXTERNAL_TRANSCODE_UNSUPPORTED' &&
+                                    plan.canPromoteToManaged)
+                                  FilledButton.icon(
+                                    onPressed:
+                                        _promotingFallback
+                                            ? null
+                                            : () => unawaited(
+                                              _promoteFromWebFallback(),
+                                            ),
+                                    icon: const Icon(
+                                      Icons.cloud_download_outlined,
+                                    ),
+                                    label: Text(
+                                      _promotingFallback
+                                          ? '…'
+                                          : AppLocalizations.of(
+                                            context,
+                                          ).videoPromoteToManaged,
+                                    ),
+                                  ),
                                 FilledButton.icon(
                                   onPressed: () {
+                                    // 记录当前播放位置并强制刷新播放计划，避免重试继续复用已过期的令牌或预签名地址。
+                                    final currentSec =
+                                        _player.state.position.inSeconds;
                                     setState(() {
                                       _playbackError = null;
                                       _loadedUrl = null;
+                                      _autoRefreshTriedForCurrentUrl = false;
+                                      _pendingRetryResumeSeconds =
+                                          currentSec > 0 ? currentSec : null;
                                     });
-                                    _openIfNeeded(plan);
+                                    _invalidatePlaybackPlan();
                                   },
                                   icon: const Icon(Icons.refresh_rounded),
                                   label: Text(

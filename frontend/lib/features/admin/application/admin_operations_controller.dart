@@ -656,10 +656,14 @@ class AdminOperationsActions {
 
   Future<AdminStorageLocation> createStorageLocation({
     required String name,
-    required String mountKey,
+    String mountKey = '',
     required String relativeRoot,
     required String scopeType,
     String? scopeId,
+    String? providerType,
+    String? externalAccountId,
+    bool? directAccessible,
+    int? presignTtlSeconds,
   }) async {
     final location = await _api.createStorageLocation(
       name: name,
@@ -667,6 +671,10 @@ class AdminOperationsActions {
       relativeRoot: relativeRoot,
       scopeType: scopeType,
       scopeId: scopeId,
+      providerType: providerType,
+      externalAccountId: externalAccountId,
+      directAccessible: directAccessible,
+      presignTtlSeconds: presignTtlSeconds,
     );
     scheduleStorageRelatedRefresh();
     return location;
@@ -675,11 +683,16 @@ class AdminOperationsActions {
   Future<void> updateStorageLocation({
     required AdminStorageLocation location,
     required bool enabled,
+    String? name,
+    bool? directAccessible,
+    int? presignTtlSeconds,
   }) async {
     await _api.updateStorageLocation(
       id: location.id,
-      name: location.name,
+      name: name ?? location.name,
       enabled: enabled,
+      directAccessible: directAccessible,
+      presignTtlSeconds: presignTtlSeconds,
     );
     scheduleStorageRelatedRefresh();
   }
@@ -710,6 +723,20 @@ class AdminOperationsActions {
   Future<void> updateExternalStorageStatus(String id, String status) async {
     await _api.updateExternalStorageStatus(id, status);
     ref.invalidate(adminExternalStorageProvider);
+  }
+
+  Future<String> createExternalStorageAccount({
+    required String provider,
+    required String displayName,
+    required String encryptedCredentials,
+  }) async {
+    final createdId = await _api.createExternalStorageAccount(
+      provider: provider,
+      displayName: displayName,
+      encryptedCredentials: encryptedCredentials,
+    );
+    ref.invalidate(adminExternalStorageProvider);
+    return createdId;
   }
 
   Future<List<AdminConnectorOAuthApp>> listConnectorOAuthApps() {

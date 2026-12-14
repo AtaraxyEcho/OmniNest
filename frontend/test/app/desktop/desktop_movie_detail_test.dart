@@ -39,6 +39,19 @@ class _FakeDetailActions implements MovieDetailBackendActions {
       message: '刮削任务已进入队列',
     );
   }
+
+  @override
+  Future<ScrapeTask> promoteExternalVideo(
+    String videoItemId, {
+    String? mode,
+  }) async {
+    calls.add('promote:$videoItemId:${mode ?? ''}');
+    return const ScrapeTask(
+      taskId: 't-promote-1',
+      status: 'QUEUED',
+      message: '复制任务已进入队列',
+    );
+  }
 }
 
 void main() {

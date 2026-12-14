@@ -286,20 +286,27 @@ String _initials(String name) {
 
 class _MovieFilesTab extends ConsumerWidget {
   const _MovieFilesTab({
-    required this.videoItemId,
+    required this.item,
     required this.transcoding,
+    required this.promoting,
     required this.onTranscode,
+    required this.onPromote,
   });
 
-  final String videoItemId;
+  final MovieVideoItem item;
   final bool transcoding;
+  final bool promoting;
   final VoidCallback onTranscode;
+  final VoidCallback onPromote;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final files = ref.watch(movieItemFilesProvider(videoItemId));
+    final permissions =
+        ref.watch(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
+    final files = ref.watch(movieItemFilesProvider(item.id));
     return files.when(
       loading: () => const DesktopSkeletonRows(count: 3, avatar: false),
       error:
@@ -316,7 +323,7 @@ class _MovieFilesTab extends ConsumerWidget {
                 icon: DesktopIcons.retry,
                 variant: DesktopButtonVariant.soft,
                 onPressed:
-                    () => ref.invalidate(movieItemFilesProvider(videoItemId)),
+                    () => ref.invalidate(movieItemFilesProvider(item.id)),
               ),
             ],
           ),
@@ -333,6 +340,19 @@ class _MovieFilesTab extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Text(
+                      l10n.videoInfoStorageSource,
+                      style: DesktopType.caption(skin.text3),
+                    ),
+                    const SizedBox(width: 8),
+                    MovieSourceBadge(storageSourceKind: item.storageSourceKind),
+                  ],
+                ),
+              ),
               for (var index = 0; index < result.files.length; index++)
                 _MovieFileRow(file: result.files[index], first: index == 0),
               const SizedBox(height: 18),
@@ -343,8 +363,24 @@ class _MovieFilesTab extends ConsumerWidget {
                 ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
+                    final actionTitle =
+                        item.isExternalSource
+                            ? l10n.videoInfoStorageSource
+                            : l10n.desktopMoviesTranscoding;
                     final switchControl =
-                        result.transcodingEnabled
+                        item.isExternalSource
+                            ? DesktopButton(
+                              label: externalPromoteActionLabel(
+                                l10n,
+                                item,
+                                permissions,
+                              ),
+                              icon: DesktopIcons.cloud,
+                              variant: DesktopButtonVariant.soft,
+                              busy: promoting,
+                              onPressed: promoting ? null : onPromote,
+                            )
+                            : result.transcodingEnabled
                             ? DesktopButton(
                               label: l10n.videoTranscode,
                               icon: DesktopIcons.film,
@@ -360,7 +396,9 @@ class _MovieFilesTab extends ConsumerWidget {
                               ),
                             );
                     final description = Text(
-                      result.transcodingEnabled
+                      item.isExternalSource
+                          ? l10n.videoExternalTranscodeHint
+                          : result.transcodingEnabled
                           ? l10n.desktopMoviesTranscodingEnabledDescription
                           : l10n.desktopMoviesTranscodingDisabledDescription,
                       style: DesktopType.caption(skin.text3),
@@ -370,7 +408,7 @@ class _MovieFilesTab extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            l10n.desktopMoviesTranscoding,
+                            actionTitle,
                             style: DesktopType.rowTitle(skin.text),
                           ),
                           const SizedBox(height: 4),
@@ -387,7 +425,7 @@ class _MovieFilesTab extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                l10n.desktopMoviesTranscoding,
+                                actionTitle,
                                 style: DesktopType.rowTitle(skin.text),
                               ),
                               const SizedBox(height: 4),

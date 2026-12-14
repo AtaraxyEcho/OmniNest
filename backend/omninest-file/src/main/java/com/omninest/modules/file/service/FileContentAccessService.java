@@ -7,12 +7,14 @@ import com.omninest.modules.file.domain.FileObject;
 import com.omninest.modules.file.domain.FilePurgeState;
 import com.omninest.modules.file.domain.MediaContentPurpose;
 import com.omninest.modules.file.domain.NodeType;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.FileContentRange;
 import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.dto.FileProcessInput;
+import com.omninest.modules.file.dto.MediaDeliveryTarget;
 import com.omninest.modules.file.repository.FileNodeRepository;
 import com.omninest.modules.file.repository.FileObjectRepository;
 import java.util.Collection;
@@ -92,6 +94,29 @@ public class FileContentAccessService {
     }
 
     /**
+     * 通过短期令牌解析统一内容分发目标（同时支持本地挂载、外部 S3 与外部 Rclone 节点）。
+     *
+     * @param token 短期令牌
+     * @param context 客户端协议与下载模式上下文
+     * @return 统一内容分发目标
+     */
+    public MediaDeliveryTarget resolvePublicTokenDelivery(
+            String token,
+            MediaDeliveryTarget.DeliveryContext context
+    ) {
+        LocalContentAccessTokenService.AccessGrant grant = tokenService.requireGrant(token);
+        FileNode node = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(
+                        grant.fileId(),
+                        grant.ownerUserId()
+                )
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
+        // 令牌只证明"申请那一刻有权限"，不能替代读取时的复核：撤销分享、成员降权、
+        // 移入回收站在 2 小时有效期内都可能发生，而播放器每发一次 Range 都会带着它。
+        requireGrantStillValid(grant, node);
+        return requireProvider(node).resolvePlaybackDelivery(node, context);
+    }
+
+    /**
      * 通过短期令牌打开本地 Range 资源。
      *
      * @param token 短期令牌
@@ -104,14 +129,8 @@ public class FileContentAccessService {
                         grant.ownerUserId()
                 )
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
-        // 令牌只证明"申请那一刻有权限"，不能替代读取时的复核：撤销分享、成员降权、
-        // 移入回收站在 2 小时有效期内都可能发生，而播放器每发一次 Range 都会带着它。
         requireGrantStillValid(grant, node);
-        FileContentProvider provider = requireProvider(node);
-        if (!"LOCAL_FILESYSTEM".equals(provider.providerType())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "访问令牌不适用于当前内容提供者");
-        }
-        return provider.findRangeResource(node)
+        return requireProvider(node).findRangeResource(node)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件资源不存在"));
     }
 
@@ -162,6 +181,80 @@ public class FileContentAccessService {
         requireOwner(node, expectedOwnerUserId);
         return requireProvider(node).findRangeResource(node)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "当前内容提供者不支持 Range 读取"));
+    }
+
+    /**
+     * 为已在业务模块完成授权的媒体播放请求解析统一内容分发目标（支持本地、MinIO、外部 S3 与外部 Rclone）。
+     *
+     * @param fileId 文件节点 ID
+     * @param purpose 媒体读取用途（必须为 {@link MediaContentPurpose#MEDIA_PLAYBACK}）
+     * @param expectedOwnerUserId 节点预期所有者
+     * @param context 客户端协议与下载模式上下文
+     * @return 统一内容分发目标
+     */
+    public MediaDeliveryTarget resolveAuthorizedMediaDelivery(
+            UUID fileId,
+            MediaContentPurpose purpose,
+            UUID expectedOwnerUserId,
+            MediaDeliveryTarget.DeliveryContext context
+    ) {
+        if (purpose != MediaContentPurpose.MEDIA_PLAYBACK) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "媒体播放分发用途无效");
+        }
+        FileNode node = fileNodeRepository.findByIdAndDeletedFalse(fileId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
+        requireOwner(node, expectedOwnerUserId);
+        return requireProvider(node).resolvePlaybackDelivery(node, context);
+    }
+
+    /**
+     * 返回文件节点对应内容提供者的稳定编码（{@code MINIO} / {@code LOCAL_FILESYSTEM} / {@code S3_EXTERNAL} / {@code RCLONE_EXTERNAL}）。
+     *
+     * @param node 文件节点
+     * @return 提供者编码
+     */
+    public String resolveProviderType(FileNode node) {
+        return requireProvider(node).providerType();
+    }
+
+    /**
+     * 按文件节点 ID 解析对外展示的存储源类型（{@code MANAGED} / {@code LOCAL_FILESYSTEM} / {@code S3_EXTERNAL} / {@code RCLONE_EXTERNAL}）。
+     *
+     * @param fileNodeId 文件节点 ID
+     * @return 存储源类型编码
+     */
+    public String resolveStorageSourceKind(UUID fileNodeId) {
+        if (fileNodeId == null) {
+            return "MANAGED";
+        }
+        return fileNodeRepository.findByIdAndDeletedFalse(fileNodeId)
+                .map(node -> {
+                    if (node.getCurrentObjectId() != null) {
+                        return "MANAGED";
+                    }
+                    return providers.stream()
+                            .filter(provider -> provider.supports(node))
+                            .map(FileContentProvider::providerType)
+                            .findFirst()
+                            .orElse("MANAGED");
+                })
+                .orElse("MANAGED");
+    }
+
+    /**
+     * 判断文件节点是否为尚未晋升到受管主存储的外部引用节点（{@code SourceType.EXTERNAL} 且无受管对象）。
+     *
+     * @param fileNodeId 文件节点 ID
+     * @return 为外部只读引用节点时返回 true
+     */
+    public boolean isExternalReferenceNode(UUID fileNodeId) {
+        if (fileNodeId == null) {
+            return false;
+        }
+        return fileNodeRepository.findByIdAndDeletedFalse(fileNodeId)
+                .map(node -> node.getCurrentObjectId() == null
+                        && SourceType.EXTERNAL.getValue().equals(node.getSourceType()))
+                .orElse(false);
     }
 
     /**

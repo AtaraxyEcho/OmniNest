@@ -6,6 +6,9 @@ import com.omninest.common.security.RequestPrincipal;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.service.FileQueryService;
+import com.omninest.modules.file.service.PlaybackSessionService;
+import com.omninest.modules.file.service.RcloneContentProvider;
+import com.omninest.modules.file.service.S3ExternalContentProvider;
 import com.omninest.modules.media.domain.MediaPlaybackProgress;
 import com.omninest.modules.media.domain.MediaPlaybackType;
 import com.omninest.modules.media.config.MediaProcessingLimitsProperties;
@@ -68,6 +71,7 @@ public class MoviePlaybackService {
     private final MediaPlaybackTokenService mediaPlaybackTokenService;
     private final VideoPreviewThumbnailService videoPreviewThumbnailService;
     private final VideoPreviewClipService videoPreviewClipService;
+    private final PlaybackSessionService playbackSessionService;
 
     MoviePlaybackService(
             MediaVideoItemRepository videoItemRepository,
@@ -101,6 +105,46 @@ public class MoviePlaybackService {
                 mediaContentAccessService,
                 mediaPlaybackTokenService,
                 null,
+                null,
+                null
+        );
+    }
+
+    public MoviePlaybackService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaMovieRepository movieRepository,
+            MediaTvEpisodeRepository episodeRepository,
+            MediaPlaybackProgressService progressService,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            FileQueryService fileQueryService,
+            MediaWatchHistoryRepository historyRepository,
+            MovieTaskService movieTaskService,
+            MediaProcessingLimitsProperties processingLimits,
+            MediaRuntimeConfigService mediaRuntimeConfigService,
+            PlatformTransactionManager transactionManager,
+            VideoTranscodeService videoTranscodeService,
+            MediaContentAccessService mediaContentAccessService,
+            MediaPlaybackTokenService mediaPlaybackTokenService,
+            VideoPreviewThumbnailService videoPreviewThumbnailService,
+            VideoPreviewClipService videoPreviewClipService
+    ) {
+        this(
+                videoItemRepository,
+                movieRepository,
+                episodeRepository,
+                progressService,
+                subtitleTrackRepository,
+                fileQueryService,
+                historyRepository,
+                movieTaskService,
+                processingLimits,
+                mediaRuntimeConfigService,
+                transactionManager,
+                videoTranscodeService,
+                mediaContentAccessService,
+                mediaPlaybackTokenService,
+                videoPreviewThumbnailService,
+                videoPreviewClipService,
                 null
         );
     }
@@ -122,7 +166,8 @@ public class MoviePlaybackService {
             MediaContentAccessService mediaContentAccessService,
             MediaPlaybackTokenService mediaPlaybackTokenService,
             VideoPreviewThumbnailService videoPreviewThumbnailService,
-            VideoPreviewClipService videoPreviewClipService
+            VideoPreviewClipService videoPreviewClipService,
+            PlaybackSessionService playbackSessionService
     ) {
         this.videoItemRepository = videoItemRepository;
         this.movieRepository = movieRepository;
@@ -140,9 +185,14 @@ public class MoviePlaybackService {
         this.mediaPlaybackTokenService = mediaPlaybackTokenService;
         this.videoPreviewThumbnailService = videoPreviewThumbnailService;
         this.videoPreviewClipService = videoPreviewClipService;
+        this.playbackSessionService = playbackSessionService;
     }
 
     public PlaybackPlanDto playbackPlan(RequestPrincipal requester, UUID videoItemId) {
+        return playbackPlan(requester, null, videoItemId);
+    }
+
+    public PlaybackPlanDto playbackPlan(RequestPrincipal requester, UUID authSessionId, UUID videoItemId) {
         UUID requesterUserId = requester.userId();
         // 查询在只读事务中执行
         TransactionTemplate readOnlyTx = new TransactionTemplate(transactionManager);
@@ -153,29 +203,58 @@ public class MoviePlaybackService {
             MediaPlaybackProgress progress = progressService
                     .find(requesterUserId, MediaPlaybackType.VIDEO, videoItemId.toString())
                     .orElse(null);
-            return buildPlaybackPlan(requester, item, progress);
+            return buildPlaybackPlan(requester, authSessionId, item, progress);
         });
-        // 自动触发在独立的写事务中执行，避免 readOnly 事务冲突
-        TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
-        writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        writeTx.executeWithoutResult(status ->
-                autoTriggerAudioTranscode(requesterUserId, plan));
+        // 门禁 3：外部引用视频禁止自动触发音频转码，避免后台下载完整云端原片。
+        if (plan != null && !isExternalSourceKind(plan.storageSourceKind())) {
+            TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
+            writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            writeTx.executeWithoutResult(status ->
+                    autoTriggerAudioTranscode(requesterUserId, plan));
+        }
         return plan;
     }
 
     private PlaybackPlanDto buildPlaybackPlan(
-            RequestPrincipal requester, MediaVideoItem item, MediaPlaybackProgress progress) {
+            RequestPrincipal requester,
+            UUID authSessionId,
+            MediaVideoItem item,
+            MediaPlaybackProgress progress
+    ) {
         UUID requesterUserId = requester.userId();
         String container = item.getContainerFormat();
         String videoCodec = item.getVideoCodec();
         String audioCodec = item.getAudioCodec();
         String mode = playbackMode(container, videoCodec, audioCodec);
+        String storageSourceKind = mediaContentAccessService.resolveStorageSourceKind(item);
+        boolean externalSource = isExternalSourceKind(storageSourceKind);
 
         UUID catalogOwnerId = item.getOwnerUserId();
-        MediaPlaybackTokenService.IssuedMediaToken mediaToken = mediaPlaybackTokenService.issue(
-                requesterUserId,
-                item.getId()
-        );
+        Optional<PlaybackSessionService.IssuedPlaybackSession> issuedSession = playbackSessionService == null
+                ? Optional.empty()
+                : playbackSessionService.tryCreateSession(
+                        requesterUserId,
+                        authSessionId,
+                        PlaybackSessionService.RESOURCE_VIDEO_ITEM,
+                        item.getId(),
+                        null
+                );
+        String playbackToken;
+        Instant tokenExpiresAt;
+        String playbackSessionId;
+        if (issuedSession.isPresent()) {
+            playbackToken = issuedSession.get().token();
+            tokenExpiresAt = issuedSession.get().expiresAt();
+            playbackSessionId = issuedSession.get().sessionId();
+        } else {
+            MediaPlaybackTokenService.IssuedMediaToken mediaToken = mediaPlaybackTokenService.issue(
+                    requesterUserId,
+                    item.getId()
+            );
+            playbackToken = mediaToken.token();
+            tokenExpiresAt = mediaToken.expiresAt();
+            playbackSessionId = null;
+        }
         // 原片地址必须按请求者签发：FileDownloadService 的下载判定是"传入主体是否所有者"，
         // 传 catalogOwnerId 会让共享空间成员绕过 CAN_DOWNLOAD 直接取得原件字节。
         FileDownloadUrlDto downloadUrl = item.getLibrarySourceId() == null
@@ -183,32 +262,40 @@ public class MoviePlaybackService {
                 : new FileDownloadUrlDto(
                         item.getFileNodeId(),
                         null,
-                        "/api/v1/public/video/items/" + item.getId() + "/content?token=" + mediaToken.token(),
-                        mediaToken.expiresAt()
+                        "/api/v1/public/video/items/" + item.getId() + "/content?token=" + playbackToken,
+                        tokenExpiresAt
                 );
         String streamUrl = null;
         boolean hasAudioCache = false;
+        String webFallbackReason = null;
 
         if ("TRANSCODE_REQUIRED".equals(mode)) {
-            // 检查是否有已缓存的 AAC 音频（仅音频转码，视频流 copy）
-            MediaVideoItem audioCached = videoItemRepository
-                    .findByOwnerUserIdAndSourceVideoItemIdAndVersionLabel(catalogOwnerId, item.getId(), "AUDIO_ONLY")
-                    .orElse(null);
-            hasAudioCache = audioCached != null;
-            streamUrl = "/api/v1/public/video/items/" + item.getId() + "/stream?token=" + mediaToken.token();
+            if (externalSource) {
+                webFallbackReason = "EXTERNAL_TRANSCODE_UNSUPPORTED";
+            } else {
+                // 检查是否有已缓存的 AAC 音频（仅音频转码，视频流 copy）
+                MediaVideoItem audioCached = videoItemRepository
+                        .findByOwnerUserIdAndSourceVideoItemIdAndVersionLabel(catalogOwnerId, item.getId(), "AUDIO_ONLY")
+                        .orElse(null);
+                hasAudioCache = audioCached != null;
+                streamUrl = "/api/v1/public/video/items/" + item.getId() + "/stream?token=" + playbackToken;
+            }
         }
 
-        log.info("播放计划: videoItemId={}, container={}, videoCodec={}, audioCodec={}, mode={}, hasAudioCache={}",
-                item.getId(), container, videoCodec, audioCodec, mode, hasAudioCache);
+        log.info("播放计划: videoItemId={}, sourceKind={}, container={}, videoCodec={}, audioCodec={}, mode={}, hasAudioCache={}",
+                item.getId(), storageSourceKind, container, videoCodec, audioCodec, mode, hasAudioCache);
 
         List<PlaybackSubtitleDto> subtitles = subtitleTrackRepository
                 .findByOwnerUserIdAndVideoItemIdOrderBySortOrderAsc(catalogOwnerId, item.getId())
                 .stream()
-                .map(track -> toSubtitleDto(item.getId(), mediaToken.token(), track))
+                .map(track -> toSubtitleDto(item.getId(), playbackToken, track))
                 .toList();
         long safeDur = safeDuration(item);
         long progressDur = progress == null ? 0 : progress.getDurationSeconds();
-        String previewFrameUrlTemplate = previewFrameUrlTemplate(item.getId(), mediaToken.token());
+        // 门禁 4：外部引用视频不提供服务端抽帧模板，避免按时间点频繁拉取远端视频片段。
+        String previewFrameUrlTemplate = externalSource
+                ? null
+                : previewFrameUrlTemplate(item.getId(), playbackToken);
         return new PlaybackPlanDto(
                 item.getId(),
                 mode,
@@ -222,8 +309,17 @@ public class MoviePlaybackService {
                 subtitles,
                 streamUrl,
                 hasAudioCache,
-                previewFrameUrlTemplate
+                previewFrameUrlTemplate,
+                playbackSessionId,
+                storageSourceKind,
+                webFallbackReason,
+                externalSource
         );
+    }
+
+    private static boolean isExternalSourceKind(String sourceKind) {
+        return S3ExternalContentProvider.PROVIDER_TYPE.equals(sourceKind)
+                || RcloneContentProvider.PROVIDER_TYPE.equals(sourceKind);
     }
 
     /**
@@ -266,6 +362,10 @@ public class MoviePlaybackService {
         }
         MediaContentAccessService.TokenVideoAccess access =
                 mediaContentAccessService.requireTokenVideoAccess(token, videoItemId);
+        // 门禁 4：外部引用视频禁止后端 ffmpeg 抽帧。
+        if (mediaContentAccessService.isExternalReferenceVideo(access.item())) {
+            return Optional.empty();
+        }
         return videoPreviewThumbnailService.loadOrExtractFrame(access.item(), positionSeconds);
     }
 
@@ -278,6 +378,10 @@ public class MoviePlaybackService {
         }
         MediaContentAccessService.TokenVideoAccess access =
                 mediaContentAccessService.requireTokenVideoAccess(token, videoItemId);
+        // 门禁 4：外部引用视频禁止触发远程预览动图生成。
+        if (mediaContentAccessService.isExternalReferenceVideo(access.item())) {
+            return Optional.empty();
+        }
         Optional<byte[]> cached = videoPreviewClipService.loadCachedClip(access.item());
         if (cached.isEmpty()) {
             videoPreviewClipService.triggerAsyncGeneration(access.item(), safeDuration(access.item()));
@@ -297,6 +401,10 @@ public class MoviePlaybackService {
         long safeDur = safeDuration(item);
         long progressDur = progress == null ? 0L : progress.getDurationSeconds();
         long duration = Math.max(safeDur, progressDur);
+        // 门禁 4：外部引用视频直接返回空预览清单，不触发服务端抽帧或 WebP 生成。
+        if (mediaContentAccessService.isExternalReferenceVideo(item)) {
+            return new VideoPreviewFramesDto(item.getId(), duration, null, List.of(), null, false);
+        }
 
         MediaPlaybackTokenService.IssuedMediaToken mediaToken = mediaPlaybackTokenService.issuePreview(
                 requesterUserId,
@@ -422,17 +530,19 @@ public class MoviePlaybackService {
      */
     public MediaPlaybackTokenService.MediaGrant requireSubtitleTrackByToken(
             String token, UUID videoItemId, UUID subtitleId) {
-        MediaPlaybackTokenService.MediaGrant grant = mediaPlaybackTokenService.requireGrant(token, videoItemId);
+        UUID requesterUserId = mediaContentAccessService.resolvePlaybackRequester(token, videoItemId);
         MediaSubtitleTrack track = subtitleTrackRepository.findById(subtitleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道不存在"));
         if (!videoItemId.equals(track.getVideoItemId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "媒体令牌不能访问其他影片的字幕");
         }
-        return grant;
+        MediaVideoItem item = mediaContentAccessService.requireReadableVideo(requesterUserId, videoItemId);
+        requireSubtitleDeliverable(item, track);
+        return new MediaPlaybackTokenService.MediaGrant(requesterUserId, "VIDEO_ITEM", videoItemId, Instant.now());
     }
 
     /**
-     * 校验字幕存在与影片可读性，不写响应；供控制器先校验再设置响应头。
+     * 校验字幕存在、影片可读性与外部源内嵌字幕门禁，不写响应；供控制器先校验再设置响应头。
      *
      * @param requesterUserId 当前用户 ID
      * @param subtitleId 字幕轨道 ID
@@ -440,7 +550,20 @@ public class MoviePlaybackService {
     public void requireSubtitleContentAccess(UUID requesterUserId, UUID subtitleId) {
         MediaSubtitleTrack track = subtitleTrackRepository.findById(subtitleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道不存在"));
-        mediaContentAccessService.requireReadableVideo(requesterUserId, track.getVideoItemId());
+        MediaVideoItem item = mediaContentAccessService.requireReadableVideo(requesterUserId, track.getVideoItemId());
+        requireSubtitleDeliverable(item, track);
+    }
+
+    private void requireSubtitleDeliverable(MediaVideoItem item, MediaSubtitleTrack track) {
+        // 门禁 5：必须在响应头固定为 text/plain 前拦截外部源未提取的内嵌字幕，确保返回标准 JSON 错误。
+        if (track.getFileNodeId() == null
+                && track.getStreamIndex() != null
+                && mediaContentAccessService.isExternalReferenceVideo(item)) {
+            throw new BusinessException(
+                    ErrorCode.MEDIA_FORMAT_UNSUPPORTED,
+                    "远程外部视频暂不支持在线提取内嵌字幕，请使用外挂字幕、客户端原生解码内嵌字幕或先复制到 OmniNest"
+            );
+        }
     }
 
     /**
@@ -474,6 +597,13 @@ public class MoviePlaybackService {
                     content.inputStream().transferTo(out);
                 }
             } else if (subtitleStreamIndex != null) {
+                // 门禁 5：外部引用视频禁止在线 ffmpeg 提取内嵌字幕，避免为单条字幕下载整片远端原文件。
+                if (mediaContentAccessService.isExternalReferenceVideo(item)) {
+                    throw new BusinessException(
+                            ErrorCode.MEDIA_FORMAT_UNSUPPORTED,
+                            "远程外部视频暂不支持在线提取内嵌字幕，请使用外挂字幕、客户端原生解码内嵌字幕或先复制到 OmniNest"
+                    );
+                }
                 Path vttFile = videoTranscodeService.extractSubtitleToWebVtt(
                         catalogOwnerId, videoFileNodeId, videoItemId, subtitleStreamIndex);
                 try {

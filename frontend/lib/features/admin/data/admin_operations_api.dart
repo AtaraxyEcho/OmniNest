@@ -373,20 +373,30 @@ class AdminOperationsApi {
 
   Future<AdminStorageLocation> createStorageLocation({
     required String name,
-    required String mountKey,
+    String mountKey = '',
     required String relativeRoot,
     required String scopeType,
     String? scopeId,
+    String? providerType,
+    String? externalAccountId,
+    bool? directAccessible,
+    int? presignTtlSeconds,
   }) async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(
       '/admin/storage/locations',
       data: {
         'name': name,
-        'mountKey': mountKey,
+        if (mountKey.isNotEmpty) 'mountKey': mountKey,
         'relativeRoot': relativeRoot,
         'scopeType': scopeType,
         if (scopeId != null) 'scopeId': scopeId,
         'enabled': true,
+        if (providerType != null && providerType.isNotEmpty)
+          'providerType': providerType,
+        if (externalAccountId != null && externalAccountId.isNotEmpty)
+          'externalAccountId': externalAccountId,
+        if (directAccessible != null) 'directAccessible': directAccessible,
+        if (presignTtlSeconds != null) 'presignTtlSeconds': presignTtlSeconds,
       },
     );
     return AdminStorageLocation.fromJson(parseData(response.data));
@@ -396,10 +406,17 @@ class AdminOperationsApi {
     required String id,
     required String name,
     required bool enabled,
+    bool? directAccessible,
+    int? presignTtlSeconds,
   }) async {
     final response = await apiClient.dio.put<Map<String, dynamic>>(
       '/admin/storage/locations/${Uri.encodeComponent(id)}',
-      data: {'name': name, 'enabled': enabled},
+      data: {
+        'name': name,
+        'enabled': enabled,
+        if (directAccessible != null) 'directAccessible': directAccessible,
+        if (presignTtlSeconds != null) 'presignTtlSeconds': presignTtlSeconds,
+      },
     );
     return AdminStorageLocation.fromJson(parseData(response.data));
   }
@@ -443,6 +460,23 @@ class AdminOperationsApi {
       data: {'status': status},
     );
     return AdminExternalStorageItem.fromJson(parseData(response.data));
+  }
+
+  /// 在管理后台存储页直连创建外部存储账户（S3 / WebDAV），返回新建账户 ID。
+  Future<String> createExternalStorageAccount({
+    required String provider,
+    required String displayName,
+    required String encryptedCredentials,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/external-storages',
+      data: {
+        'provider': provider,
+        'displayName': displayName,
+        'encryptedCredentials': encryptedCredentials,
+      },
+    );
+    return parseData(response.data)['id']?.toString() ?? '';
   }
 
   Future<List<AdminConnectorOAuthApp>> listConnectorOAuthApps() async {

@@ -183,6 +183,7 @@ class ArchitectureInvariantsTest {
             Map.entry("THUMBNAIL", "经 FilePostProcessingTaskTracker 生命周期领取"),
             Map.entry("LOCAL_VIDEO_LIBRARY_DISCOVERY", "发现批次刷新进度"),
             Map.entry("LOCAL_VIDEO_LIBRARY_APPLY", "MediaLibraryApplyExecutor 全程持有租约"),
+            Map.entry("EXTERNAL_MEDIA_PROMOTE", "ExternalMediaPromotionService 全程持有 TaskHeartbeatRunner 租约"),
             // 邮件通知是一次 SMTP 提交：它不持任何业务对象的写权限，被重投最多产生
             // 第二封同样的邮件。这里记录为已评审的可重复，而不是漏掉存活信号。
             Map.entry("NOTIFICATION_EMAIL", "无业务写侧的可重复投递；重投只会补发一封通知"));
@@ -215,7 +216,8 @@ class ArchitectureInvariantsTest {
         List<String> owners = List.of(
                 "omninest-worker/src/main/java/com/omninest/worker/file/FilePostProcessingTaskTracker.java",
                 "omninest-media/src/main/java/com/omninest/modules/video/service/MovieScrapeExecutionService.java",
-                "omninest-media/src/main/java/com/omninest/modules/video/service/MediaLibraryApplyExecutor.java");
+                "omninest-media/src/main/java/com/omninest/modules/video/service/MediaLibraryApplyExecutor.java",
+                "omninest-media/src/main/java/com/omninest/modules/video/service/ExternalMediaPromotionService.java");
         List<String> violations = new ArrayList<>();
         for (String owner : owners) {
             String content = Files.readString(backendRoot().resolve(owner));

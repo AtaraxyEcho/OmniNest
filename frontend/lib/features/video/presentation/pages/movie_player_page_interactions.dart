@@ -541,7 +541,17 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   /// 桌面端顶栏副标题（样例 `Movies.tsx` 播放器顶栏）：剧集显示季/集号，电影显示年份·类型·画质。
   String? _topBarSubtitle(MovieVideoItem? item, {required PlaybackPlan plan}) {
     final episodeLabel = _episodeContext(item);
-    final episodeTitle = item?.cleanEpisodeTitle;
+    final rawEpisodeTitle = item?.cleanEpisodeTitle?.trim();
+    // 避免季集号已含「第 N 集」而单集标题同为「第 N 集」时拼出「第 2 季 · 第 4 集 · 第 4 集」。
+    final episodeTitle =
+        rawEpisodeTitle != null &&
+                rawEpisodeTitle.isNotEmpty &&
+                (episodeLabel == null ||
+                    !episodeLabel
+                        .replaceAll(' ', '')
+                        .endsWith(rawEpisodeTitle.replaceAll(' ', '')))
+            ? rawEpisodeTitle
+            : null;
     final parts = <String>[
       if (episodeLabel != null) episodeLabel,
       if (episodeTitle != null) episodeTitle,

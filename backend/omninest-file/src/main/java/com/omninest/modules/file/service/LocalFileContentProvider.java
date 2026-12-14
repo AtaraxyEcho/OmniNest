@@ -4,12 +4,14 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.domain.FileContentRef;
 import com.omninest.modules.file.domain.FileNode;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.dto.FileContentRange;
 import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.dto.FileProcessInput;
+import com.omninest.modules.file.dto.MediaDeliveryTarget;
 import com.omninest.modules.file.repository.FileContentRefRepository;
 import com.omninest.modules.file.repository.StorageLocationRepository;
 import java.io.FilterInputStream;
@@ -50,9 +52,9 @@ public class LocalFileContentProvider implements FileContentProvider {
 
     @Override
     public boolean supports(FileNode node) {
-        // 内容引用查询推迟到 resolve：supports 与 open 在同一个请求里连续调用，
-        // 在这里查一次再在 open 里查一次会让本地媒体每次读取都翻倍查库。
-        return node.getCurrentObjectId() == null;
+        // 仅接管本地挂载只读节点，避免与远程引用 Provider 在 currentObjectId == null 时冲突。
+        return node.getCurrentObjectId() == null
+                && SourceType.LOCAL_FILESYSTEM.getValue().equals(node.getSourceType());
     }
 
     @Override
@@ -130,6 +132,20 @@ public class LocalFileContentProvider implements FileContentProvider {
         } catch (IOException e) {
             throw unavailable();
         }
+    }
+
+    @Override
+    public MediaDeliveryTarget resolvePlaybackDelivery(
+            FileNode node,
+            MediaDeliveryTarget.DeliveryContext context
+    ) {
+        FileContentResource resource = findRangeResource(node).orElseThrow(this::unavailable);
+        return new MediaDeliveryTarget.LocalResource(
+                resource.resource(),
+                resource.fileName(),
+                resource.sizeBytes(),
+                resource.mimeType()
+        );
     }
 
     /**

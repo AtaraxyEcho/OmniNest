@@ -201,6 +201,7 @@ profile 是所有 Compose 子命令共同的筛选条件——`up -d` 没带上�
 | 网络 | 成员 | internal | 为什么 |
 | :-- | :-- | :-- | :-- |
 | `egress` | `rclone`，prod 还含 backend 三种运行角色 | 否 | 它必须出公网（外部存储读写），但不能碰数据面 |
+| `rclone-serve` | 仅 `nginx` 与 `rclone`（仅 prod） | 是 | 专供 Nginx `X-Accel-Redirect` 4 MiB 切片缓存拉取远端流，零公网出口且不把 `nginx` 接入 `egress` |
 | `default` | 其余全部服务 | 否 | 数据面与宿主回环发布 |
 
 独立 ffmpeg 容器已移除：探测、转码与抽帧都在 backend 容器本地执行，
@@ -487,7 +488,7 @@ sh scripts/restore.sh ./backups/omninest-<时间戳>
 | RabbitMQ | `RABBITMQ_DEFAULT_PASS` | 管理台或 `rabbitmqctl change_password` 后更新 `.env`，重启 rabbitmq 与后端。 |
 | Redis | `REDIS_PASSWORD` | 更新 redis 配置与 `.env`，重启 redis 与后端。 |
 | MinIO | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | 更新 MinIO 凭据与 `.env`，重启 minio 与后端。 |
-| Rclone RC | `RCLONE_RC_PASS` | 更新 `.env` 后重启 rclone 与后端；口令仅经环境注入，不写入 command 行。 |
+| Rclone RC | `RCLONE_RC_PASS` | 更新 `.env` 后重启 rclone、nginx 与后端（nginx 会在启动时重渲染 `/run/omninest-nginx/rclone-auth.conf`）；口令仅经环境注入，不写入 command 行。 |
 | Vision Sidecar | `OMNINEST_AI_SIDECAR_SECRET` | 更新 `.env` 后重启 vision-sidecar 与后端（启用 photo-ai 时）。 |
 
 轮换后请确认：`docker compose config` 不再出现示例默认值；`ps`/`docker inspect` 中不残留旧口令明文。

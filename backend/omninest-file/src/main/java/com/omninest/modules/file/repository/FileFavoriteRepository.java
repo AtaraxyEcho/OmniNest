@@ -25,6 +25,8 @@ public interface FileFavoriteRepository extends JpaRepository<FileFavorite, UUID
             select f.fileNode.id from FileFavorite f
             where f.ownerUserId = :ownerUserId
               and f.fileNode.deleted = false
+              and (f.fileNode.sourceType is null
+                   or f.fileNode.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             order by f.createdAt desc
             """)
     Page<UUID> findFavoriteNodeIds(@Param("ownerUserId") UUID ownerUserId, Pageable pageable);

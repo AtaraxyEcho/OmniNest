@@ -8,6 +8,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/status_tint_colors.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
@@ -20,6 +21,7 @@ import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
+import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_detail_action_controller.dart';
 import 'package:omninest/features/video/application/movie_detail_backend_actions.dart';
@@ -32,6 +34,7 @@ import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.
 import 'package:omninest/features/video/presentation/widgets/movie_detail_sheet.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_source_badge.dart';
 import 'package:omninest/features/video/presentation/widgets/series_detail_metadata_sheet.dart';
 import 'package:omninest/features/video/presentation/widgets/video_detail_tablet_layout.dart';
 import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
@@ -866,9 +869,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
           canManage: mediaManager || canEdit,
           canMatch: mediaManager,
           onMatch:
-              () => unawaited(
-                showSeriesMatchCandidatesSheet(context, series),
-              ),
+              () => unawaited(showSeriesMatchCandidatesSheet(context, series)),
           onEdit: () => unawaited(_openMetadataSheet()),
           onAddSubtitle: openSubtitles,
         ),
@@ -906,10 +907,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
         ),
         const SizedBox(height: 22),
       ],
-      _SeriesFacts(
-        series: series,
-        seasonCount: widget.detail.seasons.length,
-      ),
+      _SeriesFacts(series: series, seasonCount: widget.detail.seasons.length),
       if (related.isNotEmpty) ...[
         const SizedBox(height: 28),
         _RelatedSeriesRail(

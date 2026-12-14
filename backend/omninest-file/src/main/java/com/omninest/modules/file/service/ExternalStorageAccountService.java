@@ -8,14 +8,17 @@ import com.omninest.modules.file.domain.StorageExternalAccount;
 import com.omninest.modules.file.dto.CreateExternalStorageRequest;
 import com.omninest.modules.file.dto.ExternalStorageAccountDto;
 import com.omninest.modules.file.dto.UpdateExternalStorageRequest;
+import com.omninest.modules.file.event.ExternalStorageAccountChangedEvent;
 import com.omninest.modules.file.repository.StorageExternalAccountRepository;
+import com.omninest.modules.file.repository.StorageLocationRepository;
 import com.omninest.modules.file.repository.StorageRemoteMetadataCacheRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import tools.jackson.core.type.TypeReference;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +32,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ExternalStorageAccountService {
     private final StorageExternalAccountRepository externalAccountRepository;
     private final StorageRemoteMetadataCacheRepository remoteMetadataCacheRepository;
@@ -38,6 +40,46 @@ public class ExternalStorageAccountService {
     private final ExternalStorageOAuthService externalStorageOAuthService;
     private final ExternalStorageEndpointGuard endpointGuard;
     private final PlatformTransactionManager transactionManager;
+    private final StorageLocationRepository storageLocationRepository;
+    private final ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public ExternalStorageAccountService(
+            StorageExternalAccountRepository externalAccountRepository,
+            StorageRemoteMetadataCacheRepository remoteMetadataCacheRepository,
+            ExternalStorageService externalStorageService,
+            ExternalStorageCredentialService externalStorageCredentialService,
+            ExternalStorageOAuthService externalStorageOAuthService,
+            ExternalStorageEndpointGuard endpointGuard,
+            PlatformTransactionManager transactionManager,
+            StorageLocationRepository storageLocationRepository,
+            ApplicationEventPublisher eventPublisher
+    ) {
+        this.externalAccountRepository = externalAccountRepository;
+        this.remoteMetadataCacheRepository = remoteMetadataCacheRepository;
+        this.externalStorageService = externalStorageService;
+        this.externalStorageCredentialService = externalStorageCredentialService;
+        this.externalStorageOAuthService = externalStorageOAuthService;
+        this.endpointGuard = endpointGuard;
+        this.transactionManager = transactionManager;
+        this.storageLocationRepository = storageLocationRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /** 兼容旧单测的 7 参构造器。 */
+    public ExternalStorageAccountService(
+            StorageExternalAccountRepository externalAccountRepository,
+            StorageRemoteMetadataCacheRepository remoteMetadataCacheRepository,
+            ExternalStorageService externalStorageService,
+            ExternalStorageCredentialService externalStorageCredentialService,
+            ExternalStorageOAuthService externalStorageOAuthService,
+            ExternalStorageEndpointGuard endpointGuard,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(externalAccountRepository, remoteMetadataCacheRepository, externalStorageService,
+                externalStorageCredentialService, externalStorageOAuthService, endpointGuard,
+                transactionManager, null, null);
+    }
 
     /**
      * 查询当前用户的外部存储账户列表。
@@ -124,10 +166,14 @@ public class ExternalStorageAccountService {
             throw new BusinessException(ErrorCode.CONFLICT, "外部存储更新失败");
         }
         if (outcome.credentialsChanged()) {
-            // rclone HTTP 调用在数据库事务提交后执行，避免长时间占用连接池。
-            externalStorageService.deactivateRemote(outcome.account());
-            if (ExternalStorageStatus.ACTIVE.getValue().equals(outcome.account().getStatus())) {
-                externalStorageService.activateRemote(outcome.account());
+            // 无论 rclone 远端刷新是否成功，均须在 finally 中广播凭据变更事件以清理本机 S3/Rclone 缓存。
+            try {
+                externalStorageService.deactivateRemote(outcome.account());
+                if (ExternalStorageStatus.ACTIVE.getValue().equals(outcome.account().getStatus())) {
+                    externalStorageService.activateRemote(outcome.account());
+                }
+            } finally {
+                publishAccountChanged(accountId, ExternalStorageAccountChangedEvent.ChangeType.UPDATED);
             }
         }
         return toExternalAccountDto(outcome.account());
@@ -152,19 +198,29 @@ public class ExternalStorageAccountService {
         });
         if (account != null) {
             externalStorageService.deactivateRemote(account);
+            publishAccountChanged(accountId, ExternalStorageAccountChangedEvent.ChangeType.DISABLED);
         }
     }
 
     /**
-     * 删除外部存储挂载：清理 rclone remote → 删除数据库记录与远程目录缓存。
+     * 删除外部存储挂载：先校验是否仍被存储位置引用 → 清理 rclone remote → 删除数据库记录与远程目录缓存。
      *
      * @param ownerUserId 所有者用户 ID
      * @param accountId   外部存储账户 ID
      */
     public void deleteExternalAccount(UUID ownerUserId, UUID accountId) {
-        StorageExternalAccount account = new TransactionTemplate(transactionManager).execute(status ->
-                externalAccountRepository.findByIdAndOwnerUserId(accountId, ownerUserId)
-                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "外部存储不存在")));
+        StorageExternalAccount account = new TransactionTemplate(transactionManager).execute(status -> {
+            StorageExternalAccount found = externalAccountRepository.findByIdAndOwnerUserId(accountId, ownerUserId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "外部存储不存在"));
+            if (storageLocationRepository != null
+                    && storageLocationRepository.existsByExternalAccountId(accountId)) {
+                throw new BusinessException(
+                        ErrorCode.RESOURCE_IN_USE,
+                        "该外部存储账户仍被存储位置引用，请先解除关联的媒体库和存储位置后再删除"
+                );
+            }
+            return found;
+        });
         if (account == null) {
             return;
         }
@@ -174,6 +230,13 @@ public class ExternalStorageAccountService {
             remoteMetadataCacheRepository.deleteByExternalAccountId(accountId);
             externalAccountRepository.deleteById(accountId);
         });
+        publishAccountChanged(accountId, ExternalStorageAccountChangedEvent.ChangeType.DELETED);
+    }
+
+    private void publishAccountChanged(UUID accountId, ExternalStorageAccountChangedEvent.ChangeType type) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new ExternalStorageAccountChangedEvent(accountId, type));
+        }
     }
 
     private ExternalStorageAccountDto toExternalAccountDto(StorageExternalAccount account) {

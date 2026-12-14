@@ -11,6 +11,8 @@ import org.mockito.Mockito;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 
 /**
  * 验证 MinIO 启动建桶范围。
@@ -74,6 +76,22 @@ class MinioBucketInitializerTest {
 
         Mockito.verify(minioClient, Mockito.times(3))
                 .bucketExists(Mockito.any(BucketExistsArgs.class));
+    }
+
+    @Test
+    void thirdPartyS3SkipsBucketCreationAndPolicyAndVerifiesViaHeadBucket() throws Exception {
+        MinioClient minioClient = Mockito.mock(MinioClient.class);
+        S3Client s3Client = Mockito.mock(S3Client.class);
+        MinioProperties properties = new MinioProperties();
+        properties.setAutoCreateBuckets(false);
+        properties.setEnforcePrivateBucketPolicy(false);
+        MinioBucketInitializer initializer =
+                new MinioBucketInitializer(minioClient, s3Client, properties, environment(true));
+
+        initializer.run(Mockito.mock(ApplicationArguments.class));
+
+        Mockito.verify(s3Client, Mockito.times(3)).headBucket(Mockito.any(HeadBucketRequest.class));
+        Mockito.verifyNoInteractions(minioClient);
     }
 
     private static Environment environment(boolean production) {

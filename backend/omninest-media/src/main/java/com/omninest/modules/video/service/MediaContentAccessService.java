@@ -2,12 +2,15 @@ package com.omninest.modules.video.service;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.playback.PlaybackSessionRecord;
 import com.omninest.modules.file.domain.MediaContentPurpose;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileContentStream;
+import com.omninest.modules.file.dto.MediaDeliveryTarget;
 import com.omninest.modules.file.service.FileContentAccessService;
 import com.omninest.modules.file.service.FileLifecycleGuard;
+import com.omninest.modules.file.service.PlaybackSessionService;
 import com.omninest.modules.media.domain.ResourceType;
 import com.omninest.modules.video.domain.ContentAsset;
 import com.omninest.modules.video.domain.MediaMovie;
@@ -20,7 +23,7 @@ import com.omninest.modules.video.repository.MediaVideoItemRepository;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
  * @author OmniNest
  */
 @Service
-@RequiredArgsConstructor
 public class MediaContentAccessService {
 
     private final MediaVideoItemRepository videoItemRepository;
@@ -41,6 +43,45 @@ public class MediaContentAccessService {
     private final FileLifecycleGuard fileLifecycleGuard;
     private final MediaPlaybackTokenService tokenService;
     private final ContentAssetRepository contentAssetRepository;
+    private final PlaybackSessionService playbackSessionService;
+
+    @Autowired
+    public MediaContentAccessService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaTvSeriesRepository tvSeriesRepository,
+            MediaMovieRepository movieRepository,
+            MediaLibraryAccessService libraryAccessService,
+            FileContentAccessService fileContentAccessService,
+            FileLifecycleGuard fileLifecycleGuard,
+            MediaPlaybackTokenService tokenService,
+            ContentAssetRepository contentAssetRepository,
+            PlaybackSessionService playbackSessionService
+    ) {
+        this.videoItemRepository = videoItemRepository;
+        this.tvSeriesRepository = tvSeriesRepository;
+        this.movieRepository = movieRepository;
+        this.libraryAccessService = libraryAccessService;
+        this.fileContentAccessService = fileContentAccessService;
+        this.fileLifecycleGuard = fileLifecycleGuard;
+        this.tokenService = tokenService;
+        this.contentAssetRepository = contentAssetRepository;
+        this.playbackSessionService = playbackSessionService;
+    }
+
+    /** 兼容旧单测的 8 参构造器。 */
+    public MediaContentAccessService(
+            MediaVideoItemRepository videoItemRepository,
+            MediaTvSeriesRepository tvSeriesRepository,
+            MediaMovieRepository movieRepository,
+            MediaLibraryAccessService libraryAccessService,
+            FileContentAccessService fileContentAccessService,
+            FileLifecycleGuard fileLifecycleGuard,
+            MediaPlaybackTokenService tokenService,
+            ContentAssetRepository contentAssetRepository
+    ) {
+        this(videoItemRepository, tvSeriesRepository, movieRepository, libraryAccessService,
+                fileContentAccessService, fileLifecycleGuard, tokenService, contentAssetRepository, null);
+    }
 
     /** 校验请求用户并返回可读视频。 */
     @Transactional(readOnly = true)
@@ -122,17 +163,41 @@ public class MediaContentAccessService {
     }
 
     /**
+     * 使用滑动播放会话令牌或降级短期媒体令牌解析统一分发目标（支持本地、MinIO、外部 S3 与外部 Rclone）。
+     *
+     * <p>不开事务：解析交付目标可能发起 S3 预签名或 Rclone remote 检查，避免在只读事务中占用数据库连接。</p>
+     */
+    public MediaDeliveryTarget resolvePlaybackDelivery(
+            String token,
+            UUID videoItemId,
+            MediaDeliveryTarget.DeliveryContext context
+    ) {
+        UUID requesterUserId = resolvePlaybackRequester(token, videoItemId);
+        MediaVideoItem item = requireReadableVideo(requesterUserId, videoItemId);
+        if (item.getLibrarySourceId() == null && !requesterUserId.equals(item.getOwnerUserId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "非本地媒体库共享视频不允许通过此端点直出原片");
+        }
+        MediaDeliveryTarget target = fileContentAccessService.resolveAuthorizedMediaDelivery(
+                item.getFileNodeId(),
+                MediaContentPurpose.MEDIA_PLAYBACK,
+                item.getOwnerUserId(),
+                context
+        );
+        return withWebmFamilyMimeType(item, target);
+    }
+
+    /**
      * 使用短期媒体令牌打开已授权播放会话的媒体内容（本地影片走 Range 资源）。
      *
      * <p>不开事务：取流会向对象存储发起 GET，只读事务会把连接占用到首字节返回；
      * 令牌校验与业务定位是各自独立的只读查询，PostgreSQL 的 READ COMMITTED 本来也是语句级快照。</p>
      */
     public FileContentResource openPlaybackContent(String token, UUID videoItemId) {
-        MediaPlaybackTokenService.MediaGrant grant = tokenService.requirePlaybackGrant(token, videoItemId);
-        MediaVideoItem item = requireReadableVideo(grant.requesterUserId(), videoItemId);
+        UUID requesterUserId = resolvePlaybackRequester(token, videoItemId);
+        MediaVideoItem item = requireReadableVideo(requesterUserId, videoItemId);
         // 网盘来源（非本地媒体库）的跨用户原片访问必须走 FileDownloadService 校验 CAN_DOWNLOAD，
         // 禁止借公开媒体内容端点直接按 catalogOwner 身份拉取他人共享视频原字节。
-        if (item.getLibrarySourceId() == null && !grant.requesterUserId().equals(item.getOwnerUserId())) {
+        if (item.getLibrarySourceId() == null && !requesterUserId.equals(item.getOwnerUserId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "非本地媒体库共享视频不允许通过此端点直出原片");
         }
         FileContentResource content = fileContentAccessService.openAuthorizedMediaResource(
@@ -143,10 +208,92 @@ public class MediaContentAccessService {
         return withWebmFamilyMimeType(item, content);
     }
 
+    /**
+     * 解析视频存储源类型编码（{@code MANAGED} / {@code LOCAL_FILESYSTEM} / {@code S3_EXTERNAL} / {@code RCLONE_EXTERNAL}）。
+     */
+    public String resolveStorageSourceKind(MediaVideoItem item) {
+        if (item == null || item.getFileNodeId() == null) {
+            return "MANAGED";
+        }
+        return fileContentAccessService.resolveStorageSourceKind(item.getFileNodeId());
+    }
+
+    /**
+     * 判断视频对应的文件节点是否为尚未晋升的外部只读引用节点。
+     */
+    public boolean isExternalReferenceVideo(MediaVideoItem item) {
+        return item != null
+                && item.getFileNodeId() != null
+                && fileContentAccessService.isExternalReferenceNode(item.getFileNodeId());
+    }
+
+    /**
+     * 校验视频预览令牌（兼容 Redis 滑动会话令牌与 PLAYBACK/PREVIEW 令牌，拒绝 ASSET 海报令牌）。
+     */
+    public UUID resolveVideoTokenRequester(String token, UUID videoItemId) {
+        if (playbackSessionService != null && playbackSessionService.isPlaybackSessionToken(token)) {
+            PlaybackSessionRecord session = playbackSessionService.requireValidSession(
+                    token,
+                    PlaybackSessionService.RESOURCE_VIDEO_ITEM,
+                    videoItemId
+            );
+            return session.userId();
+        }
+        return tokenService.requirePreviewGrant(token, videoItemId).requesterUserId();
+    }
+
+    /**
+     * 校验完整播放授权（仅接受 Redis 滑动播放会话或 PLAYBACK 用途令牌，拒绝 ASSET/PREVIEW 越权访问原片与转码流）。
+     */
+    public UUID resolvePlaybackRequester(String token, UUID videoItemId) {
+        if (playbackSessionService != null && playbackSessionService.isPlaybackSessionToken(token)) {
+            PlaybackSessionRecord session = playbackSessionService.requireValidSession(
+                    token,
+                    PlaybackSessionService.RESOURCE_VIDEO_ITEM,
+                    videoItemId
+            );
+            return session.userId();
+        }
+        return tokenService.requirePlaybackGrant(token, videoItemId).requesterUserId();
+    }
+
+    private MediaDeliveryTarget withWebmFamilyMimeType(MediaVideoItem item, MediaDeliveryTarget target) {
+        if (!isWebmFamilyCompatible(item)) {
+            return target;
+        }
+        return switch (target) {
+            case MediaDeliveryTarget.LocalResource local -> "video/webm".equalsIgnoreCase(local.mimeType())
+                    ? local
+                    : new MediaDeliveryTarget.LocalResource(
+                            local.resource(), local.fileName(), local.sizeBytes(), "video/webm");
+            case MediaDeliveryTarget.InternalAccel accel -> "video/webm".equalsIgnoreCase(accel.mimeType())
+                    ? accel
+                    : new MediaDeliveryTarget.InternalAccel(
+                            accel.internalUri(), accel.fileName(), accel.sizeBytes(), "video/webm", accel.etag());
+            case MediaDeliveryTarget.StreamRange stream -> "video/webm".equalsIgnoreCase(stream.mimeType())
+                    ? stream
+                    : new MediaDeliveryTarget.StreamRange(
+                            stream.rangeOpener(), stream.fileName(), stream.sizeBytes(), "video/webm", stream.etag());
+            case MediaDeliveryTarget.RedirectUrl redirect -> redirect;
+        };
+    }
+
     /// WebM 是 Matroska 子集：av1/vp9/vp8 + opus/vorbis 的 matroska 内容
     /// 浏览器可直播，但按 x-matroska MIME 会被 video 元素拒绝；
     /// 直播判定成立时统一改按 video/webm 提供（D-007）。
     private FileContentResource withWebmFamilyMimeType(MediaVideoItem item, FileContentResource content) {
+        if (isWebmFamilyCompatible(item) && !"video/webm".equalsIgnoreCase(content.mimeType())) {
+            return new FileContentResource(
+                    content.resource(),
+                    content.fileName(),
+                    content.sizeBytes(),
+                    "video/webm"
+            );
+        }
+        return content;
+    }
+
+    private boolean isWebmFamilyCompatible(MediaVideoItem item) {
         String container = item.getContainerFormat() == null
                 ? ""
                 : item.getContainerFormat().trim().toLowerCase(Locale.ROOT);
@@ -159,24 +306,16 @@ public class MediaContentAccessService {
         boolean webmFamily = container.contains("webm") || container.contains("matroska");
         boolean webmVideo = video.equals("av1") || video.equals("vp9") || video.equals("vp8");
         boolean webmAudio = audio.isEmpty() || audio.equals("opus") || audio.equals("vorbis");
-        if (webmFamily && webmVideo && webmAudio && !"video/webm".equalsIgnoreCase(content.mimeType())) {
-            return new FileContentResource(
-                    content.resource(),
-                    content.fileName(),
-                    content.sizeBytes(),
-                    "video/webm"
-            );
-        }
-        return content;
+        return webmFamily && webmVideo && webmAudio;
     }
 
-    /** 校验短期令牌并返回可读影片与请求者，用于按观看者替换旧转码流。 */
+    /** 校验完整播放令牌并返回可读影片与请求者，用于转码流入口（拒绝 ASSET/PREVIEW 令牌）。 */
     @Transactional(readOnly = true)
     public TokenVideoAccess requireTokenVideoAccess(String token, UUID videoItemId) {
-        MediaPlaybackTokenService.MediaGrant grant = tokenService.requireGrant(token, videoItemId);
+        UUID requesterUserId = resolvePlaybackRequester(token, videoItemId);
         return new TokenVideoAccess(
-                requireReadableVideo(grant.requesterUserId(), videoItemId),
-                grant.requesterUserId()
+                requireReadableVideo(requesterUserId, videoItemId),
+                requesterUserId
         );
     }
 
@@ -189,9 +328,9 @@ public class MediaContentAccessService {
     public record TokenVideoAccess(MediaVideoItem item, UUID requesterUserId) {
     }
 
-    /** 使用影片令牌读取与该影片关联的 MinIO 派生资源。 */
+    /** 使用影片令牌读取与该影片关联的 MinIO 派生资源（允许 ASSET/PLAYBACK 令牌）。 */
     public FileContentStream openVideoAsset(String token, UUID videoItemId, UUID fileNodeId) {
-        MediaPlaybackTokenService.MediaGrant grant = tokenService.requireGrant(token, videoItemId);
+        MediaPlaybackTokenService.MediaGrant grant = tokenService.requireAssetGrant(token, videoItemId);
         MediaVideoItem item = requireReadableVideo(grant.requesterUserId(), videoItemId);
         boolean linked = contentAssetRepository.findByOwnerUserIdAndFileNodeId(item.getOwnerUserId(), fileNodeId)
                 .stream()

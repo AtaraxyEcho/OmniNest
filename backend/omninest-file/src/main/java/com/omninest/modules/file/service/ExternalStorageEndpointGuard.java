@@ -62,6 +62,15 @@ public class ExternalStorageEndpointGuard {
         }
     }
 
+    /**
+     * 直接校验单个外部端点 URI（供 S3 Virtual-Hosted 域名 {@code <bucket>.<endpoint>} 复检使用）。
+     *
+     * @param endpoint 待校验端点 URL
+     */
+    public void validateEndpointUri(String endpoint) {
+        validateEndpoint(endpoint);
+    }
+
     private void validateEndpoint(String endpoint) {
         if (endpoint == null || endpoint.isBlank()) {
             return;

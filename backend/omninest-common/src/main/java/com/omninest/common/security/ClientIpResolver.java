@@ -22,6 +22,16 @@ public interface ClientIpResolver {
     String resolve(String remoteAddress, String forwardedFor, String realIp);
 
     /**
+     * 判断直连对端地址是否属于配置的可信反向代理。
+     *
+     * @param remoteAddress 直接连接地址
+     * @return 为可信代理时返回 true
+     */
+    default boolean isTrustedProxy(String remoteAddress) {
+        return false;
+    }
+
+    /**
      * 按 RFC 9110 将同一请求中的多行同名转发头合并为单条逗号分隔链路。
      *
      * <p>Servlet {@code getHeader("X-Forwarded-For")} 仅返回第一行，当客户端自行携带

@@ -79,6 +79,7 @@ public class VideoProbeService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final MediaLibraryAccessService mediaLibraryAccessService;
     private final MediaSyncEventService syncEventService;
+    private final MediaContentAccessService mediaContentAccessService;
 
     VideoProbeService(
             FileProbeSourceService fileProbeSourceService,
@@ -107,6 +108,40 @@ public class VideoProbeService {
                 transactionManager,
                 applicationEventPublisher,
                 mediaLibraryAccessService,
+                null,
+                null
+        );
+    }
+
+    public VideoProbeService(
+            FileProbeSourceService fileProbeSourceService,
+            MediaVideoItemRepository videoItemRepository,
+            MediaSubtitleTrackRepository subtitleTrackRepository,
+            TaskRecordService taskRecordService,
+            MovieTaskService movieTaskService,
+            MediaRuntimeConfigService mediaRuntimeConfigService,
+            VideoTranscodeService videoTranscodeService,
+            VideoProcessExecutor processExecutor,
+            DerivedAssetStorageService derivedAssetStorageService,
+            PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher applicationEventPublisher,
+            MediaLibraryAccessService mediaLibraryAccessService,
+            MediaSyncEventService syncEventService
+    ) {
+        this(
+                fileProbeSourceService,
+                videoItemRepository,
+                subtitleTrackRepository,
+                taskRecordService,
+                movieTaskService,
+                mediaRuntimeConfigService,
+                videoTranscodeService,
+                processExecutor,
+                derivedAssetStorageService,
+                transactionManager,
+                applicationEventPublisher,
+                mediaLibraryAccessService,
+                syncEventService,
                 null
         );
     }
@@ -125,7 +160,8 @@ public class VideoProbeService {
             PlatformTransactionManager transactionManager,
             ApplicationEventPublisher applicationEventPublisher,
             MediaLibraryAccessService mediaLibraryAccessService,
-            MediaSyncEventService syncEventService
+            MediaSyncEventService syncEventService,
+            MediaContentAccessService mediaContentAccessService
     ) {
         this.fileProbeSourceService = fileProbeSourceService;
         this.videoItemRepository = videoItemRepository;
@@ -140,6 +176,7 @@ public class VideoProbeService {
         this.applicationEventPublisher = applicationEventPublisher;
         this.mediaLibraryAccessService = mediaLibraryAccessService;
         this.syncEventService = syncEventService;
+        this.mediaContentAccessService = mediaContentAccessService;
     }
 
     /**
@@ -194,8 +231,10 @@ public class VideoProbeService {
                 return;
             }
             probe(item);
-            // 探测完成后，将内嵌字幕提取为 WebVTT 并存储到 MinIO
-            extractEmbeddedSubtitles(videoItemId);
+            // 门禁 1：外部引用视频禁止自动提取内嵌字幕（避免 ffmpeg 整片 demux 拖回整部云端电影）。
+            if (!isExternalReference(item)) {
+                extractEmbeddedSubtitles(videoItemId);
+            }
         } catch (Exception e) {
             log.warn("视频探测失败: itemId={}", videoItemId, e);
         }
@@ -234,10 +273,10 @@ public class VideoProbeService {
             }
         }
         probe(item);
-        // 每路字幕提取都要在容器内跑一遍 ffmpeg demux（上限 180 分钟且无 Range 支持），
-        // 不得占用请求线程；轻量 ffprobe 保持同步，提取经既有 @Async + AFTER_COMMIT
-        // 机制发布事件在提交后异步执行。
-        applicationEventPublisher.publishEvent(new VideoSubtitleExtractEvent(item.getId()));
+        // 门禁 6：手动探测外部引用视频只做首尾窗口 ffprobe，不触发整片内嵌字幕提取事件。
+        if (!isExternalReference(item)) {
+            applicationEventPublisher.publishEvent(new VideoSubtitleExtractEvent(item.getId()));
+        }
     }
 
     public void probe(MediaVideoItem item) {
@@ -278,8 +317,8 @@ public class VideoProbeService {
                     }
                 }
             }
-            if (probeResult == null) {
-                // 两次窗口都读不到索引时做最后一次整文件兜底（有大小上限）。
+            if (probeResult == null && !isExternalReference(item)) {
+                // 门禁 2：仅受管与本地挂载视频允许整文件兜底；外部引用严禁整片拉取。
                 Optional<MediaProbeSourceStager.StagedSource> full =
                         fileProbeSourceService.stageOwnedFull(ownerUserId, fileNodeId);
                 if (full.isPresent()) {
@@ -320,7 +359,10 @@ public class VideoProbeService {
                     applyProbeResult(target, result);
                     MediaVideoItem saved = videoItemRepository.save(target);
                     MediaVideoItem effective = saved != null ? saved : target;
-                    triggerAudioExtractIfNeeded(effective);
+                    // 门禁 1：外部引用视频不自动触发 AAC 音轨提取任务。
+                    if (!isExternalReference(effective)) {
+                        triggerAudioExtractIfNeeded(effective);
+                    }
                     recordProbeSyncEvent(effective);
                     return effective;
                 });
@@ -422,6 +464,9 @@ public class VideoProbeService {
     }
 
     private void extractEmbeddedSubtitles(MediaVideoItem item) {
+        if (isExternalReference(item)) {
+            return;
+        }
         UUID ownerUserId = item.getOwnerUserId();
         UUID videoItemId = item.getId();
         List<MediaSubtitleTrack> tracks = subtitleTrackRepository
@@ -505,6 +550,10 @@ public class VideoProbeService {
             log.warn("字幕存储失败: videoItemId={}, streamIndex={}, message={}",
                     videoItemId, streamIndex, e.getMessage());
         }
+    }
+
+    private boolean isExternalReference(MediaVideoItem item) {
+        return mediaContentAccessService != null && mediaContentAccessService.isExternalReferenceVideo(item);
     }
 
     private Semaphore probeSlots() {

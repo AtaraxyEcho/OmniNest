@@ -151,9 +151,9 @@ abstract final class OmniIcons {
     rects: [OmniIconRect(4, 3, 16, 12, 2)],
   );
   static const OmniIconsData settings = OmniIconsData(
-    // 原型 kit.tsx settings：中心圆 + 八向射线，而不是齿轮。
+    // 与原型账户抽屉/播放设置/通知设置一致的齿轮轮廓（src/desktop/icons.tsx）。
     paths: [
-      'M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
+      'M19 12a7 7 0 0 0-.1-1l2-1.6-2-3.5-2.5 1A7 7 0 0 0 14.7 6L14.3 3h-4.1L9.8 6a7 7 0 0 0-1.7 1L5.5 6 3.5 9.5l2.2 1.6a7 7 0 0 0 0 2L3.5 14.6l2 3.5 2.6-1a7 7 0 0 0 1.7 1l.4 3h4.1l.4-3a7 7 0 0 0 1.7-1l2.5 1 2-3.5-2-1.6a7 7 0 0 0 .1-1z',
     ],
     circles: [OmniIconCircle(12, 12, 3)],
   );
@@ -614,8 +614,7 @@ class _OmniIconPainter extends CustomPainter {
                 lastCommand == 'c' ||
                 lastCommand == 'S' ||
                 lastCommand == 's';
-            final c1 =
-                hasPrevCubic ? current * 2 - lastControl2 : current;
+            final c1 = hasPrevCubic ? current * 2 - lastControl2 : current;
             final c2 = base + Offset(numbers[i], numbers[i + 1]);
             final end = base + Offset(numbers[i + 2], numbers[i + 3]);
             path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, end.dx, end.dy);

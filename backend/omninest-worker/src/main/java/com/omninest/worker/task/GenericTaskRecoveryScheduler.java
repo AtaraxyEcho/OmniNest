@@ -64,7 +64,8 @@ public class GenericTaskRecoveryScheduler {
             "THUMBNAIL",
             "NOTIFICATION_EMAIL",
             "LOCAL_VIDEO_LIBRARY_DISCOVERY",
-            "LOCAL_VIDEO_LIBRARY_APPLY"
+            "LOCAL_VIDEO_LIBRARY_APPLY",
+            "EXTERNAL_MEDIA_PROMOTE"
     );
 
     private static final int RECOVERY_BATCH_SIZE = 100;

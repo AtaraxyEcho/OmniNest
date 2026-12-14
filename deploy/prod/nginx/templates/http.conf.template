@@ -10,6 +10,10 @@ limit_conn_zone $http_authorization zone=omninest_batch_download:10m;
 # 单个主机无法靠多开会话/刷新令牌把后端全局并发槽全部占满（NAT 下留 3 份余量）。
 limit_conn_zone $binary_remote_addr zone=omninest_batch_download_ip:10m;
 
+# 远程网盘媒体切片缓存区：配合 ngx_http_slice_module 将大视频按 4MB 切片缓存在本地命名卷，
+# 消除高码率拖动卡顿并避免重复回源网盘。
+proxy_cache_path /var/cache/nginx/omninest_media levels=1:2 keys_zone=omninest_media_cache:8m max_size=${OMNINEST_MEDIA_CACHE_MAX_SIZE} inactive=${OMNINEST_MEDIA_CACHE_INACTIVE} use_temp_path=off;
+
 server {
     listen 80;
     server_name ${OMNINEST_PUBLIC_HOST};
@@ -96,6 +100,44 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 3600s;
+    }
+
+    # 内部 Rclone 切片加速出口：仅响应后端鉴权通过后的 X-Accel-Redirect，禁止外部直接访问。
+    # 通过专用 internal 网络 rclone-serve 访问 rclone:5572，不把 nginx 接入 egress 公网。
+    location ^~ /_internal/rclone/ {
+        internal;
+        gzip off;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: http: https:; media-src 'self' blob: http: https:; connect-src 'self' http: https: ws: wss:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=()" always;
+        add_header X-Permitted-Cross-Domain-Policies "none" always;
+        set $omninest_rclone rclone:5572;
+        rewrite ^/_internal/rclone(/.*)$ $1 break;
+        proxy_pass http://$omninest_rclone;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Cookie "";
+        proxy_set_header Accept-Encoding "";
+        include /run/omninest-nginx/rclone-auth.conf;
+        slice ${OMNINEST_MEDIA_SLICE_SIZE};
+        proxy_cache omninest_media_cache;
+        proxy_cache_key "$uri|$arg_v|$slice_range";
+        proxy_cache_valid 200 206 1h;
+        proxy_cache_convert_head off;
+        proxy_cache_lock on;
+        proxy_cache_lock_timeout 10s;
+        proxy_cache_lock_age 60s;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie;
+        proxy_hide_header Content-Type;
+        proxy_hide_header Content-Disposition;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Expires;
+        proxy_hide_header Set-Cookie;
+        proxy_set_header Range $slice_range;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
     }
 
     # 压缩与缓存：Flutter Web 产物文件名不带内容哈希，入口与 Service Worker

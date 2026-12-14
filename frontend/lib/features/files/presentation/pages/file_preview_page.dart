@@ -16,7 +16,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/media/active_media_players.dart';
-import 'package:omninest/core/media/media_kit_ready.dart';
+import 'package:omninest/core/media/media_kit_player_factory.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/download_url_opener.dart';
 import 'package:omninest/core/utils/file_saver.dart';
@@ -328,8 +328,7 @@ class _VideoPlayerBodyState extends State<_VideoPlayerBody> {
   @override
   void initState() {
     super.initState();
-    ensureMediaKitReady();
-    _player = Player();
+    _player = createOmniNestMediaPlayer();
     registerActiveMediaPlayer(_player);
     _videoController = VideoController(_player);
     _loadController = MediaPreviewLoadController(

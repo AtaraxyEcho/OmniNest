@@ -368,7 +368,11 @@ public class MediaLibraryDiscoveryExecutor {
             );
             String matchStatus = identity.matchStatus();
             if (existing != null && !"UNMATCHED".equals(matchStatus)) {
-                matchStatus = file.providerEtag().equals(existing.providerEtag()) ? "EXISTING" : "CHANGED";
+                // 已原地晋升到受管存储的条目不再因远端 ETag 变化触发重分类，避免冲刷已刮削元数据。
+                matchStatus = (existing.promotedToManaged()
+                        || file.providerEtag().equals(existing.providerEtag()))
+                        ? "EXISTING"
+                        : "CHANGED";
             }
             MediaScanCandidate candidate = new MediaScanCandidate();
             candidate.setOwnerUserId(event.ownerUserId());

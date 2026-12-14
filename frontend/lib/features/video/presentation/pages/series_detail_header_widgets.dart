@@ -749,6 +749,7 @@ class _SeriesFacts extends StatelessWidget {
       ),
     );
 
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: Container(
@@ -756,25 +757,39 @@ class _SeriesFacts extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: env.line09),
         ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                cell(cells[0]),
-                Container(width: 1, height: 64, color: env.line07),
-                cell(cells[1]),
-              ],
-            ),
-            Divider(height: 1, thickness: 1, color: env.line07),
-            Row(
-              children: [
-                cell(cells[2]),
-                Container(width: 1, height: 64, color: env.line07),
-                cell(cells[3]),
-              ],
-            ),
-          ],
-        ),
+        child:
+            isTablet
+                // 对齐原型 tablet.css:94：平板端四项基础信息排成单行四列，避免浪费横屏空间。
+                ? Row(
+                  children: [
+                    cell(cells[0]),
+                    Container(width: 1, height: 64, color: env.line07),
+                    cell(cells[1]),
+                    Container(width: 1, height: 64, color: env.line07),
+                    cell(cells[2]),
+                    Container(width: 1, height: 64, color: env.line07),
+                    cell(cells[3]),
+                  ],
+                )
+                : Column(
+                  children: [
+                    Row(
+                      children: [
+                        cell(cells[0]),
+                        Container(width: 1, height: 64, color: env.line07),
+                        cell(cells[1]),
+                      ],
+                    ),
+                    Divider(height: 1, thickness: 1, color: env.line07),
+                    Row(
+                      children: [
+                        cell(cells[2]),
+                        Container(width: 1, height: 64, color: env.line07),
+                        cell(cells[3]),
+                      ],
+                    ),
+                  ],
+                ),
       ),
     );
   }

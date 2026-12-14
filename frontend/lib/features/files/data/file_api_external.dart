@@ -153,6 +153,68 @@ mixin FileApiExternal on FileApiBase {
     );
   }
 
+  /// 申请外部存储文件直览/直下票据（零入库污染、零主存储复制）。
+  Future<ExternalContentTicket> createExternalContentTicket(
+    String accountId, {
+    required String path,
+    String disposition = 'inline',
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/external-storages/${Uri.encodeComponent(accountId)}/content-ticket',
+      data: {'path': path, 'disposition': disposition},
+      options: Options(receiveTimeout: FileApiBase._externalStorageTimeout),
+    );
+    final data = parseData(response.data);
+    final rawContentUrl = data['contentUrl']?.toString() ?? '';
+    final rawDownloadUrl = data['downloadUrl']?.toString() ?? rawContentUrl;
+    return ExternalContentTicket(
+      playbackSessionId: data['playbackSessionId']?.toString(),
+      contentUrl: resolveRelativeContentUrl(rawContentUrl),
+      downloadUrl: resolveRelativeContentUrl(rawDownloadUrl),
+      fileName: data['fileName']?.toString() ?? '',
+      sizeBytes: (data['sizeBytes'] as num?)?.toInt() ?? 0,
+      mimeType: data['mimeType']?.toString() ?? 'application/octet-stream',
+      expiresAt:
+          DateTime.tryParse(data['expiresAt']?.toString() ?? '')?.toLocal(),
+      storageSourceKind:
+          data['storageSourceKind']?.toString() ?? 'RCLONE_EXTERNAL',
+    );
+  }
+
+  /// 读取外部纯文本文件预览（按 1 MiB 截断，兼容 0 字节空文件与小文件零预检读取）。
+  Future<String> loadExternalTextPreview(
+    String contentUrl, {
+    int? sizeBytes,
+  }) async {
+    if (sizeBytes == 0) {
+      return '';
+    }
+    final useRange = sizeBytes == null || sizeBytes > 1048576;
+    final response = await _uploadDio.get<List<int>>(
+      contentUrl,
+      options: Options(
+        responseType: ResponseType.bytes,
+        headers: useRange ? const {'Range': 'bytes=0-1048575'} : null,
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    final status = response.statusCode ?? 500;
+    if (status == 416) {
+      final contentRange = response.headers.value('content-range') ?? '';
+      if (contentRange.endsWith('/0')) {
+        return '';
+      }
+    }
+    if (status != 200 && status != 206) {
+      throw AppException(
+        code: AppErrorCodes.operationFailed,
+        message: 'HTTP $status',
+      );
+    }
+    final bytes = Uint8List.fromList(response.data ?? const <int>[]);
+    return decodeTextFileBytes(bytes);
+  }
+
   Future<List<ImportTask>> listImportTasks() async {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/external-storages/import-tasks',

@@ -47,13 +47,19 @@ public class TrustedProxyClientIpResolver implements ClientIpResolver {
     @Override
     public String resolve(String remoteAddress, String forwardedFor, String realIp) {
         String directPeer = normalizeIp(remoteAddress).orElse(UNKNOWN_ADDRESS);
-        if (!isTrustedProxy(directPeer)) {
+        if (!isTrustedProxyIp(directPeer)) {
             return directPeer;
         }
         if (forwardedFor != null && !forwardedFor.isBlank()) {
             return resolveFromRight(forwardedFor).orElse(directPeer);
         }
         return normalizeIp(realIp).orElse(directPeer);
+    }
+
+    @Override
+    public boolean isTrustedProxy(String remoteAddress) {
+        Optional<String> normalized = normalizeIp(remoteAddress);
+        return normalized.isPresent() && isTrustedProxyIp(normalized.get());
     }
 
     /**
@@ -80,7 +86,7 @@ public class TrustedProxyClientIpResolver implements ClientIpResolver {
                 return Optional.empty();
             }
             String candidate = normalized.get();
-            if (!isTrustedProxy(candidate)) {
+            if (!isTrustedProxyIp(candidate)) {
                 return Optional.of(candidate);
             }
             lastTrusted = candidate;
@@ -157,7 +163,7 @@ public class TrustedProxyClientIpResolver implements ClientIpResolver {
         return Optional.empty();
     }
 
-    private boolean isTrustedProxy(String address) {
+    private boolean isTrustedProxyIp(String address) {
         if (UNKNOWN_ADDRESS.equals(address)) {
             return false;
         }

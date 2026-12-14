@@ -331,10 +331,11 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // All 分段：照片仍在加载，因此顶部加载线显示。
-    expect(find.byType(MobileLoadingLine), findsOneWidget);
+    // All 分段：照片仍在加载，不渲染顶部进度线，原地以静态骨架块占位。
+    expect(find.byType(MobileLoadingLine), findsNothing);
+    expect(find.byType(MobileSkeletonBlock), findsWidgets);
 
-    // 切到影视分段：影视已就绪，不应被照片加载态拖出加载线。
+    // 切到影视分段：影视已就绪，同样不渲染顶部进度线。
     // 分段文案按原型 `tr("Movies")`（zh 合并链后为「电影」），不是门户底栏的「媒体」。
     final barL10n = AppLocalizations.of(
       tester.element(find.byType(LibrarySegmentBar)),

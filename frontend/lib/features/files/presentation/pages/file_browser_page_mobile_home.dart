@@ -682,9 +682,7 @@ class _HomeInlineList {
                     onPressed:
                         state.isBusy
                             ? null
-                            : () => unawaited(
-                              controller.undoDelete(allIds),
-                            ),
+                            : () => unawaited(controller.undoDelete(allIds)),
                     style: TextButton.styleFrom(
                       foregroundColor: env.accentInk,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -991,7 +989,8 @@ class _HomeStorageStrip extends StatelessWidget {
     // 有这个分支，首页卡片漏了，于是把 -1 直接格式化成「共 -1 B」给用户看。
     final line = switch (value) {
       null => l10n.filesWaitingStats,
-      _ when value.isQuotaUnlimited => l10n.filesStorageQuotaUnlimited,
+      _ when value.isQuotaUnlimited =>
+        '${formatFileSize(value.usedBytes)} · ${l10n.filesStorageQuotaUnlimited}',
       _ => l10n.filesStorageQuotaLine(
         formatFileSize(value.usedBytes),
         formatFileSize(value.quotaBytes),

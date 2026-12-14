@@ -7,6 +7,7 @@ import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.FileObject;
 import com.omninest.modules.file.domain.FilePurgeEntry;
 import com.omninest.modules.file.domain.FilePurgeState;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.FileVersion;
 import com.omninest.modules.file.domain.NodeType;
 import com.omninest.modules.file.domain.SpaceType;
@@ -534,7 +535,7 @@ public class FilePurgeStateService {
             return true;
         }
         if (!"DERIVED".equals(sourceType)) {
-            return !"LOCAL_FILESYSTEM".equals(sourceType);
+            return !SourceType.isNonManagedReference(sourceType);
         }
         return isChargedDerivedPath(node.getNormalizedPath());
     }

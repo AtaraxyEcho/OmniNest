@@ -27,6 +27,8 @@ public final class QueueNames {
     public static final String LOCAL_VIDEO_LIBRARY_SCAN_ROUTING_KEY = "video.local-library.scan";
     public static final String LOCAL_VIDEO_LIBRARY_APPLY_QUEUE = "omni.task.local-video-library-apply";
     public static final String LOCAL_VIDEO_LIBRARY_APPLY_ROUTING_KEY = "video.local-library.apply";
+    public static final String EXTERNAL_MEDIA_PROMOTE_QUEUE = "omni.task.external-media-promote";
+    public static final String EXTERNAL_MEDIA_PROMOTE_ROUTING_KEY = "video.external.promote";
     public static final String EXTERNAL_IMPORT_QUEUE = "omni.task.external-import";
     public static final String EXTERNAL_IMPORT_ROUTING_KEY = "external.import";
     public static final String MUSIC_SCAN_QUEUE = "omni.task.music-scan";
@@ -75,6 +77,7 @@ public final class QueueNames {
             VIDEO_TRANSCODE_QUEUE,
             LOCAL_VIDEO_LIBRARY_SCAN_QUEUE,
             LOCAL_VIDEO_LIBRARY_APPLY_QUEUE,
+            EXTERNAL_MEDIA_PROMOTE_QUEUE,
             EXTERNAL_IMPORT_QUEUE,
             MUSIC_SCAN_QUEUE,
             MUSIC_SCRAPE_QUEUE,

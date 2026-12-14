@@ -490,6 +490,13 @@ class _MovieAdminSectionState extends ConsumerState<MovieAdminSection> {
               ],
             ),
           ),
+          if (item.isExternalSource) ...[
+            const SizedBox(width: 8),
+            MovieSourceBadge(
+              storageSourceKind: item.storageSourceKind,
+              hideWhenManaged: true,
+            ),
+          ],
           const SizedBox(width: 8),
           _MetadataStatusPill(status: item.metadataStatus),
           const SizedBox(width: 8),
@@ -525,6 +532,9 @@ class _MovieAdminSectionState extends ConsumerState<MovieAdminSection> {
     MovieVideoItem item,
   ) {
     final busy = _runningAction != null;
+    final permissions =
+        ref.watch(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
     return PopupMenuButton<String>(
       icon: Icon(
         Icons.more_horiz_rounded,
@@ -536,6 +546,12 @@ class _MovieAdminSectionState extends ConsumerState<MovieAdminSection> {
             _runAction('scrape', () => _controller.createScrapeTask(item));
           case 'parse':
             _runAction('parse', () => _controller.probeItem(item));
+          case 'promote':
+            final mode = resolveExternalPromoteMode(item, permissions);
+            _runAction(
+              'promote',
+              () => _controller.promoteExternalVideo(item, mode: mode),
+            );
           case 'transcode':
             _runAction(
               'transcode',
@@ -569,18 +585,27 @@ class _MovieAdminSectionState extends ConsumerState<MovieAdminSection> {
               label: 'NFO',
               enabled: true,
             ),
-            _menuItem(
-              value: 'transcode',
-              icon: Icons.video_settings_rounded,
-              label: l10n.videoTranscode,
-              enabled: !busy || _runningAction == 'transcode',
-            ),
-            _menuItem(
-              value: 'audio',
-              icon: Icons.audio_file_rounded,
-              label: l10n.videoAudioExtract,
-              enabled: !busy || _runningAction == 'audio',
-            ),
+            if (item.isExternalSource)
+              _menuItem(
+                value: 'promote',
+                icon: Icons.cloud_download_outlined,
+                label: externalPromoteActionLabel(l10n, item, permissions),
+                enabled: !busy || _runningAction == 'promote',
+              ),
+            if (!item.isExternalSource) ...[
+              _menuItem(
+                value: 'transcode',
+                icon: Icons.video_settings_rounded,
+                label: l10n.videoTranscode,
+                enabled: !busy || _runningAction == 'transcode',
+              ),
+              _menuItem(
+                value: 'audio',
+                icon: Icons.audio_file_rounded,
+                label: l10n.videoAudioExtract,
+                enabled: !busy || _runningAction == 'audio',
+              ),
+            ],
             _menuItem(
               value: 'delete',
               icon: Icons.delete_outline_rounded,

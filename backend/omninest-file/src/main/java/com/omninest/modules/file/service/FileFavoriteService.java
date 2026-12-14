@@ -1,7 +1,10 @@
 package com.omninest.modules.file.service;
 
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.domain.FileFavorite;
 import com.omninest.modules.file.domain.FileNode;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.FileNodeDto;
 import com.omninest.modules.file.repository.FileFavoriteRepository;
@@ -75,6 +78,9 @@ public class FileFavoriteService {
     @Transactional(rollbackFor = Exception.class)
     public FileNodeDto addFavorite(UUID ownerUserId, UUID fileId) {
         FileNode node = fileNodeSupport.findVisibleNode(ownerUserId, fileId);
+        if (SourceType.isHiddenFromFileManager(node.getSourceType())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "只读或派生文件不支持加入网盘收藏");
+        }
         boolean created = !favoriteRepository.existsByOwnerUserIdAndFileNode_Id(ownerUserId, fileId);
         if (created) {
             FileFavorite favorite = new FileFavorite();
@@ -113,6 +119,7 @@ public class FileFavoriteService {
         // 与单文件收藏同口径：自己的节点直接可见，他人节点只有共享空间且具备浏览权限时可见。
         List<FileNode> candidates = fileNodeRepository.findAllById(fileIds).stream()
                 .filter(node -> !node.isDeleted())
+                .filter(node -> !SourceType.isHiddenFromFileManager(node.getSourceType()))
                 .toList();
         boolean sharedSpaceVisible = candidates.stream()
                 .anyMatch(node -> !Objects.equals(node.getOwnerUserId(), ownerUserId))

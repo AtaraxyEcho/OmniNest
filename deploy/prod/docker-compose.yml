@@ -29,11 +29,16 @@ x-backend-environment: &backend-environment
   OMNINEST_SETUP_TWOFACTORREQUIRED: ${OMNINEST_SETUP_TWOFACTORREQUIRED:-false}
   OMNINEST_SETUP_TOKEN: ${OMNINEST_SETUP_TOKEN:-}
   OMNINEST_SETUP_WEB_BASE_URL: ${OMNINEST_SETUP_WEB_BASE_URL:-}
-  OMNINEST_MINIO_ENDPOINT: http://minio:9000
+  OMNINEST_MINIO_ENDPOINT: ${OMNINEST_MINIO_ENDPOINT:-http://minio:9000}
   OMNINEST_MINIO_PUBLIC_ENDPOINT: ${OMNINEST_MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
-  OMNINEST_MINIO_DOCKER_ENDPOINT: http://minio:9000
+  OMNINEST_MINIO_DOCKER_ENDPOINT: ${OMNINEST_MINIO_DOCKER_ENDPOINT:-http://minio:9000}
   OMNINEST_MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER 必须显式配置}
   OMNINEST_MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD 必须显式配置}
+  OMNINEST_MINIO_REGION: ${OMNINEST_MINIO_REGION:-us-east-1}
+  OMNINEST_MINIO_PATH_STYLE_ACCESS: ${OMNINEST_MINIO_PATH_STYLE_ACCESS:-true}
+  OMNINEST_MINIO_AUTO_CREATE_BUCKETS: ${OMNINEST_MINIO_AUTO_CREATE_BUCKETS:-true}
+  OMNINEST_MINIO_ENFORCE_PRIVATE_BUCKET_POLICY: ${OMNINEST_MINIO_ENFORCE_PRIVATE_BUCKET_POLICY:-true}
+  OMNINEST_MEDIA_ACCEL_ENABLED: ${OMNINEST_MEDIA_ACCEL_ENABLED:-true}
   OMNINEST_LOCAL_MEDIA_ENABLED: ${OMNINEST_LOCAL_MEDIA_ENABLED:-true}
   OMNINEST_LOCAL_MEDIA_ROOT: /mnt/local-media
   OMNINEST_LOCAL_MEDIA_PROCESS_ROOT: /mnt/local-media
@@ -146,6 +151,11 @@ services:
       OMNINEST_MINIO_PUBLIC_ENDPOINT: ${OMNINEST_MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
       CERTBOT_CERT_NAME: ${CERTBOT_CERT_NAME:-omninest}
       CERTBOT_RELOAD_INTERVAL_SECONDS: ${CERTBOT_RELOAD_INTERVAL_SECONDS:-15}
+      RCLONE_RC_USER: ${RCLONE_RC_USER:-admin}
+      RCLONE_RC_PASS: ${RCLONE_RC_PASS:?RCLONE_RC_PASS 必须显式配置}
+      OMNINEST_MEDIA_CACHE_MAX_SIZE: ${OMNINEST_MEDIA_CACHE_MAX_SIZE:-10g}
+      OMNINEST_MEDIA_CACHE_INACTIVE: ${OMNINEST_MEDIA_CACHE_INACTIVE:-24h}
+      OMNINEST_MEDIA_SLICE_SIZE: ${OMNINEST_MEDIA_SLICE_SIZE:-4m}
       TZ: Asia/Shanghai
     depends_on:
       backend-api:
@@ -159,15 +169,18 @@ services:
     volumes:
       - omninest-certbot-config:/etc/letsencrypt:ro
       - omninest-certbot-challenges:/var/www/certbot:ro
+      - omninest-media-cache:/var/cache/nginx/omninest_media
     networks:
       default:
         ipv4_address: ${OMNINEST_NGINX_INTERNAL_IP:-172.30.0.10}
+      # 仅连接 internal: true 的 rclone-serve 数据面内网，绝不把 nginx 接入 egress 公网。
+      rclone-serve: {}
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1/health"]
       interval: 15s
       timeout: 5s
       retries: 5
-    mem_limit: ${NGINX_MEM_LIMIT:-128m}
+    mem_limit: ${NGINX_MEM_LIMIT:-256m}
     restart: unless-stopped
     logging: *default-logging
 
@@ -401,9 +414,13 @@ services:
     # 这张网上也没有通往数据面的路由，最坏只能打它本来就够得到的公网。
     networks:
       - egress
+      - rclone-serve
     command: >
       rcd
       --rc-addr 0.0.0.0:5572
+      --rc-serve
+      --buffer-size 4M
+      --use-mmap
       --rc-job-expire-duration 5m
       --rc-server-read-timeout 1h
       --rc-server-write-timeout 1h
@@ -419,7 +436,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-    mem_limit: ${RCLONE_MEM_LIMIT:-96m}
+    mem_limit: ${RCLONE_MEM_LIMIT:-256m}
     restart: unless-stopped
     logging: *default-logging
 
@@ -466,6 +483,7 @@ volumes:
   omninest-probe-cache:
   omninest-aot:
   omninest-processing-cache:
+  omninest-media-cache:
 
 networks:
   default:
@@ -480,3 +498,9 @@ networks:
       config:
         - subnet: ${OMNINEST_EGRESS_SUBNET:-172.31.0.0/24}
           ip_range: ${OMNINEST_EGRESS_DYNAMIC_IP_RANGE:-172.31.0.128/25}
+  # 仅连接 nginx 与 rclone 的内部媒体切片缓存通道（internal: true 零公网出口，与数据面 default 彻底隔离）。
+  rclone-serve:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${OMNINEST_RCLONE_SERVE_SUBNET:-172.32.0.0/24}

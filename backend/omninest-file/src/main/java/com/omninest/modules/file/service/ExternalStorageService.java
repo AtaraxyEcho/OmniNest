@@ -545,8 +545,12 @@ public class ExternalStorageService {
 
     /**
      * 根据 account ID 生成 rclone remote 名称。
+     *
+     * <p>名称严格由 {@code omni-} 前缀与 UUIDv4 前 8 位小写十六进制字符组成，
+     * 字符集限定在 {@code [a-z0-9-]}，不会包含 {@code [}、{@code ]}、{@code :}、{@code /}
+     * 或空白符，确保 {@code /[remote:]/path} 形式的 rclone serve 路由绝对安全。</p>
      */
-    String toRemoteName(StorageExternalAccount account) {
+    public String toRemoteName(StorageExternalAccount account) {
         return "omni-" + account.getId().toString().replace("-", "").substring(0, 8);
     }
 

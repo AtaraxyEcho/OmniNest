@@ -225,6 +225,28 @@ void _showStorageLocationDetail(
                   value: location.nodeId,
                   mono: true,
                 ),
+                if (location.isS3External) ...[
+                  _DetailKeyValueRow(
+                    label: l10n.adminStorageDirectAccessible,
+                    value:
+                        location.directAccessible
+                            ? l10n.adminStorageDirectPlayTag
+                            : l10n.adminStorageProxyPlayTag,
+                  ),
+                  _DetailKeyValueRow(
+                    label: l10n.adminStoragePresignTtlSeconds,
+                    value: '${location.presignTtlSeconds}s',
+                    mono: true,
+                  ),
+                  if (canManage) ...[
+                    const SizedBox(height: 16),
+                    AdminS3LocationSettingsEditor(
+                      location: location,
+                      desktop: true,
+                      onSaved: () => closeDesktopModal(drawerContext),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
@@ -236,7 +258,7 @@ void _showStorageLocationDetail(
     builder:
         (dialogContext) => WorkstationDialogFrame(
           title: location.name,
-          headerLabel: location.healthStatus,
+          headerLabel: healthStatusLabel(l10n, location.healthStatus),
           width: 500,
           body: Column(
             mainAxisSize: MainAxisSize.min,
@@ -248,8 +270,7 @@ void _showStorageLocationDetail(
               ),
               _DetailKeyValueRow(
                 label: l10n.adminStorageFieldManagement,
-                value: location.managementMode,
-                mono: true,
+                value: managementModeLabel(l10n, location.managementMode),
               ),
               _DetailKeyValueRow(
                 label: l10n.adminMountKey,
@@ -270,6 +291,28 @@ void _showStorageLocationDetail(
                 value: location.nodeId,
                 mono: true,
               ),
+              if (location.isS3External) ...[
+                _DetailKeyValueRow(
+                  label: l10n.adminStorageDirectAccessible,
+                  value:
+                      location.directAccessible
+                          ? l10n.adminStorageDirectPlayTag
+                          : l10n.adminStorageProxyPlayTag,
+                ),
+                _DetailKeyValueRow(
+                  label: l10n.adminStoragePresignTtlSeconds,
+                  value: '${location.presignTtlSeconds}s',
+                  mono: true,
+                ),
+                if (canManage) ...[
+                  const SizedBox(height: 14),
+                  AdminS3LocationSettingsEditor(
+                    location: location,
+                    desktop: false,
+                    onSaved: () => Navigator.of(dialogContext).pop(),
+                  ),
+                ],
+              ],
             ],
           ),
           actions: [
@@ -445,7 +488,21 @@ class _AdminStoragePageState extends ConsumerState<AdminStoragePage> {
     final listSection = AdminTableSection(
       title: l10n.adminStorageMountsSection,
       subtitle: l10n.adminLocalStorageLocationsSubtitle,
-      trailing: const <Widget>[],
+      trailing: [
+        if (canManageStorage)
+          FilledButton.tonalIcon(
+            onPressed:
+                () => showWorkstationDialog<void>(
+                  context: context,
+                  builder:
+                      (_) => AdminWorkstationStorageLocationDialog(
+                        mounts: widget.view.trustedMounts,
+                      ),
+                ),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: Text(l10n.adminStorageAddAction),
+          ),
+      ],
       filters: [
         for (final filter in _StorageStatusFilter.values)
           ChoiceChip(

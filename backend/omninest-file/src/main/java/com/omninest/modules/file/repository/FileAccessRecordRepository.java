@@ -32,6 +32,8 @@ public interface FileAccessRecordRepository extends JpaRepository<FileAccessReco
             where record.ownerUserId = :ownerUserId
               and record.fileNode.deleted = false
               and record.fileNode.spaceType = :spaceType
+              and (record.fileNode.sourceType is null
+                   or record.fileNode.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             order by record.lastAccessedAt desc
             """)
     Page<FileNode> findRecentNodes(

@@ -112,6 +112,7 @@ public interface FileContentRefRepository extends JpaRepository<FileContentRef, 
              where ref.ownerUserId = :ownerUserId
                and ref.storageLocationId = :storageLocationId
                and ref.relativePath in :relativePaths
+               and ref.promotedToManaged = false
             """)
     int markObservedInScan(
             @Param("ownerUserId") UUID ownerUserId,
@@ -131,6 +132,7 @@ public interface FileContentRefRepository extends JpaRepository<FileContentRef, 
                and ref.storageLocationId = :storageLocationId
                and ref.relativePath like concat(:relativePathPrefix, '%') escape '\\'
                and ref.availabilityStatus = 'MISSING_PENDING'
+               and ref.promotedToManaged = false
                and (ref.lastSeenScanRunId is null or ref.lastSeenScanRunId <> :scanRunId)
                and (ref.lastAvailabilityRunId is null or ref.lastAvailabilityRunId <> :scanRunId)
             """)
@@ -150,6 +152,7 @@ public interface FileContentRefRepository extends JpaRepository<FileContentRef, 
                and ref.storageLocationId = :storageLocationId
                and ref.relativePath like concat(:relativePathPrefix, '%') escape '\\'
                and ref.availabilityStatus = 'MISSING_PENDING'
+               and ref.promotedToManaged = false
                and ref.missingConfirmations >= :requiredConfirmations
                and ref.missingSince <= :confirmationBefore
             """)
@@ -173,6 +176,7 @@ public interface FileContentRefRepository extends JpaRepository<FileContentRef, 
                and ref.storageLocationId = :storageLocationId
                and ref.relativePath like concat(:relativePathPrefix, '%') escape '\\'
                and ref.availabilityStatus = 'AVAILABLE'
+               and ref.promotedToManaged = false
                and (ref.lastSeenScanRunId is null or ref.lastSeenScanRunId <> :scanRunId)
             """)
     int markMissingPending(
@@ -196,6 +200,7 @@ public interface FileContentRefRepository extends JpaRepository<FileContentRef, 
                and ref.storageLocationId = :storageLocationId
                and ref.relativePath like concat(:relativePathPrefix, '%') escape '\\'
                and ref.availabilityStatus in :availabilityStatuses
+               and ref.promotedToManaged = false
             """)
     long countUnavailableInSubtree(
             @Param("ownerUserId") UUID ownerUserId,

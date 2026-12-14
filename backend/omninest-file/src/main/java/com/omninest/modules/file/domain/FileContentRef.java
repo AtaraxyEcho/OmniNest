@@ -45,6 +45,12 @@ public class FileContentRef {
     @Column(name = "provider_etag", length = 160)
     private String providerEtag;
 
+    @Column(name = "provider_object_id", length = 256)
+    private String providerObjectId;
+
+    @Column(name = "promoted_to_managed", nullable = false)
+    private boolean promotedToManaged;
+
     @Column(name = "size_bytes", nullable = false)
     private long sizeBytes;
 

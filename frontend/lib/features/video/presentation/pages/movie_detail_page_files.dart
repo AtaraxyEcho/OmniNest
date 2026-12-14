@@ -1,21 +1,62 @@
 part of 'movie_detail_page.dart';
 
 /// 影片详情页文件信息、转码入口、播放版本与相似影片推荐。
-class _FilesAndVersionsTab extends ConsumerWidget {
+class _FilesAndVersionsTab extends ConsumerStatefulWidget {
   const _FilesAndVersionsTab({
     required this.item,
-    required this.transcoding,
     required this.onTranscode,
+    required this.onPromote,
   });
 
   final MovieVideoItem item;
-  final bool transcoding;
-  final VoidCallback onTranscode;
+  final Future<void> Function() onTranscode;
+  final Future<void> Function() onPromote;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FilesAndVersionsTab> createState() =>
+      _FilesAndVersionsTabState();
+}
+
+class _FilesAndVersionsTabState extends ConsumerState<_FilesAndVersionsTab> {
+  bool _transcoding = false;
+  bool _promoting = false;
+
+  Future<void> _handleTranscode() async {
+    if (_transcoding) {
+      return;
+    }
+    setState(() => _transcoding = true);
+    try {
+      await widget.onTranscode();
+    } finally {
+      if (mounted) {
+        setState(() => _transcoding = false);
+      }
+    }
+  }
+
+  Future<void> _handlePromote() async {
+    if (_promoting) {
+      return;
+    }
+    setState(() => _promoting = true);
+    try {
+      await widget.onPromote();
+    } finally {
+      if (mounted) {
+        setState(() => _promoting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
     final env = context.env;
     final l10n = AppLocalizations.of(context);
+    final permissions =
+        ref.watch(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
     final filesAsync = ref.watch(movieItemFilesProvider(item.id));
     final versionsAsync = ref.watch(movieVersionsProvider(item.id));
     final versions = versionsAsync.asData?.value ?? const <MovieVideoItem>[];
@@ -23,6 +64,22 @@ class _FilesAndVersionsTab extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              Text(
+                l10n.videoInfoStorageSource,
+                style: TextStyle(
+                  fontSize: AppTypography.labelSmall,
+                  color: env.inkMuted,
+                ),
+              ),
+              const SizedBox(width: 8),
+              MovieSourceBadge(storageSourceKind: item.storageSourceKind),
+            ],
+          ),
+        ),
         filesAsync.when(
           loading: () => const Center(child: AppLoading()),
           error:
@@ -92,7 +149,9 @@ class _FilesAndVersionsTab extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              l10n.desktopMoviesTranscoding,
+                              item.isExternalSource
+                                  ? l10n.videoInfoStorageSource
+                                  : l10n.desktopMoviesTranscoding,
                               style: TextStyle(
                                 fontSize: AppTypography.titleSmall,
                                 fontWeight: FontWeight.w600,
@@ -101,7 +160,9 @@ class _FilesAndVersionsTab extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              result.transcodingEnabled
+                              item.isExternalSource
+                                  ? l10n.videoExternalTranscodeHint
+                                  : result.transcodingEnabled
                                   ? l10n
                                       .desktopMoviesTranscodingEnabledDescription
                                   : l10n
@@ -115,9 +176,9 @@ class _FilesAndVersionsTab extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      if (result.transcodingEnabled)
+                      if (item.isExternalSource)
                         FilledButton.tonal(
-                          onPressed: transcoding ? null : onTranscode,
+                          onPressed: _promoting ? null : _handlePromote,
                           style: FilledButton.styleFrom(
                             backgroundColor: env.actionFill,
                             foregroundColor: env.actionFillInk,
@@ -125,7 +186,27 @@ class _FilesAndVersionsTab extends ConsumerWidget {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: Text(transcoding ? '…' : l10n.videoTranscode),
+                          child: Text(
+                            _promoting
+                                ? '…'
+                                : externalPromoteActionLabel(
+                                  l10n,
+                                  item,
+                                  permissions,
+                                ),
+                          ),
+                        )
+                      else if (result.transcodingEnabled)
+                        FilledButton.tonal(
+                          onPressed: _transcoding ? null : _handleTranscode,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: env.actionFill,
+                            foregroundColor: env.actionFillInk,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text(_transcoding ? '…' : l10n.videoTranscode),
                         )
                       else
                         Text(

@@ -74,8 +74,9 @@ public class VideoItemDtoConverter {
             return List.of();
         }
         BatchIndex index = buildBatchIndex(items);
+        boolean canManageLibraries = mediaLibraryAccessService.canManageLibraries(requesterUserId);
         return items.stream()
-                .map(item -> toLibraryDto(requesterUserId, item, index))
+                .map(item -> toLibraryDto(requesterUserId, item, index, canManageLibraries))
                 .toList();
     }
 
@@ -146,6 +147,7 @@ public class VideoItemDtoConverter {
                 moviePosterAssetMap, movieBackdropAssetMap,
                 seriesPosterAssetMap, seriesBackdropAssetMap,
                 loadAvailability(List.of(item.getFileNodeId())),
+                loadStorageSourceKinds(List.of(item.getFileNodeId())),
                 buildSeriesCast(seriesMap),
                 buildSeriesCrew(seriesMap),
                 loadLibrarySourceMap(List.of(item)));
@@ -165,6 +167,7 @@ public class VideoItemDtoConverter {
             Map<UUID, UUID> seriesPosterAssetMap,
             Map<UUID, UUID> seriesBackdropAssetMap,
             Map<UUID, String> availabilityByFileNodeId,
+            Map<UUID, String> storageSourceKindByFileNodeId,
             // 同一季的 N 集共享同一条剧集记录：演职员与头像 URL 只解析一次，避免 N 倍查库。
             Map<UUID, List<CastMemberDto>> seriesCast,
             Map<UUID, List<CrewMemberDto>> seriesCrew,
@@ -231,13 +234,20 @@ public class VideoItemDtoConverter {
                 )
         );
 
+        List<UUID> fileNodeIds = items.stream().map(MediaVideoItem::getFileNodeId).toList();
         return new BatchIndex(movieMap, episodeMap, seriesMap,
                 moviePosterAssetMap, movieBackdropAssetMap,
                 seriesPosterAssetMap, seriesBackdropAssetMap,
-                loadAvailability(items.stream().map(MediaVideoItem::getFileNodeId).toList()),
+                loadAvailability(fileNodeIds),
+                loadStorageSourceKinds(fileNodeIds),
                 buildSeriesCast(seriesMap),
                 buildSeriesCrew(seriesMap),
                 loadLibrarySourceMap(items));
+    }
+
+    private Map<UUID, String> loadStorageSourceKinds(List<UUID> fileNodeIds) {
+        Map<UUID, String> kinds = fileContentAvailabilityQueryService.findStorageSourceKindsByFileNodeIds(fileNodeIds);
+        return kinds == null ? Map.of() : kinds;
     }
 
     private Map<UUID, LibrarySourceSummary> loadLibrarySourceMap(List<MediaVideoItem> items) {
@@ -407,7 +417,7 @@ public class VideoItemDtoConverter {
 
         MediaPlaybackTokenService.IssuedMediaToken assetToken = null;
         if (item.getLibrarySourceId() != null && (posterFileId != null || backdropFileId != null)) {
-            assetToken = mediaPlaybackTokenService.issue(requesterUserId, item.getId());
+            assetToken = mediaPlaybackTokenService.issueAsset(requesterUserId, item.getId());
         }
         String posterUrl = resolveAssetUrl(item, posterFileId, assetToken);
         String backdropUrl = resolveAssetUrl(item, backdropFileId, assetToken);
@@ -462,11 +472,17 @@ public class VideoItemDtoConverter {
                         || (canManageLibraries && item.getLibrarySourceId() != null),
                 episodeTitle,
                 librarySummary == null ? null : librarySummary.name(),
-                librarySummary == null ? null : librarySummary.visibilityType()
+                librarySummary == null ? null : librarySummary.visibilityType(),
+                index.storageSourceKindByFileNodeId().getOrDefault(item.getFileNodeId(), "MANAGED")
         );
     }
 
-    private MovieLibraryItemDto toLibraryDto(UUID requesterUserId, MediaVideoItem item, BatchIndex index) {
+    private MovieLibraryItemDto toLibraryDto(
+            UUID requesterUserId,
+            MediaVideoItem item,
+            BatchIndex index,
+            boolean canManageLibraries
+    ) {
         boolean isEpisode = MediaType.EPISODE.getValue().equals(item.getMediaType());
         MediaMovie movie = item.getMovieId() == null ? null : index.movieMap().get(item.getMovieId());
         MediaTvEpisode episode = item.getEpisodeId() == null ? null : index.episodeMap().get(item.getEpisodeId());
@@ -512,8 +528,10 @@ public class VideoItemDtoConverter {
 
         MediaPlaybackTokenService.IssuedMediaToken assetToken = null;
         if (item.getLibrarySourceId() != null && posterFileId != null) {
-            assetToken = mediaPlaybackTokenService.issue(requesterUserId, item.getId());
+            assetToken = mediaPlaybackTokenService.issueAsset(requesterUserId, item.getId());
         }
+        boolean writable = item.getOwnerUserId().equals(requesterUserId)
+                || (canManageLibraries && item.getLibrarySourceId() != null);
         return new MovieLibraryItemDto(
                 item.getId(),
                 item.getFileNodeId(),
@@ -531,7 +549,9 @@ public class VideoItemDtoConverter {
                 item.getSeriesId(),
                 item.getSeasonNumber(),
                 item.getEpisodeNumber(),
-                index.availabilityByFileNodeId().getOrDefault(item.getFileNodeId(), "AVAILABLE")
+                index.availabilityByFileNodeId().getOrDefault(item.getFileNodeId(), "AVAILABLE"),
+                writable,
+                index.storageSourceKindByFileNodeId().getOrDefault(item.getFileNodeId(), "MANAGED")
         );
     }
 

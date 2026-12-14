@@ -7,6 +7,7 @@ import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.dto.FileProcessInput;
+import com.omninest.modules.file.dto.MediaDeliveryTarget;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -111,5 +112,36 @@ public interface FileContentProvider {
      */
     default Optional<FileContentRange> openRange(FileNode node, long offset, long length) {
         return Optional.empty();
+    }
+
+    /**
+     * 解析适合当前内容提供者与客户端协议的统一分发目标。
+     *
+     * <p>本地文件返回 {@link MediaDeliveryTarget.LocalResource}；S3/MinIO 在直连且无 Mixed Content 时返回
+     * {@link MediaDeliveryTarget.RedirectUrl}；Rclone 远端在生产 Nginx 加速下返回
+     * {@link MediaDeliveryTarget.InternalAccel}；其余情况退化为受控 {@link MediaDeliveryTarget.StreamRange}。</p>
+     *
+     * @param node 已完成权限校验的文件节点
+     * @param context 客户端协议与下载模式上下文
+     * @return 统一分发目标
+     */
+    default MediaDeliveryTarget resolvePlaybackDelivery(
+            FileNode node,
+            MediaDeliveryTarget.DeliveryContext context
+    ) {
+        return findRangeResource(node)
+                .<MediaDeliveryTarget>map(resource -> new MediaDeliveryTarget.LocalResource(
+                        resource.resource(),
+                        resource.fileName(),
+                        resource.sizeBytes(),
+                        resource.mimeType()
+                ))
+                .orElseGet(() -> new MediaDeliveryTarget.StreamRange(
+                        (offset, length) -> openRange(node, offset, length),
+                        node.getName(),
+                        node.getSizeBytes(),
+                        node.getMimeType(),
+                        null
+                ));
     }
 }

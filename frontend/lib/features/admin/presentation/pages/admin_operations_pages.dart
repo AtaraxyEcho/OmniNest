@@ -54,6 +54,9 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_desktop_kit.dart';
+import 'package:omninest/features/admin/presentation/widgets/admin_external_storage_account_dialog.dart';
+import 'package:omninest/features/admin/presentation/widgets/admin_s3_location_settings_editor.dart';
+import 'package:omninest/features/admin/presentation/widgets/admin_workstation_storage_location_dialog.dart';
 
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/domain/movie_management_models.dart';

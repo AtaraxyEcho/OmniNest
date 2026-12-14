@@ -36,7 +36,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
             WHERE n.ownerUserId = :ownerUserId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.category IN :categories
               AND n.id > :afterId
             ORDER BY n.id ASC
@@ -59,7 +59,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
             WHERE n.ownerUserId = :ownerUserId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.category IN :categories
             """)
     long countOwnedActiveFilesByCategories(
@@ -87,7 +87,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.purgeState = :purgeState
               AND n.spaceType = :spaceType
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType <> :derivedSource)
+              AND (n.sourceType IS NULL OR (n.sourceType <> :derivedSource AND n.sourceType NOT IN ('LOCAL_FILESYSTEM', 'EXTERNAL')))
               AND lower(n.name) LIKE lower(concat('%', :escapedQuery, '%')) ESCAPE '\\'
             ORDER BY n.updatedAt DESC
             """)
@@ -115,7 +115,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.purgeState = :purgeState
               AND n.spaceType = :spaceType
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType <> :derivedSource)
+              AND (n.sourceType IS NULL OR (n.sourceType <> :derivedSource AND n.sourceType NOT IN ('LOCAL_FILESYSTEM', 'EXTERNAL')))
               AND lower(n.name) LIKE lower(concat('%', :escapedQuery, '%')) ESCAPE '\\'
             ORDER BY n.updatedAt DESC
             """)
@@ -141,7 +141,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.ownerUserId != :userId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.category IN :categories
               AND n.id > :afterId
             ORDER BY n.id ASC
@@ -165,7 +165,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.ownerUserId != :userId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.category IN :categories
             """)
     long countSharedFilesByCategories(
@@ -189,7 +189,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.spaceType = :spaceType
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.category IN :categories
               AND n.normalizedPath LIKE CONCAT(:prefix, '%') escape '\\'
               AND n.id > :afterId
@@ -218,7 +218,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.spaceType = :spaceType
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.category IN :categories
               AND n.normalizedPath LIKE CONCAT(:prefix, '%') escape '\\'
             """)
@@ -264,7 +264,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
             WHERE n.ownerUserId = :ownerUserId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND lower(n.name) LIKE '%.lrc'
             """)
     List<FileNode> findOwnedLyricFiles(@Param("ownerUserId") UUID ownerUserId);
@@ -281,7 +281,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.ownerUserId != :userId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND lower(n.name) LIKE '%.lrc'
             """)
     List<FileNode> findSharedLyricFiles(@Param("userId") UUID userId);
@@ -299,7 +299,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
             WHERE n.ownerUserId = :ownerUserId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.category IN :categories
             ORDER BY n.createdAt DESC, n.id ASC
             """)
@@ -321,7 +321,7 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
             WHERE n.spaceType = :spaceType
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND (n.sourceType IS NULL OR n.sourceType != 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.category IN :categories
             ORDER BY n.createdAt DESC, n.id ASC
             """)

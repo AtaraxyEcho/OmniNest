@@ -6,6 +6,8 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -183,6 +185,43 @@ public class RcloneRcClient implements RcloneGateway {
         return parseDirectoryEntries(call("operations/list", params));
     }
 
+    @Override
+    public List<DirectoryEntry> listDirectoryRecursive(String fs, String remote, boolean showHash) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("fs", fs);
+        params.put("remote", remote);
+        Map<String, Object> opt = new LinkedHashMap<>();
+        opt.put("recurse", true);
+        opt.put("filesOnly", true);
+        if (showHash) {
+            opt.put("showHash", true);
+        }
+        params.put("opt", opt);
+        return parseDirectoryEntries(call("operations/list", params));
+    }
+
+    @Override
+    public DirectoryEntry stat(String fs, String remote) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("fs", fs);
+        params.put("remote", remote);
+        JsonNode result = call("operations/stat", params);
+        JsonNode item = result.path("item");
+        if (item == null || item.isMissingNode() || item.isNull() || !item.isObject()) {
+            return null;
+        }
+        return new DirectoryEntry(
+                JsonSupport.textOrNull(item, "Name"),
+                JsonSupport.textOrNull(item, "Path"),
+                item.path("IsDir").asBoolean(false),
+                item.path("Size").asLong(),
+                parseInstant(JsonSupport.textOrNull(item, "ModTime")),
+                JsonSupport.textOrNull(item, "MimeType"),
+                JsonSupport.textOrNull(item, "Hash"),
+                toPlainMap(item)
+        );
+    }
+
     /**
      * 获取 remote 空间使用情况。
      */
@@ -314,6 +353,118 @@ public class RcloneRcClient implements RcloneGateway {
                 result.path("bytes").asLong(),
                 result.path("speed").asLong()
         );
+    }
+
+    @Override
+    public ServeRangeStream openServeRange(
+            String remoteName,
+            String posixRelativePath,
+            long offset,
+            long length
+    ) {
+        if (remoteName == null || !REMOTE_NAME_PATTERN.matcher(remoteName.trim()).matches()) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "非法 Rclone remote 名称");
+        }
+        long start = Math.max(0L, offset);
+        URI target;
+        try {
+            String servePath = RcloneGateway.buildServePath(remoteName.trim(), posixRelativePath);
+            String url = properties.getEndpoint().replaceAll("/+$", "") + servePath;
+            target = OutboundEndpointRules.requireConfiguredEndpoint(
+                    properties.getEndpoint(), URI.create(url), safeUrlValidator);
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "远程文件路径不合法");
+        }
+
+        HttpRequest.Builder builder = HttpRequest.newBuilder(target)
+                .timeout(Duration.ofSeconds(Math.max(30, properties.getReadTimeoutSeconds())))
+                .GET();
+        if (authHeader != null) {
+            builder.header("Authorization", authHeader);
+        }
+        if (length > 0L) {
+            long end = length > Long.MAX_VALUE - start ? Long.MAX_VALUE : start + length - 1L;
+            builder.header("Range", "bytes=" + start + "-" + end);
+        } else if (start > 0L) {
+            builder.header("Range", "bytes=" + start + "-");
+        }
+
+        try {
+            HttpResponse<InputStream> response = httpClient.send(
+                    builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            int status = response.statusCode();
+            if (status == 206 || (status == 200 && start == 0L)) {
+                long contentLength = response.headers()
+                        .firstValueAsLong("Content-Length")
+                        .orElse(-1L);
+                long totalBytes = parseTotalBytesFromContentRange(
+                        response.headers().firstValue("Content-Range").orElse(null),
+                        contentLength);
+                String etag = response.headers().firstValue("ETag").orElse(null);
+                String contentType = response.headers().firstValue("Content-Type").orElse(null);
+                return new ServeRangeStream(
+                        response.body(),
+                        totalBytes,
+                        contentLength,
+                        etag,
+                        contentType
+                );
+            }
+            if (status == 200) {
+                try (InputStream ignored = response.body()) {
+                    // 偏移大于 0 却收到 200 说明上游忽略了 Range，直接关闭流避免以 206 错位下发字节 0。
+                }
+                throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "远程存储不支持字节区间读取");
+            }
+            String errSummary = readShortError(response.body());
+            if (status == 404) {
+                throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "远程存储文件不存在");
+            }
+            if (status == 416) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR, "请求字节区间超出文件范围");
+            }
+            log.warn("Rclone --rc-serve 读取失败: status={}, remote={}, error={}",
+                    status, remoteName, errSummary);
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "远程存储读取失败（HTTP " + status + "）");
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "远程存储读取被中断");
+        } catch (Exception exception) {
+            log.warn("Rclone --rc-serve 请求异常: remote={}, message={}", remoteName, exception.getMessage());
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "远程存储读取异常");
+        }
+    }
+
+    private static long parseTotalBytesFromContentRange(String contentRange, long fallbackLength) {
+        if (contentRange != null) {
+            int slash = contentRange.lastIndexOf('/');
+            if (slash > 0 && slash + 1 < contentRange.length()) {
+                String totalPart = contentRange.substring(slash + 1).trim();
+                if (!"*".equals(totalPart)) {
+                    try {
+                        return Long.parseLong(totalPart);
+                    } catch (NumberFormatException ignored) {
+                        // 回退到 Content-Length
+                    }
+                }
+            }
+        }
+        return fallbackLength;
+    }
+
+    private static String readShortError(InputStream body) {
+        if (body == null) {
+            return "";
+        }
+        try (InputStream stream = body) {
+            byte[] buf = stream.readNBytes(512);
+            return summarizeErrorBody(new String(buf, StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+            return "";
+        }
     }
 
     // ========== 内部方法 ==========

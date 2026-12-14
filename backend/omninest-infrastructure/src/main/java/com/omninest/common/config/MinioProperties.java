@@ -40,6 +40,26 @@ public class MinioProperties implements ObjectStorageBuckets {
      */
     private int apiCallAttemptTimeoutSeconds = 900;
 
+    /**
+     * S3 区域标识，默认兼容本地 MinIO，可按阿里云 OSS / AWS S3 / R2 覆盖。
+     */
+    private String region = "us-east-1";
+
+    /**
+     * 是否启用 Path-Style 访问，MinIO/Ceph 默认开启，公有云 Virtual-Host 模式可关闭。
+     */
+    private boolean pathStyleAccessEnabled = true;
+
+    /**
+     * 启动时是否自动创建缺失存储桶；无建桶权限的公有云子账号可关闭。
+     */
+    private boolean autoCreateBuckets = true;
+
+    /**
+     * 启动时是否下发私有桶策略；不接受空 Statement 策略的公有云 S3 可关闭。
+     */
+    private boolean enforcePrivateBucketPolicy = true;
+
     private Buckets buckets = new Buckets();
 
     /**

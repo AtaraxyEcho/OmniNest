@@ -2532,6 +2532,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesRegionHint => 'e.g. us-east-1 (optional)';
 
   @override
+  String get filesS3Bucket => 'Default Bucket (optional)';
+
+  @override
+  String get filesS3BucketHint =>
+      'Recommended for single-bucket setups; leave blank to browse buckets at root';
+
+  @override
+  String get filesS3PathStyle => 'Addressing Style';
+
+  @override
+  String get filesS3PathStyleAuto => 'Auto (recommended)';
+
+  @override
+  String get filesS3PathStylePath =>
+      'Path-Style (MinIO / RustFS / self-hosted)';
+
+  @override
+  String get filesS3PathStyleVirtualHost =>
+      'Virtual-Hosted (OSS / COS / AWS S3)';
+
+  @override
   String get filesServiceType => 'Service Type';
 
   @override
@@ -11576,14 +11597,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminAddLocalStorageLocation => 'Add mount location';
 
   @override
-  String get adminLocalStorageLocations => 'Local storage locations';
+  String get adminLocalStorageLocations => 'Storage locations';
 
   @override
   String get adminReadOnlyMediaMounts => 'Read-only media mounts';
 
   @override
   String get adminLocalStorageLocationsSubtitle =>
-      'Locations registered automatically for diagnostics and cleanup. Enable or disable media libraries under Trusted mounts above.';
+      'Manage local read-only mounts, external S3 object storage, and Rclone cloud locations.';
 
   @override
   String get adminNoLocalStorageLocations =>
@@ -17662,4 +17683,96 @@ class AppLocalizationsEn extends AppLocalizations {
   String accountStatusTasksAttention(int count) {
     return '$count tasks need attention';
   }
+
+  @override
+  String get videoExternalWebFallback =>
+      'External storage media does not support server transcoding, and this browser cannot decode the stream. Play on the desktop or mobile app, or copy to OmniNest first.';
+
+  @override
+  String get statusProviderS3External => 'External S3';
+
+  @override
+  String get statusProviderRcloneExternal => 'External Cloud (Rclone)';
+
+  @override
+  String get statusManagementReadOnly => 'Read-Only Reference';
+
+  @override
+  String get statusScopeSystem => 'System-Wide';
+
+  @override
+  String get statusScopeUser => 'User Only';
+
+  @override
+  String get statusHealthOffline => 'Offline';
+
+  @override
+  String get adminStorageProviderLabel => 'Storage provider';
+
+  @override
+  String get adminStorageExternalAccount => 'External storage account';
+
+  @override
+  String get adminStorageExternalAccountEmpty =>
+      'No active matching external storage account. Connect and activate one first.';
+
+  @override
+  String get adminStorageRelativeRootHint =>
+      'Relative root directory (. for root, e.g. movies or media/4k)';
+
+  @override
+  String get adminStorageDirectAccessible =>
+      'Allow direct presigned URL playback';
+
+  @override
+  String get adminStorageDirectAccessibleHint =>
+      'Clients stream directly from object storage to save server bandwidth. Ensure the bucket has HTTPS and CORS configured (GET/HEAD, Range/Content-Range) and review egress billing.';
+
+  @override
+  String get adminStoragePresignTtlSeconds => 'Presigned URL TTL (seconds)';
+
+  @override
+  String get adminStoragePresignTtlHint =>
+      'Range 300–21600 seconds (default 7200s / 2h)';
+
+  @override
+  String get adminStorageDirectPlayTag => 'Direct';
+
+  @override
+  String get adminStorageProxyPlayTag => 'Proxied';
+
+  @override
+  String get adminStorageSaveSettings => 'Save settings';
+
+  @override
+  String get adminStorageUpdated => 'Storage location updated';
+
+  @override
+  String get videoSourceManaged => 'Managed';
+
+  @override
+  String get videoSourceLocalMount => 'Local Mount';
+
+  @override
+  String get videoSourceExternalS3 => 'External S3';
+
+  @override
+  String get videoSourceExternalRclone => 'External Cloud';
+
+  @override
+  String get videoInfoStorageSource => 'Storage Source';
+
+  @override
+  String get videoPromoteToManaged => 'Copy to OmniNest';
+
+  @override
+  String get videoSaveToPersonalDrive => 'Save to Personal Drive';
+
+  @override
+  String get videoPromoteQueued =>
+      'Copy task submitted. Track progress in Tasks.';
+
+  @override
+  String get videoExternalTranscodeHint =>
+      'External reference media streams directly without server transcoding. Copy to OmniNest first if transcoding is needed.';
 }

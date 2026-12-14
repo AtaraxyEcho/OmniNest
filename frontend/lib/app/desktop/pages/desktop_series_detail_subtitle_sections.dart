@@ -182,17 +182,21 @@ String _subtitleMime(String? extension) => switch (extension?.toLowerCase()) {
 class _SeriesFileRow extends StatelessWidget {
   const _SeriesFileRow({
     required this.episode,
+    required this.permissions,
     required this.busy,
     required this.anyBusy,
     required this.onProbe,
     required this.onExportNfo,
+    required this.onPromote,
   });
 
   final MovieVideoItem episode;
+  final Set<String> permissions;
   final bool busy;
   final bool anyBusy;
   final VoidCallback onProbe;
   final VoidCallback onExportNfo;
+  final VoidCallback onPromote;
 
   @override
   Widget build(BuildContext context) {
@@ -276,6 +280,13 @@ class _SeriesFileRow extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (episode.isExternalSource) ...[
+                  const SizedBox(width: 8),
+                  MovieSourceBadge(
+                    storageSourceKind: episode.storageSourceKind,
+                    hideWhenManaged: true,
+                  ),
+                ],
                 const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -307,6 +318,16 @@ class _SeriesFileRow extends StatelessWidget {
                     ),
                   )
                 else ...[
+                  if (episode.isExternalSource)
+                    DesktopIconButton(
+                      icon: DesktopIcons.cloud,
+                      tooltip: externalPromoteActionLabel(
+                        l10n,
+                        episode,
+                        permissions,
+                      ),
+                      onPressed: anyBusy ? null : onPromote,
+                    ),
                   DesktopIconButton(
                     icon: DesktopIcons.retry,
                     tooltip: l10n.desktopMoviesReprobe,

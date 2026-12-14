@@ -26,6 +26,9 @@ abstract interface class MovieDetailBackendActions {
     required String provider,
     required String externalId,
   });
+
+  /// 复制外部存储视频到 OmniNest 受管存储（管理员原地晋升或成员另存到个人网盘）。
+  Future<ScrapeTask> promoteExternalVideo(String videoItemId, {String? mode});
 }
 
 final class ApiMovieDetailBackendActions implements MovieDetailBackendActions {
@@ -53,6 +56,10 @@ final class ApiMovieDetailBackendActions implements MovieDetailBackendActions {
       externalId: externalId,
     );
   }
+
+  @override
+  Future<ScrapeTask> promoteExternalVideo(String videoItemId, {String? mode}) =>
+      _api.promoteExternalVideo(videoItemId, mode: mode);
 }
 
 /// 剧集与转码的后端写操作入口，使表现层不直接依赖 `MovieApi`。

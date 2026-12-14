@@ -109,10 +109,12 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
     public List<FileNode> listSharedSpaceFiles(UUID parentId, UUID operatorId) {
         ensureSharedSpaceEnabled();
         validatePermission(operatorId, Action.CAN_BROWSE);
-        if (parentId == null) {
-            return fileNodeRepository.findBySpaceTypeAndParentIdIsNullAndDeletedFalse(SpaceType.SHARED);
-        }
-        return fileNodeRepository.findBySpaceTypeAndParentIdAndDeletedFalse(SpaceType.SHARED, parentId);
+        List<FileNode> raw = parentId == null
+                ? fileNodeRepository.findBySpaceTypeAndParentIdIsNullAndDeletedFalse(SpaceType.SHARED)
+                : fileNodeRepository.findBySpaceTypeAndParentIdAndDeletedFalse(SpaceType.SHARED, parentId);
+        return raw.stream()
+                .filter(node -> !SourceType.isHiddenFromFileManager(node.getSourceType()))
+                .toList();
     }
 
     /**
@@ -867,8 +869,7 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
      */
     private void requireMovableSources(List<FileNode> nodes) {
         for (FileNode node : nodes) {
-            if ("DERIVED".equals(node.getSourceType())
-                    || SourceType.LOCAL_FILESYSTEM.getValue().equals(node.getSourceType())) {
+            if (SourceType.isHiddenFromFileManager(node.getSourceType())) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "只读或派生文件不能移入共享空间");
             }
         }

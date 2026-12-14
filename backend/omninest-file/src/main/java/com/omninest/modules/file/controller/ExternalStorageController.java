@@ -11,6 +11,8 @@ import com.omninest.common.security.CurrentUserContext;
 import com.omninest.common.security.Permissions;
 import com.omninest.modules.file.dto.ConnectorOAuthAppDto;
 import com.omninest.modules.file.dto.CreateImportTaskRequest;
+import com.omninest.modules.file.dto.ExternalContentTicketDtos.CreateExternalContentTicketRequest;
+import com.omninest.modules.file.dto.ExternalContentTicketDtos.ExternalContentTicketDto;
 import com.omninest.modules.file.dto.ExternalFileListDto;
 import com.omninest.modules.file.dto.ExternalSpaceDto;
 import com.omninest.modules.file.dto.ExternalStorageConnectorDto;
@@ -18,6 +20,7 @@ import com.omninest.modules.file.dto.ExternalStorageTestResultDto;
 import com.omninest.modules.file.dto.ImportTaskDto;
 import com.omninest.modules.file.dto.OAuthStartResponse;
 import com.omninest.modules.file.dto.SaveConnectorOAuthAppRequest;
+import com.omninest.modules.file.service.ExternalContentDirectAccessService;
 import com.omninest.modules.file.service.ExternalStorageOAuthService;
 import com.omninest.modules.file.service.ExternalStorageService;
 import com.omninest.modules.user.config.InitialSetupProperties;
@@ -34,8 +37,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -57,7 +60,6 @@ import org.springframework.web.bind.annotation.RestController;
  * @author OmniNest
  */
 @RestController
-@RequiredArgsConstructor
 @Tag(name = "外部存储", description = "远程来源浏览与导入到受管存储")
 @Slf4j
 public class ExternalStorageController {
@@ -67,12 +69,48 @@ public class ExternalStorageController {
     private static final Pattern PROVIDER_CODE_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,32}$");
 
     private final ExternalStorageService externalStorageService;
+    private final ExternalContentDirectAccessService externalContentDirectAccessService;
     private final CurrentUserContext currentUserContext;
     private final ExternalStorageOAuthService oauthService;
     private final RateLimitService rateLimitService;
     private final ClientIpResolver clientIpResolver;
     private final InitialSetupProperties setupProperties;
     private final BrowserSecurityPolicy browserSecurityPolicy;
+
+    @Autowired
+    public ExternalStorageController(
+            ExternalStorageService externalStorageService,
+            ExternalContentDirectAccessService externalContentDirectAccessService,
+            CurrentUserContext currentUserContext,
+            ExternalStorageOAuthService oauthService,
+            RateLimitService rateLimitService,
+            ClientIpResolver clientIpResolver,
+            InitialSetupProperties setupProperties,
+            BrowserSecurityPolicy browserSecurityPolicy
+    ) {
+        this.externalStorageService = externalStorageService;
+        this.externalContentDirectAccessService = externalContentDirectAccessService;
+        this.currentUserContext = currentUserContext;
+        this.oauthService = oauthService;
+        this.rateLimitService = rateLimitService;
+        this.clientIpResolver = clientIpResolver;
+        this.setupProperties = setupProperties;
+        this.browserSecurityPolicy = browserSecurityPolicy;
+    }
+
+    /** 兼容旧单测的 7 参构造器。 */
+    public ExternalStorageController(
+            ExternalStorageService externalStorageService,
+            CurrentUserContext currentUserContext,
+            ExternalStorageOAuthService oauthService,
+            RateLimitService rateLimitService,
+            ClientIpResolver clientIpResolver,
+            InitialSetupProperties setupProperties,
+            BrowserSecurityPolicy browserSecurityPolicy
+    ) {
+        this(externalStorageService, null, currentUserContext, oauthService,
+                rateLimitService, clientIpResolver, setupProperties, browserSecurityPolicy);
+    }
 
     @Operation(summary = "列出连接器目录", description = "返回可接入的远程存储类型")
     @GetMapping("/api/v1/external-connectors")
@@ -259,6 +297,19 @@ public class ExternalStorageController {
     ) {
         UUID ownerUserId = currentUserContext.requireCurrentUserId();
         return ApiResponse.success(externalStorageService.createImportTask(ownerUserId, accountId, body));
+    }
+
+    @Operation(summary = "申请外部文件直览或直下票据", description = "签发短期会话票据以直览外部文档、图片或音视频，不向受管网盘复制文件")
+    @PostMapping("/api/v1/external-storages/{accountId}/content-ticket")
+    @PreAuthorize("hasAuthority('" + Permissions.FILE_READ + "')")
+    ApiResponse<ExternalContentTicketDto> createContentTicket(
+            @PathVariable UUID accountId,
+            @Valid @RequestBody CreateExternalContentTicketRequest body
+    ) {
+        UUID ownerUserId = currentUserContext.requireCurrentUserId();
+        UUID authSessionId = currentUserContext.currentSessionId();
+        return ApiResponse.success(externalContentDirectAccessService.issueTicket(
+                ownerUserId, authSessionId, accountId, body));
     }
 
     @Operation(summary = "列出导入任务", description = "列出当前用户的所有导入任务")

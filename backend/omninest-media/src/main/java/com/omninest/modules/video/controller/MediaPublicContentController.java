@@ -1,7 +1,8 @@
 package com.omninest.modules.video.controller;
 
-import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileContentStream;
+import com.omninest.modules.file.dto.MediaDeliveryTarget;
+import com.omninest.modules.file.web.ContentDeliveryResponseWriter;
 import com.omninest.common.security.InlineContentPolicy;
 import com.omninest.modules.video.service.MediaContentAccessService;
 import com.omninest.modules.video.service.MoviePlaybackService;
@@ -15,9 +16,8 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.Resource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -26,6 +26,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
@@ -37,35 +39,50 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
  */
 @Slf4j
 @RestController
-@RequiredArgsConstructor
 public class MediaPublicContentController {
 
     private final MediaContentAccessService mediaContentAccessService;
     private final MoviePlaybackService moviePlaybackService;
     private final VideoStreamService videoStreamService;
+    private final ContentDeliveryResponseWriter contentDeliveryResponseWriter;
 
-    @Operation(summary = "读取媒体原片", description = "校验媒体级短期令牌并支持 HTTP Range")
-    @GetMapping("/api/v1/public/video/items/{videoItemId}/content")
-    ResponseEntity<Resource> content(
-            @PathVariable UUID videoItemId,
-            @RequestParam String token
+    @Autowired
+    public MediaPublicContentController(
+            MediaContentAccessService mediaContentAccessService,
+            MoviePlaybackService moviePlaybackService,
+            VideoStreamService videoStreamService,
+            ContentDeliveryResponseWriter contentDeliveryResponseWriter
     ) {
-        FileContentResource content = mediaContentAccessService.openPlaybackContent(token, videoItemId);
-        boolean executable = InlineContentPolicy.isExecutable(content.mimeType());
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(resolveMediaType(executable
-                ? InlineContentPolicy.FALLBACK_MIME_TYPE
-                : content.mimeType()));
-        headers.setContentLength(content.sizeBytes());
-        headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
-        // 原片体积大且带短期令牌，继续禁止中间缓存。
-        headers.setCacheControl(CacheControl.noStore());
-        headers.setContentDisposition((executable
-                ? ContentDisposition.attachment()
-                : ContentDisposition.inline())
-                .filename(content.fileName(), StandardCharsets.UTF_8)
-                .build());
-        return ResponseEntity.ok().headers(headers).body(content.resource());
+        this.mediaContentAccessService = mediaContentAccessService;
+        this.moviePlaybackService = moviePlaybackService;
+        this.videoStreamService = videoStreamService;
+        this.contentDeliveryResponseWriter = contentDeliveryResponseWriter;
+    }
+
+    /** 兼容旧单测的 3 参构造器。 */
+    public MediaPublicContentController(
+            MediaContentAccessService mediaContentAccessService,
+            MoviePlaybackService moviePlaybackService,
+            VideoStreamService videoStreamService
+    ) {
+        this(mediaContentAccessService, moviePlaybackService, videoStreamService, new ContentDeliveryResponseWriter());
+    }
+
+    @Operation(summary = "读取媒体原片", description = "校验媒体级短期令牌或滑动播放会话并支持 HTTP Range / 302 / X-Accel-Redirect")
+    @RequestMapping(
+            value = "/api/v1/public/video/items/{videoItemId}/content",
+            method = {RequestMethod.GET, RequestMethod.HEAD}
+    )
+    ResponseEntity<Object> content(
+            @PathVariable UUID videoItemId,
+            @RequestParam String token,
+            HttpServletRequest request
+    ) {
+        MediaDeliveryTarget.DeliveryContext context = MediaDeliveryTarget.DeliveryContext.inline(
+                contentDeliveryResponseWriter.isHttps(request)
+        );
+        MediaDeliveryTarget target = mediaContentAccessService.resolvePlaybackDelivery(token, videoItemId, context);
+        return contentDeliveryResponseWriter.write(target, request, false);
     }
 
     @Operation(summary = "读取视频预览关键帧", description = "校验媒体级短期令牌并按时间点输出 JPEG 缩略图")

@@ -109,6 +109,7 @@ class AdminDesktopStorageDashboard extends ConsumerWidget {
         _DesktopExternalAccountsCard(
           external: external,
           canManage: permissions.contains('system:config:manage'),
+          canCreateAccount: permissions.contains('file:write'),
         ),
       ],
     );
@@ -402,9 +403,11 @@ class _DesktopStorageLocationRow extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
-                      DesktopIcons.server,
+                      location.isRemote
+                          ? DesktopIcons.cloud
+                          : DesktopIcons.server,
                       size: 15,
-                      color: skin.text3,
+                      color: location.isRemote ? skin.accent : skin.text3,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -427,6 +430,21 @@ class _DesktopStorageLocationRow extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
+                  _DesktopStorageTag(
+                    label: providerTypeLabel(l10n, location.providerType),
+                    tone: location.isRemote ? skin.accent : skin.text2,
+                  ),
+                  if (location.isS3External) ...[
+                    const SizedBox(width: 6),
+                    _DesktopStorageTag(
+                      label:
+                          location.directAccessible
+                              ? l10n.adminStorageDirectPlayTag
+                              : l10n.adminStorageProxyPlayTag,
+                      tone: location.directAccessible ? skin.ok : skin.text3,
+                    ),
+                  ],
+                  const SizedBox(width: 6),
                   _DesktopStorageTag(
                     label: scopeTypeLabel(l10n, location.scopeType),
                     tone: skin.text2,
@@ -502,10 +520,12 @@ class _DesktopExternalAccountsCard extends ConsumerWidget {
   const _DesktopExternalAccountsCard({
     required this.external,
     required this.canManage,
+    required this.canCreateAccount,
   });
 
   final AsyncValue<AdminExternalStorageView> external;
   final bool canManage;
+  final bool canCreateAccount;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -515,6 +535,21 @@ class _DesktopExternalAccountsCard extends ConsumerWidget {
     return AdminCard(
       title: l10n.adminExternalStorageIntegration,
       subtitle: l10n.adminOAuthAppsSubtitle,
+      action:
+          canManage && canCreateAccount
+              ? DesktopButton(
+                label: l10n.filesAddExternalStorage,
+                icon: DesktopIcons.plus,
+                variant: DesktopButtonVariant.soft,
+                onPressed:
+                    () => unawaited(
+                      showAdminCreateExternalStorageDialog(
+                        context,
+                        desktop: true,
+                      ),
+                    ),
+              )
+              : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

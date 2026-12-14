@@ -1,0 +1,358 @@
+package com.omninest.modules.file.service;
+
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
+import com.omninest.common.storage.ObjectStorageBuckets;
+import com.omninest.common.storage.ObjectStorageClient;
+import com.omninest.common.storage.ObjectStorageCompletedPart;
+import com.omninest.common.storage.ObjectStorageKey;
+import com.omninest.modules.file.domain.FileContentRef;
+import com.omninest.modules.file.domain.FileNode;
+import com.omninest.modules.file.domain.FileObject;
+import com.omninest.modules.file.domain.NodeType;
+import com.omninest.modules.file.domain.SourceType;
+import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.dto.FileContentStream;
+import com.omninest.modules.file.repository.FileContentRefRepository;
+import com.omninest.modules.file.repository.FileNodeRepository;
+import com.omninest.modules.file.repository.FileObjectRepository;
+import com.omninest.modules.quota.service.StorageQuotaService;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.IntConsumer;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 外部引用文件晋升到受管主存储（原地晋升或复制到个人网盘）服务。
+ *
+ * <p>流式拉取远程字节并通过 16 MiB 分片直接上传至主对象存储（零整片本地落盘），
+ * 全程在数据库事务之外完成网络 I/O；配额按预留→结算模型通过 {@link StorageQuotaService} 记账，
+ * 失败时自动回滚对象存储分片并释放配额预留。</p>
+ *
+ * @author OmniNest
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class FileExternalPromotionService {
+
+    private static final String RESERVATION_SOURCE = "EXTERNAL_MEDIA_PROMOTE";
+    private static final Duration RESERVATION_TTL = Duration.ofHours(6);
+    private static final int PART_SIZE_BYTES = 16 * 1024 * 1024;
+    private static final String PERSONAL_COPY_FOLDER = "外部影视副本";
+
+    private final FileNodeRepository fileNodeRepository;
+    private final FileObjectRepository fileObjectRepository;
+    private final FileContentRefRepository contentRefRepository;
+    private final FileContentAccessService fileContentAccessService;
+    private final ObjectStorageBuckets objectStorageBuckets;
+    private final ObjectStorageClient objectStorageClient;
+    private final StorageQuotaService storageQuotaService;
+    private final PlatformTransactionManager transactionManager;
+
+    /**
+     * 管理员原地晋升：保持原 {@code FileNode.id} 与影视元数据/观看进度/字幕关联不变，
+     * 仅将底层字节迁入受管对象存储并将 {@code FileContentRef.promotedToManaged} 置为 true。
+     *
+     * @param taskId 任务 ID（用于配额预留幂等键）
+     * @param catalogOwnerId 媒体库目录所有者 ID
+     * @param fileNodeId 原外部引用文件节点 ID
+     * @param progressCallback 进度回调（0~100）
+     * @return 晋升结果
+     */
+    public PromotionResult promoteInPlace(
+            UUID taskId,
+            UUID catalogOwnerId,
+            UUID fileNodeId,
+            IntConsumer progressCallback
+    ) {
+        FileNode snapshot = loadExternalNode(fileNodeId);
+        long expectedBytes = Math.max(0L, snapshot.getSizeBytes());
+        storageQuotaService.reserve(catalogOwnerId, RESERVATION_SOURCE, taskId, expectedBytes,
+                Instant.now().plus(RESERVATION_TTL));
+        ObjectStorageKey targetKey = new ObjectStorageKey(
+                objectStorageBuckets.userFiles(),
+                "promoted/" + catalogOwnerId + "/" + fileNodeId + "/" + UUID.randomUUID()
+        );
+        UploadedObject uploaded = null;
+        try {
+            uploaded = streamUpload(snapshot, targetKey, progressCallback);
+            final UploadedObject finalUploaded = uploaded;
+            TransactionTemplate writeTx = newWriteTransaction();
+            writeTx.executeWithoutResult(status -> {
+                FileNode node = fileNodeRepository.findByIdAndDeletedFalse(fileNodeId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件节点已不存在"));
+                if (node.getCurrentObjectId() != null) {
+                    throw new BusinessException(ErrorCode.CONFLICT, "该视频已晋升至 OmniNest 受管存储");
+                }
+                FileObject fileObject = persistFileObject(targetKey, finalUploaded, node.getMimeType());
+                fileNodeRepository.lockDirectoryTree(catalogOwnerId, SpaceType.PERSONAL);
+                FileNode folder = ensurePersonalCopyFolder(catalogOwnerId);
+                String targetName = resolveUniqueFileName(catalogOwnerId, folder.getId(), node.getName());
+                node.setParentId(folder.getId());
+                node.setName(targetName);
+                node.setCurrentObjectId(fileObject.getId());
+                node.setSourceType(SourceType.RCLONE.getValue());
+                node.setSizeBytes(finalUploaded.sizeBytes());
+                // 迁入受管目录并维护 parentId 与 normalizedPath 一致性，避免泄露到个人网盘根目录。
+                node.setNormalizedPath(folder.getNormalizedPath() + "/" + targetName);
+                fileNodeRepository.save(node);
+
+                contentRefRepository.findByFileNodeId(fileNodeId).ifPresent(ref -> {
+                    ref.setPromotedToManaged(true);
+                    ref.setAvailabilityStatus("AVAILABLE");
+                    contentRefRepository.save(ref);
+                });
+                storageQuotaService.settleReservation(RESERVATION_SOURCE, taskId, finalUploaded.sizeBytes());
+            });
+            return new PromotionResult(fileNodeId, uploaded.sizeBytes(), "IN_PLACE");
+        } catch (RuntimeException exception) {
+            cleanupOnFailure(taskId, targetKey);
+            throw exception;
+        }
+    }
+
+    /**
+     * 普通成员个人副本：保留共享库原外部引用不变，将远程视频复制到请求者个人网盘。
+     *
+     * @param taskId 任务 ID
+     * @param requesterUserId 请求成员用户 ID
+     * @param sourceFileNodeId 源外部引用文件节点 ID
+     * @param progressCallback 进度回调（0~100）
+     * @return 复制结果（新生成的个人文件节点 ID）
+     */
+    public PromotionResult copyToPersonalDrive(
+            UUID taskId,
+            UUID requesterUserId,
+            UUID sourceFileNodeId,
+            IntConsumer progressCallback
+    ) {
+        FileNode sourceSnapshot = loadExternalNode(sourceFileNodeId);
+        long expectedBytes = Math.max(0L, sourceSnapshot.getSizeBytes());
+        storageQuotaService.reserve(requesterUserId, RESERVATION_SOURCE, taskId, expectedBytes,
+                Instant.now().plus(RESERVATION_TTL));
+        ObjectStorageKey targetKey = new ObjectStorageKey(
+                objectStorageBuckets.userFiles(),
+                "users/" + requesterUserId + "/promoted/" + UUID.randomUUID()
+        );
+        UploadedObject uploaded = null;
+        try {
+            uploaded = streamUpload(sourceSnapshot, targetKey, progressCallback);
+            final UploadedObject finalUploaded = uploaded;
+            TransactionTemplate writeTx = newWriteTransaction();
+            UUID createdNodeId = writeTx.execute(status -> {
+                fileNodeRepository.lockDirectoryTree(requesterUserId, SpaceType.PERSONAL);
+                FileNode folder = ensurePersonalCopyFolder(requesterUserId);
+                String targetName = resolveUniqueFileName(requesterUserId, folder.getId(), sourceSnapshot.getName());
+                FileObject fileObject = persistFileObject(targetKey, finalUploaded, sourceSnapshot.getMimeType());
+                FileNode copy = new FileNode();
+                copy.setId(UUID.randomUUID());
+                copy.setOwnerUserId(requesterUserId);
+                copy.setParentId(folder.getId());
+                copy.setNodeType(NodeType.FILE.getValue());
+                copy.setName(targetName);
+                copy.setNormalizedPath(folder.getNormalizedPath() + "/" + targetName);
+                copy.setMimeType(sourceSnapshot.getMimeType());
+                copy.setSizeBytes(finalUploaded.sizeBytes());
+                copy.setCurrentObjectId(fileObject.getId());
+                copy.setSourceType(SourceType.RCLONE.getValue());
+                copy.setSpaceType(SpaceType.PERSONAL);
+                copy.setUploadedBy(requesterUserId);
+                fileNodeRepository.save(copy);
+                storageQuotaService.settleReservation(RESERVATION_SOURCE, taskId, finalUploaded.sizeBytes());
+                return copy.getId();
+            });
+            return new PromotionResult(createdNodeId, uploaded.sizeBytes(), "PERSONAL_COPY");
+        } catch (RuntimeException exception) {
+            cleanupOnFailure(taskId, targetKey);
+            throw exception;
+        }
+    }
+
+    private FileNode loadExternalNode(UUID fileNodeId) {
+        FileNode node = fileNodeRepository.findByIdAndDeletedFalse(fileNodeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
+        if (node.getCurrentObjectId() != null || !SourceType.EXTERNAL.getValue().equals(node.getSourceType())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "该文件已在 OmniNest 受管存储中，无需重复复制");
+        }
+        return node;
+    }
+
+    private UploadedObject streamUpload(
+            FileNode sourceNode,
+            ObjectStorageKey targetKey,
+            IntConsumer progressCallback
+    ) {
+        String mimeType = sourceNode.getMimeType() == null || sourceNode.getMimeType().isBlank()
+                ? "application/octet-stream"
+                : sourceNode.getMimeType();
+        MessageDigest sha256 = newSha256();
+        try (FileContentStream content = fileContentAccessService.open(sourceNode)) {
+            long totalExpected = content.sizeBytes() > 0L ? content.sizeBytes() : sourceNode.getSizeBytes();
+            InputStream input = content.inputStream();
+            byte[] chunkBuffer = new byte[PART_SIZE_BYTES];
+            int firstRead = readFully(input, chunkBuffer);
+            if (firstRead < PART_SIZE_BYTES) {
+                int len = Math.max(0, firstRead);
+                sha256.update(chunkBuffer, 0, len);
+                objectStorageClient.putObject(targetKey, new ByteArrayInputStream(chunkBuffer, 0, len), len, mimeType);
+                reportProgress(progressCallback, 95);
+                return new UploadedObject(len, HexFormat.of().formatHex(sha256.digest()));
+            }
+            String uploadId = objectStorageClient.initiateMultipartUpload(targetKey, mimeType);
+            List<ObjectStorageCompletedPart> completedParts = new ArrayList<>();
+            long uploadedBytes = 0L;
+            int partNumber = 1;
+            try {
+                int bytesInBuffer = firstRead;
+                while (bytesInBuffer > 0) {
+                    sha256.update(chunkBuffer, 0, bytesInBuffer);
+                    ObjectStorageCompletedPart part = objectStorageClient.uploadPart(
+                            targetKey,
+                            uploadId,
+                            partNumber++,
+                            new ByteArrayInputStream(chunkBuffer, 0, bytesInBuffer),
+                            bytesInBuffer
+                    );
+                    completedParts.add(part);
+                    uploadedBytes += bytesInBuffer;
+                    if (totalExpected > 0L) {
+                        int percent = (int) Math.min(95L, Math.max(5L, (uploadedBytes * 90L) / totalExpected + 5L));
+                        reportProgress(progressCallback, percent);
+                    }
+                    bytesInBuffer = readFully(input, chunkBuffer);
+                }
+                objectStorageClient.completeMultipartUpload(targetKey, uploadId, completedParts);
+                return new UploadedObject(uploadedBytes, HexFormat.of().formatHex(sha256.digest()));
+            } catch (RuntimeException | IOException exception) {
+                try {
+                    objectStorageClient.abortMultipartUpload(targetKey, uploadId);
+                } catch (RuntimeException abortEx) {
+                    log.debug("中止分片上传失败: key={}, message={}", targetKey.objectKey(), abortEx.getMessage());
+                }
+                throw exception;
+            }
+        } catch (IOException exception) {
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "读取远程文件流失败: " + exception.getMessage());
+        }
+    }
+
+    private FileObject persistFileObject(ObjectStorageKey key, UploadedObject uploaded, String mimeType) {
+        FileObject object = new FileObject();
+        object.setId(UUID.randomUUID());
+        object.setBucketName(key.bucket());
+        object.setObjectKey(key.objectKey());
+        object.setSizeBytes(uploaded.sizeBytes());
+        object.setSha256(uploaded.sha256());
+        object.setMimeType(mimeType == null || mimeType.isBlank() ? "application/octet-stream" : mimeType);
+        return fileObjectRepository.save(object);
+    }
+
+    private FileNode ensurePersonalCopyFolder(UUID ownerUserId) {
+        return fileNodeRepository
+                .findFirstByOwnerUserIdAndSpaceTypeAndParentIdIsNullAndNameAndDeletedFalse(
+                        ownerUserId, SpaceType.PERSONAL, PERSONAL_COPY_FOLDER)
+                .orElseGet(() -> {
+                    FileNode folder = new FileNode();
+                    folder.setId(UUID.randomUUID());
+                    folder.setOwnerUserId(ownerUserId);
+                    folder.setParentId(null);
+                    folder.setNodeType(NodeType.FOLDER.getValue());
+                    folder.setName(PERSONAL_COPY_FOLDER);
+                    folder.setNormalizedPath("/" + PERSONAL_COPY_FOLDER);
+                    folder.setSizeBytes(0L);
+                    folder.setSourceType(SourceType.RCLONE.getValue());
+                    folder.setSpaceType(SpaceType.PERSONAL);
+                    folder.setUploadedBy(ownerUserId);
+                    return fileNodeRepository.save(folder);
+                });
+    }
+
+    private String resolveUniqueFileName(UUID ownerUserId, UUID parentId, String originalName) {
+        String candidate = originalName;
+        int suffix = 1;
+        while (fileNodeRepository.findFirstByOwnerUserIdAndSpaceTypeAndParentIdAndNameAndDeletedFalse(
+                ownerUserId, SpaceType.PERSONAL, parentId, candidate).isPresent()) {
+            int dot = originalName.lastIndexOf('.');
+            candidate = dot > 0
+                    ? originalName.substring(0, dot) + " (" + suffix + ")" + originalName.substring(dot)
+                    : originalName + " (" + suffix + ")";
+            suffix++;
+        }
+        return candidate;
+    }
+
+    private void cleanupOnFailure(UUID taskId, ObjectStorageKey uploadedKey) {
+        try {
+            storageQuotaService.releaseReservation(RESERVATION_SOURCE, taskId);
+        } catch (RuntimeException releaseEx) {
+            log.warn("释放晋升配额预留失败: taskId={}, message={}", taskId, releaseEx.getMessage());
+        }
+        if (uploadedKey != null) {
+            try {
+                objectStorageClient.removeObject(uploadedKey);
+            } catch (RuntimeException removeEx) {
+                log.warn("清理失败晋升对象失败: key={}, message={}", uploadedKey.objectKey(), removeEx.getMessage());
+            }
+        }
+    }
+
+    private TransactionTemplate newWriteTransaction() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return tx;
+    }
+
+    private static int readFully(InputStream input, byte[] buffer) throws IOException {
+        int offset = 0;
+        while (offset < buffer.length) {
+            int read = input.read(buffer, offset, buffer.length - offset);
+            if (read < 0) {
+                break;
+            }
+            offset += read;
+        }
+        return offset;
+    }
+
+    private static void reportProgress(IntConsumer callback, int percent) {
+        if (callback != null) {
+            callback.accept(percent);
+        }
+    }
+
+    private static MessageDigest newSha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 不可用", exception);
+        }
+    }
+
+    private record UploadedObject(long sizeBytes, String sha256) {
+    }
+
+    /**
+     * 外部文件晋升结果。
+     *
+     * @param fileNodeId 晋升或复制后的受管文件节点 ID
+     * @param sizeBytes 实际写入字节数
+     * @param mode 执行模式（{@code IN_PLACE} / {@code PERSONAL_COPY}）
+     */
+    public record PromotionResult(UUID fileNodeId, long sizeBytes, String mode) {
+    }
+}

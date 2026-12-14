@@ -73,4 +73,20 @@ public interface StorageLocationRepository extends JpaRepository<StorageLocation
      * @return 同挂载键的存储位置列表
      */
     List<StorageLocation> findByMountKey(String mountKey);
+
+    /**
+     * 判断指定外部存储账户是否仍被任一存储位置引用，用于删除外部账户前的引用保护。
+     *
+     * @param externalAccountId 外部存储账户 ID
+     * @return 仍被引用时返回 true
+     */
+    boolean existsByExternalAccountId(UUID externalAccountId);
+
+    /**
+     * 列出绑定指定外部存储账户的全部存储位置。
+     *
+     * @param externalAccountId 外部存储账户 ID
+     * @return 绑定的存储位置列表
+     */
+    List<StorageLocation> findByExternalAccountId(UUID externalAccountId);
 }

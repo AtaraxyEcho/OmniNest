@@ -96,6 +96,10 @@ class PlaybackPlan {
     this.streamUrl,
     this.hasAudioCache = false,
     this.previewFrameUrlTemplate,
+    this.playbackSessionId,
+    this.storageSourceKind = 'MANAGED',
+    this.webFallbackReason,
+    this.canPromoteToManaged = false,
   });
 
   final String videoItemId;
@@ -111,6 +115,14 @@ class PlaybackPlan {
   final String? streamUrl;
   final bool hasAudioCache;
   final String? previewFrameUrlTemplate;
+  final String? playbackSessionId;
+  final String storageSourceKind;
+  final String? webFallbackReason;
+  final bool canPromoteToManaged;
+
+  bool get isExternalSource =>
+      storageSourceKind == 'S3_EXTERNAL' ||
+      storageSourceKind == 'RCLONE_EXTERNAL';
 
   factory PlaybackPlan.fromJson(Map<String, dynamic> json) {
     return PlaybackPlan(
@@ -131,6 +143,10 @@ class PlaybackPlan {
       streamUrl: json['streamUrl']?.toString(),
       hasAudioCache: json['hasAudioCache'] == true,
       previewFrameUrlTemplate: json['previewFrameUrlTemplate']?.toString(),
+      playbackSessionId: json['playbackSessionId']?.toString(),
+      storageSourceKind: json['storageSourceKind']?.toString() ?? 'MANAGED',
+      webFallbackReason: json['webFallbackReason']?.toString(),
+      canPromoteToManaged: json['canPromoteToManaged'] == true,
     );
   }
 }

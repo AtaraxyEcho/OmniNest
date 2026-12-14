@@ -418,7 +418,12 @@ class _DesktopStorageLocationDrawer extends ConsumerStatefulWidget {
 class _DesktopStorageLocationDrawerState
     extends ConsumerState<_DesktopStorageLocationDrawer> {
   final _nameController = TextEditingController();
+  final _relativeRootController = TextEditingController(text: '.');
+  final _presignTtlController = TextEditingController(text: '7200');
+  String _providerType = 'LOCAL_FILESYSTEM';
   String? _mountKey;
+  String? _externalAccountId;
+  bool _directAccessible = true;
   String _scopeType = 'SYSTEM';
   bool _saving = false;
 
@@ -426,6 +431,8 @@ class _DesktopStorageLocationDrawerState
   void initState() {
     super.initState();
     _nameController.addListener(_onChanged);
+    _relativeRootController.addListener(_onChanged);
+    _presignTtlController.addListener(_onChanged);
   }
 
   void _onChanged() => setState(() {});
@@ -433,27 +440,53 @@ class _DesktopStorageLocationDrawerState
   @override
   void dispose() {
     _nameController.removeListener(_onChanged);
+    _relativeRootController.removeListener(_onChanged);
+    _presignTtlController.removeListener(_onChanged);
     _nameController.dispose();
+    _relativeRootController.dispose();
+    _presignTtlController.dispose();
     super.dispose();
   }
 
-  Future<void> _save(String mountKey) async {
+  bool get _isRemote =>
+      _providerType == 'S3_EXTERNAL' || _providerType == 'RCLONE_EXTERNAL';
+
+  bool get _isS3External => _providerType == 'S3_EXTERNAL';
+
+  int? _parsedPresignTtl() {
+    final parsed = int.tryParse(_presignTtlController.text.trim());
+    if (parsed == null || parsed < 300 || parsed > 21600) {
+      return null;
+    }
+    return parsed;
+  }
+
+  Future<void> _save({String? mountKey, String? externalAccountId}) async {
     if (_nameController.text.trim().isEmpty) return;
     final scopeId =
         _scopeType == 'USER'
             ? ref.read(authSessionProvider).value?.user?.id
             : null;
     if (_scopeType == 'USER' && scopeId == null) return;
+    final relativeRoot =
+        _relativeRootController.text.trim().isEmpty
+            ? '.'
+            : _relativeRootController.text.trim();
+    final presignTtl = _isS3External ? (_parsedPresignTtl() ?? 7200) : null;
     setState(() => _saving = true);
     try {
       await ref
           .read(adminOperationsActionsProvider)
           .createStorageLocation(
             name: _nameController.text.trim(),
-            mountKey: mountKey,
-            relativeRoot: '.',
+            mountKey: _isRemote ? '' : (mountKey ?? ''),
+            relativeRoot: _isRemote ? relativeRoot : '.',
             scopeType: _scopeType,
             scopeId: scopeId,
+            providerType: _providerType,
+            externalAccountId: _isRemote ? externalAccountId : null,
+            directAccessible: _isS3External ? _directAccessible : null,
+            presignTtlSeconds: presignTtl,
           );
       if (!mounted) return;
       showOmniFeedback(
@@ -482,7 +515,30 @@ class _DesktopStorageLocationDrawerState
         .where((mount) => mount.available)
         .toList(growable: false);
     final mountKey = _mountKey ?? availableMounts.firstOrNull?.mountKey;
-    final userId = ref.watch(authSessionProvider).value?.user?.id;
+    final sessionUser = ref.watch(authSessionProvider).value?.user;
+    final userId = sessionUser?.id;
+    final canCreateExternalAccount =
+        sessionUser?.permissions.contains('file:write') ?? false;
+    final externalAsync = ref.watch(adminExternalStorageProvider);
+    final externalItems =
+        externalAsync.asData?.value.items ?? const <AdminExternalStorageItem>[];
+    final matchingExternalAccounts = externalItems
+        .where((item) {
+          if (item.status.toUpperCase() != 'ACTIVE') return false;
+          if (userId != null && item.ownerUserId != userId) return false;
+          final provider = item.provider.trim().toUpperCase();
+          final isS3 = provider == 'S3' || provider == 'MINIO';
+          return _isS3External ? isS3 : !isS3;
+        })
+        .toList(growable: false);
+    final selectedExternalAccountId =
+        matchingExternalAccounts.any((item) => item.id == _externalAccountId)
+            ? _externalAccountId
+            : matchingExternalAccounts.firstOrNull?.id;
+    final hasValidSource =
+        _isRemote ? selectedExternalAccountId != null : mountKey != null;
+    final ttlValid = !_isS3External || _parsedPresignTtl() != null;
+
     return DesktopDrawerFrame(
       title: l10n.adminStorageAddLocation,
       eyebrow: l10n.adminStorageSectionLabel,
@@ -499,11 +555,15 @@ class _DesktopStorageLocationDrawerState
             busy: _saving,
             onPressed:
                 _saving ||
-                        mountKey == null ||
+                        !hasValidSource ||
+                        !ttlValid ||
                         _nameController.text.trim().isEmpty ||
                         (_scopeType == 'USER' && userId == null)
                     ? null
-                    : () => _save(mountKey),
+                    : () => _save(
+                      mountKey: mountKey,
+                      externalAccountId: selectedExternalAccountId,
+                    ),
           ),
         ],
       ),
@@ -532,6 +592,45 @@ class _DesktopStorageLocationDrawerState
               ],
             ),
           ),
+          Text(
+            l10n.adminStorageProviderLabel,
+            style: DesktopType.fieldLabel(skin.text2),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              DesktopChipButton(
+                label: providerTypeLabel(l10n, 'LOCAL_FILESYSTEM'),
+                selected: _providerType == 'LOCAL_FILESYSTEM',
+                onTap:
+                    () => setState(() {
+                      _providerType = 'LOCAL_FILESYSTEM';
+                      _externalAccountId = null;
+                    }),
+              ),
+              DesktopChipButton(
+                label: providerTypeLabel(l10n, 'S3_EXTERNAL'),
+                selected: _providerType == 'S3_EXTERNAL',
+                onTap:
+                    () => setState(() {
+                      _providerType = 'S3_EXTERNAL';
+                      _externalAccountId = null;
+                    }),
+              ),
+              DesktopChipButton(
+                label: providerTypeLabel(l10n, 'RCLONE_EXTERNAL'),
+                selected: _providerType == 'RCLONE_EXTERNAL',
+                onTap:
+                    () => setState(() {
+                      _providerType = 'RCLONE_EXTERNAL';
+                      _externalAccountId = null;
+                    }),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           DesktopTextField(
             controller: _nameController,
             label: l10n.adminStorageDisplayName,
@@ -540,29 +639,143 @@ class _DesktopStorageLocationDrawerState
             autofocus: true,
           ),
           const SizedBox(height: 14),
-          Text(
-            l10n.adminStorageColumnMountKey,
-            style: DesktopType.fieldLabel(skin.text2),
-          ),
-          const SizedBox(height: 6),
-          if (availableMounts.isEmpty)
+          if (!_isRemote) ...[
             Text(
-              l10n.adminTrustedMountsEmpty,
-              style: DesktopType.caption(skin.text3),
-            )
-          else
-            DesktopSelect<String>(
-              value: mountKey!,
-              options: [
-                for (final mount in availableMounts)
-                  DesktopSelectOption(
-                    value: mount.mountKey,
-                    label: mount.displayName,
-                    hint: mount.mountKey,
+              l10n.adminStorageColumnMountKey,
+              style: DesktopType.fieldLabel(skin.text2),
+            ),
+            const SizedBox(height: 6),
+            if (availableMounts.isEmpty)
+              Text(
+                l10n.adminTrustedMountsEmpty,
+                style: DesktopType.caption(skin.text3),
+              )
+            else
+              DesktopSelect<String>(
+                value: mountKey!,
+                options: [
+                  for (final mount in availableMounts)
+                    DesktopSelectOption(
+                      value: mount.mountKey,
+                      label: mount.displayName,
+                      hint: mount.mountKey,
+                    ),
+                ],
+                onChanged: (value) => setState(() => _mountKey = value),
+              ),
+          ] else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.adminStorageExternalAccount,
+                    style: DesktopType.fieldLabel(skin.text2),
+                  ),
+                ),
+                if (canCreateExternalAccount)
+                  DesktopLink(
+                    label: l10n.filesAddExternalStorage,
+                    onPressed: () async {
+                      final createdId =
+                          await showAdminCreateExternalStorageDialog(
+                            context,
+                            desktop: true,
+                            initialProvider: _isS3External ? 'S3' : 'WEBDAV',
+                          );
+                      if (!mounted || createdId == null || createdId.isEmpty) {
+                        return;
+                      }
+                      setState(() => _externalAccountId = createdId);
+                    },
                   ),
               ],
-              onChanged: (value) => setState(() => _mountKey = value),
             ),
+            const SizedBox(height: 6),
+            if (externalAsync.isLoading && externalAsync.asData == null)
+              const DesktopSkeletonBox(height: 36)
+            else if (externalAsync.hasError && externalAsync.asData == null)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      errorReason(externalAsync.error!, l10n),
+                      style: DesktopType.caption(skin.bad),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopLink(
+                    label: l10n.coreRetry,
+                    onPressed:
+                        () => ref.invalidate(adminExternalStorageProvider),
+                  ),
+                ],
+              )
+            else if (matchingExternalAccounts.isEmpty)
+              Text(
+                l10n.adminStorageExternalAccountEmpty,
+                style: DesktopType.caption(skin.text3),
+              )
+            else
+              DesktopSelect<String>(
+                value: selectedExternalAccountId!,
+                options: [
+                  for (final account in matchingExternalAccounts)
+                    DesktopSelectOption(
+                      value: account.id,
+                      label: account.displayName,
+                      hint: account.provider,
+                    ),
+                ],
+                onChanged:
+                    (value) => setState(() => _externalAccountId = value),
+              ),
+            const SizedBox(height: 14),
+            DesktopTextField(
+              controller: _relativeRootController,
+              label: l10n.adminStorageFieldPath,
+              hint: l10n.adminStorageRelativeRootHint,
+            ),
+          ],
+          if (_isS3External) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.adminStorageDirectAccessible,
+                    style: DesktopType.fieldLabel(skin.text),
+                  ),
+                ),
+                DesktopToggle(
+                  label: l10n.adminStorageDirectAccessible,
+                  value: _directAccessible,
+                  onChanged:
+                      (value) => setState(() => _directAccessible = value),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: skin.raise,
+                border: Border.all(color: skin.line),
+                borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+              ),
+              child: Text(
+                l10n.adminStorageDirectAccessibleHint,
+                style: DesktopType.caption(skin.text3),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DesktopTextField(
+              controller: _presignTtlController,
+              label: l10n.adminStoragePresignTtlSeconds,
+              hint: l10n.adminStoragePresignTtlHint,
+              keyboardType: TextInputType.number,
+              error: ttlValid ? null : l10n.adminStoragePresignTtlHint,
+            ),
+          ],
           const SizedBox(height: 14),
           Text(
             l10n.adminStorageVisibleTo,

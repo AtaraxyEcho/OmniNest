@@ -79,9 +79,13 @@ class AdminStorageLocation {
     required this.enabled,
     required this.healthStatus,
     required this.nodeId,
+    this.externalAccountId,
+    this.directAccessible = false,
+    this.presignTtlSeconds = 7200,
   });
 
   factory AdminStorageLocation.fromJson(Map<String, dynamic> json) {
+    final ttl = _int(json['presignTtlSeconds']);
     return AdminStorageLocation(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
@@ -93,6 +97,9 @@ class AdminStorageLocation {
       enabled: json['enabled'] == true,
       healthStatus: json['healthStatus']?.toString() ?? 'UNAVAILABLE',
       nodeId: json['nodeId']?.toString() ?? '',
+      externalAccountId: json['externalAccountId']?.toString(),
+      directAccessible: json['directAccessible'] == true,
+      presignTtlSeconds: ttl > 0 ? ttl : 7200,
     );
   }
 
@@ -106,6 +113,13 @@ class AdminStorageLocation {
   final bool enabled;
   final String healthStatus;
   final String nodeId;
+  final String? externalAccountId;
+  final bool directAccessible;
+  final int presignTtlSeconds;
+
+  bool get isS3External => providerType.toUpperCase() == 'S3_EXTERNAL';
+  bool get isRcloneExternal => providerType.toUpperCase() == 'RCLONE_EXTERNAL';
+  bool get isRemote => isS3External || isRcloneExternal;
 }
 
 class AdminBucketItem {

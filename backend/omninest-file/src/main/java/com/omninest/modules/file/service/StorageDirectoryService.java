@@ -14,18 +14,37 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/** 存储位置内的安全只读目录浏览服务。 */
+/** 存储位置内的安全只读目录浏览服务（支持本地挂载与远程存储位置）。 */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class StorageDirectoryService {
 
     private final StorageLocationService storageLocationService;
     private final LocalMediaPathResolver pathResolver;
+    private final RemoteStorageDirectoryService remoteStorageDirectoryService;
+
+    @Autowired
+    public StorageDirectoryService(
+            StorageLocationService storageLocationService,
+            LocalMediaPathResolver pathResolver,
+            RemoteStorageDirectoryService remoteStorageDirectoryService
+    ) {
+        this.storageLocationService = storageLocationService;
+        this.pathResolver = pathResolver;
+        this.remoteStorageDirectoryService = remoteStorageDirectoryService;
+    }
+
+    /** 兼容旧单测的 2 参构造器。 */
+    public StorageDirectoryService(
+            StorageLocationService storageLocationService,
+            LocalMediaPathResolver pathResolver
+    ) {
+        this(storageLocationService, pathResolver, null);
+    }
 
     /** 懒加载指定目录的直接子目录。 */
     public PageResponse<StorageDirectoryDto> listChildren(
@@ -36,6 +55,9 @@ public class StorageDirectoryService {
             int size
     ) {
         StorageLocation location = storageLocationService.requireAccessibleLocation(ownerUserId, storageLocationId);
+        if (remoteStorageDirectoryService != null && remoteStorageDirectoryService.isRemoteLocation(location)) {
+            return remoteStorageDirectoryService.listChildren(location, parentRelativePath, page, size);
+        }
         return listChildren(location, parentRelativePath, page, size);
     }
 

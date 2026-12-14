@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
@@ -32,6 +33,7 @@ import 'package:omninest/features/video/presentation/widgets/video_detail_action
 import 'package:omninest/features/video/presentation/widgets/video_detail_tablet_layout.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_poster_image.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_source_badge.dart';
 import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
 import 'package:omninest/features/video/presentation/widgets/video_subtitle_language_sheet.dart';
 import 'package:omninest/platform/file_pick.dart';
@@ -175,6 +177,7 @@ class _MovieDetailView extends ConsumerStatefulWidget {
 
 class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
   bool _transcoding = false;
+  bool _promoting = false;
   bool _probing = false;
   bool _exporting = false;
   String? _deletingSubtitleId;
@@ -333,6 +336,49 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
     } finally {
       if (mounted) {
         setState(() => _transcoding = false);
+      }
+    }
+  }
+
+  Future<void> _promoteExternal(MovieVideoItem item) async {
+    if (_promoting) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final permissions =
+        ref.read(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
+    final mode = resolveExternalPromoteMode(item, permissions);
+    setState(() => _promoting = true);
+    try {
+      await ref
+          .read(movieDetailBackendActionsProvider)
+          .promoteExternalVideo(item.id, mode: mode);
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(activeTaskSummaryProvider);
+      showMovieFeedback(
+        context,
+        l10n.videoPromoteQueued,
+        actionLabel: l10n.adminTasksTitle,
+        onAction: () => unawaited(context.push('/tasks')),
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showMovieFeedback(
+          context,
+          failureToast(
+            l10n,
+            externalPromoteActionLabel(l10n, item, permissions),
+            error,
+          ),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _promoting = false);
       }
     }
   }
@@ -618,8 +664,8 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
           title: l10n.videoDetailTabFiles,
           child: _FilesAndVersionsTab(
             item: item,
-            transcoding: _transcoding,
-            onTranscode: () => unawaited(_queueTranscode(item)),
+            onTranscode: () => _queueTranscode(item),
+            onPromote: () => _promoteExternal(item),
           ),
         ),
       );
@@ -709,7 +755,19 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
                 icon: OmniIcons.download,
                 onPressed: () => unawaited(_exportNfo(item)),
               ),
-            if (capabilities.canManageMediaLibrary)
+            if (item.isExternalSource)
+              VideoManageSheetRow(
+                label: externalPromoteActionLabel(
+                  l10n,
+                  item,
+                  ref.read(authSessionProvider).value?.user?.permissions ??
+                      const <String>{},
+                ),
+                state: l10n.videoExternalTranscodeHint,
+                icon: OmniIcons.download,
+                onPressed: () => unawaited(_promoteExternal(item)),
+              )
+            else if (capabilities.canManageMediaLibrary)
               VideoManageSheetRow(
                 label: l10n.videoTranscode,
                 state:
@@ -798,7 +856,9 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
             onPlay: () => context.push(moviePlayRoute(item.id)),
             onMore: openMore,
             onToggleWatchlist:
-                canWriteActivity ? () => unawaited(_toggleWatchlist(item)) : null,
+                canWriteActivity
+                    ? () => unawaited(_toggleWatchlist(item))
+                    : null,
             onToggleFavorite:
                 canWriteActivity
                     ? () => unawaited(_toggleFavorite(favorited))

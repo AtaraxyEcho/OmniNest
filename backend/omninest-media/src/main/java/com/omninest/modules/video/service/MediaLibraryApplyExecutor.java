@@ -4,8 +4,11 @@ import com.omninest.common.cache.ReadThroughCache;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.sync.SyncScope;
+import com.omninest.modules.file.domain.StorageLocation;
+import com.omninest.modules.file.dto.LocalMediaDiscoveredFile;
 import com.omninest.modules.file.dto.LocalMediaScanEntry;
 import com.omninest.modules.file.service.LocalMediaIndexService;
+import com.omninest.modules.file.service.StorageLocationService;
 import com.omninest.modules.media.service.MediaSyncEventService;
 import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -24,8 +27,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -36,7 +39,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MediaLibraryApplyExecutor {
 
     private final MediaScanRunRepository runRepository;
@@ -51,6 +53,58 @@ public class MediaLibraryApplyExecutor {
     private final ReadThroughCache readThroughCache;
     private final MediaSyncEventService syncEventService;
     private final PlatformTransactionManager transactionManager;
+    private final StorageLocationService storageLocationService;
+
+    @Autowired
+    public MediaLibraryApplyExecutor(
+            MediaScanRunRepository runRepository,
+            MediaScanCandidateRepository candidateRepository,
+            MediaScanBatchRepository batchRepository,
+            VideoLibrarySourceRepository sourceRepository,
+            LocalMediaIndexService localMediaIndexService,
+            LocalMediaLibraryClassifier classifier,
+            AdaptiveChunkPolicy chunkPolicy,
+            TaskRecordService taskRecordService,
+            TaskHeartbeatRunner taskHeartbeatRunner,
+            ReadThroughCache readThroughCache,
+            MediaSyncEventService syncEventService,
+            PlatformTransactionManager transactionManager,
+            StorageLocationService storageLocationService
+    ) {
+        this.runRepository = runRepository;
+        this.candidateRepository = candidateRepository;
+        this.batchRepository = batchRepository;
+        this.sourceRepository = sourceRepository;
+        this.localMediaIndexService = localMediaIndexService;
+        this.classifier = classifier;
+        this.chunkPolicy = chunkPolicy;
+        this.taskRecordService = taskRecordService;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+        this.readThroughCache = readThroughCache;
+        this.syncEventService = syncEventService;
+        this.transactionManager = transactionManager;
+        this.storageLocationService = storageLocationService;
+    }
+
+    /** 兼容旧单测的 12 参构造器。 */
+    public MediaLibraryApplyExecutor(
+            MediaScanRunRepository runRepository,
+            MediaScanCandidateRepository candidateRepository,
+            MediaScanBatchRepository batchRepository,
+            VideoLibrarySourceRepository sourceRepository,
+            LocalMediaIndexService localMediaIndexService,
+            LocalMediaLibraryClassifier classifier,
+            AdaptiveChunkPolicy chunkPolicy,
+            TaskRecordService taskRecordService,
+            TaskHeartbeatRunner taskHeartbeatRunner,
+            ReadThroughCache readThroughCache,
+            MediaSyncEventService syncEventService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(runRepository, candidateRepository, batchRepository, sourceRepository, localMediaIndexService,
+                classifier, chunkPolicy, taskRecordService, taskHeartbeatRunner, readThroughCache,
+                syncEventService, transactionManager, null);
+    }
 
     /**
      * 执行按需入库任务。
@@ -198,11 +252,7 @@ public class MediaLibraryApplyExecutor {
         try {
             candidate.setApplyStatus("APPLYING");
             MediaScanCandidate working = candidateRepository.save(candidate);
-            LocalMediaScanEntry entry = localMediaIndexService.registerSelected(
-                    ownerUserId,
-                    source.getStorageLocationId(),
-                    working.getRelativePath()
-            );
+            LocalMediaScanEntry entry = registerCandidate(ownerUserId, source, working);
             LocalMediaLibraryClassifier.ClassificationOutcome outcome = classifier.classify(ownerUserId, source, entry);
             if (outcome == LocalMediaLibraryClassifier.ClassificationOutcome.UNMATCHED) {
                 working.setApplyStatus("FAILED");
@@ -224,6 +274,34 @@ public class MediaLibraryApplyExecutor {
             candidateRepository.save(failed);
             return false;
         }
+    }
+
+    private LocalMediaScanEntry registerCandidate(
+            UUID ownerUserId,
+            VideoLibrarySource source,
+            MediaScanCandidate working
+    ) {
+        if (storageLocationService != null) {
+            StorageLocation location = storageLocationService.requireLocationForBusiness(source.getStorageLocationId());
+            if (StorageLocationService.isRemoteProvider(location.getProviderType())) {
+                return localMediaIndexService.registerSelectedFromDiscovery(
+                        ownerUserId,
+                        source.getStorageLocationId(),
+                        new LocalMediaDiscoveredFile(
+                                working.getRelativePath(),
+                                working.getFileName(),
+                                working.getSizeBytes(),
+                                working.getModifiedAt(),
+                                working.getProviderEtag()
+                        )
+                );
+            }
+        }
+        return localMediaIndexService.registerSelected(
+                ownerUserId,
+                source.getStorageLocationId(),
+                working.getRelativePath()
+        );
     }
 
     private void saveBatch(

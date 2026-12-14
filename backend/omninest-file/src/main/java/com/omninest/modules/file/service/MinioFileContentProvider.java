@@ -12,6 +12,7 @@ import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.dto.FileProcessInput;
+import com.omninest.modules.file.dto.MediaDeliveryTarget;
 import com.omninest.modules.file.repository.FileObjectRepository;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -118,6 +119,56 @@ public class MinioFileContentProvider implements FileContentProvider {
         return Optional.of(new FileContentRange(
                 objectStorageClient.getObject(key, offset, length),
                 object.getSizeBytes()));
+    }
+
+    @Override
+    public MediaDeliveryTarget resolvePlaybackDelivery(
+            FileNode node,
+            MediaDeliveryTarget.DeliveryContext context
+    ) {
+        FileObject object = requireObject(node);
+        boolean forceAttachment = context != null && context.attachmentDownload();
+        URI uri = forceAttachment
+                ? createAttachmentDownloadUrl(node.getName(), object)
+                : createSafeDownloadUrl(node.getName(), object);
+        boolean mixedContent = context != null
+                && context.httpsRequest()
+                && "http".equalsIgnoreCase(uri.getScheme());
+        if (!mixedContent) {
+            return new MediaDeliveryTarget.RedirectUrl(
+                    uri,
+                    Instant.now().plus(DOWNLOAD_URL_TTL),
+                    node.getName(),
+                    object.getMimeType(),
+                    object.getSizeBytes()
+            );
+        }
+        ObjectStorageKey key = new ObjectStorageKey(object.getBucketName(), object.getObjectKey());
+        return new MediaDeliveryTarget.StreamRange(
+                (offset, length) -> Optional.of(new FileContentRange(
+                        length > 0L
+                                ? objectStorageClient.getObject(key, offset, length)
+                                : objectStorageClient.getObject(key),
+                        object.getSizeBytes())),
+                node.getName(),
+                object.getSizeBytes(),
+                object.getMimeType(),
+                null
+        );
+    }
+
+    private URI createAttachmentDownloadUrl(String fileName, FileObject object) {
+        ObjectStorageKey key = new ObjectStorageKey(object.getBucketName(), object.getObjectKey());
+        String encodedName = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
+        String contentType = InlineContentPolicy.isExecutable(object.getMimeType())
+                ? InlineContentPolicy.FALLBACK_MIME_TYPE
+                : object.getMimeType();
+        return objectStorageClient.createDownloadUrl(
+                key,
+                DOWNLOAD_URL_TTL,
+                contentType,
+                "attachment; filename*=UTF-8''" + encodedName
+        );
     }
 
     private FileObject requireObject(FileNode node) {

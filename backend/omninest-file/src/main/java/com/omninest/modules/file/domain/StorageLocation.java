@@ -51,6 +51,15 @@ public class StorageLocation {
     @Column(name = "scope_id")
     private UUID scopeId;
 
+    @Column(name = "external_account_id")
+    private UUID externalAccountId;
+
+    @Column(name = "direct_accessible", nullable = false)
+    private boolean directAccessible;
+
+    @Column(name = "presign_ttl_seconds", nullable = false)
+    private int presignTtlSeconds = 7200;
+
     @Column(nullable = false)
     private boolean enabled;
 
@@ -71,6 +80,9 @@ public class StorageLocation {
     void fillCreatedFields() {
         if (id == null) {
             id = UUID.randomUUID();
+        }
+        if (presignTtlSeconds <= 0) {
+            presignTtlSeconds = 7200;
         }
         Instant now = Instant.now();
         if (createdAt == null) {

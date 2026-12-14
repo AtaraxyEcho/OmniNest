@@ -17,6 +17,14 @@ class AdminExternalStoragePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final adminColors = context.adminColors;
+    final canCreateExternalAccount =
+        ref
+            .watch(authSessionProvider)
+            .value
+            ?.user
+            ?.permissions
+            .contains('file:write') ??
+        false;
     final query = ref.watch(adminSearchProvider).toLowerCase();
     final filtered =
         query.isEmpty
@@ -139,6 +147,20 @@ class AdminExternalStoragePage extends ConsumerWidget {
         AdminInfoPanel(
           title: l10n.adminConnectionList,
           subtitle: l10n.adminConnectionListSubtitle,
+          trailing:
+              canCreateExternalAccount
+                  ? FilledButton.tonalIcon(
+                    onPressed:
+                        () => unawaited(
+                          showAdminCreateExternalStorageDialog(
+                            context,
+                            desktop: false,
+                          ),
+                        ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(l10n.filesAddExternalStorage),
+                  )
+                  : null,
           children:
               filtered.isEmpty
                   ? [

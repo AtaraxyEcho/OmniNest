@@ -9,6 +9,8 @@ import com.omninest.common.sync.SyncScope;
 import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.dto.LocalMediaScanEntry;
 import com.omninest.modules.file.dto.StorageLocationDtos.StorageDirectoryDto;
+import com.omninest.modules.file.event.ExternalStorageAccountChangedEvent;
+import com.omninest.modules.file.service.RemoteStoragePathNormalizer;
 import com.omninest.modules.file.service.StorageDirectoryService;
 import com.omninest.modules.file.service.StorageLocationService;
 import com.omninest.modules.media.service.MediaSyncEventService;
@@ -46,6 +48,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -149,6 +152,10 @@ public class VideoLibrarySourceService {
         StorageLocationService.SystemLocationResolution resolution =
                 storageLocationService.findOrCreateSystemLocation(operatorUserId, request.mountKey(), ".");
         StorageLocation location = resolution.location();
+        // 门禁 7：一键开通三目录仅适用于本地只读挂载，严禁对远程 S3/Rclone 自动建目录。
+        if (StorageLocationService.isRemoteProvider(location.getProviderType())) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "一键开通约定目录仅支持本地只读挂载，远程存储请直接创建媒体库来源");
+        }
         MediaImportPolicy importPolicy = request.autoImport()
                 ? MediaImportPolicy.AUTO_ADD_ALL_MATCHED
                 : MediaImportPolicy.MANUAL_REVIEW;
@@ -322,7 +329,7 @@ public class VideoLibrarySourceService {
         if (!"SYSTEM".equals(location.getScopeType())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "共享媒体库只能使用系统级存储位置");
         }
-        String relativeRoot = normalizeRelativeRoot(request.relativeRoot());
+        String relativeRoot = normalizeRelativeRoot(location, request.relativeRoot());
         requireNoPathConflict(null, location, relativeRoot);
         VideoLibrarySource source = new VideoLibrarySource();
         source.setOwnerUserId(operatorUserId);
@@ -376,7 +383,7 @@ public class VideoLibrarySourceService {
                 operatorUserId,
                 source.getStorageLocationId()
         );
-        String relativeRoot = normalizeRelativeRoot(request.relativeRoot());
+        String relativeRoot = normalizeRelativeRoot(location, request.relativeRoot());
         requireNoPathConflict(sourceId, location, relativeRoot);
         MediaLibraryType libraryType = request.libraryType() == null
                 ? MediaLibraryType.valueOf(source.getLibraryType())
@@ -570,6 +577,13 @@ public class VideoLibrarySourceService {
         return name;
     }
 
+    private String normalizeRelativeRoot(StorageLocation location, String value) {
+        if (location != null && storageLocationService.isRemoteProvider(location.getProviderType())) {
+            return RemoteStoragePathNormalizer.normalizeRoot(value);
+        }
+        return normalizeRelativeRoot(value);
+    }
+
     private String normalizeRelativeRoot(String value) {
         String raw = value == null || value.isBlank() ? "." : value.trim();
         if (raw.chars().anyMatch(character -> character < 0x20 || character == 0x7f)
@@ -615,7 +629,8 @@ public class VideoLibrarySourceService {
                 continue;
             }
             String candidateRoot = composePhysicalRoot(location.getRelativeRoot(), candidate.getRelativeRoot());
-            if (pathsOverlap(candidateRoot, targetRoot)) {
+            boolean caseSensitive = storageLocationService.isRemoteProvider(targetLocation.getProviderType());
+            if (pathsOverlap(candidateRoot, targetRoot, caseSensitive)) {
                 throw new BusinessException(ErrorCode.CONFLICT, "该目录与现有媒体库目录重复或重叠");
             }
         }
@@ -634,14 +649,53 @@ public class VideoLibrarySourceService {
         return value == null || value.isBlank() || ".".equals(value);
     }
 
-    private boolean pathsOverlap(String left, String right) {
+    private boolean pathsOverlap(String left, String right, boolean caseSensitive) {
         // 空物理根表示整个挂载，与任意子目录都重叠；避免根库源与约定子库重复扫描。
         if (left.isBlank() || right.isBlank()) {
             return true;
         }
-        Path leftPath = Path.of(left.toLowerCase(Locale.ROOT)).normalize();
-        Path rightPath = Path.of(right.toLowerCase(Locale.ROOT)).normalize();
-        return leftPath.equals(rightPath) || leftPath.startsWith(rightPath) || rightPath.startsWith(leftPath);
+        String normalizedLeft = RemoteStoragePathNormalizer.normalizeOptionalSubPath(left);
+        String normalizedRight = RemoteStoragePathNormalizer.normalizeOptionalSubPath(right);
+        if (!caseSensitive) {
+            normalizedLeft = normalizedLeft.toLowerCase(Locale.ROOT);
+            normalizedRight = normalizedRight.toLowerCase(Locale.ROOT);
+        }
+        if (normalizedLeft.isEmpty() || normalizedRight.isEmpty()) {
+            return true;
+        }
+        return normalizedLeft.equals(normalizedRight)
+                || normalizedLeft.startsWith(normalizedRight + "/")
+                || normalizedRight.startsWith(normalizedLeft + "/");
+    }
+
+    /**
+     * 外部存储账户被停用或删除时，将绑定到该账户的远程影视库来源即时标记为 OFFLINE。
+     */
+    @EventListener
+    @Transactional(rollbackFor = Exception.class)
+    public void onExternalStorageAccountChanged(ExternalStorageAccountChangedEvent event) {
+        if (event == null || event.accountId() == null) {
+            return;
+        }
+        if (event.changeType() != ExternalStorageAccountChangedEvent.ChangeType.DISABLED
+                && event.changeType() != ExternalStorageAccountChangedEvent.ChangeType.DELETED) {
+            return;
+        }
+        List<StorageLocation> locations = storageLocationService.listByMountKeyForBusiness("ext:" + event.accountId());
+        if (locations.isEmpty()) {
+            return;
+        }
+        List<UUID> locationIds = locations.stream().map(StorageLocation::getId).toList();
+        List<VideoLibrarySource> sources = sourceRepository.findByStorageLocationIdIn(locationIds);
+        for (VideoLibrarySource source : sources) {
+            source.setHealthStatus("OFFLINE");
+            source.setLastErrorCode("EXTERNAL_ACCOUNT_DISABLED");
+        }
+        if (!sources.isEmpty()) {
+            sourceRepository.saveAll(sources);
+            log.info("外部存储账户变更已将关联远程影视库标记为 OFFLINE: accountId={}, count={}",
+                    event.accountId(), sources.size());
+        }
     }
 
     private VideoLibrarySourceDto toDto(VideoLibrarySource source) {

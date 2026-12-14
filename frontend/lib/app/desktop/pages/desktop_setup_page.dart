@@ -412,6 +412,7 @@ class _DesktopSetupPageState extends ConsumerState<DesktopSetupPage> {
                   ref.watch(localeControllerProvider),
                 ),
                 variant: DesktopSelectVariant.field,
+                height: 36,
                 search: false,
                 options: [
                   DesktopSelectOption(

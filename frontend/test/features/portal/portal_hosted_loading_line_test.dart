@@ -1,11 +1,7 @@
-// 托管首页（Spatial Home）首屏唯一加载线的落点与数量守卫。
+// 托管首页（Spatial Home）冷加载与静默刷新守卫。
 //
-// 槽位占位改成静态块之后，托管首页首屏一处动画都没有；补上的区级线必须
-// 同时满足两件事：整屏只有它一处加载动画，且它排在时间块之上而不是压住
-// 眉标或把大时钟推离原位（头部顶距按视口 5% 计算）。
-//
-// 「数据就绪后撤线」没有单列用例：判定是六个 provider 的 isLoading 短路或，
-// 要让线消失得把六个 provider 全部喂成数据，构造成本高于它所能证明的东西。
+// 对齐原型冷静克制的 Living Glass 风格：不在顶栏下方渲染突兀的横向加载线，
+// 也不弹出额外转圈；冷加载槽位原地展示静态骨架块，大时钟保持居中且无布局跳动。
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -96,19 +92,19 @@ final Finder _clock = find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('托管首页首屏只有一条加载线，且没有任何转圈', (tester) async {
+  testWidgets('托管首页冷加载不显示顶部进度线或转圈，改为静态骨架占位', (tester) async {
     await _pumpPendingHome(tester);
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(MobileLoadingLine), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(MobileLoadingLine), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(MobileSkeletonBlock), findsWidgets);
   });
 
-  testWidgets('加载线排在眉标之上，不挤走大时钟的居中轴', (tester) async {
+  testWidgets('无顶部加载线时大时钟与日期眉标保持居中且不偏移', (tester) async {
     await _pumpPendingHome(tester);
 
-    final line = tester.getRect(find.byType(MobileLoadingLine));
     expect(_clock, findsOneWidget, reason: '应能定位首页大时钟');
     final clock = tester.getRect(_clock);
     final header =
@@ -122,19 +118,12 @@ void main() {
     expect(eyebrow, findsOneWidget);
     final eyebrowRect = tester.getRect(eyebrow);
 
-    // 舞台页边距 16：线只能占内容宽，不许压到舞台外。
-    expect(line.left, greaterThanOrEqualTo(16.0));
-    expect(line.right, lessThanOrEqualTo(374.0));
     expect(
-      (line.left + line.right) / 2,
-      closeTo(195.0, 1.0),
-      reason: '线与手机档舞台同轴居中',
+      (clock.left + clock.right) / 2,
+      closeTo(195.0, 2.0),
+      reason: '大时钟与手机档舞台同轴居中',
     );
-    // 线在眉标之上，两者不得重叠。
-    expect(line.bottom, lessThanOrEqualTo(eyebrowRect.top));
-    // 线只让出自身 2px：它顶到时钟顶之间应仍是头部原本的留白加一行眉标，
-    // 不该多出成段空档（那说明线挤进了头部的行间距里）。
-    expect(clock.top - line.bottom, lessThan(eyebrowRect.height + 70.0));
+    expect(eyebrowRect.bottom, lessThanOrEqualTo(clock.top));
   });
 
   // 门户是返回阶梯的最底一级。托管态下这层确认此前挂在非托管分支之后，

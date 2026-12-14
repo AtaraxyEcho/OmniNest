@@ -5,6 +5,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.util.LikePatterns;
 import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.FilePurgeState;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.MediaImportTaskDto;
 import com.omninest.modules.file.dto.RequestMediaImportDto;
@@ -208,8 +209,7 @@ public class FileMediaImportRequestService {
 
     private boolean isImportable(FileNode node, String mediaType) {
         return "FILE".equals(node.getNodeType())
-                && !"DERIVED".equals(node.getSourceType())
-                && !"LOCAL_FILESYSTEM".equals(node.getSourceType())
+                && !SourceType.isHiddenFromFileManager(node.getSourceType())
                 && supports(mediaType, node.getName(), node.getMimeType());
     }
 

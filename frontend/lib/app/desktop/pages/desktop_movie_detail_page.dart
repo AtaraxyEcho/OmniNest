@@ -22,10 +22,12 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
+import 'package:omninest/features/video/presentation/widgets/movie_source_badge.dart';
 import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 import 'package:omninest/platform/file_pick.dart';
@@ -55,6 +57,7 @@ class _DesktopMovieDetailPageState
   _MovieDetailTab _tab = _MovieDetailTab.overview;
   bool _savingFavorite = false;
   bool _transcoding = false;
+  bool _promoting = false;
   String? _lastSyncedAmbientCover;
 
   @override
@@ -208,9 +211,11 @@ class _DesktopMovieDetailPageState
               child: switch (_tab) {
                 _MovieDetailTab.overview => _Overview(item: item),
                 _MovieDetailTab.files => _MovieFilesTab(
-                  videoItemId: item.id,
+                  item: item,
                   transcoding: _transcoding,
+                  promoting: _promoting,
                   onTranscode: () => _queueTranscode(item),
+                  onPromote: () => _promoteExternal(item),
                 ),
                 _MovieDetailTab.subtitles => _Subtitles(videoItemId: item.id),
               },
@@ -341,6 +346,44 @@ class _DesktopMovieDetailPageState
           icon: DesktopIcons.info,
         );
       }
+    }
+  }
+
+  Future<void> _promoteExternal(MovieVideoItem item) async {
+    if (_promoting) return;
+    final l10n = AppLocalizations.of(context);
+    final permissions =
+        ref.read(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
+    final mode = resolveExternalPromoteMode(item, permissions);
+    setState(() => _promoting = true);
+    try {
+      await ref
+          .read(movieDetailBackendActionsProvider)
+          .promoteExternalVideo(item.id, mode: mode);
+      if (!mounted) return;
+      ref.invalidate(activeTaskSummaryProvider);
+      showDesktopToast(
+        context,
+        l10n.videoPromoteQueued,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(
+            l10n,
+            externalPromoteActionLabel(l10n, item, permissions),
+            error,
+          ),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _promoting = false);
     }
   }
 

@@ -4707,6 +4707,42 @@ abstract class AppLocalizations {
   /// **'e.g. us-east-1 (optional)'**
   String get filesRegionHint;
 
+  /// No description provided for @filesS3Bucket.
+  ///
+  /// In en, this message translates to:
+  /// **'Default Bucket (optional)'**
+  String get filesS3Bucket;
+
+  /// No description provided for @filesS3BucketHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended for single-bucket setups; leave blank to browse buckets at root'**
+  String get filesS3BucketHint;
+
+  /// No description provided for @filesS3PathStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Addressing Style'**
+  String get filesS3PathStyle;
+
+  /// No description provided for @filesS3PathStyleAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (recommended)'**
+  String get filesS3PathStyleAuto;
+
+  /// No description provided for @filesS3PathStylePath.
+  ///
+  /// In en, this message translates to:
+  /// **'Path-Style (MinIO / RustFS / self-hosted)'**
+  String get filesS3PathStylePath;
+
+  /// No description provided for @filesS3PathStyleVirtualHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual-Hosted (OSS / COS / AWS S3)'**
+  String get filesS3PathStyleVirtualHost;
+
   /// No description provided for @filesServiceType.
   ///
   /// In en, this message translates to:
@@ -21027,7 +21063,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminLocalStorageLocations.
   ///
   /// In en, this message translates to:
-  /// **'Local storage locations'**
+  /// **'Storage locations'**
   String get adminLocalStorageLocations;
 
   /// No description provided for @adminReadOnlyMediaMounts.
@@ -21039,7 +21075,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminLocalStorageLocationsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Locations registered automatically for diagnostics and cleanup. Enable or disable media libraries under Trusted mounts above.'**
+  /// **'Manage local read-only mounts, external S3 object storage, and Rclone cloud locations.'**
   String get adminLocalStorageLocationsSubtitle;
 
   /// No description provided for @adminNoLocalStorageLocations.
@@ -31907,6 +31943,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} tasks need attention'**
   String accountStatusTasksAttention(int count);
+
+  /// No description provided for @videoExternalWebFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'External storage media does not support server transcoding, and this browser cannot decode the stream. Play on the desktop or mobile app, or copy to OmniNest first.'**
+  String get videoExternalWebFallback;
+
+  /// No description provided for @statusProviderS3External.
+  ///
+  /// In en, this message translates to:
+  /// **'External S3'**
+  String get statusProviderS3External;
+
+  /// No description provided for @statusProviderRcloneExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'External Cloud (Rclone)'**
+  String get statusProviderRcloneExternal;
+
+  /// No description provided for @statusManagementReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-Only Reference'**
+  String get statusManagementReadOnly;
+
+  /// No description provided for @statusScopeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System-Wide'**
+  String get statusScopeSystem;
+
+  /// No description provided for @statusScopeUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User Only'**
+  String get statusScopeUser;
+
+  /// No description provided for @statusHealthOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get statusHealthOffline;
+
+  /// No description provided for @adminStorageProviderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage provider'**
+  String get adminStorageProviderLabel;
+
+  /// No description provided for @adminStorageExternalAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'External storage account'**
+  String get adminStorageExternalAccount;
+
+  /// No description provided for @adminStorageExternalAccountEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No active matching external storage account. Connect and activate one first.'**
+  String get adminStorageExternalAccountEmpty;
+
+  /// No description provided for @adminStorageRelativeRootHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Relative root directory (. for root, e.g. movies or media/4k)'**
+  String get adminStorageRelativeRootHint;
+
+  /// No description provided for @adminStorageDirectAccessible.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow direct presigned URL playback'**
+  String get adminStorageDirectAccessible;
+
+  /// No description provided for @adminStorageDirectAccessibleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Clients stream directly from object storage to save server bandwidth. Ensure the bucket has HTTPS and CORS configured (GET/HEAD, Range/Content-Range) and review egress billing.'**
+  String get adminStorageDirectAccessibleHint;
+
+  /// No description provided for @adminStoragePresignTtlSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Presigned URL TTL (seconds)'**
+  String get adminStoragePresignTtlSeconds;
+
+  /// No description provided for @adminStoragePresignTtlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Range 300–21600 seconds (default 7200s / 2h)'**
+  String get adminStoragePresignTtlHint;
+
+  /// No description provided for @adminStorageDirectPlayTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct'**
+  String get adminStorageDirectPlayTag;
+
+  /// No description provided for @adminStorageProxyPlayTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxied'**
+  String get adminStorageProxyPlayTag;
+
+  /// No description provided for @adminStorageSaveSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Save settings'**
+  String get adminStorageSaveSettings;
+
+  /// No description provided for @adminStorageUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage location updated'**
+  String get adminStorageUpdated;
+
+  /// No description provided for @videoSourceManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed'**
+  String get videoSourceManaged;
+
+  /// No description provided for @videoSourceLocalMount.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Mount'**
+  String get videoSourceLocalMount;
+
+  /// No description provided for @videoSourceExternalS3.
+  ///
+  /// In en, this message translates to:
+  /// **'External S3'**
+  String get videoSourceExternalS3;
+
+  /// No description provided for @videoSourceExternalRclone.
+  ///
+  /// In en, this message translates to:
+  /// **'External Cloud'**
+  String get videoSourceExternalRclone;
+
+  /// No description provided for @videoInfoStorageSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage Source'**
+  String get videoInfoStorageSource;
+
+  /// No description provided for @videoPromoteToManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to OmniNest'**
+  String get videoPromoteToManaged;
+
+  /// No description provided for @videoSaveToPersonalDrive.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to Personal Drive'**
+  String get videoSaveToPersonalDrive;
+
+  /// No description provided for @videoPromoteQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy task submitted. Track progress in Tasks.'**
+  String get videoPromoteQueued;
+
+  /// No description provided for @videoExternalTranscodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'External reference media streams directly without server transcoding. Copy to OmniNest first if transcoding is needed.'**
+  String get videoExternalTranscodeHint;
 }
 
 class _AppLocalizationsDelegate

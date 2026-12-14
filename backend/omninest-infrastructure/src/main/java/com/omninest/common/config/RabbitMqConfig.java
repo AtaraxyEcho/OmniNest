@@ -111,6 +111,11 @@ public class RabbitMqConfig {
     }
 
     @Bean
+    Queue externalMediaPromoteQueue() {
+        return durableQueue(QueueNames.EXTERNAL_MEDIA_PROMOTE_QUEUE);
+    }
+
+    @Bean
     Queue externalImportQueue() {
         return durableQueue(QueueNames.EXTERNAL_IMPORT_QUEUE);
     }
@@ -246,6 +251,13 @@ public class RabbitMqConfig {
         return BindingBuilder.bind(localVideoLibraryApplyQueue)
                 .to(taskExchange)
                 .with(QueueNames.LOCAL_VIDEO_LIBRARY_APPLY_ROUTING_KEY);
+    }
+
+    @Bean
+    Binding externalMediaPromoteBinding(Queue externalMediaPromoteQueue, DirectExchange taskExchange) {
+        return BindingBuilder.bind(externalMediaPromoteQueue)
+                .to(taskExchange)
+                .with(QueueNames.EXTERNAL_MEDIA_PROMOTE_ROUTING_KEY);
     }
 
     @Bean

@@ -44,9 +44,13 @@ class VideoStorageLocation {
     required this.enabled,
     required this.healthStatus,
     this.rootName = '',
+    this.externalAccountId,
+    this.directAccessible = false,
+    this.presignTtlSeconds = 7200,
   });
 
   factory VideoStorageLocation.fromJson(Map<String, dynamic> json) {
+    final ttl = MovieJson.asInt(json['presignTtlSeconds']);
     return VideoStorageLocation(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
@@ -57,6 +61,9 @@ class VideoStorageLocation {
       enabled: json['enabled'] == true,
       healthStatus: json['healthStatus']?.toString() ?? 'UNAVAILABLE',
       rootName: json['rootName']?.toString() ?? '',
+      externalAccountId: json['externalAccountId']?.toString(),
+      directAccessible: json['directAccessible'] == true,
+      presignTtlSeconds: ttl > 0 ? ttl : 7200,
     );
   }
 
@@ -69,8 +76,14 @@ class VideoStorageLocation {
   final bool enabled;
   final String healthStatus;
   final String rootName;
+  final String? externalAccountId;
+  final bool directAccessible;
+  final int presignTtlSeconds;
 
   bool get available => enabled && healthStatus == 'AVAILABLE';
+  bool get isS3External => providerType.toUpperCase() == 'S3_EXTERNAL';
+  bool get isRcloneExternal => providerType.toUpperCase() == 'RCLONE_EXTERNAL';
+  bool get isRemote => isS3External || isRcloneExternal;
 }
 
 class VideoStorageDirectory {

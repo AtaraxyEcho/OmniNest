@@ -15,11 +15,13 @@ Map<String, String> _providerLabels(AppLocalizations l10n) => {
 };
 
 const List<String> _s3ProviderTypes = [
-  'AWS',
   'Minio',
+  'AWS',
   'Alibaba',
   'TencentCOS',
   'HuaweiOBS',
+  'Cloudflare',
+  'Other',
 ];
 
 const List<String> _webdavVendors = [
@@ -54,6 +56,7 @@ class _ExternalStorageAccountDialogState
     extends State<ExternalStorageAccountDialog> {
   String _provider = 'S3';
   String _s3ProviderType = 'Minio';
+  String _s3PathStyle = 'auto';
   String _webdavVendor = 'other';
 
   late final TextEditingController _displayNameCtrl;
@@ -62,6 +65,7 @@ class _ExternalStorageAccountDialogState
   late final TextEditingController _s3SecretKeyCtrl;
   late final TextEditingController _s3EndpointCtrl;
   late final TextEditingController _s3RegionCtrl;
+  late final TextEditingController _s3BucketCtrl;
   // WebDAV 凭据
   late final TextEditingController _webdavUrlCtrl;
   late final TextEditingController _webdavUserCtrl;
@@ -96,6 +100,7 @@ class _ExternalStorageAccountDialogState
     _s3SecretKeyCtrl = TextEditingController();
     _s3EndpointCtrl = TextEditingController();
     _s3RegionCtrl = TextEditingController();
+    _s3BucketCtrl = TextEditingController();
     _webdavUrlCtrl = TextEditingController();
     _webdavUserCtrl = TextEditingController();
     _webdavPassCtrl = TextEditingController();
@@ -114,6 +119,12 @@ class _ExternalStorageAccountDialogState
         _s3AccessKeyCtrl.text = metadata['access_key_id'] ?? '';
         _s3EndpointCtrl.text = metadata['endpoint'] ?? '';
         _s3RegionCtrl.text = metadata['region'] ?? '';
+        _s3BucketCtrl.text = metadata['bucket'] ?? '';
+        final rawPathStyle = metadata['force_path_style']?.trim().toLowerCase();
+        _s3PathStyle =
+            rawPathStyle == 'true' || rawPathStyle == 'false'
+                ? rawPathStyle!
+                : 'auto';
       case 'WEBDAV':
         _webdavVendor = metadata['vendor'] ?? 'other';
         _webdavUrlCtrl.text = metadata['url'] ?? '';
@@ -128,6 +139,7 @@ class _ExternalStorageAccountDialogState
     _s3SecretKeyCtrl.dispose();
     _s3EndpointCtrl.dispose();
     _s3RegionCtrl.dispose();
+    _s3BucketCtrl.dispose();
     _webdavUrlCtrl.dispose();
     _webdavUserCtrl.dispose();
     _webdavPassCtrl.dispose();
@@ -166,6 +178,12 @@ class _ExternalStorageAccountDialogState
           'endpoint': _s3EndpointCtrl.text.trim(),
         if (widget.account != null || _s3RegionCtrl.text.trim().isNotEmpty)
           'region': _s3RegionCtrl.text.trim(),
+        if (widget.account != null || _s3BucketCtrl.text.trim().isNotEmpty)
+          'bucket': _s3BucketCtrl.text.trim(),
+        if (_s3PathStyle != 'auto')
+          'force_path_style': _s3PathStyle
+        else if (widget.account != null)
+          'force_path_style': '',
       },
       'WEBDAV' => {
         'vendor': _webdavVendor,
@@ -348,6 +366,32 @@ class _ExternalStorageAccountDialogState
             isDense: true,
           ),
           onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _s3BucketCtrl,
+          decoration: InputDecoration(
+            labelText: l10n.filesS3Bucket,
+            hintText: l10n.filesS3BucketHint,
+            isDense: true,
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 10),
+        AppDropdown<String>(
+          value: _s3PathStyle,
+          label: l10n.filesS3PathStyle,
+          items: [
+            AppDropdownItem(value: 'auto', label: l10n.filesS3PathStyleAuto),
+            AppDropdownItem(value: 'true', label: l10n.filesS3PathStylePath),
+            AppDropdownItem(
+              value: 'false',
+              label: l10n.filesS3PathStyleVirtualHost,
+            ),
+          ],
+          onChanged: (v) {
+            if (v != null) setState(() => _s3PathStyle = v);
+          },
         ),
       ],
       'WEBDAV' => [

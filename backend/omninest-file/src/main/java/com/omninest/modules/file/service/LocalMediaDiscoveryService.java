@@ -16,14 +16,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
- * 以有界流方式遍历本地媒体目录，不创建 FileNode 或媒体实体。
+ * 以有界流方式遍历本地或远程只读媒体目录，不创建 FileNode 或媒体实体。
  */
 @Service
-@RequiredArgsConstructor
 public class LocalMediaDiscoveryService {
     private static final Set<String> VIDEO_EXTENSIONS = Set.of(
             "mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "flv", "ts", "m2ts", "3gp"
@@ -32,9 +31,32 @@ public class LocalMediaDiscoveryService {
     private final StorageLocationService storageLocationService;
     private final LocalMediaPathResolver pathResolver;
     private final LocalMediaRuntimeConfigService runtimeConfigService;
+    private final RemoteMediaDiscoveryService remoteMediaDiscoveryService;
+
+    @Autowired
+    public LocalMediaDiscoveryService(
+            StorageLocationService storageLocationService,
+            LocalMediaPathResolver pathResolver,
+            LocalMediaRuntimeConfigService runtimeConfigService,
+            RemoteMediaDiscoveryService remoteMediaDiscoveryService
+    ) {
+        this.storageLocationService = storageLocationService;
+        this.pathResolver = pathResolver;
+        this.runtimeConfigService = runtimeConfigService;
+        this.remoteMediaDiscoveryService = remoteMediaDiscoveryService;
+    }
+
+    /** 兼容旧单测的 3 参构造器。 */
+    public LocalMediaDiscoveryService(
+            StorageLocationService storageLocationService,
+            LocalMediaPathResolver pathResolver,
+            LocalMediaRuntimeConfigService runtimeConfigService
+    ) {
+        this(storageLocationService, pathResolver, runtimeConfigService, null);
+    }
 
     /**
-     * 流式发现来源下的视频文件。
+     * 流式发现来源下的视频文件（自动按存储位置提供者分发本地或远程发现）。
      *
      * @param ownerUserId 当前用户
      * @param storageLocationId 存储位置
@@ -49,6 +71,12 @@ public class LocalMediaDiscoveryService {
             Consumer<LocalMediaDiscoveredFile> visitor
     ) {
         StorageLocation location = storageLocationService.requireAccessibleLocation(ownerUserId, storageLocationId);
+        if (StorageLocationService.isRemoteProvider(location.getProviderType())) {
+            if (remoteMediaDiscoveryService == null) {
+                throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "远程媒体发现服务未就绪");
+            }
+            return remoteMediaDiscoveryService.discover(location, sourceRelativeRoot, visitor);
+        }
         Path locationRoot = pathResolver.resolveLocationRoot(location);
         Path scanRoot = pathResolver.resolveDirectory(location, sourceRelativeRoot);
         int maxScanDepth = runtimeConfigService.maxScanDepth();

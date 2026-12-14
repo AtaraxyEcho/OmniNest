@@ -40,12 +40,21 @@ void main() {
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextField);
-    expect(fields, findsNWidgets(5));
+    expect(fields, findsNWidgets(6));
     await tester.enterText(fields.at(0), '家庭对象存储');
     await tester.enterText(fields.at(1), 'access-key');
     await tester.enterText(fields.at(2), 'secret-key');
     await tester.enterText(fields.at(3), 'https://storage.example.com');
+    await tester.enterText(fields.at(5), 'media-bucket');
     await tester.pump();
+
+    // 切换访问路径风格为强制 Path-Style
+    final pathStyleFinder = find.text('自动判断（推荐）');
+    await tester.ensureVisible(pathStyleFinder);
+    await tester.tap(pathStyleFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Path-Style（MinIO / RustFS / 自建 S3）').last);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(FilledButton, '添加外部存储'));
     await tester.pumpAndSettle();
@@ -57,6 +66,8 @@ void main() {
       'access_key_id': 'access-key',
       'secret_access_key': 'secret-key',
       'endpoint': 'https://storage.example.com',
+      'bucket': 'media-bucket',
+      'force_path_style': 'true',
     });
   });
 
@@ -124,6 +135,8 @@ void main() {
         'access_key_id': 'saved-access-key',
         'endpoint': 'https://storage.example.com',
         'region': 'cn-east-1',
+        'bucket': 'movies-bucket',
+        'force_path_style': 'false',
       },
       credentialsConfigured: true,
       status: 'ACTIVE',
@@ -159,11 +172,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextField);
-    expect(fields, findsNWidgets(5));
+    expect(fields, findsNWidgets(6));
     expect(find.text('家庭对象存储'), findsOneWidget);
     expect(find.text('saved-access-key'), findsOneWidget);
     expect(find.text('https://storage.example.com'), findsOneWidget);
     expect(find.text('cn-east-1'), findsOneWidget);
+    expect(find.text('movies-bucket'), findsOneWidget);
+    expect(find.text('Virtual-Hosted（OSS / COS / AWS S3）'), findsOneWidget);
     expect(find.text('留空以保留已保存的值'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
@@ -173,6 +188,8 @@ void main() {
     expect(credentials['access_key_id'], 'saved-access-key');
     expect(credentials['endpoint'], 'https://storage.example.com');
     expect(credentials['region'], 'cn-east-1');
+    expect(credentials['bucket'], 'movies-bucket');
+    expect(credentials['force_path_style'], 'false');
     expect(credentials, isNot(contains('secret_access_key')));
   });
 

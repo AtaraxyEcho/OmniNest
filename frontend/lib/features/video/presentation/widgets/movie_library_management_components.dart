@@ -54,19 +54,32 @@ class _VideoLibrarySourceDialogState
     super.dispose();
   }
 
-  bool _hasMountDirectPermission() {
-    final permissions =
-        ref.watch(authSessionProvider).value?.user?.permissions ??
-        const <String>[];
+  bool _hasMountDirectPermission({bool watch = false}) {
+    final session =
+        watch ? ref.watch(authSessionProvider) : ref.read(authSessionProvider);
+    final permissions = session.value?.user?.permissions ?? const <String>[];
     return _mountDirectPermissions.every(permissions.contains);
+  }
+
+  bool _isMountMode(List<VideoTrustedMount> mounts, {bool watch = false}) {
+    return widget.source == null &&
+        _hasMountDirectPermission(watch: watch) &&
+        mounts.any((mount) => mount.available) &&
+        _mountMode;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // 编辑态固定走位置模式；创建态在持有挂载直达权限时默认进入挂载模式。
-    final mountAllowed = widget.source == null && _hasMountDirectPermission();
-    final effectiveMountMode = mountAllowed && _mountMode;
+    final mountsAsync = ref.watch(videoTrustedMountsProvider);
+    final mounts = mountsAsync.asData?.value ?? const <VideoTrustedMount>[];
+    final availableMounts = mounts.where((mount) => mount.available).toList();
+    // 编辑态固定走位置模式；关闭本地挂载时无可用挂载点，自动回退到远程存储位置模式。
+    final mountAllowed =
+        widget.source == null &&
+        _hasMountDirectPermission(watch: true) &&
+        availableMounts.isNotEmpty;
+    final effectiveMountMode = _isMountMode(mounts, watch: true);
     if (!effectiveMountMode &&
         (_locationId.isEmpty || widget.locations.isEmpty)) {
       return WorkstationDialogFrame(
@@ -80,9 +93,6 @@ class _VideoLibrarySourceDialogState
         ],
       );
     }
-    final mountsAsync = ref.watch(videoTrustedMountsProvider);
-    final mounts = mountsAsync.asData?.value ?? const <VideoTrustedMount>[];
-    final availableMounts = mounts.where((mount) => mount.available).toList();
     final effectiveMountKey =
         _mountKey ?? availableMounts.firstOrNull?.mountKey;
     return WorkstationDialogFrame(
@@ -148,7 +158,7 @@ class _VideoLibrarySourceDialogState
                   AppDropdownItem(
                     value: location.id,
                     label:
-                        '${location.name} · ${_storageHealthLabel(l10n, location.healthStatus)}',
+                        '${location.name} · ${providerTypeLabel(l10n, location.providerType)} · ${_storageHealthLabel(l10n, location.healthStatus)}',
                     enabled: location.available,
                   ),
               ],
@@ -269,10 +279,9 @@ class _VideoLibrarySourceDialogState
       showMovieFeedback(context, l10n.videoSourceRequiredFields, isError: true);
       return;
     }
-    final mountAllowed = widget.source == null && _hasMountDirectPermission();
-    final mountMode = mountAllowed && _mountMode;
     final mountsAsync = ref.read(videoTrustedMountsProvider);
     final mounts = mountsAsync.asData?.value ?? const <VideoTrustedMount>[];
+    final mountMode = _isMountMode(mounts);
     final mountKey =
         _mountKey ??
         mounts.where((mount) => mount.available).firstOrNull?.mountKey;
@@ -323,10 +332,9 @@ class _VideoLibrarySourceDialogState
   }
 
   Future<void> _browseDirectory() async {
-    final mountAllowed = widget.source == null && _hasMountDirectPermission();
-    final mountMode = mountAllowed && _mountMode;
     final mountsAsync = ref.read(videoTrustedMountsProvider);
     final mounts = mountsAsync.asData?.value ?? const <VideoTrustedMount>[];
+    final mountMode = _isMountMode(mounts);
     final mountKey =
         _mountKey ??
         mounts.where((mount) => mount.available).firstOrNull?.mountKey;

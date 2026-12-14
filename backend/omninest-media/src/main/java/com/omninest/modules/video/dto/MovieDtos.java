@@ -120,8 +120,65 @@ public final class MovieDtos {
             boolean writable,
             String episodeTitle,
             String librarySourceName,
-            String libraryVisibility
+            String libraryVisibility,
+            String storageSourceKind
     ) {
+        public MovieVideoItemDto(
+                UUID id,
+                UUID fileNodeId,
+                String mediaType,
+                String title,
+                String originalTitle,
+                LocalDate releaseDate,
+                String overview,
+                UUID posterFileId,
+                UUID backdropFileId,
+                Integer runtimeSeconds,
+                String metadataStatus,
+                String nfoStatus,
+                Instant updatedAt,
+                Map<String, Object> metadata,
+                String posterUrl,
+                String backdropUrl,
+                Map<String, MovieContentAssetDto> assets,
+                List<String> genres,
+                List<CastMemberDto> castMembers,
+                List<CrewMemberDto> crewMembers,
+                Double rating,
+                Integer voteCount,
+                String contentRating,
+                String tagline,
+                String videoCodec,
+                String audioCodec,
+                String containerFormat,
+                Integer resolutionWidth,
+                Integer resolutionHeight,
+                UUID seriesId,
+                UUID seasonId,
+                Integer seasonNumber,
+                Integer episodeNumber,
+                UUID movieId,
+                UUID episodeId,
+                String versionLabel,
+                boolean isDefaultVersion,
+                String availabilityStatus,
+                boolean writable,
+                String episodeTitle,
+                String librarySourceName,
+                String libraryVisibility
+        ) {
+            this(
+                    id, fileNodeId, mediaType, title, originalTitle, releaseDate, overview,
+                    posterFileId, backdropFileId, runtimeSeconds, metadataStatus, nfoStatus,
+                    updatedAt, metadata, posterUrl, backdropUrl, assets, genres, castMembers,
+                    crewMembers, rating, voteCount, contentRating, tagline, videoCodec,
+                    audioCodec, containerFormat, resolutionWidth, resolutionHeight, seriesId,
+                    seasonId, seasonNumber, episodeNumber, movieId, episodeId, versionLabel,
+                    isDefaultVersion, availabilityStatus, writable, episodeTitle,
+                    librarySourceName, libraryVisibility, "MANAGED"
+            );
+        }
+
         public MovieVideoItemDto(
                 UUID id,
                 UUID fileNodeId,
@@ -170,7 +227,7 @@ public final class MovieDtos {
                     crewMembers, rating, voteCount, contentRating, tagline, videoCodec,
                     audioCodec, containerFormat, resolutionWidth, resolutionHeight, seriesId,
                     seasonId, seasonNumber, episodeNumber, movieId, episodeId, versionLabel,
-                    isDefaultVersion, availabilityStatus, writable, null, null, null
+                    isDefaultVersion, availabilityStatus, writable, null, null, null, "MANAGED"
             );
         }
     }
@@ -192,8 +249,36 @@ public final class MovieDtos {
             UUID seriesId,
             Integer seasonNumber,
             Integer episodeNumber,
-            String availabilityStatus
+            String availabilityStatus,
+            boolean writable,
+            String storageSourceKind
     ) {
+        /** 兼容旧 17 参构造器。 */
+        public MovieLibraryItemDto(
+                UUID id,
+                UUID fileNodeId,
+                String mediaType,
+                String title,
+                String originalTitle,
+                LocalDate releaseDate,
+                UUID posterFileId,
+                Integer runtimeSeconds,
+                String metadataStatus,
+                Instant updatedAt,
+                String posterUrl,
+                List<String> genres,
+                Double rating,
+                UUID seriesId,
+                Integer seasonNumber,
+                Integer episodeNumber,
+                String availabilityStatus
+        ) {
+            this(
+                    id, fileNodeId, mediaType, title, originalTitle, releaseDate, posterFileId,
+                    runtimeSeconds, metadataStatus, updatedAt, posterUrl, genres, rating,
+                    seriesId, seasonNumber, episodeNumber, availabilityStatus, false, "MANAGED"
+            );
+        }
     }
 
     public record MovieContinueWatchingDto(
@@ -315,8 +400,48 @@ public final class MovieDtos {
             List<PlaybackSubtitleDto> subtitles,
             String streamUrl,
             boolean hasAudioCache,
-            String previewFrameUrlTemplate
+            String previewFrameUrlTemplate,
+            String playbackSessionId,
+            String storageSourceKind,
+            String webFallbackReason,
+            boolean canPromoteToManaged
     ) {
+        public PlaybackPlanDto(
+                UUID videoItemId,
+                String mode,
+                String url,
+                Instant expiresAt,
+                long positionSeconds,
+                long durationSeconds,
+                String container,
+                String videoCodec,
+                String audioCodec,
+                List<PlaybackSubtitleDto> subtitles,
+                String streamUrl,
+                boolean hasAudioCache,
+                String previewFrameUrlTemplate
+        ) {
+            this(
+                    videoItemId,
+                    mode,
+                    url,
+                    expiresAt,
+                    positionSeconds,
+                    durationSeconds,
+                    container,
+                    videoCodec,
+                    audioCodec,
+                    subtitles,
+                    streamUrl,
+                    hasAudioCache,
+                    previewFrameUrlTemplate,
+                    null,
+                    "MANAGED",
+                    null,
+                    false
+            );
+        }
+
         public PlaybackPlanDto(
                 UUID videoItemId,
                 String mode,
@@ -344,7 +469,11 @@ public final class MovieDtos {
                     subtitles,
                     streamUrl,
                     hasAudioCache,
-                    null
+                    null,
+                    null,
+                    "MANAGED",
+                    null,
+                    false
             );
         }
     }

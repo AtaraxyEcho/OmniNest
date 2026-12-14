@@ -53,6 +53,7 @@ final _wsEntryPattern = RegExp(r'(?:^|/)ws(?:/|$)');
 const _clientResolutionCallSites = <String>[
   'lib/core/network/api_client.dart',
   'lib/core/network/resumable_file_downloader_io.dart',
+  'lib/features/files/data/file_api.dart',
   'lib/features/files/data/share_api.dart',
   'lib/features/video/data/movie_api.dart',
   'lib/features/video/data/movie_playback_repository_impl.dart',
@@ -62,9 +63,9 @@ const _clientResolutionCallSites = <String>[
 const _apiUrlResolverImport =
     "import 'package:omninest/core/network/api_url_resolver.dart';";
 
-/// 解析调用必须显式带上 Dio 的 baseUrl，否则拿不到子路径前缀。
+/// 解析调用必须把 Dio 的 baseUrl 作为第一参数传入，防止参数写反或丢失子路径前缀。
 final _resolveWithBaseUrlPattern = RegExp(
-  r'resolveServerApiUrl\([^)]*options\.baseUrl',
+  r'resolveServerApiUrl\(\s*[^,)]*options\.baseUrl\s*,',
 );
 
 List<String> _lines(String path) {

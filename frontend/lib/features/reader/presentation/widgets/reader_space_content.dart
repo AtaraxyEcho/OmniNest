@@ -894,6 +894,8 @@ class _RecentGrid extends StatelessWidget {
             final item = capped[index];
             final progress =
                 (item.progressPercent ?? 0).clamp(0.0, 1.0).toDouble();
+            final roundedPercent = (progress * 100).round();
+            final darkPalette = MobileEnvPalette.dark;
             return MobilePressable(
               semanticLabel: item.title,
               onTap: () => onOpenItem(item),
@@ -902,7 +904,8 @@ class _RecentGrid extends StatelessWidget {
                 children: [
                   Expanded(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
+                      // 对齐原型 15_reader_shelf：圆角封面 + 左上百分比胶囊 + 底部 3px 进度条。
+                      borderRadius: BorderRadius.circular(10),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
@@ -911,6 +914,34 @@ class _RecentGrid extends StatelessWidget {
                             size: ReaderCoverSize.grid,
                             thumbnailWidth: 300,
                           ),
+                          if (roundedPercent > 0)
+                            Positioned(
+                              top: 6,
+                              left: 6,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: darkPalette.stage.withValues(
+                                    alpha: 0.74,
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2.5,
+                                  ),
+                                  child: Text(
+                                    '$roundedPercent%',
+                                    style: TextStyle(
+                                      color: darkPalette.ink,
+                                      fontSize: AppTypography.labelFloor,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (progress > 0 && progress < 1)
                             Positioned(
                               left: 0,
@@ -918,7 +949,7 @@ class _RecentGrid extends StatelessWidget {
                               bottom: 0,
                               child: LinearProgressIndicator(
                                 value: progress,
-                                minHeight: 2,
+                                minHeight: 3,
                                 color: context.env.accent,
                                 backgroundColor: context.env.line13,
                               ),
@@ -999,14 +1030,14 @@ class _RailCover extends StatelessWidget {
     final palette =
         ReaderSpaceColors.coverPaperPalette[letter.hashCode.abs() %
             ReaderSpaceColors.coverPaperPalette.length];
+    final progress = (item.progressPercent ?? 0).clamp(0.0, 1.0).toDouble();
+    final roundedPercent = (progress * 100).round();
+    final darkPalette = MobileEnvPalette.dark;
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.horizontal(
-          left: Radius.circular(2),
-          right: Radius.circular(10),
-        ),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
         // polarity-stable：封面书脊高光落在纸色封面上，两极性同值
-        boxShadow: [
+        boxShadow: const [
           BoxShadow(
             color: ReaderSpaceColors.coverSpineHighlight,
             offset: Offset(-4, 0),
@@ -1014,10 +1045,7 @@ class _RailCover extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: const BorderRadius.horizontal(
-          left: Radius.circular(2),
-          right: Radius.circular(10),
-        ),
+        borderRadius: BorderRadius.circular(10),
         child: AspectRatio(
           aspectRatio: ReaderSpaceMetrics.bookCoverAspectRatio,
           child: Stack(
@@ -1032,6 +1060,44 @@ class _RailCover extends StatelessWidget {
                     fallback: _paper(letter, palette),
                   )
                   : _paper(letter, palette),
+              if (roundedPercent > 0)
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: darkPalette.stage.withValues(alpha: 0.74),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      child: Text(
+                        '$roundedPercent%',
+                        style: TextStyle(
+                          color: darkPalette.ink,
+                          fontSize: AppTypography.labelFloor,
+                          fontWeight: FontWeight.w700,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (progress > 0 && progress < 1)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 3,
+                    color: context.env.accent,
+                    backgroundColor: context.env.line13,
+                  ),
+                ),
               if (volumeCount > 1)
                 Positioned(
                   left: 6,

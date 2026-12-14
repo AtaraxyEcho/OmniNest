@@ -365,6 +365,22 @@ class _ExternalBrowsePanel extends StatelessWidget {
                                   ),
                                 )
                                 : null,
+                      )
+                    else
+                      DesktopButton(
+                        label: l10n.filesPreview,
+                        icon: Icons.visibility_outlined,
+                        variant: DesktopButtonVariant.ghost,
+                        onPressed:
+                            enabled
+                                ? () => unawaited(
+                                  _previewExternalItem(
+                                    context,
+                                    accountId,
+                                    item,
+                                  ),
+                                )
+                                : null,
                       ),
                     const SizedBox(width: 6),
                     DesktopButton(
@@ -741,4 +757,30 @@ Future<void> _importExternalItem(
     if (!context.mounted) return;
     showDesktopToast(context, l10n.filesImportQueued, icon: DesktopIcons.check);
   });
+}
+
+Future<void> _previewExternalItem(
+  BuildContext context,
+  String accountId,
+  ExternalFileItem item,
+) async {
+  final target = ExternalFilePreviewTarget(
+    accountId: accountId,
+    path: item.path,
+    name: item.name,
+    sizeBytes: item.sizeBytes,
+    mimeType: item.mimeType,
+  );
+  await showDesktopDialog<void>(
+    context,
+    builder:
+        (dialogContext) => DesktopDialog(
+          title: item.name,
+          width: 920,
+          content: SizedBox(
+            height: 580,
+            child: ExternalFilePreviewPage(target: target, embedded: true),
+          ),
+        ),
+  );
 }

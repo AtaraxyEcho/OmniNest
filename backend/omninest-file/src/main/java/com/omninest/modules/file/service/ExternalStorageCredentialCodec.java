@@ -31,8 +31,8 @@ public final class ExternalStorageCredentialCodec {
      * 未列出的键在创建与更新时一并丢弃，阻断任意键透传 rclone config/create。
      */
     private static final Map<String, Set<String>> ALLOWED_FIELDS = Map.of(
-            "S3", Set.of("provider", "access_key_id", "secret_access_key", "endpoint", "region"),
-            "MINIO", Set.of("provider", "access_key_id", "secret_access_key", "endpoint", "region"),
+            "S3", Set.of("provider", "access_key_id", "secret_access_key", "endpoint", "region", "bucket", "force_path_style"),
+            "MINIO", Set.of("provider", "access_key_id", "secret_access_key", "endpoint", "region", "bucket", "force_path_style"),
             "WEBDAV", Set.of("vendor", "url", "user", "pass", "password", "token", "bearer_token"),
             "ONEDRIVE", oauthFields(),
             "GDRIVE", oauthFields(),
@@ -64,7 +64,7 @@ public final class ExternalStorageCredentialCodec {
             return Map.of();
         }
         List<String> editableFields = switch (provider.trim().toUpperCase(Locale.ROOT)) {
-            case "S3", "MINIO" -> List.of("provider", "access_key_id", "endpoint", "region");
+            case "S3", "MINIO" -> List.of("provider", "access_key_id", "endpoint", "region", "bucket", "force_path_style");
             case "WEBDAV" -> List.of("vendor", "url", "user");
             case "ONEDRIVE", "GDRIVE", "GOOGLE_DRIVE", "ALIYUN_DRIVE", "DROPBOX" ->
                     List.of("client_id");

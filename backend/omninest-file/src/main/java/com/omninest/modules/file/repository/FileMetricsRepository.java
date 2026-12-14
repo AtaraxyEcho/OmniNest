@@ -38,7 +38,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
                   and n.node_type = 'FILE'
                   and n.current_object_id is not null
                   and (n.source_type is null
-                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             ),
             duplicate_groups as (
                 select sha256,
@@ -81,7 +81,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
                   and n.node_type = 'FILE'
                   and n.current_object_id is not null
                   and (n.source_type is null
-                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
                   and f.sha256 is not null
                   and trim(f.sha256) <> ''
                 group by f.sha256
@@ -111,7 +111,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
               and n.node_type = 'FILE'
               and n.current_object_id is not null
               and (n.source_type is null
-                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               and f.sha256 is not null
               and trim(f.sha256) <> ''
             group by f.sha256
@@ -150,7 +150,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
               and n.node_type = 'FILE'
               and n.current_object_id is not null
               and (n.source_type is null
-                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               and f.sha256 in (:sha256List)
             order by n.created_at asc, n.id asc
             """, nativeQuery = true)
@@ -184,7 +184,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
               and n.node_type = 'FILE'
               and n.current_object_id is not null
               and (n.source_type is null
-                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               and f.sha256 is not null
               and trim(f.sha256) <> ''
               and n.id in (:fileIds)
@@ -212,7 +212,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
               and n.node_type = 'FILE'
               and n.current_object_id is not null
               and (n.source_type is null
-                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+                   or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               and f.sha256 in (:sha256List)
             group by f.sha256
             """, nativeQuery = true)
@@ -235,7 +235,8 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
      * @param nodeType 节点类型
      * @return 节点数
      */
-    @Query("select count(n) from FileNode n where n.nodeType = :nodeType and n.deleted = false")
+    @Query("select count(n) from FileNode n where n.nodeType = :nodeType and n.deleted = false "
+            + "and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))")
     long countFileNodesByType(@Param("nodeType") String nodeType);
 
     /**
@@ -276,7 +277,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
               and n.spaceType = :spaceType
               and n.deleted = false
               and n.nodeType = 'FOLDER'
-              and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+              and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     long countFoldersByOwnerUserIdAndSpaceType(
             @Param("ownerUserId") UUID ownerUserId,
@@ -297,7 +298,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
               and n.spaceType = :spaceType
               and n.deleted = false
               and n.nodeType = 'FILE'
-              and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+              and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     long countFilesByOwnerUserIdAndSpaceType(
             @Param("ownerUserId") UUID ownerUserId,
@@ -318,7 +319,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
               and n.spaceType = :spaceType
               and n.deleted = false
               and n.nodeType = 'FILE'
-              and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+              and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             group by n.mimeType
             """)
     List<Object[]> aggregateFileStatsByMimeTypeAndSpaceType(
@@ -338,7 +339,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
             where n.spaceType = :spaceType
               and n.deleted = false
               and n.nodeType = 'FILE'
-              and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM'))
+              and (n.sourceType is null or n.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             group by n.mimeType
             """)
     List<Object[]> aggregateFileStatsByMimeTypeInSpace(@Param("spaceType") SpaceType spaceType);
@@ -371,7 +372,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
                   and n.space_type = 'PERSONAL'
                   and n.owner_user_id in (:ownerUserIds)
                   and (n.source_type is null
-                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM')
+                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL')
                        or (n.source_type = 'DERIVED' and (
                               n.normalized_path like '/.metadata/BACKDROP/%/ORIGINAL/%'
                            or n.normalized_path like '/.metadata/PHOTO_ITEM/%/EDIT_VERSION/%')))
@@ -383,7 +384,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
                 where n.space_type = 'PERSONAL'
                   and n.owner_user_id in (:ownerUserIds)
                   and (n.source_type is null
-                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM')
+                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL')
                        or (n.source_type = 'DERIVED' and (
                               n.normalized_path like '/.metadata/BACKDROP/%/ORIGINAL/%'
                            or n.normalized_path like '/.metadata/PHOTO_ITEM/%/EDIT_VERSION/%')))
@@ -424,7 +425,7 @@ public interface FileMetricsRepository extends JpaRepository<FileObject, UUID> {
                   and n.space_type = 'SHARED'
                   and n.is_deleted = false
                   and (n.source_type is null
-                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM')
+                       or n.source_type not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL')
                        or (n.source_type = 'DERIVED' and (
                               n.normalized_path like '/.metadata/BACKDROP/%/ORIGINAL/%'
                            or n.normalized_path like '/.metadata/PHOTO_ITEM/%/EDIT_VERSION/%')))

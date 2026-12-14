@@ -62,7 +62,7 @@ public interface FileNodeRepository
               AND n.spaceType = :spaceType
               AND n.parentId IS NULL
               AND n.deleted = false
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisiblePersonalRoot(
             @Param("ownerUserId") UUID ownerUserId,
@@ -76,7 +76,7 @@ public interface FileNodeRepository
               AND n.deleted = false
               AND n.nodeType = 'FILE'
               AND n.category = :category
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisiblePersonalCategoryPage(
             @Param("ownerUserId") UUID ownerUserId,
@@ -91,7 +91,7 @@ public interface FileNodeRepository
               AND n.deleted = false
               AND n.nodeType = 'FILE'
               AND n.category = :category
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.normalizedPath LIKE concat(:pathPrefix, '%') escape '\\'
             """)
     Page<FileNode> findVisibleSubtreeCategoryPage(
@@ -113,7 +113,7 @@ public interface FileNodeRepository
             WHERE n.ownerUserId = :ownerUserId
               AND n.parentId = :parentId
               AND n.deleted = false
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisiblePersonalChildren(
             @Param("ownerUserId") UUID ownerUserId,
@@ -889,7 +889,7 @@ public interface FileNodeRepository
               AND n.spaceType = :spaceType
               AND n.normalizedPath LIKE CONCAT(:prefix, '%') escape '\\'
               AND n.deleted = false
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             ORDER BY n.normalizedPath ASC
             """)
     List<FileNode> findDescendantsByPrefixOrdered(
@@ -903,7 +903,7 @@ public interface FileNodeRepository
             WHERE n.ownerUserId = :ownerUserId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND n.sourceType <> 'DERIVED'
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.mimeType LIKE 'image/%'
               AND n.id > :afterId
             ORDER BY n.id ASC
@@ -918,7 +918,7 @@ public interface FileNodeRepository
             WHERE n.ownerUserId = :ownerUserId
               AND n.deleted = false
               AND n.nodeType = 'FILE'
-              AND n.sourceType <> 'DERIVED'
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND n.mimeType LIKE 'image/%'
             """)
     long countImageFilesByOwnerUserId(@Param("ownerUserId") UUID ownerUserId);
@@ -952,7 +952,7 @@ public interface FileNodeRepository
             WHERE n.spaceType = :spaceType
               AND n.parentId IS NULL
               AND n.deleted = false
-              AND (n.sourceType IS NULL OR n.sourceType <> 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisibleSharedRoot(
             @Param("spaceType") SpaceType spaceType,
@@ -963,7 +963,7 @@ public interface FileNodeRepository
             WHERE n.spaceType = :spaceType
               AND n.parentId = :parentId
               AND n.deleted = false
-              AND (n.sourceType IS NULL OR n.sourceType <> 'DERIVED')
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             """)
     Page<FileNode> findVisibleSharedChildren(
             @Param("spaceType") SpaceType spaceType,
@@ -1075,7 +1075,7 @@ public interface FileNodeRepository
               AND n.spaceType = :spaceType
               AND n.deleted = true
               AND n.purgeState = 'NONE'
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND (n.parentId IS NULL OR NOT EXISTS (
                   SELECT p.id FROM FileNode p WHERE p.id = n.parentId AND p.deleted = true
               ))
@@ -1092,7 +1092,7 @@ public interface FileNodeRepository
               AND n.spaceType = :spaceType
               AND n.deleted = true
               AND n.purgeState = 'NONE'
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
               AND (n.parentId IS NULL OR NOT EXISTS (
                   SELECT p.id FROM FileNode p WHERE p.id = n.parentId AND p.deleted = true
               ))
@@ -1161,7 +1161,7 @@ public interface FileNodeRepository
               AND n.nodeType <> 'FOLDER'
               AND n.deleted = false
               AND n.deletedAt IS NULL
-              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM'))
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             ORDER BY n.updatedAt DESC, n.id DESC
             """)
     Page<FileNode> findRecentPersonalFilesByUpdatedAtDesc(

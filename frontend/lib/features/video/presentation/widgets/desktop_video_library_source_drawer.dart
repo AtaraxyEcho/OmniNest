@@ -51,11 +51,18 @@ class _DesktopVideoLibrarySourceDrawerState
     super.dispose();
   }
 
-  bool _hasMountDirectPermission() {
-    final permissions =
-        ref.watch(authSessionProvider).value?.user?.permissions ??
-        const <String>[];
+  bool _hasMountDirectPermission({bool watch = false}) {
+    final session =
+        watch ? ref.watch(authSessionProvider) : ref.read(authSessionProvider);
+    final permissions = session.value?.user?.permissions ?? const <String>[];
     return _mountDirectPermissions.every(permissions.contains);
+  }
+
+  bool _isMountMode(List<VideoTrustedMount> mounts, {bool watch = false}) {
+    return widget.source == null &&
+        _hasMountDirectPermission(watch: watch) &&
+        mounts.any((mount) => mount.available) &&
+        _mountMode;
   }
 
   bool get _isZh => Localizations.localeOf(context).languageCode == 'zh';
@@ -67,11 +74,15 @@ class _DesktopVideoLibrarySourceDrawerState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final mountAllowed = widget.source == null && _hasMountDirectPermission();
-    final effectiveMountMode = mountAllowed && _mountMode;
     final mountsAsync = ref.watch(videoTrustedMountsProvider);
     final mounts = mountsAsync.asData?.value ?? const <VideoTrustedMount>[];
     final availableMounts = mounts.where((mount) => mount.available).toList();
+    // 生产环境关闭本地挂载时仅存在远程存储位置，默认切到存储位置模式避免卡在“无可用挂载点”。
+    final mountAllowed =
+        widget.source == null &&
+        _hasMountDirectPermission(watch: true) &&
+        availableMounts.isNotEmpty;
+    final effectiveMountMode = _isMountMode(mounts, watch: true);
     final effectiveMountKey =
         _mountKey ?? availableMounts.firstOrNull?.mountKey;
 
@@ -184,7 +195,7 @@ class _DesktopVideoLibrarySourceDrawerState
                     DesktopSelectOption(
                       value: location.id,
                       label:
-                          '${location.name} · ${_storageHealthLabel(l10n, location.healthStatus)}',
+                          '${location.name} · ${providerTypeLabel(l10n, location.providerType)} · ${_storageHealthLabel(l10n, location.healthStatus)}',
                     ),
                 ],
                 onChanged: (value) {
@@ -335,11 +346,10 @@ class _DesktopVideoLibrarySourceDrawerState
       showMovieFeedback(context, l10n.videoSourceRequiredFields, isError: true);
       return;
     }
-    final mountAllowed = widget.source == null && _hasMountDirectPermission();
-    final mountMode = mountAllowed && _mountMode;
     final mounts =
         ref.read(videoTrustedMountsProvider).asData?.value ??
         const <VideoTrustedMount>[];
+    final mountMode = _isMountMode(mounts);
     final mountKey =
         _mountKey ??
         mounts.where((mount) => mount.available).firstOrNull?.mountKey;
@@ -435,11 +445,10 @@ class _DesktopVideoLibrarySourceDrawerState
   }
 
   Future<void> _browseDirectory() async {
-    final mountAllowed = widget.source == null && _hasMountDirectPermission();
-    final mountMode = mountAllowed && _mountMode;
     final mounts =
         ref.read(videoTrustedMountsProvider).asData?.value ??
         const <VideoTrustedMount>[];
+    final mountMode = _isMountMode(mounts);
     final mountKey =
         _mountKey ??
         mounts.where((mount) => mount.available).firstOrNull?.mountKey;

@@ -5,8 +5,10 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.util.LikePatterns;
 import com.omninest.modules.file.domain.FileContentRef;
 import com.omninest.modules.file.domain.FileNode;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.domain.StorageLocation;
+import com.omninest.modules.file.dto.LocalMediaDiscoveredFile;
 import com.omninest.modules.file.dto.LocalMediaScanResult;
 import com.omninest.modules.file.dto.LocalMediaScanEntry;
 import com.omninest.modules.file.repository.FileContentRefRepository;
@@ -77,6 +79,49 @@ public class LocalMediaIndexService {
      * @param relativePath 安全相对路径
      * @return 可供 Media 分类器消费的文件节点条目
      */
+    /**
+     * 使用发现阶段已采集的元数据登记只读文件节点：远程位置零 N+1 远端 stat，本地位置继续实时复核磁盘。
+     *
+     * @param ownerUserId 所有者用户 ID
+     * @param storageLocationId 存储位置 ID
+     * @param discovered 发现阶段采集到的文件属性快照
+     * @return 可供 Media 分类器消费的文件节点条目
+     */
+    public LocalMediaScanEntry registerSelectedFromDiscovery(
+            UUID ownerUserId,
+            UUID storageLocationId,
+            LocalMediaDiscoveredFile discovered
+    ) {
+        StorageLocation location = storageLocationService.requireAccessibleLocation(ownerUserId, storageLocationId);
+        if (!StorageLocationService.isRemoteProvider(location.getProviderType())) {
+            return registerSelected(ownerUserId, storageLocationId, discovered.relativePath());
+        }
+        String normalizedPath = RemoteStoragePathNormalizer.normalizeRelativePath(discovered.relativePath());
+        String fileName = (discovered.fileName() == null || discovered.fileName().isBlank())
+                ? RemoteStoragePathNormalizer.fileName(normalizedPath)
+                : discovered.fileName().trim();
+        Instant modifiedAt = discovered.modifiedAt() != null ? discovered.modifiedAt() : Instant.EPOCH;
+        ProbedVideoFile probed = new ProbedVideoFile(
+                normalizedPath,
+                fileName,
+                Math.max(0L, discovered.sizeBytes()),
+                modifiedAt,
+                mimeTypeFromFileName(fileName),
+                discovered.providerEtag()
+        );
+        TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
+        List<Registration> registrations = writeTx.execute(status ->
+                registerBatch(ownerUserId, location, List.of(probed)));
+        if (registrations == null || registrations.isEmpty()) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "远程媒体引用登记失败");
+        }
+        return new LocalMediaScanEntry(
+                registrations.getFirst().fileNodeId(),
+                probed.relativePath(),
+                probed.fileName()
+        );
+    }
+
     public LocalMediaScanEntry registerSelected(
             UUID ownerUserId,
             UUID storageLocationId,
@@ -195,7 +240,8 @@ public class LocalMediaIndexService {
                         path.getFileName().toString(),
                         attributes.size(),
                         attributes.lastModifiedTime().toInstant(),
-                        mimeTypeFromName(path)
+                        mimeTypeFromName(path),
+                        null
                 ));
             }
             return result;
@@ -219,7 +265,8 @@ public class LocalMediaIndexService {
                     file.getFileName().toString(),
                     attributes.size(),
                     attributes.lastModifiedTime().toInstant(),
-                    mimeTypeFromName(file)
+                    mimeTypeFromName(file),
+                    null
             );
         } catch (IOException e) {
             throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "本地媒体文件读取失败");
@@ -266,6 +313,13 @@ public class LocalMediaIndexService {
         for (ProbedVideoFile probed : batch) {
             FileContentRef existing = existingByPath.get(probed.relativePath());
             if (existing != null) {
+                // 已晋升到 OmniNest 受管存储的节点不再被后续扫描改回只读属性或覆盖大小。
+                if (existing.isPromotedToManaged()) {
+                    registrations.put(
+                            probed.relativePath(),
+                            new Registration(existing.getFileNodeId(), false));
+                    continue;
+                }
                 existing.setSizeBytes(probed.sizeBytes());
                 existing.setModifiedAt(probed.modifiedAt());
                 existing.setProviderEtag(probed.etag());
@@ -285,6 +339,7 @@ public class LocalMediaIndexService {
                         new Registration(existing.getFileNodeId(), false));
                 continue;
             }
+            boolean remoteLocation = StorageLocationService.isRemoteProvider(location.getProviderType());
             FileNode node = new FileNode();
             node.setId(UUID.randomUUID());
             node.setOwnerUserId(ownerUserId);
@@ -294,7 +349,7 @@ public class LocalMediaIndexService {
             node.setMimeType(probed.mimeType());
             node.setSizeBytes(probed.sizeBytes());
             node.setCurrentObjectId(null);
-            node.setSourceType(LOCAL_FILESYSTEM);
+            node.setSourceType(remoteLocation ? SourceType.EXTERNAL.getValue() : LOCAL_FILESYSTEM);
             node.setSpaceType(SpaceType.PERSONAL);
             node.setUploadedBy(ownerUserId);
             dirtyNodes.add(node);
@@ -338,6 +393,7 @@ public class LocalMediaIndexService {
                         prefix
                 )
                 .stream()
+                .filter(reference -> !reference.isPromotedToManaged())
                 .filter(reference -> !seenPaths.contains(reference.getRelativePath()))
                 .map(FileContentRef::getId)
                 .toList();
@@ -392,7 +448,11 @@ public class LocalMediaIndexService {
      * 单个文件就可能产生数百毫秒延迟，而入库只需要一个稳定的视频类型。</p>
      */
     private String mimeTypeFromName(Path path) {
-        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return mimeTypeFromFileName(path.getFileName().toString());
+    }
+
+    private String mimeTypeFromFileName(String fileName) {
+        String name = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
         int dot = name.lastIndexOf('.');
         String extension = dot < 0 ? "" : name.substring(dot + 1);
         return switch (extension) {
@@ -419,15 +479,20 @@ public class LocalMediaIndexService {
      * @param sizeBytes 文件大小
      * @param modifiedAt 最后修改时间
      * @param mimeType 由扩展名推导的视频 MIME
+     * @param explicitEtag 远端发现返回的显式 ETag（可为空）
      */
     private record ProbedVideoFile(
             String relativePath,
             String fileName,
             long sizeBytes,
             Instant modifiedAt,
-            String mimeType
+            String mimeType,
+            String explicitEtag
     ) {
         private String etag() {
+            if (explicitEtag != null && !explicitEtag.isBlank()) {
+                return explicitEtag;
+            }
             return sizeBytes + ":" + modifiedAt.toEpochMilli();
         }
     }

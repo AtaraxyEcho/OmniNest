@@ -207,8 +207,7 @@ class FileListQueryService {
 
     private List<FileNode> visibleNodes(List<FileNode> nodes) {
         return nodes.stream()
-                .filter(node -> !"DERIVED".equals(node.getSourceType()))
-                .filter(node -> !SourceType.LOCAL_FILESYSTEM.getValue().equals(node.getSourceType()))
+                .filter(node -> !SourceType.isHiddenFromFileManager(node.getSourceType()))
                 .toList();
     }
 

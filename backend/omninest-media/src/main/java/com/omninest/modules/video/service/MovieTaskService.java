@@ -72,7 +72,8 @@ public class MovieTaskService {
             MEDIA_SCAN,
             "MEDIA_SCRAPE",
             "LOCAL_VIDEO_LIBRARY_DISCOVERY",
-            "LOCAL_VIDEO_LIBRARY_APPLY"
+            "LOCAL_VIDEO_LIBRARY_APPLY",
+            "EXTERNAL_MEDIA_PROMOTE"
     );
 
     private final TaskRecordService taskRecordService;
@@ -170,6 +171,13 @@ public class MovieTaskService {
             throw new BusinessException(ErrorCode.CONFLICT, "媒体转码未启用，请在配置中心开启 media.transcode.enabled");
         }
         MediaVideoItem videoItem = mediaContentAccessService.requireReadableVideo(requesterUserId, videoItemId);
+        // 门禁 6：外部引用视频禁止直接排队整片转码或音频提取，须先复制到 OmniNest。
+        if (mediaContentAccessService.isExternalReferenceVideo(videoItem)) {
+            throw new BusinessException(
+                    ErrorCode.MEDIA_FORMAT_UNSUPPORTED,
+                    "远程外部存储视频不支持直接转码，请先复制到 OmniNest 或使用支持硬解的客户端播放"
+            );
+        }
         UUID catalogOwnerUserId = videoItem.getOwnerUserId();
         String taskType = audioOnly ? "AUDIO_EXTRACT" : VIDEO_TRANSCODE;
         // 播放页会自动触发转码，那条路径没有入口限流：同一人反复回放同一部片
@@ -212,6 +220,13 @@ public class MovieTaskService {
             throw new BusinessException(ErrorCode.CONFLICT, "媒体转码未启用，请在配置中心开启 media.transcode.enabled");
         }
         MediaVideoItem videoItem = mediaContentAccessService.requireReadableVideo(requesterUserId, videoItemId);
+        // 门禁 6：外部引用视频禁止排队 Web 优化转码。
+        if (mediaContentAccessService.isExternalReferenceVideo(videoItem)) {
+            throw new BusinessException(
+                    ErrorCode.MEDIA_FORMAT_UNSUPPORTED,
+                    "远程外部存储视频不支持直接执行 Web 优化转码，请先复制到 OmniNest"
+            );
+        }
         UUID catalogOwnerUserId = videoItem.getOwnerUserId();
         // 播放页与详情页都会触发 Web 优化，重复点击会为同一源文件排多个 FFmpeg 任务，
         // 并发写同一输出路径互相覆盖；与转码同口径，先复用仍在跑的同类任务。

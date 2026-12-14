@@ -33,24 +33,44 @@ class _SeriesEpisodeList extends StatelessWidget {
         (start + pageSize) < episodes.length
             ? start + pageSize
             : episodes.length;
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final visible = [for (var index = start; index < end; index++) index];
+    Widget buildRow(int index) => _SeriesEpisodeRow(
+      key: episodes[index].id == anchorId ? anchorRowKey : null,
+      episode: episodes[index],
+      index: index,
+      history: historyByItem[episodes[index].id],
+      posterUrl: posterUrl,
+      seriesId: seriesId,
+      onToggleWatched: onToggleWatched,
+      dividerColor: env.line07,
+    );
     return Padding(
-      // 原型 `.mx-eps { margin-top: 12px }`。
+      // 原型 `.mx-eps { margin-top: 12px }`；平板按 `tablet.css:103` 采用双列分栏避免行跨屏拉长。
       padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        children: [
-          for (var index = start; index < end; index++)
-            _SeriesEpisodeRow(
-              key: episodes[index].id == anchorId ? anchorRowKey : null,
-              episode: episodes[index],
-              index: index,
-              history: historyByItem[episodes[index].id],
-              posterUrl: posterUrl,
-              seriesId: seriesId,
-              onToggleWatched: onToggleWatched,
-              dividerColor: env.line07,
-            ),
-        ],
-      ),
+      child:
+          isTablet
+              ? Column(
+                children: [
+                  for (var i = 0; i < visible.length; i += 2)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: buildRow(visible[i])),
+                        const SizedBox(width: 28),
+                        Expanded(
+                          child:
+                              i + 1 < visible.length
+                                  ? buildRow(visible[i + 1])
+                                  : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                ],
+              )
+              : Column(
+                children: [for (final index in visible) buildRow(index)],
+              ),
     );
   }
 }
@@ -100,13 +120,14 @@ class _SeriesEpisodeRow extends ConsumerWidget {
     final runtime = episode.runtimeSeconds;
     final runtimeText =
         runtime == null || runtime <= 0 ? null : _formatRuntime(runtime);
-    // 原型 `em`：`{runtime}` + 已看 / 进度百分比。
+    final roundedProgress = progress.round();
+    // 原型 `em`：`{runtime}` + 已看 / 进度百分比（未满 1% 时不展示 0% 噪点）。
     final metaText = <String>[
       if (runtimeText != null) runtimeText,
       if (watched)
         l10n.seriesEpisodeWatched
-      else if (progress > 0)
-        '${progress.round()}%',
+      else if (roundedProgress > 0)
+        '$roundedProgress%',
     ].join(' · ');
     // 原型 `.mx-ep.seen` 把标题与简介压到 55%。
     final copyAlpha = watched ? 0.55 : 1.0;

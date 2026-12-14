@@ -2,6 +2,7 @@ package com.omninest.modules.file.service;
 
 import com.omninest.common.processing.TempStagingPort;
 import com.omninest.modules.file.domain.FileNode;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.dto.FileContentRange;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileProcessInput;
@@ -78,15 +79,31 @@ public class MediaProbeSourceStager {
             tempFile = tempStagingPort.createTempFile("probe", "probe-", ".bin");
             long totalBytes;
             long headBytes;
-            try (FileContentStream head = fileContentAccessService.open(node);
-                 OutputStream output = Files.newOutputStream(tempFile)) {
-                totalBytes = head.sizeBytes();
-                if (totalBytes <= 0) {
-                    deleteQuietly(tempFile);
-                    log.warn("媒体探测暂存跳过，内容长度未知: fileId={}", node.getId());
-                    return Optional.empty();
+            // 优先使用 0..HEAD_BYTES 区间读取：S3/Rclone 远端节点若走整文件 open() 再截断关闭，
+            // 会触发多余预读字节或强制重置上游 TCP 连接。
+            Optional<FileContentRange> rangedHead = fileContentAccessService.openRange(node, 0L, HEAD_BYTES);
+            if (rangedHead.isPresent()) {
+                try (FileContentRange head = rangedHead.get();
+                     OutputStream output = Files.newOutputStream(tempFile)) {
+                    totalBytes = head.totalBytes();
+                    if (totalBytes <= 0) {
+                        deleteQuietly(tempFile);
+                        log.warn("媒体探测暂存跳过，内容长度未知: fileId={}", node.getId());
+                        return Optional.empty();
+                    }
+                    headBytes = copyAtMost(head.inputStream(), output, Math.min(HEAD_BYTES, totalBytes));
                 }
-                headBytes = copyAtMost(head.inputStream(), output, Math.min(HEAD_BYTES, totalBytes));
+            } else {
+                try (FileContentStream head = fileContentAccessService.open(node);
+                     OutputStream output = Files.newOutputStream(tempFile)) {
+                    totalBytes = head.sizeBytes();
+                    if (totalBytes <= 0) {
+                        deleteQuietly(tempFile);
+                        log.warn("媒体探测暂存跳过，内容长度未知: fileId={}", node.getId());
+                        return Optional.empty();
+                    }
+                    headBytes = copyAtMost(head.inputStream(), output, Math.min(HEAD_BYTES, totalBytes));
+                }
             }
             long tailBytes = 0;
             if (totalBytes > headBytes) {
@@ -126,6 +143,12 @@ public class MediaProbeSourceStager {
      * @return 完整本地文件；超限或读取失败时为空
      */
     public Optional<StagedSource> stageFull(FileNode node) {
+        // 门禁 2：外部引用节点严禁整文件兜底落盘，防止探测阶段把数十 GB 云端视频拖回后端磁盘。
+        if (node.getCurrentObjectId() == null
+                && SourceType.EXTERNAL.getValue().equals(node.getSourceType())) {
+            log.debug("外部引用文件禁止整文件探测兜底: fileId={}", node.getId());
+            return Optional.empty();
+        }
         Path tempFile = null;
         try (FileContentStream content = fileContentAccessService.open(node)) {
             long totalBytes = content.sizeBytes();

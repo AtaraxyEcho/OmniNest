@@ -43,6 +43,7 @@ class DesktopSelect<T> extends StatefulWidget {
     this.variant = DesktopSelectVariant.field,
     this.search,
     this.width,
+    this.height,
     this.placeholder,
     this.keyName,
     this.icon,
@@ -59,6 +60,9 @@ class DesktopSelect<T> extends StatefulWidget {
   /// null 时按选项数自动决定（> 12 可搜索）。
   final bool? search;
   final double? width;
+
+  /// 可选覆盖触发器高度；未传时 field=40（与 DesktopTextField 默认等高）、pill=36、small=32。
+  final double? height;
   final String? placeholder;
   final String? keyName;
 
@@ -144,10 +148,13 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
   }
 
   Widget _trigger(DesktopSkin skin) {
-    final height = switch (widget.variant) {
-      DesktopSelectVariant.small => 32.0,
-      _ => 36.0,
-    };
+    final height =
+        widget.height ??
+        switch (widget.variant) {
+          DesktopSelectVariant.small => 32.0,
+          DesktopSelectVariant.pill => 36.0,
+          DesktopSelectVariant.field => 40.0,
+        };
     final radius = switch (widget.variant) {
       DesktopSelectVariant.pill => DesktopMetrics.radiusCapsule,
       _ => 9.0,

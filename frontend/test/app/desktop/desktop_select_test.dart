@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 
@@ -276,5 +277,63 @@ void main() {
 
     expect(find.text('Beta'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('field 变体默认高度与 DesktopTextField 保持 40px 一致且支持显式覆盖', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      wrapDesktop(
+        Center(
+          child: SizedBox(
+            width: 280,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DesktopTextField(controller: controller),
+                const SizedBox(height: 8),
+                DesktopSelect<String>(
+                  key: const ValueKey('default-field-select'),
+                  value: 'a',
+                  options: const [
+                    DesktopSelectOption(value: 'a', label: 'Alpha'),
+                  ],
+                  onChanged: (_) {},
+                ),
+                const SizedBox(height: 8),
+                DesktopSelect<String>(
+                  key: const ValueKey('compact-field-select'),
+                  value: 'a',
+                  height: 36,
+                  options: const [
+                    DesktopSelectOption(value: 'a', label: 'Alpha'),
+                  ],
+                  onChanged: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final textFieldHeight =
+        tester.getSize(find.byType(DesktopTextField)).height;
+    final defaultSelectHeight =
+        tester
+            .getSize(find.byKey(const ValueKey('default-field-select')))
+            .height;
+    final compactSelectHeight =
+        tester
+            .getSize(find.byKey(const ValueKey('compact-field-select')))
+            .height;
+
+    expect(textFieldHeight, 40);
+    expect(defaultSelectHeight, textFieldHeight);
+    expect(compactSelectHeight, 36);
   });
 }

@@ -39,6 +39,7 @@ import com.omninest.modules.video.dto.MovieDtos.SubtitleUpdateRequest;
 import com.omninest.modules.video.dto.MovieDtos.SubtitleUploadRequest;
 import com.omninest.modules.video.dto.MovieDtos.VideoPosterUploadDto;
 import com.omninest.modules.video.dto.MovieDtos.VideoPreviewFramesDto;
+import com.omninest.modules.video.service.ExternalMediaPromotionService;
 import com.omninest.modules.video.service.MediaPlaybackTokenService;
 import com.omninest.modules.video.service.MovieEngagementService;
 import com.omninest.modules.video.service.MovieLibraryService;
@@ -60,6 +61,8 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -87,6 +90,7 @@ public class VideoLibraryController {
     private final VideoProbeService videoProbeService;
     private final RateLimitService rateLimitService;
     private final MediaPlaybackTokenService mediaPlaybackTokenService;
+    private final ExternalMediaPromotionService externalMediaPromotionService;
 
     @Operation(summary = "获取视频仪表盘", description = "返回用户的视频概览信息，包括最近观看、收藏数量等")
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
@@ -464,7 +468,32 @@ public class VideoLibraryController {
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
     @GetMapping("/api/v1/video/items/{videoItemId}/playback")
     ApiResponse<PlaybackPlanDto> playbackPlan(@PathVariable UUID videoItemId) {
-        return ApiResponse.success(moviePlaybackService.playbackPlan(currentUserContext.requirePrincipal(), videoItemId));
+        return ApiResponse.success(moviePlaybackService.playbackPlan(
+                currentUserContext.requirePrincipal(),
+                currentUserContext.currentSessionId(),
+                videoItemId
+        ));
+    }
+
+    @Operation(summary = "复制外部视频到 OmniNest", description = "管理员原地晋升到受管存储，或普通成员另存到个人网盘")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
+    @PostMapping("/api/v1/video/items/{videoItemId}/promote")
+    ApiResponse<ScrapeTaskDto> promoteExternalVideo(
+            @PathVariable UUID videoItemId,
+            @RequestParam(required = false) String mode,
+            Authentication authentication
+    ) {
+        List<String> authorities = authentication == null
+                ? List.of()
+                : authentication.getAuthorities().stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .toList();
+        return ApiResponse.success(externalMediaPromotionService.requestPromotion(
+                currentUserContext.requireCurrentUserId(),
+                videoItemId,
+                mode,
+                authorities
+        ));
     }
 
     @Operation(summary = "获取视频悬停预览关键帧清单", description = "返回用于悬停帧预览的时间点与带令牌抽帧地址")

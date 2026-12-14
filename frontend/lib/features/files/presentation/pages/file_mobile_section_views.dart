@@ -545,7 +545,31 @@ class _HostedExternalBrowse extends StatelessWidget {
                           onTap: () => onImport(item),
                         ),
                 showChevron: item.isDir,
-                onTap: item.isDir ? () => onEnterDirectory(item.path) : null,
+                onTap:
+                    item.isDir
+                        ? () => onEnterDirectory(item.path)
+                        : () {
+                          final accountId = state.externalBrowseAccountId;
+                          if (accountId == null || accountId.isEmpty) {
+                            return;
+                          }
+                          unawaited(
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder:
+                                    (_) => ExternalFilePreviewPage(
+                                      target: ExternalFilePreviewTarget(
+                                        accountId: accountId,
+                                        path: item.path,
+                                        name: item.name,
+                                        sizeBytes: item.sizeBytes,
+                                        mimeType: item.mimeType,
+                                      ),
+                                    ),
+                              ),
+                            ),
+                          );
+                        },
               );
             },
           ),

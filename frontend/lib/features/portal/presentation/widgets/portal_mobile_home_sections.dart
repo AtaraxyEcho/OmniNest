@@ -223,7 +223,7 @@ class _SpatialContinueSections extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         SampleRail(
-          height: 134,
+          height: MediaQuery.sizeOf(context).width >= 700 ? 168 : 134,
           children: [
             for (final item in movies)
               SampleWideCard(
@@ -809,22 +809,40 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
           ),
         ),
         if (actionLabel != null && onAction != null)
-          TextButton(
-            onPressed: onAction,
-            style: TextButton.styleFrom(
-              foregroundColor: context.env.inkMuted,
-              minimumSize: const Size(48, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              textStyle: const TextStyle(fontSize: AppTypography.labelSmall),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(actionLabel!),
-                const SizedBox(width: 2),
-                OmniIcon(icon: OmniIcons.chevron, size: 14),
-              ],
-            ),
+          Builder(
+            builder: (context) {
+              final isTablet = MediaQuery.sizeOf(context).width >= 700;
+              return TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  // 对齐原型 Home / Library `.mx-sect-head > button`：浅底玻璃胶囊 + 柔和墨色。
+                  backgroundColor: context.env.surfaceTint,
+                  foregroundColor: context.env.inkMuted,
+                  minimumSize: Size(48, isTablet ? 36 : 32),
+                  padding: EdgeInsets.symmetric(horizontal: isTablet ? 14 : 11),
+                  shape: const StadiumBorder(),
+                  textStyle: TextStyle(
+                    fontSize:
+                        isTablet
+                            ? AppTypography.bodySmall
+                            : AppTypography.labelSmall,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(actionLabel!),
+                    const SizedBox(width: 2),
+                    OmniIcon(
+                      icon: OmniIcons.chevron,
+                      size: 14,
+                      color: context.env.inkMuted,
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
       ],
     );

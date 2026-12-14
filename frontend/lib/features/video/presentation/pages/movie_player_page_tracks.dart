@@ -130,12 +130,15 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
     _loadedUrl = playbackUrl;
     final generation = ++_openGeneration;
 
-    // 续播：直接使用播放计划自带的已存进度（同步可得，无历史接口竞态）；
+    // 续播：优先使用重试保留的当前位置，其次使用播放计划自带的已存进度；
     // 仅主条目套用进度，播放器内切集不携带主条目位置；
     // 进度接近片尾（≥95%）视为已看完，从头播放。
+    final retryResume = _pendingRetryResumeSeconds;
+    _pendingRetryResumeSeconds = null;
     final isMainItem = plan.videoItemId == widget.videoItemId;
     final resumeSeconds =
         overrideResumeSeconds ??
+        retryResume ??
         (widget.fromStart && isMainItem
             ? 0
             : resolveMovieResumeSeconds(
@@ -143,6 +146,34 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
               positionSeconds: plan.positionSeconds,
               durationSeconds: plan.durationSeconds,
             ));
+
+    // Web 端遇到远程外部视频且浏览器无法硬解时（后端返回 webFallbackReason），
+    // 直接释放既有租约并给出清晰指引，不再挂起无用的 Redis 播放会话。
+    if (isWebPlatform &&
+        plan.webFallbackReason == 'EXTERNAL_TRANSCODE_UNSUPPORTED') {
+      _playbackSessionLease?.dispose();
+      _playbackSessionLease = null;
+      _updateState(() {
+        _isBuffering = false;
+        _playbackError = AppLocalizations.of(context).videoExternalWebFallback;
+        _showControls = true;
+      });
+      return;
+    }
+
+    // 挂载滑动播放会话心跳租约（每 10 分钟续约，URL 全程不变；退出或切集时自动销毁）。
+    _playbackSessionLease?.dispose();
+    final sessionId = plan.playbackSessionId;
+    if (sessionId != null && sessionId.isNotEmpty) {
+      _playbackSessionLease = ref
+          .read(playbackSessionHeartbeatServiceProvider)
+          .attach(
+            sessionId,
+            isActivelyPlaying: () => mounted && _player.state.playing,
+          );
+    } else {
+      _playbackSessionLease = null;
+    }
 
     // 取消上一次的 tracks / playing / error 监听
     _tracksSub?.cancel();
@@ -157,6 +188,21 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       final trimmed = message.trim();
       if (trimmed.isEmpty) return;
       devLog('[_openIfNeeded] 播放器流错误: $trimmed');
+      // 令牌/预签名地址过期（401/403）或外部源断链时，自动刷新一次播放计划原地续播。
+      final lower = trimmed.toLowerCase();
+      final looksExpired =
+          lower.contains('403') ||
+          lower.contains('401') ||
+          lower.contains('forbidden') ||
+          lower.contains('unauthorized');
+      if (looksExpired && !_autoRefreshTriedForCurrentUrl) {
+        _autoRefreshTriedForCurrentUrl = true;
+        final currentSec = _player.state.position.inSeconds;
+        _pendingRetryResumeSeconds = currentSec > 0 ? currentSec : null;
+        _loadedUrl = null;
+        _invalidatePlaybackPlan();
+        return;
+      }
       _updateState(() {
         _isBuffering = false;
         _playbackError = trimmed;
@@ -166,6 +212,7 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
 
     _playingSub = _player.stream.playing.listen((playing) {
       if (!mounted || generation != _openGeneration) return;
+      _playbackSessionLease?.notifyPlayingChanged(playing);
       if (playing) {
         _pauseBackgroundMusic();
       }
@@ -181,10 +228,15 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       _pauseBackgroundMusic();
       try {
         devLog('[_openIfNeeded] 正在打开播放器... resumeSeconds=$resumeSeconds');
+        // Web 端不向 Media(start:) 传值：media_kit WebPlayer 会拼接 #t= 并把 position 钳位在 >= start，
+        // 既破坏转码 fMP4 时间轴，也会让直连流无法回拖到续播点之前。
         await _player.open(
           Media(
             playbackUrl,
-            start: resumeSeconds > 0 ? Duration(seconds: resumeSeconds) : null,
+            start:
+                !isWebPlatform && resumeSeconds > 0
+                    ? Duration(seconds: resumeSeconds)
+                    : null,
           ),
           play: true,
         );
@@ -256,6 +308,10 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       ) {
         if (!mounted || _isSeeking || !_player.state.playing) return;
         final pos = _player.state.position;
+        if (pos > Duration.zero && _autoRefreshTriedForCurrentUrl) {
+          // 播放已实际推进，说明新一轮计划有效，恢复后续过期自动续刷额度。
+          _autoRefreshTriedForCurrentUrl = false;
+        }
         if ((pos - _polledPosition.value).inMilliseconds.abs() > 200) {
           _polledPosition.value = pos;
         }
@@ -283,7 +339,9 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
           _isSeeking = false;
         });
         _seekStart = 0;
-      } else if (resumeSeconds > 0) {
+      } else if (isWebPlatform && !streamStartApplied && resumeSeconds > 0) {
+        // 原生端 Media(start:) 已交由 libmpv 一步定位，无需二次 seek 触发多余远程 Range 丢弃；
+        // Web 非转码直连流不识别 Media(start:)，仍需显式 seek 一次。
         await _player.seek(Duration(seconds: resumeSeconds));
         if (!mounted || generation != _openGeneration) {
           return;

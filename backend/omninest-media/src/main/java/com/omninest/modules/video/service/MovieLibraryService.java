@@ -1038,7 +1038,8 @@ public class MovieLibraryService {
         if (item.getLibrarySourceId() == null || assets.isEmpty()) {
             return assets;
         }
-        MediaPlaybackTokenService.IssuedMediaToken token = mediaPlaybackTokenService.issue(ownerUserId, videoItemId);
+        MediaPlaybackTokenService.IssuedMediaToken token =
+                mediaPlaybackTokenService.issueAsset(ownerUserId, videoItemId);
         return assets.stream().map(asset -> {
             String url = asset.fileNodeId() == null ? null
                     : "/api/v1/public/video/items/" + videoItemId

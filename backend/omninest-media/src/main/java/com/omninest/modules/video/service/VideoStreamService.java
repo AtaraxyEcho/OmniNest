@@ -135,7 +135,7 @@ public class VideoStreamService {
     public boolean needsTranscode(UUID ownerUserId, UUID videoItemId) {
         MediaVideoItem item = mediaContentAccessService.findReadableVideo(ownerUserId, videoItemId)
                 .orElse(null);
-        if (item == null) {
+        if (item == null || mediaContentAccessService.isExternalReferenceVideo(item)) {
             return false;
         }
         String audioCodec = item.getAudioCodec();
@@ -146,15 +146,21 @@ public class VideoStreamService {
     }
 
     /**
-     * 流开始前的快速失败校验：条目可读、容器有解复用器、ffmpeg 可用。
+     * 流开始前的快速失败校验：非外部引用源、容器有解复用器、ffmpeg 可用。
      *
-     * <p>HTTP 层必须在固定 {@code video/mp4} 响应头之前调用，让 503/400 仍能以
+     * <p>HTTP 层必须在固定 {@code video/mp4} 响应头之前调用，让 400/503 仍能以
      * 标准 JSON 返回，而不是一段损坏的 MP4 流。</p>
      *
-     * @param ownerUserId 目录所有者
-     * @param videoItemId 视频条目标识
+     * @param item 可读影片条目
      */
     public void requireStreamable(MediaVideoItem item) {
+        // 门禁 3：外部引用视频严禁进入实时转码流，必须在提交响应头前拒绝。
+        if (mediaContentAccessService.isExternalReferenceVideo(item)) {
+            throw new BusinessException(
+                    ErrorCode.MEDIA_FORMAT_UNSUPPORTED,
+                    "外部存储引用视频不支持实时服务端转码，请使用客户端直连播放或先复制到 OmniNest"
+            );
+        }
         // 调用方已用播放令牌校验过可读性并拿到条目，这里不再重复一次读库+授权判定。
         VideoLiveInputFormats.requireDemuxer(item.getContainerFormat());
         if (ffmpegRuntime.isDisabled()) {

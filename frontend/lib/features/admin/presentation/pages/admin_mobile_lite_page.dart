@@ -735,6 +735,9 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                               status == 'PENDING';
                           final done =
                               status == 'COMPLETED' || status == 'SUCCEEDED';
+                          final isZh =
+                              Localizations.localeOf(context).languageCode ==
+                              'zh';
                           final statusLabel = switch (status) {
                             'RUNNING' => l10n.desktopTaskStatusRunning,
                             'QUEUED' => l10n.desktopTaskStatusQueued,
@@ -743,8 +746,15 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                             'DEAD_LETTER' => l10n.desktopTaskStatusFailed,
                             'COMPLETED' ||
                             'SUCCEEDED' => l10n.desktopTaskStatusCompleted,
-                            _ => l10n.adminTaskCancel,
+                            'CANCELLED' ||
+                            'DISCARDED' => l10n.desktopTaskStatusCancelled,
+                            _ => l10n.desktopTaskStatusCancelled,
                           };
+                          final taskTitle = _formatAdminTaskTitle(
+                            task.taskType,
+                            task.description,
+                            isZh: isZh,
+                          );
                           final tagColor =
                               failed
                                   ? env.statusDanger
@@ -762,9 +772,7 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        task.description.isNotEmpty
-                                            ? task.description
-                                            : task.taskType,
+                                        taskTitle,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -905,12 +913,7 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                                                 await showMobileConfirmSheet(
                                                   context,
                                                   title: l10n.adminTaskCancel,
-                                                  message:
-                                                      task
-                                                              .description
-                                                              .isNotEmpty
-                                                          ? task.description
-                                                          : task.taskType,
+                                                  message: taskTitle,
                                                   confirmLabel:
                                                       l10n.adminTaskCancel,
                                                   destructive: true,
@@ -1527,7 +1530,15 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
             children: [
               _AdminConfigCategoryBar(
-                categories: [l10n.readerSegmentAll, ...groups],
+                categories: [
+                  l10n.readerSegmentAll,
+                  for (final group in groups)
+                    _localizeConfigCategory(
+                      group,
+                      isZh:
+                          Localizations.localeOf(context).languageCode == 'zh',
+                    ),
+                ],
                 selectedIndex:
                     _selectedGroup == null
                         ? 0
@@ -1823,4 +1834,62 @@ class _AdminConfigCategoryBarState extends State<_AdminConfigCategoryBar> {
       ),
     );
   }
+}
+
+/// 将后台任务类型与原始队列消息（如 `处理消息任务 photo.ai`）转换为可读标题。
+String _formatAdminTaskTitle(
+  String taskType,
+  String description, {
+  required bool isZh,
+}) {
+  final normalizedType = taskType.trim().toUpperCase();
+  final trimmedDesc = description.trim();
+  final isRawQueueDesc =
+      trimmedDesc.isEmpty ||
+      trimmedDesc.startsWith('处理消息任务 ') ||
+      trimmedDesc.startsWith('{') ||
+      trimmedDesc.startsWith('[');
+  if (!isRawQueueDesc) {
+    return trimmedDesc;
+  }
+  return switch (normalizedType) {
+    'PHOTO_AI_ANALYSIS' => isZh ? '照片 AI 分析' : 'Photo AI Analysis',
+    'THUMBNAIL' => isZh ? '缩略图生成' : 'Thumbnail Generation',
+    'MEDIA_AUTO_IMPORT' => isZh ? '媒体自动导入' : 'Media Auto Import',
+    'FILE_SECURITY_SCAN' => isZh ? '文件安全扫描' : 'File Security Scan',
+    'COMIC_PARSE' => isZh ? '漫画解析' : 'Comic Parse',
+    'MUSIC_SCAN' => isZh ? '音乐库扫描' : 'Music Library Scan',
+    'VIDEO_SCAN' => isZh ? '影视库扫描' : 'Video Library Scan',
+    'VIDEO_TRANSCODE' => isZh ? '视频转码' : 'Video Transcode',
+    'BOOK_PARSE' => isZh ? '电子书解析' : 'Book Parse',
+    'STORAGE_RECALCULATE' => isZh ? '存储用量重算' : 'Storage Recalculation',
+    _ when trimmedDesc.isNotEmpty => trimmedDesc,
+    _ => isZh ? '后台任务' : 'Background Task',
+  };
+}
+
+/// 将配置中心英文分组键本地化为移动端胶囊展示名称。
+String _localizeConfigCategory(String raw, {required bool isZh}) {
+  final key = raw.trim().toLowerCase();
+  if (isZh) {
+    return switch (key) {
+      'backdrop' => '背景库',
+      'general' => '常规',
+      'media' => '媒体',
+      'music' => '音乐',
+      'photo' || 'photos' => '照片',
+      'video' || 'movies' => '影视',
+      'reader' => '阅读',
+      'files' || 'storage' => '存储',
+      'security' || 'auth' => '安全',
+      'system' => '系统',
+      'weather' => '天气',
+      'notification' || 'notifications' => '通知',
+      'sync' => '同步',
+      'ai' => 'AI',
+      _ => raw,
+    };
+  }
+  if (key.isEmpty) return raw;
+  return '${key[0].toUpperCase()}${key.substring(1)}';
 }

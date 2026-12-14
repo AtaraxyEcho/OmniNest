@@ -40,6 +40,7 @@ import org.yaml.snakeyaml.Yaml;
 class ComposeNetworkTopologyTest {
 
     private static final String EGRESS = "egress";
+    private static final String RCLONE_SERVE = "rclone-serve";
     private static final Path REPO_ROOT = findRepoRoot();
     private static final String PROBE_VOLUME = "omninest-probe-cache:/tmp/omninest-probe";
     private static final String PROCESSING_VOLUME =
@@ -145,14 +146,34 @@ class ComposeNetworkTopologyTest {
         for (String file : FILES.keySet()) {
             Map<String, Object> root = load(REPO_ROOT.resolve(file));
             Object networks = root.get("networks");
-            assertTrue(networks instanceof Map<?, ?> map && map.containsKey(EGRESS),
-                    file + " 缺少 egress 网络定义");
+        assertTrue(networks instanceof Map<?, ?> map && map.containsKey(EGRESS),
+                file + " 缺少 egress 网络定义");
             Object egress = ((Map<?, ?>) networks).get(EGRESS);
             if (egress instanceof Map<?, ?> body) {
                 assertTrue(!Boolean.TRUE.equals(body.get("internal")),
                         file + " 的 " + EGRESS + " 被设成 internal：rclone 必须能出公网");
             }
         }
+    }
+
+    @Test
+    @DisplayName("生产 rclone-serve 必须为 internal 且仅连接 nginx 与 rclone")
+    void prodRcloneServeNetworkIsInternalAndBridgesOnlyNginxAndRclone() throws IOException {
+        Map<String, Object> root = load(REPO_ROOT.resolve("deploy/prod/docker-compose.yml"));
+        Object networks = root.get("networks");
+        assertTrue(networks instanceof Map<?, ?> map && map.containsKey(RCLONE_SERVE),
+                "deploy/prod/docker-compose.yml 缺少 rclone-serve 内部切片加速网络");
+        Object rcloneServe = ((Map<?, ?>) networks).get(RCLONE_SERVE);
+        assertTrue(rcloneServe instanceof Map<?, ?> body && Boolean.TRUE.equals(body.get("internal")),
+                "rclone-serve 必须显式设置 internal: true，禁止 nginx 经该网络出公网");
+
+        Map<String, Set<String>> membership = readMembership(root);
+        assertEquals(new TreeSet<>(Set.of("nginx", "rclone")), membersOf(membership, RCLONE_SERVE),
+                "rclone-serve 只允许桥接 nginx 与 rclone，不得接入数据库、Redis、MinIO 或其他容器");
+        assertFalse(membership.get("nginx").contains(EGRESS),
+                "nginx 不得加入 egress 出网网络");
+        assertFalse(membership.get("rclone").contains("default"),
+                "rclone 不得加入 default 数据面网络");
     }
 
     private static Map<String, Object> services(Map<String, Object> root) {

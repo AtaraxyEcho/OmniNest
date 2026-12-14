@@ -36,6 +36,7 @@ class OutboundExecutorRegistryTest {
                     + "|new ProcessBuilder|VideoProcessExecutor|\\.exec\\("
                     + "|\\bRestTemplate\\b|\\bRestClient\\b"
                     + "|RcloneGateway|RcloneRcClient"
+                    + "|ExternalS3Gateway|AwsExternalS3Gateway"
                     + "|^import org\\.springframework\\.mail\\.javamail\\.JavaMailSenderImpl;",
             Pattern.MULTILINE
     );
@@ -45,6 +46,12 @@ class OutboundExecutorRegistryTest {
             "omninest-file/src/main/java/com/omninest/modules/file/service/DerivedAssetStorageService.java",
             "omninest-file/src/main/java/com/omninest/modules/file/service/ExternalStorageService.java",
             "omninest-file/src/main/java/com/omninest/modules/file/service/ExternalImportExecutionService.java",
+            "omninest-file/src/main/java/com/omninest/modules/file/service/ExternalS3ConfigResolver.java",
+            "omninest-file/src/main/java/com/omninest/modules/file/service/S3ExternalContentProvider.java",
+            "omninest-file/src/main/java/com/omninest/modules/file/service/RcloneContentProvider.java",
+            "omninest-file/src/main/java/com/omninest/modules/file/service/ExternalContentDirectAccessService.java",
+            "omninest-file/src/main/java/com/omninest/modules/file/service/RemoteStorageDirectoryService.java",
+            "omninest-file/src/main/java/com/omninest/modules/file/service/RemoteMediaDiscoveryService.java",
             "omninest-media/src/main/java/com/omninest/modules/music/service/MusicStreamGatewayService.java"
     );
 
@@ -58,6 +65,10 @@ class OutboundExecutorRegistryTest {
     private static final Map<String, String> REGISTERED_OUTBOUND_SOURCES = Map.ofEntries(
             Map.entry("omninest-common/src/main/java/com/omninest/common/rclone/RcloneGateway.java",
                     "端口：唯一实现是 RcloneRcClient，远端地址由外部存储账户凭证决定"),
+            Map.entry("omninest-common/src/main/java/com/omninest/common/storage/ExternalS3Gateway.java",
+                    "端口：唯一实现是 AwsExternalS3Gateway，所有端点在 ExternalS3ConfigResolver 经 ExternalStorageEndpointGuard 校验"),
+            Map.entry("omninest-infrastructure/src/main/java/com/omninest/common/storage/AwsExternalS3Gateway.java",
+                    "AWS SDK v2 外部 S3 网关实现；调用方通过 ExternalS3ConfigResolver 经 ExternalStorageEndpointGuard 校验端点"),
             Map.entry("omninest-infrastructure/src/main/java/com/omninest/common/rclone/RcloneRcClient.java",
                     "RC 端点来自配置；远端地址在文件模块过 ExternalStorageEndpointGuard"),
             Map.entry("omninest-infrastructure/src/main/java/com/omninest/common/ai/AiSidecarClient.java",
@@ -71,6 +82,18 @@ class OutboundExecutorRegistryTest {
                     "ExternalStorageEndpointGuard 校验用户填写的 S3/WebDAV 端点"),
             Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/ExternalImportExecutionService.java",
                     "沿用 ExternalStorageEndpointGuard 校验过的账户端点；下载产物经 File 入库链路"),
+            Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/ExternalS3ConfigResolver.java",
+                    "ExternalStorageEndpointGuard 每次解密后实时校验外部 S3 端点协议、端口与内网策略"),
+            Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/S3ExternalContentProvider.java",
+                    "经 ExternalS3ConfigResolver 与 ExternalStorageEndpointGuard 校验后通过 ExternalS3Gateway 签发预签名或受控 Range 读取"),
+            Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/RcloneContentProvider.java",
+                    "经 ExternalStorageService.prepareUsableRemote 与 ExternalStorageEndpointGuard 校验后通过 RcloneGateway 切片/Range 读取"),
+            Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/ExternalContentDirectAccessService.java",
+                    "实时校验账户归属与 ACTIVE 状态，并经 ExternalS3ConfigResolver / ExternalStorageEndpointGuard 后提供外部文件直览与下载"),
+            Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/RemoteStorageDirectoryService.java",
+                    "经 ExternalS3ConfigResolver / ExternalStorageEndpointGuard 校验后列举远程存储位置子目录"),
+            Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/RemoteMediaDiscoveryService.java",
+                    "经 ExternalS3ConfigResolver / ExternalStorageEndpointGuard 校验后分页或递归发现远程视频文件"),
             Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/ExternalStorageOAuthTokenClient.java",
                     "提供方端点为常量；redirect_uri 只作表单字段不外连"),
             Map.entry("omninest-file/src/main/java/com/omninest/modules/file/service/MediaProbeService.java",

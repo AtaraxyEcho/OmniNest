@@ -3,7 +3,15 @@ part of 'desktop_files_page.dart';
 typedef _ExternalAccountDraft =
     ({String provider, String displayName, String credentialsJson});
 
-const _s3ProviderTypes = ['AWS', 'Minio', 'Alibaba', 'TencentCOS', 'HuaweiOBS'];
+const _s3ProviderTypes = [
+  'Minio',
+  'AWS',
+  'Alibaba',
+  'TencentCOS',
+  'HuaweiOBS',
+  'Cloudflare',
+  'Other',
+];
 const _webdavVendors = [
   'other',
   'nextcloud',
@@ -30,11 +38,13 @@ class _ExternalAccountDialogState extends State<_ExternalAccountDialog> {
   late final TextEditingController _secretKey;
   late final TextEditingController _endpoint;
   late final TextEditingController _region;
+  late final TextEditingController _bucket;
   late final TextEditingController _url;
   late final TextEditingController _user;
   late final TextEditingController _password;
   String _provider = 'S3';
   String _s3Type = 'Minio';
+  String _s3PathStyle = 'auto';
   String _webdavVendor = 'other';
 
   bool get _isEdit => widget.account != null;
@@ -78,6 +88,7 @@ class _ExternalAccountDialogState extends State<_ExternalAccountDialog> {
     _secretKey = TextEditingController();
     _endpoint = TextEditingController();
     _region = TextEditingController();
+    _bucket = TextEditingController();
     _url = TextEditingController();
     _user = TextEditingController();
     _password = TextEditingController();
@@ -88,6 +99,12 @@ class _ExternalAccountDialogState extends State<_ExternalAccountDialog> {
       _accessKey.text = metadata['access_key_id'] ?? '';
       _endpoint.text = metadata['endpoint'] ?? '';
       _region.text = metadata['region'] ?? '';
+      _bucket.text = metadata['bucket'] ?? '';
+      final rawPathStyle = metadata['force_path_style']?.trim().toLowerCase();
+      _s3PathStyle =
+          rawPathStyle == 'true' || rawPathStyle == 'false'
+              ? rawPathStyle!
+              : 'auto';
       _webdavVendor = metadata['vendor'] ?? 'other';
       _url.text = metadata['url'] ?? '';
       _user.text = metadata['user'] ?? '';
@@ -102,6 +119,7 @@ class _ExternalAccountDialogState extends State<_ExternalAccountDialog> {
       _secretKey,
       _endpoint,
       _region,
+      _bucket,
       _url,
       _user,
       _password,
@@ -123,6 +141,12 @@ class _ExternalAccountDialogState extends State<_ExternalAccountDialog> {
           'endpoint': _endpoint.text.trim(),
         if (_isEdit || _region.text.trim().isNotEmpty)
           'region': _region.text.trim(),
+        if (_isEdit || _bucket.text.trim().isNotEmpty)
+          'bucket': _bucket.text.trim(),
+        if (_s3PathStyle != 'auto')
+          'force_path_style': _s3PathStyle
+        else if (_isEdit)
+          'force_path_style': '',
       },
       'WEBDAV' => <String, String>{
         'vendor': _webdavVendor,
@@ -305,6 +329,31 @@ class _ExternalAccountDialogState extends State<_ExternalAccountDialog> {
         label: l10n.filesRegion,
         hint: l10n.filesRegionHint,
         onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 10),
+      DesktopTextField(
+        controller: _bucket,
+        label: l10n.filesS3Bucket,
+        hint: l10n.filesS3BucketHint,
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 10),
+      Text(
+        l10n.filesS3PathStyle,
+        style: DesktopType.caption(DesktopSkin.of(context).text3),
+      ),
+      const SizedBox(height: 6),
+      DesktopSelect<String>(
+        value: _s3PathStyle,
+        options: [
+          DesktopSelectOption(value: 'auto', label: l10n.filesS3PathStyleAuto),
+          DesktopSelectOption(value: 'true', label: l10n.filesS3PathStylePath),
+          DesktopSelectOption(
+            value: 'false',
+            label: l10n.filesS3PathStyleVirtualHost,
+          ),
+        ],
+        onChanged: (value) => setState(() => _s3PathStyle = value),
       ),
     ];
   }

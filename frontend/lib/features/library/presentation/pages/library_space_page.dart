@@ -119,18 +119,6 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
     final tier = LibrarySpaceTier.resolve(context);
     final padding = tier.horizontalPadding;
 
-    // 整屏唯一动画：各轨加载占位是静态块，顶部加载线仅反映当前分段加载态。
-    bool isLoadingFor(LibrarySegment segment) => switch (segment) {
-      LibrarySegment.all =>
-        photos.isLoading ||
-            albums.isLoading ||
-            movies.isLoading ||
-            musicCenter.isLoading,
-      LibrarySegment.photos => photos.isLoading || albums.isLoading,
-      LibrarySegment.movies => movies.isLoading,
-      LibrarySegment.music => musicCenter.isLoading,
-    };
-
     final shellInsets = MobileShellScope.overlayInsetsOf(context);
     // 原型把分段条放在唯一的滚动容器内，切换内容时胶囊保持同一实例并沿
     // 真实标签边界移动；所有分段共用滚动偏移，和 `.content-scroll` 一致。
@@ -248,8 +236,6 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (isLoadingFor(_segment))
-                                const MobileLoadingLine(top: true),
                               AnimatedBuilder(
                                 animation: _contentController,
                                 child: Column(

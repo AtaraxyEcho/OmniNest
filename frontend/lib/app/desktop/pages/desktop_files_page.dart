@@ -41,6 +41,8 @@ import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/files/application/file_download_url_provider.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart'
     show ExternalFileItem, ExternalStorageConnector;
+import 'package:omninest/features/files/domain/file_preview_target.dart';
+import 'package:omninest/features/files/presentation/pages/external_file_preview_page.dart';
 import 'package:omninest/features/files/presentation/widgets/file_thumbnail.dart';
 import 'package:omninest/platform/browser_file_drop_target.dart';
 import 'package:omninest/platform/file_pick.dart';

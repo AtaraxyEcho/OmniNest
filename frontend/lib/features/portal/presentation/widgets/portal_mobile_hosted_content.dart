@@ -122,13 +122,6 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
                   ? 0.0
                   : (viewport * 0.05).clamp(20.0, 48.0);
           final horizontal = tier.homeHorizontalPadding;
-          final anySlotLoading =
-              ref.watch(realtimeWeatherProvider).isLoading ||
-              ref.watch(portalMusicSnapshotProvider).isLoading ||
-              ref.watch(portalReaderDashboardProvider).isLoading ||
-              ref.watch(portalMovieDashboardProvider).isLoading ||
-              ref.watch(portalPhotoDashboardProvider).isLoading ||
-              ref.watch(fileRecentEntriesProvider).isLoading;
 
           if (_compactSent &&
               (timeLabel != _lastTimeSent ||
@@ -197,10 +190,6 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
                   parent: BouncingScrollPhysics(),
                 ),
                 slivers: [
-                  if (anySlotLoading)
-                    const SliverToBoxAdapter(
-                      child: MobileLoadingLine(top: true),
-                    ),
                   SliverPadding(
                     padding: EdgeInsets.only(
                       top: 56.0,
@@ -272,7 +261,7 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
 
           final stageContentMinHeight = math.max(
             0.0,
-            viewport - topInset - bottomInset - (anySlotLoading ? 6.0 : 0.0),
+            viewport - topInset - bottomInset,
           );
           final Widget scroll = CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(
@@ -281,13 +270,6 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
             slivers: [
               if (topInset > 0)
                 SliverToBoxAdapter(child: SizedBox(height: topInset)),
-              if (anySlotLoading)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: horizontal),
-                    child: const MobileLoadingLine(top: true),
-                  ),
-                ),
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   horizontal,
@@ -619,7 +601,9 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                 );
               }
               final location =
-                  value.locationName.isNotEmpty ? ' ${value.locationName}' : '';
+                  value.locationName.isNotEmpty
+                      ? ' · ${value.locationName}'
+                      : '';
               return _WeatherLinePill(
                 onTap: () => showWeatherDetailSheet(context, weather: value),
                 semanticLabel: AppLocalizations.of(context).portalWeatherTitle,
@@ -882,143 +866,145 @@ class _SpatialFocusTile extends StatelessWidget {
     final innerCard = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 92),
       child: DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        color:
-            solidSurface
-                ? context.env.sheetSolid
-                : isLight
-                ? context.env.surfaceGlass
-                : null,
-        gradient:
-            solidSurface || isLight
-                ? null
-                : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    context.env.focusGradientStart,
-                    context.env.focusGradientEnd,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          color:
+              solidSurface
+                  ? context.env.sheetSolid
+                  : isLight
+                  ? context.env.surfaceGlass
+                  : null,
+          gradient:
+              solidSurface || isLight
+                  ? null
+                  : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      context.env.focusGradientStart,
+                      context.env.focusGradientEnd,
+                    ],
+                  ),
+          border: Border.all(
+            color: isLight ? context.env.line07 : context.env.line15,
+          ),
+          boxShadow:
+              isLight
+                  ? [
+                    BoxShadow(
+                      color: context.env.cardGlow,
+                      blurRadius: 20,
+                      spreadRadius: -14,
+                      offset: const Offset(0, 8),
+                    ),
+                    BoxShadow(
+                      color: context.env.line07,
+                      blurRadius: 2,
+                      offset: const Offset(0, 1),
+                    ),
+                  ]
+                  : [
+                    BoxShadow(
+                      color: context.env.cardGlow,
+                      blurRadius: 35,
+                      offset: const Offset(0, 14),
+                    ),
+                  ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              SizedBox(
+                width: squareArt ? 68 : 56,
+                height: 68,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: art,
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      contextLine,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.env.inkMuted,
+                        fontSize: AppTypography.labelMicro,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.env.ink,
+                        // ignore: font_size_whitelist
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.env.white52,
+                        fontSize: AppTypography.labelSmall,
+                      ),
+                    ),
                   ],
                 ),
-        border: Border.all(
-          color: isLight ? context.env.line07 : context.env.line15,
-        ),
-        boxShadow:
-            isLight
-                ? [
-                  BoxShadow(
-                    color: context.env.cardGlow,
-                    blurRadius: 20,
-                    spreadRadius: -14,
-                    offset: const Offset(0, 8),
-                  ),
-                  BoxShadow(
-                    color: context.env.line07,
-                    blurRadius: 2,
-                    offset: const Offset(0, 1),
-                  ),
-                ]
-                : [
-                  BoxShadow(
-                    color: context.env.cardGlow,
-                    blurRadius: 35,
-                    offset: const Offset(0, 14),
-                  ),
-                ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Row(
-          children: [
-            SizedBox(
-              width: squareArt ? 68 : 56,
-              height: 68,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(15),
-                child: art,
               ),
-            ),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    contextLine,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.env.inkMuted,
-                      fontSize: AppTypography.labelMicro,
-                    ),
+              const SizedBox(width: 8),
+              MobilePressable(
+                semanticLabel: actionLabel,
+                onTap: onAction ?? onTap,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    // 样例 `.home-space .focus-play` 在摄影面单独给了
+                    // #dce9ae / #18382d，与全站主行动钮同用 actionFill 族
+                    //（暗态两者与 accent 同值，像素不变）。
+                    color: context.env.actionFill,
+                    shape: BoxShape.circle,
+                    boxShadow:
+                        isLight
+                            ? [
+                              BoxShadow(
+                                color: context.env.accent.withValues(
+                                  alpha: 0.45,
+                                ),
+                                blurRadius: 18,
+                                spreadRadius: -6,
+                                offset: const Offset(0, 8),
+                              ),
+                            ]
+                            : null,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.env.ink,
-                      // ignore: font_size_whitelist
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      height: 1.2,
+                  child: Center(
+                    child: OmniIcon(
+                      icon: actionIcon,
+                      size: 21,
+                      color: context.env.actionFillInk,
+                      filled: actionIcon == OmniIcons.play,
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.env.white52,
-                      fontSize: AppTypography.labelSmall,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            MobilePressable(
-              semanticLabel: actionLabel,
-              onTap: onAction ?? onTap,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  // 样例 `.home-space .focus-play` 在摄影面单独给了
-                  // #dce9ae / #18382d，与全站主行动钮同用 actionFill 族
-                  //（暗态两者与 accent 同值，像素不变）。
-                  color: context.env.actionFill,
-                  shape: BoxShape.circle,
-                  boxShadow:
-                      isLight
-                          ? [
-                            BoxShadow(
-                              color: context.env.accent.withValues(alpha: 0.45),
-                              blurRadius: 18,
-                              spreadRadius: -6,
-                              offset: const Offset(0, 8),
-                            ),
-                          ]
-                          : null,
-                ),
-                child: Center(
-                  child: OmniIcon(
-                    icon: actionIcon,
-                    size: 21,
-                    color: context.env.actionFillInk,
-                    filled: actionIcon == OmniIcons.play,
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
     );
     return MobilePressable(
       semanticLabel: title,

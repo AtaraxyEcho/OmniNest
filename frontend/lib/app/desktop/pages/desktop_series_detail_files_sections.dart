@@ -67,11 +67,51 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     }
   }
 
+  Future<void> _promoteEpisode(MovieVideoItem episode) async {
+    final l10n = AppLocalizations.of(context);
+    final permissions =
+        ref.read(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
+    final mode = resolveExternalPromoteMode(episode, permissions);
+    setState(() => _busyEpisodeId = episode.id);
+    try {
+      await ref
+          .read(movieDetailBackendActionsProvider)
+          .promoteExternalVideo(episode.id, mode: mode);
+      if (!mounted) return;
+      ref.invalidate(activeTaskSummaryProvider);
+      showDesktopToast(
+        context,
+        l10n.videoPromoteQueued,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(
+            l10n,
+            externalPromoteActionLabel(l10n, episode, permissions),
+            error,
+          ),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyEpisodeId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final state = ref.watch(movieSeriesEpisodesProvider(widget.seriesId));
+    final permissions =
+        ref.watch(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
     return state.when(
       loading: () => const DesktopSkeletonRows(count: 4, avatar: false),
       error:
@@ -101,11 +141,13 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                     ),
                     child: _SeriesFileRow(
                       episode: episodes[i],
+                      permissions: permissions,
                       busy: _busyEpisodeId == episodes[i].id,
                       anyBusy: _busyEpisodeId != null,
                       onProbe: () => unawaited(_probeEpisode(episodes[i])),
                       onExportNfo:
                           () => unawaited(_exportEpisodeNfo(episodes[i])),
+                      onPromote: () => unawaited(_promoteEpisode(episodes[i])),
                     ),
                   ),
               ],

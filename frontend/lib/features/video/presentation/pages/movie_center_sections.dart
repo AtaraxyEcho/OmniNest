@@ -206,6 +206,36 @@ String _heroEyebrowLabel(AppLocalizations l10n, MovieContinueWatching? item) {
       '${l10n.videoHeroMinutesLeft(remainingMinutes)}';
 }
 
+/// 续播项的分集标注；优先从已加载剧集列表补充首播年与类型，否则回落到分集号。
+String? _heroMetaLine(
+  MovieCenterState state,
+  MovieContinueWatching? continueItem,
+  MovieVideoItem? heroMovie,
+) {
+  final movieMeta = heroMovie == null ? '' : _movieCardSubtitle(heroMovie);
+  if (movieMeta.isNotEmpty) {
+    return movieMeta;
+  }
+  final seriesId = continueItem?.seriesId ?? heroMovie?.seriesId;
+  if (seriesId != null && seriesId.isNotEmpty) {
+    final series =
+        [
+          ...state.animeSeries,
+          ...state.tvSeries,
+        ].where((s) => s.id == seriesId).firstOrNull;
+    final parts = <String>[
+      if (series?.firstAirDate != null) '${series!.firstAirDate!.year}',
+      if (series != null && series.genres.isNotEmpty)
+        series.genres.take(2).join(' · '),
+      if (_heroEpisodeLabel(continueItem) case final ep?) ep,
+    ];
+    if (parts.isNotEmpty) {
+      return parts.join(' · ');
+    }
+  }
+  return _heroEpisodeLabel(continueItem);
+}
+
 /// 续播项的分集标注；元数据未入库时用它代替影片摘要行。
 String? _heroEpisodeLabel(MovieContinueWatching? item) {
   final seriesId = item?.seriesId;
@@ -262,10 +292,7 @@ class _ContinueSection extends ConsumerWidget {
                     continueItem == null
                         ? l10n.videoHeroWatchNow
                         : l10n.videoHeroResume,
-                metaLine:
-                    heroMovie == null
-                        ? _heroEpisodeLabel(continueItem)
-                        : _movieCardSubtitle(heroMovie),
+                metaLine: _heroMetaLine(state, continueItem, heroMovie),
                 badgeText: _movieBadgeText(heroMovie),
                 progress:
                     continueItem != null && continueItem.progressPercent > 0
@@ -650,7 +677,21 @@ class _TabletSideContinueTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final l10n = AppLocalizations.of(context);
     final progress = (item.progressPercent / 100.0).clamp(0.0, 1.0);
+    final remainingMinutes =
+        item.durationSeconds > item.positionSeconds
+            ? ((item.durationSeconds - item.positionSeconds) / 60).round()
+            : 0;
+    final epLabel = _heroEpisodeLabel(item);
+    final detailParts = <String>[
+      if (epLabel != null) epLabel,
+      if (remainingMinutes > 0)
+        l10n.libraryMinutesLeft(remainingMinutes)
+      else if (item.progressPercent.round() > 0)
+        '${item.progressPercent.round()}%',
+    ];
+    final detailText = detailParts.join(' · ');
     return MobilePressable(
       semanticLabel: item.title,
       pressedScale: 0.985,
@@ -698,15 +739,20 @@ class _TabletSideContinueTile extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '${item.progressPercent.round()}%',
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: env.inkMuted,
-                    fontSize: AppTypography.labelSmall,
+                if (detailText.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    detailText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      // 对齐原型 tablet.css:35 `.mx-side-copy small { color: var(--accent); }`
+                      color: env.accentInk,
+                      fontSize: AppTypography.labelSmall,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

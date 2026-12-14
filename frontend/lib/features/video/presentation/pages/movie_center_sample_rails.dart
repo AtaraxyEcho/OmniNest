@@ -1,11 +1,14 @@
 part of 'movie_center_page.dart';
 
 /// 样例海报卡副题（年份 · 时长 · ★评分）。
+///
+/// 仅在存在真实年份时展示年份，避免已匹配剧集分集缺 `releaseDate` 时暴露「待识别」。
 String _movieCardSubtitle(MovieVideoItem item) {
   final runtimeMinutes =
       item.runtimeSeconds == null ? null : item.runtimeSeconds! ~/ 60;
+  final hasYear = item.releaseDate != null || item.metadata['year'] != null;
   final parts = <String>[
-    item.year,
+    if (hasYear && item.year.isNotEmpty) item.year,
     if (runtimeMinutes != null && runtimeMinutes > 0) '$runtimeMinutes min',
     if (item.rating != null && item.rating! > 0)
       '★ ${item.rating!.toStringAsFixed(1)}',
@@ -313,8 +316,7 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
                 MobileSettingsTile(
                   vector: OmniIcons.heart,
                   vectorFilled: favorited,
-                  iconColor:
-                      favorited ? MovieOverlayColors.coralHeart : null,
+                  iconColor: favorited ? MovieOverlayColors.coralHeart : null,
                   title: favorited ? l10n.videoFavorited : l10n.videoFavorite,
                   onTap:
                       _busy
@@ -402,7 +404,7 @@ Widget _hostedContinueRail(
       ),
       const SizedBox(height: 12),
       SizedBox(
-        height: 140,
+        height: MediaQuery.sizeOf(context).width >= 700 ? 168 : 140,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.only(right: 20),
@@ -437,6 +439,11 @@ class _HostedWideContinueCard extends StatelessWidget {
       if (remaining != null) l10n.videoHeroMinutesLeft(remaining),
     ].join(' · ');
     final progress = (item.progressPercent / 100).clamp(0.0, 1.0);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isTablet = screenWidth >= 700;
+    final cardWidth =
+        isTablet ? (screenWidth * 0.28).clamp(280.0, 320.0) : 236.0;
+    final cardHeight = isTablet ? 168.0 : 134.0;
     return MobilePressable(
       semanticLabel: item.title,
       onTap:
@@ -449,10 +456,10 @@ class _HostedWideContinueCard extends StatelessWidget {
             ),
           ),
       child: SizedBox(
-        width: 236,
-        height: 134,
+        width: cardWidth,
+        height: cardHeight,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(isTablet ? 22 : 18),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -578,7 +585,8 @@ Widget _hostedCategoryPosterRail(
     return const SizedBox.shrink();
   }
   final isZh = Localizations.localeOf(context).languageCode == 'zh';
-  final normalizedEyebrow = isZh && eyebrow.toUpperCase() == 'MOVIES' ? '' : eyebrow;
+  final normalizedEyebrow =
+      isZh && eyebrow.toUpperCase() == 'MOVIES' ? '' : eyebrow;
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [

@@ -8,6 +8,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/utils/status_labels.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/video/domain/movie_models.dart'
     hide SubtitleTrack;
@@ -354,6 +355,10 @@ void showPlaybackInfo({
   final l10n = AppLocalizations.of(context);
   final items = <Widget>[
     InfoRow(label: l10n.videoInfoMode, value: plan.mode),
+    InfoRow(
+      label: l10n.videoInfoStorageSource,
+      value: storageSourceKindLabel(l10n, plan.storageSourceKind),
+    ),
     InfoRow(label: l10n.videoInfoContainer, value: plan.container ?? '-'),
     InfoRow(label: l10n.videoInfoVideoCodec, value: plan.videoCodec ?? '-'),
     InfoRow(label: l10n.videoInfoAudioCodec, value: plan.audioCodec ?? '-'),

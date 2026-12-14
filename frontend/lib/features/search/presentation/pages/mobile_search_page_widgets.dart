@@ -153,82 +153,92 @@ class _SearchHeader extends StatelessWidget {
                         MediaQuery.sizeOf(context).width < 720;
                     final focusHaloColor =
                         isLight ? context.env.accentInk : context.env.accent;
+                    // 用外层描边环模拟 CSS `box-shadow: 0 0 0 3px ...`，避免 Flutter
+                    // `BoxShadow(spreadRadius: 3)` 穿透半透明内底造成整块灰绿实心发白。
                     return AnimatedContainer(
                       duration: MotionToken.reduced(context, MotionToken.fast),
                       curve: MotionToken.curve,
-                      height: 48,
-                      padding: const EdgeInsets.symmetric(horizontal: 13),
                       decoration: BoxDecoration(
-                        color:
-                            isLight
-                                ? (focused
-                                    ? Colors.white
-                                    : Colors.white.withValues(alpha: 0.90))
-                                : context.env.line07,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18.5),
                         border: Border.all(
+                          width: 2.5,
                           color:
                               focused
                                   ? focusHaloColor.withValues(
-                                    alpha: isLight ? 1.0 : 0.80,
+                                    alpha: isLight ? 0.16 : 0.24,
                                   )
-                                  : context.env.line10,
+                                  : Colors.transparent,
                         ),
-                        boxShadow:
-                            focused
-                                ? [
-                                  BoxShadow(
-                                    color: focusHaloColor.withValues(
-                                      alpha: isLight ? 0.16 : 0.32,
-                                    ),
-                                    spreadRadius: 3,
-                                  ),
-                                ]
-                                : null,
                       ),
-                      child: Row(
-                        children: [
-                          OmniIcon(
-                            icon: OmniIcons.search,
-                            size: 19,
+                      child: AnimatedContainer(
+                        duration: MotionToken.reduced(
+                          context,
+                          MotionToken.fast,
+                        ),
+                        curve: MotionToken.curve,
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: 13),
+                        decoration: BoxDecoration(
+                          color:
+                              isLight
+                                  ? (focused
+                                      ? Colors.white
+                                      : Colors.white.withValues(alpha: 0.90))
+                                  : context.env.line07,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
                             color:
                                 focused
-                                    ? context.env.accentInk
-                                    : context.env.inkMuted,
+                                    ? focusHaloColor.withValues(
+                                      alpha: isLight ? 1.0 : 0.72,
+                                    )
+                                    : context.env.line10,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(child: child!),
-                          if (controller.text.isEmpty && !hideShortcutHint)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: context.env.surfaceTint,
-                                borderRadius: BorderRadius.circular(7),
-                                border: Border.all(color: context.env.line09),
-                              ),
-                              child: Text(
-                                '⌘K',
-                                style: TextStyle(
+                        ),
+                        child: Row(
+                          children: [
+                            OmniIcon(
+                              icon: OmniIcons.search,
+                              size: 19,
+                              color:
+                                  focused
+                                      ? context.env.accentInk
+                                      : context.env.inkMuted,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(child: child!),
+                            if (controller.text.isEmpty && !hideShortcutHint)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: context.env.surfaceTint,
+                                  borderRadius: BorderRadius.circular(7),
+                                  border: Border.all(color: context.env.line09),
+                                ),
+                                child: Text(
+                                  '⌘K',
+                                  style: TextStyle(
+                                    color: context.env.inkMuted,
+                                    fontSize: AppTypography.labelMicro,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              )
+                            else if (controller.text.isNotEmpty)
+                              IconButton(
+                                tooltip: l10n.coreClear,
+                                onPressed: onCleared,
+                                icon: OmniIcon(
+                                  icon: OmniIcons.close,
+                                  size: 18,
                                   color: context.env.inkMuted,
-                                  fontSize: AppTypography.labelMicro,
-                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            )
-                          else if (controller.text.isNotEmpty)
-                            IconButton(
-                              tooltip: l10n.coreClear,
-                              onPressed: onCleared,
-                              icon: OmniIcon(
-                                icon: OmniIcons.close,
-                                size: 18,
-                                color: context.env.inkMuted,
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     );
                   },

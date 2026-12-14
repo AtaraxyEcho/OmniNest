@@ -2439,6 +2439,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filesRegionHint => '如 us-east-1（可选）';
 
   @override
+  String get filesS3Bucket => '默认存储桶（可选）';
+
+  @override
+  String get filesS3BucketHint => '固定单桶推荐填写；留空则以桶名作为首段路径';
+
+  @override
+  String get filesS3PathStyle => '访问风格';
+
+  @override
+  String get filesS3PathStyleAuto => '自动判断（推荐）';
+
+  @override
+  String get filesS3PathStylePath => 'Path-Style（MinIO / RustFS / 自建 S3）';
+
+  @override
+  String get filesS3PathStyleVirtualHost =>
+      'Virtual-Hosted（OSS / COS / AWS S3）';
+
+  @override
   String get filesServiceType => '服务类型';
 
   @override
@@ -11206,14 +11225,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminAddLocalStorageLocation => '添加挂载位置';
 
   @override
-  String get adminLocalStorageLocations => '本地存储位置';
+  String get adminLocalStorageLocations => '存储位置';
 
   @override
   String get adminReadOnlyMediaMounts => '只读媒体挂载';
 
   @override
   String get adminLocalStorageLocationsSubtitle =>
-      '系统按挂载自动登记的底层位置，仅供排查与清理。启用/停用媒体库请在上方「可信挂载点」操作。';
+      '统一管理本机只读挂载、外部 S3 对象存储与外部网盘位置；本地可信挂载也可在上方快捷开通。';
 
   @override
   String get adminNoLocalStorageLocations => '尚未配置本地只读存储位置。';
@@ -17040,4 +17059,93 @@ class AppLocalizationsZh extends AppLocalizations {
   String accountStatusTasksAttention(int count) {
     return '$count 个任务需要关注';
   }
+
+  @override
+  String get videoExternalWebFallback =>
+      '外部存储媒体不支持服务端转码，当前浏览器无法解码该音视频格式。请使用桌面端或移动端客户端播放，或先复制到 OmniNest。';
+
+  @override
+  String get statusProviderS3External => '外部 S3 存储';
+
+  @override
+  String get statusProviderRcloneExternal => '外部网盘 (Rclone)';
+
+  @override
+  String get statusManagementReadOnly => '只读引用';
+
+  @override
+  String get statusScopeSystem => '全站共享';
+
+  @override
+  String get statusScopeUser => '仅本人可见';
+
+  @override
+  String get statusHealthOffline => '离线';
+
+  @override
+  String get adminStorageProviderLabel => '存储来源类型';
+
+  @override
+  String get adminStorageExternalAccount => '外部存储账户';
+
+  @override
+  String get adminStorageExternalAccountEmpty =>
+      '暂无可用的外部存储账户，请先在外部存储中绑定并激活对应账户。';
+
+  @override
+  String get adminStorageRelativeRootHint =>
+      '相对根目录（默认为 . 表示根目录，例如 movies 或 media/4k）';
+
+  @override
+  String get adminStorageDirectAccessible => '允许客户端直连预签名 URL';
+
+  @override
+  String get adminStorageDirectAccessibleHint =>
+      '开启后客户端直接向对象存储拉流以节省服务器带宽。请确保 Bucket 已配置 HTTPS 与 CORS（允许 GET/HEAD 与 Range/Content-Range），并留意公网下行流量费用。';
+
+  @override
+  String get adminStoragePresignTtlSeconds => '预签名有效期（秒）';
+
+  @override
+  String get adminStoragePresignTtlHint => '范围 300–21600 秒（默认 7200 秒 / 2 小时）';
+
+  @override
+  String get adminStorageDirectPlayTag => '直连';
+
+  @override
+  String get adminStorageProxyPlayTag => '代理';
+
+  @override
+  String get adminStorageSaveSettings => '保存设置';
+
+  @override
+  String get adminStorageUpdated => '存储位置已更新';
+
+  @override
+  String get videoSourceManaged => '托管存储';
+
+  @override
+  String get videoSourceLocalMount => '本机挂载';
+
+  @override
+  String get videoSourceExternalS3 => '外部 S3';
+
+  @override
+  String get videoSourceExternalRclone => '外部网盘';
+
+  @override
+  String get videoInfoStorageSource => '存储来源';
+
+  @override
+  String get videoPromoteToManaged => '复制到 OmniNest';
+
+  @override
+  String get videoSaveToPersonalDrive => '另存到个人网盘';
+
+  @override
+  String get videoPromoteQueued => '已提交复制任务，可在任务中心查看进度';
+
+  @override
+  String get videoExternalTranscodeHint =>
+      '外部引用媒体默认流式播放，不支持直接服务端转码；如需转码请先复制到 OmniNest。';
 }

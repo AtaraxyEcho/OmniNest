@@ -95,6 +95,9 @@ public class FileNodeSupport {
         if (SourceType.LOCAL_FILESYSTEM.getValue().equals(node.getSourceType())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "本地只读影视库文件不支持该文件操作");
         }
+        if (SourceType.EXTERNAL.getValue().equals(node.getSourceType())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "远程只读影视库文件不支持该文件操作");
+        }
     }
 
     /**

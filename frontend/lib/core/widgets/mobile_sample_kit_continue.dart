@@ -27,13 +27,21 @@ class SampleWideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isTablet = screenWidth >= 700;
+    // 对齐原型 tablet.css:59-63：平板续看宽卡放大至 280-320 × 168（r22 / 38px 播放钮），手机维持 236×134。
+    final cardWidth =
+        isTablet ? (screenWidth * 0.28).clamp(280.0, 320.0) : 236.0;
+    final cardHeight = isTablet ? 168.0 : 134.0;
+    final radius = isTablet ? 22.0 : 18.0;
+    final playSize = isTablet ? 38.0 : 32.0;
     return InkWell(
       onTap: onTap,
       child: SizedBox(
-        width: 236,
-        height: 134,
+        width: cardWidth,
+        height: cardHeight,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(radius),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -55,14 +63,18 @@ class SampleWideCard extends StatelessWidget {
               ),
               if (onPlay != null)
                 Positioned(
-                  left: 9,
-                  bottom: 10,
-                  child: _SamplePlayCircle(onTap: onPlay!, size: 32, iconSize: 15),
+                  left: isTablet ? 12 : 9,
+                  bottom: isTablet ? 12 : 10,
+                  child: _SamplePlayCircle(
+                    onTap: onPlay!,
+                    size: playSize,
+                    iconSize: isTablet ? 17 : 15,
+                  ),
                 ),
               Positioned(
-                left: 52,
+                left: isTablet ? 62 : 52,
                 right: 12,
-                bottom: 11,
+                bottom: isTablet ? 14 : 11,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -71,8 +83,11 @@ class SampleWideCard extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: AppTypography.bodyMedium,
+                      style: TextStyle(
+                        fontSize:
+                            isTablet
+                                ? AppTypography.titleSmall
+                                : AppTypography.bodyMedium,
                         fontWeight: FontWeight.w600,
                         // polarity-stable：压在封面暗渐变之上
                         color: Colors.white,
@@ -138,23 +153,25 @@ class SampleBookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
+    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final radius = isTablet ? 22.0 : 19.0;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(19),
+      borderRadius: BorderRadius.circular(radius),
       child: Container(
-        width: 260,
-        padding: const EdgeInsets.all(12),
+        width: isTablet ? 300 : 260,
+        padding: EdgeInsets.all(isTablet ? 14 : 12),
         decoration: BoxDecoration(
           color: isLight ? env.surfaceGlass : env.stage.withValues(alpha: 0.56),
-          borderRadius: BorderRadius.circular(19),
+          borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: env.line10),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: 62,
-              height: 93,
+              width: isTablet ? 78 : 62,
+              height: isTablet ? 117 : 93,
               child: ClipRRect(
                 borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(3),
@@ -280,7 +297,9 @@ class SampleFilmRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 70),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: env.line07))),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: env.line07)),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 11),
           child: Row(
@@ -293,7 +312,10 @@ class SampleFilmRow extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _SampleCoverBody(imageUrl: imageUrl, imageBuilder: imageBuilder),
+                      _SampleCoverBody(
+                        imageUrl: imageUrl,
+                        imageBuilder: imageBuilder,
+                      ),
                       // `.mx-scrim` 是全幅层，避免缩略图边缘露出裸色。
                       const DecoratedBox(
                         decoration: BoxDecoration(
@@ -341,7 +363,10 @@ class SampleFilmRow extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: AppTypography.labelFloor, color: env.inkMuted),
+                        style: TextStyle(
+                          fontSize: AppTypography.labelFloor,
+                          color: env.inkMuted,
+                        ),
                       ),
                     ],
                     if (ratingLabel != null || progressLabel != null) ...[
@@ -401,4 +426,3 @@ class _SampleArtworkProgress extends StatelessWidget {
     );
   }
 }
-

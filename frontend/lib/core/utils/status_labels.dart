@@ -12,6 +12,7 @@ String healthStatusLabel(AppLocalizations l10n, String healthStatus) {
     'HEALTHY' => l10n.statusHealthHealthy,
     'AVAILABLE' => l10n.statusHealthAvailable,
     'UNAVAILABLE' => l10n.statusHealthUnavailable,
+    'OFFLINE' => l10n.statusHealthOffline,
     'DISABLED' => l10n.adminStatusDisabled,
     _ => healthStatus,
   };
@@ -21,6 +22,8 @@ String scopeTypeLabel(AppLocalizations l10n, String scopeType) {
   return switch (scopeType.toUpperCase()) {
     'PERSONAL' => l10n.statusScopePersonal,
     'SHARED' => l10n.statusScopeShared,
+    'SYSTEM' => l10n.statusScopeSystem,
+    'USER' => l10n.statusScopeUser,
     _ => scopeType,
   };
 }
@@ -29,6 +32,8 @@ String providerTypeLabel(AppLocalizations l10n, String providerType) {
   return switch (providerType.toUpperCase()) {
     'LOCAL_FILESYSTEM' => l10n.statusProviderLocalFilesystem,
     'MINIO' => l10n.statusProviderMinio,
+    'S3_EXTERNAL' => l10n.statusProviderS3External,
+    'RCLONE_EXTERNAL' => l10n.statusProviderRcloneExternal,
     _ => providerType,
   };
 }
@@ -36,7 +41,21 @@ String providerTypeLabel(AppLocalizations l10n, String providerType) {
 String managementModeLabel(AppLocalizations l10n, String managementMode) {
   return switch (managementMode.toUpperCase()) {
     'MANAGED' => l10n.statusManagementManaged,
+    'READ_ONLY' => l10n.statusManagementReadOnly,
     _ => managementMode,
+  };
+}
+
+String storageSourceKindLabel(
+  AppLocalizations l10n,
+  String? storageSourceKind,
+) {
+  return switch ((storageSourceKind ?? 'MANAGED').toUpperCase()) {
+    'S3_EXTERNAL' => l10n.videoSourceExternalS3,
+    'RCLONE_EXTERNAL' => l10n.videoSourceExternalRclone,
+    'LOCAL_FILESYSTEM' => l10n.videoSourceLocalMount,
+    'MANAGED' => l10n.videoSourceManaged,
+    final other => other,
   };
 }
 

@@ -211,6 +211,28 @@ extension MovieCenterCommands on MovieCenterController {
     }
   }
 
+  /// 复制外部视频到 OmniNest（管理员原地晋升或成员另存到个人网盘）。
+  Future<ScrapeTask> promoteExternalVideo(
+    MovieVideoItem item, {
+    String? mode,
+  }) async {
+    final current = centerState.asData?.value;
+    try {
+      final task = await _api.promoteExternalVideo(item.id, mode: mode);
+      final tasks = await _api.tasks();
+      if (current != null && centerRef.mounted) {
+        centerState = AsyncData(
+          _liveOr(current).copyWith(lastTask: task, tasks: tasks),
+        );
+      }
+      centerRef.invalidate(activeTaskSummaryProvider);
+      return task;
+    } on Exception catch (e) {
+      _setError(userFacingErrorText(e));
+      rethrow;
+    }
+  }
+
   /// 严格刷新实时事件涉及的影视数据并保留当前视图状态（并发实时事件单飞合并并在尾部补齐一次）。
   Future<void> refreshForRealtime() async {
     final active = _realtimeRefreshInFlight;

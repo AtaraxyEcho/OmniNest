@@ -377,8 +377,20 @@ mixin MovieApiCatalog on MovieApiBase {
     bool audioOnly = false,
   }) async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(
-      '/video/items/$videoItemId/transcode/tasks',
+      '/video/items/${Uri.encodeComponent(videoItemId)}/transcode/tasks',
       queryParameters: {'audioOnly': audioOnly},
+    );
+    return ScrapeTask.fromJson(parseData(response.data));
+  }
+
+  /// 复制外部视频到 OmniNest 受管存储（管理员原地晋升或普通成员另存到个人网盘）。
+  Future<ScrapeTask> promoteExternalVideo(
+    String videoItemId, {
+    String? mode,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/video/items/${Uri.encodeComponent(videoItemId)}/promote',
+      queryParameters: {if (mode != null && mode.isNotEmpty) 'mode': mode},
     );
     return ScrapeTask.fromJson(parseData(response.data));
   }

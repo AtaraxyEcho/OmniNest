@@ -50,8 +50,7 @@ class _AudioPlayerBodyState extends State<_AudioPlayerBody> {
   @override
   void initState() {
     super.initState();
-    ensureMediaKitReady();
-    _player = Player();
+    _player = createOmniNestMediaPlayer();
     registerActiveMediaPlayer(_player);
     _loadController = MediaPreviewLoadController(
       opener: (url) => _player.open(Media(url)),
