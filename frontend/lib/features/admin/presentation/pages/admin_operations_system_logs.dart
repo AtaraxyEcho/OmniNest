@@ -174,6 +174,7 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
                       child: DesktopSelect<String>(
                         value: sources.contains(_source) ? _source : 'ALL',
                         variant: DesktopSelectVariant.small,
+                        height: DesktopMetrics.searchBoxHeight,
                         options: [
                           for (final source in sources)
                             DesktopSelectOption<String>(

@@ -219,6 +219,10 @@ class _SidePanel extends ConsumerWidget {
                         playing: playing,
                         accentColor: skin.accent,
                         onPickQueue: onPickQueue,
+                        onReorderQueue:
+                            (oldIndex, newIndex) => ref
+                                .read(musicCenterControllerProvider.notifier)
+                                .reorderQueue(oldIndex, newIndex),
                       ))
                   : _NowPlayingAbout(
                     playing: playing,
@@ -246,6 +250,7 @@ class _NowPlayingQueueList extends StatefulWidget {
     required this.playing,
     required this.accentColor,
     required this.onPickQueue,
+    required this.onReorderQueue,
   });
 
   final List<MusicPlayableItem> queue;
@@ -253,6 +258,7 @@ class _NowPlayingQueueList extends StatefulWidget {
   final bool playing;
   final Color accentColor;
   final ValueChanged<int> onPickQueue;
+  final void Function(int oldIndex, int newIndex) onReorderQueue;
 
   @override
   State<_NowPlayingQueueList> createState() => _NowPlayingQueueListState();
@@ -321,14 +327,36 @@ class _NowPlayingQueueListState extends State<_NowPlayingQueueList> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      controller: _scrollController,
+    final l10n = AppLocalizations.of(context);
+    return ReorderableListView.builder(
+      scrollController: _scrollController,
       itemExtent: _itemExtent,
+      buildDefaultDragHandles: false,
+      onReorderItem: (oldIndex, adjustedIndex) {
+        final rawNewIndex =
+            adjustedIndex > oldIndex ? adjustedIndex + 1 : adjustedIndex;
+        widget.onReorderQueue(oldIndex, rawNewIndex);
+      },
+      proxyDecorator:
+          (child, index, animation) => Material(
+            type: MaterialType.transparency,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+                border: Border.all(
+                  color: widget.accentColor.withValues(alpha: 0.45),
+                ),
+              ),
+              child: child,
+            ),
+          ),
       itemCount: widget.queue.length,
       itemBuilder: (context, index) {
         final item = widget.queue[index];
         final active = item.playableKey == widget.currentKey;
         return GestureDetector(
+          key: ValueKey('np-queue-${item.playableKey}-$index'),
           onTap: () => widget.onPickQueue(index),
           behavior: HitTestBehavior.opaque,
           child: Container(
@@ -408,6 +436,27 @@ class _NowPlayingQueueListState extends State<_NowPlayingQueueList> {
                   _queueDuration(item.track.durationSeconds),
                   style: DesktopType.numeric(
                     Colors.white.withValues(alpha: 0.45),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ReorderableDragStartListener(
+                  index: index,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: Tooltip(
+                      message: l10n.musicQueueReorderHint,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 6,
+                        ),
+                        child: Icon(
+                          DesktopIcons.list,
+                          size: 15,
+                          color: Colors.white.withValues(alpha: 0.36),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],

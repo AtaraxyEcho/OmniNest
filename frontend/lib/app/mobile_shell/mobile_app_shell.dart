@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,6 +22,7 @@ import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_offline_pill.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -199,13 +201,18 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                   subpageActive: subpageActive,
                   offline: offline,
                 );
-        final navHeight = (size.width * 0.155).clamp(58.0, 64.0).toDouble();
+        final navHeight = MobileLayoutTokens.bottomDockHeightFor(context);
         final miniHeight = switch (tier) {
           MobileViewportTier.phoneShortLandscape =>
             MobileLayoutTokens.miniPlayerShortLandscapeDockReserve,
           MobileViewportTier.tabletRail =>
             MobileLayoutTokens.miniPlayerTabletDockReserve,
-          _ => (size.width * 0.144).clamp(52.0, 58.0).toDouble() + 8.0,
+          _ =>
+            MobileLayoutTokens.bottomStackGap +
+                MobileLayoutTokens.miniPlayerHeightFor(
+                  context,
+                  artworkSize: MobileLayoutTokens.miniPlayerArtworkSize,
+                ),
         };
         final scopedBody = ValueListenableBuilder<bool>(
           valueListenable: _miniPlayerVisible,
@@ -216,7 +223,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
             } else if (!useRail) {
               bottomOverlay =
                   navHeight +
-                  math.max(bottomSafe, 12.0) +
+                  math.max(bottomSafe, MobileLayoutTokens.bottomStackPadding) +
                   (miniVisible ? miniHeight : 0.0);
             } else {
               bottomOverlay =
@@ -240,13 +247,33 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
             body: baseBody,
           ),
         );
-        final content = AnimatedTheme(
-          data: shellTheme,
-          duration: MotionToken.reduced(context, MotionToken.fast),
-          curve: MotionToken.curve,
-          child: NotificationListener<MobileHomeCompactHeaderNotification>(
-            onNotification: _onHomeCompactHeaderNotification,
-            child: scopedBody,
+        final backdropVisual = BackdropVisualScope.of(context);
+        final isHomeBranch = branch == MobileNavigationConfig.portalBranch;
+        final content = ValueListenableBuilder<bool>(
+          valueListenable: _topBarScrolled,
+          builder: (context, scrolled, child) {
+            // 非首页滚动后顶栏自带浅/深毛玻璃承托，状态栏图标随之回归主题极性，避免白字压浅色顶栏。
+            final useLightStatusBar =
+                (!isHomeBranch && scrolled)
+                    ? envPalette.brightness == Brightness.dark
+                    : backdropVisual.shouldUseLightInkOnTop(envPalette);
+            final statusBarStyle = (useLightStatusBar
+                    ? SystemUiOverlayStyle.light
+                    : SystemUiOverlayStyle.dark)
+                .copyWith(statusBarColor: Colors.transparent);
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: statusBarStyle,
+              child: child!,
+            );
+          },
+          child: AnimatedTheme(
+            data: shellTheme,
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            curve: MotionToken.curve,
+            child: NotificationListener<MobileHomeCompactHeaderNotification>(
+              onNotification: _onHomeCompactHeaderNotification,
+              child: scopedBody,
+            ),
           ),
         );
         final router = GoRouter.of(context);
@@ -289,51 +316,17 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
         tier == MobileViewportTier.tabletPortrait
             ? 560.0
             : MobileLayoutTokens.chromeMaxWidth;
-    final navHeight = (size.width * 0.155).clamp(58.0, 64.0).toDouble();
-    final miniHeight = (size.width * 0.144).clamp(52.0, 58.0).toDouble() + 8.0;
-    final bottomFadeHeight =
-        (math.max(MediaQuery.paddingOf(context).bottom, 12.0) +
-            navHeight +
-            miniHeight +
-            16.0) *
-        0.6;
+    // 对齐样例 `home_optical_liquid_glass.html`：滚动内容保持 100% 全饱和从光学玻璃下方穿过，
+    // 不再叠旧原型的底缘淡出遮罩。
     final scrollContent = NotificationListener<ScrollNotification>(
       onNotification: _onScrollNotification,
       child: widget.navigationShell,
     );
-    // 对齐 liquid.css:901, 1049-1054：所有展示悬浮底栏的档位（含 600–699dp 窄平板）
-    // 在清透玻璃模式下对内容底端做轻柔 1.0 -> 0.88 遮罩。
-    final fadedContent =
-        !solidChrome && !selectionActive && !subpageActive
-            ? ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (bounds) {
-                final h = bounds.height;
-                if (h <= 0) {
-                  return const LinearGradient(
-                    colors: [Colors.black, Colors.black],
-                  ).createShader(bounds);
-                }
-                final fadeStart = (1.0 - bottomFadeHeight / h).clamp(0.0, 0.98);
-                return LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: <double>[0.0, fadeStart, 1.0],
-                  colors: <Color>[
-                    Colors.black,
-                    Colors.black,
-                    Colors.black.withValues(alpha: 0.88),
-                  ],
-                ).createShader(bounds);
-              },
-              child: scrollContent,
-            )
-            : scrollContent;
     return Stack(
       children: [
         // 四个空间统一满高通屏渲染，悬浮顶栏与悬浮底栏叠在其上，使滚动内容能从
         // 顶部羽化或毛玻璃顶栏下穿过，彻底消除对时钟的硬裁剪并保证 BackdropFilter 取样真实内容。
-        Positioned.fill(child: fadedContent),
+        Positioned.fill(child: scrollContent),
         if (!subpageActive)
           Positioned(
             top: 0,
@@ -465,49 +458,66 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                     ),
                   if (offline)
                     MobileOfflinePill(message: l10n.mobileOfflineBanner),
+                  // 原型 tablet.css:352-419：平板端在主内容区底部居中停靠 780×74 三栏播放条，
+                  // 并在首页焦点卡可见时平滑下滑隐藏，向下滚动后自动恢复。
+                  if (!slim && !selectionActive && !subpageActive)
+                    ValueListenableBuilder<_HomeCompactClockData>(
+                      valueListenable: _homeCompactClock,
+                      builder: (context, clockData, child) {
+                        final hideOnTabletHomeTop =
+                            widget.navigationShell.currentIndex ==
+                                MobileNavigationConfig.portalBranch &&
+                            !clockData.compact;
+                        return Positioned(
+                          left: 36,
+                          right: 36,
+                          bottom: miniBottom,
+                          child: IgnorePointer(
+                            ignoring: hideOnTabletHomeTop,
+                            child: AnimatedSlide(
+                              offset:
+                                  hideOnTabletHomeTop
+                                      ? const Offset(0, 0.32)
+                                      : Offset.zero,
+                              duration: MotionToken.reduced(
+                                context,
+                                MotionToken.tabletPlayerToggle,
+                              ),
+                              curve: MotionToken.curve,
+                              child: AnimatedOpacity(
+                                opacity: hideOnTabletHomeTop ? 0.0 : 1.0,
+                                duration: MotionToken.reduced(
+                                  context,
+                                  MotionToken.tabletPlayerToggle,
+                                ),
+                                alwaysIncludeSemantics: true,
+                                child: child,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      child: TabletDockedPlayerBar(
+                        onOpenPlayer: _openNowPlaying,
+                        solidChrome: solidChrome,
+                        onVisibilityChanged: (visible) {
+                          if (_miniPlayerVisible.value != visible) {
+                            _miniPlayerVisible.value = visible;
+                          }
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),
           ],
         ),
-        // 原型 App.tsx:228-235, foundation.css:323：平板首页仅在顶部 Continue 卡片可见时隐藏右下角迷你播放器，
-        // 向下滚出首屏（_homeCompactClock == true）后自动恢复显示。
-        if (!selectionActive && !subpageActive)
-          ValueListenableBuilder<_HomeCompactClockData>(
-            valueListenable: _homeCompactClock,
-            builder: (context, clockData, child) {
-              final homeScrolled = clockData.compact;
-              final hideOnTabletHomeTop =
-                  !slim &&
-                  widget.navigationShell.currentIndex ==
-                      MobileNavigationConfig.portalBranch &&
-                  !homeScrolled;
-              return Positioned(
-                right: miniRight,
-                bottom: miniBottom,
-                width: miniWidth,
-                child: IgnorePointer(
-                  ignoring: hideOnTabletHomeTop,
-                  child: AnimatedSlide(
-                    offset:
-                        hideOnTabletHomeTop
-                            ? const Offset(0, 0.35)
-                            : Offset.zero,
-                    duration: MotionToken.reduced(context, MotionToken.normal),
-                    curve: MotionToken.curve,
-                    child: AnimatedOpacity(
-                      opacity: hideOnTabletHomeTop ? 0.0 : 1.0,
-                      duration: MotionToken.reduced(
-                        context,
-                        MotionToken.normal,
-                      ),
-                      alwaysIncludeSemantics: true,
-                      child: child,
-                    ),
-                  ),
-                ),
-              );
-            },
+        // 手机矮横屏沿用右下角迷你播放条。
+        if (slim && !selectionActive && !subpageActive)
+          Positioned(
+            right: miniRight,
+            bottom: miniBottom,
+            width: miniWidth,
             child: MusicMobileMiniPlayerSlot(
               onOpenPlayer: _openNowPlaying,
               solidChrome: solidChrome,
@@ -588,6 +598,21 @@ class _MobileTopBar extends ConsumerWidget {
       builder: (context, scrolled, _) {
         Widget rowContent(BuildContext rowContext) {
           final env = rowContext.env;
+          final backdropVisual = BackdropVisualScope.of(rowContext);
+          // 非首页滚动后顶栏自带毛玻璃/实底承托，恢复主题原墨色；未滚动时浮在壁纸上按顶部明暗自适应。
+          final floatingOverBackdrop = isHome || !scrolled;
+          final titleColor =
+              floatingOverBackdrop
+                  ? backdropVisual.floatingInk(env, topZone: true)
+                  : env.ink;
+          final subtitleColor =
+              floatingOverBackdrop
+                  ? backdropVisual.floatingMutedInk(env, topZone: true)
+                  : env.inkMuted;
+          final textShadows =
+              floatingOverBackdrop
+                  ? backdropVisual.floatingShadows(env, topZone: true)
+                  : null;
           return Row(
             children: [
               if (!isHome) ...[
@@ -626,11 +651,12 @@ class _MobileTopBar extends ConsumerWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: env.ink,
+                              color: titleColor,
                               fontSize: AppTypography.titleLarge,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.4,
                               height: 1.1,
+                              shadows: textShadows,
                             ),
                           ),
                           if (!narrow)
@@ -639,9 +665,10 @@ class _MobileTopBar extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: env.inkMuted,
+                                color: subtitleColor,
                                 fontSize: AppTypography.labelSmall,
                                 height: 1.4,
+                                shadows: textShadows,
                               ),
                             ),
                         ],
@@ -743,6 +770,10 @@ class _HomeCompactClockHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final clockColor = backdropVisual.floatingInk(env, topZone: true);
+    final weatherColor = backdropVisual.floatingMutedInk(env, topZone: true);
+    final textShadows = backdropVisual.floatingShadows(env, topZone: true);
     final visible = data.compact && data.timeLabel.isNotEmpty;
     return AnimatedSlide(
       offset: visible ? Offset.zero : const Offset(0, -0.22),
@@ -769,7 +800,8 @@ class _HomeCompactClockHeader extends StatelessWidget {
                     fontSize: AppTypography.compactClock,
                     height: 1.0,
                     letterSpacing: -1,
-                    color: env.ink,
+                    color: clockColor,
+                    shadows: textShadows,
                   ),
                 ),
               ),
@@ -783,7 +815,8 @@ class _HomeCompactClockHeader extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppTypography.bodySmall,
                       fontWeight: FontWeight.w600,
-                      color: env.inkMuted,
+                      color: weatherColor,
+                      shadows: textShadows,
                     ),
                   ),
                 ),

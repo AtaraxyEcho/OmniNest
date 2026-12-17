@@ -121,7 +121,7 @@ class DesktopButton extends StatelessWidget {
         null,
       ),
       DesktopButtonVariant.ghost => (
-        active ? skin.raise3 : Colors.transparent,
+        active ? skin.raise3 : skin.raise2.withValues(alpha: 0),
         skin.raise2,
         skin.text,
         null,
@@ -149,7 +149,7 @@ class DesktopButton extends StatelessWidget {
         null,
       ),
       DesktopButtonVariant.dangerGhost => (
-        Colors.transparent,
+        DesktopPalette.danger.withValues(alpha: 0),
         DesktopPalette.danger.withValues(alpha: 0.14),
         skin.text,
         null,
@@ -346,7 +346,7 @@ class DesktopIconButton extends StatelessWidget {
                       ? skin.accentWash(0.14)
                       : hovered
                       ? skin.raise2
-                      : Colors.transparent,
+                      : skin.raise2.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(radius),
             ),
             child:
@@ -530,7 +530,7 @@ class DesktopChipButton extends StatelessWidget {
                           : skin.accent)
                       : hovered
                       ? skin.raise2
-                      : Colors.transparent,
+                      : skin.raise2.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
               border:
                   dashed && !selected ? null : Border.all(color: borderColor),

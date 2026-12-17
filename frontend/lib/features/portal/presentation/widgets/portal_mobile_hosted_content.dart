@@ -465,6 +465,23 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
     );
     final l10n = AppLocalizations.of(context);
     final greeting = _greeting(l10n);
+    final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final heroEyebrowColor = backdropVisual.floatingEyebrowInk(
+      env,
+      topZone: true,
+    );
+    final heroGreetingColor = backdropVisual.floatingWhite70(
+      env,
+      topZone: true,
+    );
+    final heroClockColor = backdropVisual.floatingInk(env, topZone: true);
+    final heroWeatherColor = backdropVisual.floatingWhite78(env, topZone: true);
+    final heroDotColor = backdropVisual.floatingWhite52(env, topZone: true);
+    final heroShadows = backdropVisual.floatingShadows(env, topZone: true);
+    final clockShadows =
+        backdropVisual.floatingShadows(env, topZone: true, strong: true) ??
+        <Shadow>[Shadow(color: env.heroGlow, blurRadius: 18)];
     // 居中层里只有时钟会被 LayoutBuilder 拿到拉满宽的盒子（眉标与天气条是自己
     // 收缩宽度的），所以光靠 Column 的 crossAxisAlignment 不足以让它居中：
     // 盒子里的墨迹还要显式对齐。双栏档反过来贴着左侧栏。
@@ -482,11 +499,12 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: inlineAlignment,
             style: TextStyle(
-              color: context.env.eyebrowInk,
+              color: heroEyebrowColor,
               fontSize: AppTypography.labelMicro,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.65,
               height: 1.45,
+              shadows: heroShadows,
             ),
           ),
           const SizedBox(height: 2),
@@ -498,9 +516,10 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: inlineAlignment,
               style: TextStyle(
-                color: context.env.white70,
+                color: heroGreetingColor,
                 fontSize: AppTypography.bodyMedium,
                 height: 1.3,
+                shadows: heroShadows,
               ),
             ),
             const SizedBox(height: 2),
@@ -528,15 +547,13 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   textAlign: inlineAlignment,
                   style: TextStyle(
-                    color: context.env.ink,
+                    color: heroClockColor,
                     fontFamily: AppTypography.serifFamily,
                     fontFamilyFallback: AppTypography.serifFamilyFallback,
                     fontSize: scale,
                     height: 1.0,
                     letterSpacing: -4,
-                    shadows: [
-                      Shadow(color: context.env.heroGlow, blurRadius: 18),
-                    ],
+                    shadows: clockShadows,
                   ),
                 ),
               );
@@ -559,14 +576,15 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                       OmniIcon(
                         icon: OmniIcons.sun,
                         size: 19,
-                        color: context.env.white78,
+                        color: heroWeatherColor,
                       ),
                       const SizedBox(width: 7),
                       Text(
                         '--',
                         style: TextStyle(
-                          color: context.env.white78,
+                          color: heroWeatherColor,
                           fontSize: AppTypography.bodyMedium,
+                          shadows: heroShadows,
                         ),
                       ),
                       const SizedBox(width: 7),
@@ -575,7 +593,7 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                         height: 3,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: context.env.white52,
+                          color: heroDotColor,
                         ),
                       ),
                       const SizedBox(width: 7),
@@ -585,8 +603,9 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: context.env.white78,
+                            color: heroWeatherColor,
                             fontSize: AppTypography.bodyMedium,
+                            shadows: heroShadows,
                           ),
                         ),
                       ),
@@ -594,7 +613,7 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                       OmniIcon(
                         icon: OmniIcons.chevron,
                         size: 15,
-                        color: context.env.white78,
+                        color: heroWeatherColor,
                       ),
                     ],
                   ),
@@ -625,15 +644,16 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                             int.tryParse(value.icon) ?? -1,
                           ),
                           size: 19,
-                          color: context.env.white78,
+                          color: heroWeatherColor,
                         ),
                         const SizedBox(width: 7),
                         Text(
                           '${formatWeatherTempValue(value.temp, fahrenheit: fahrenheit)}°${fahrenheit ? 'F' : ''}',
                           style: TextStyle(
-                            color: context.env.white78,
+                            color: heroWeatherColor,
                             fontSize: AppTypography.bodyMedium,
                             fontWeight: FontWeight.w400,
+                            shadows: heroShadows,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -641,7 +661,7 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                           width: 3,
                           height: 3,
                           decoration: BoxDecoration(
-                            color: context.env.white52,
+                            color: heroDotColor,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -653,8 +673,9 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: context.env.white78,
+                              color: heroWeatherColor,
                               fontSize: AppTypography.bodyMedium,
+                              shadows: heroShadows,
                             ),
                           ),
                         ),
@@ -663,7 +684,7 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                         OmniIcon(
                           icon: OmniIcons.chevron,
                           size: 15,
-                          color: context.env.white78,
+                          color: heroWeatherColor,
                         ),
                       ],
                     );
@@ -687,14 +708,15 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                       OmniIcon(
                         icon: OmniIcons.cloud,
                         size: 18,
-                        color: context.env.white78,
+                        color: heroWeatherColor,
                       ),
                       const SizedBox(width: 7),
                       Text(
                         AppLocalizations.of(context).portalWeatherDisconnected,
                         style: TextStyle(
-                          color: context.env.white78,
+                          color: heroWeatherColor,
                           fontSize: AppTypography.bodyMedium,
+                          shadows: heroShadows,
                         ),
                       ),
                     ],
@@ -784,17 +806,20 @@ class _SpatialFocusCard extends ConsumerWidget {
       );
     }
 
+    final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           _dayPartEyebrow(l10n).toUpperCase(),
           style: TextStyle(
-            color: context.env.eyebrowInk,
+            color: backdropVisual.floatingEyebrowInk(env, topZone: true),
             fontSize: AppTypography.labelMicro,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.65,
             height: 1.45,
+            shadows: backdropVisual.floatingShadows(env, topZone: true),
           ),
         ),
         const SizedBox(height: 10),

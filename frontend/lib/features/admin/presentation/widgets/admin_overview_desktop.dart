@@ -131,7 +131,9 @@ class DesktopAdminOverview extends ConsumerWidget {
           title: l10n.adminSystemHealth,
           action: DesktopLink(
             label: l10n.adminViewLogs,
-            onPressed: () => context.push(AdminOpsView.systemLogs.location),
+            // `/admin` 与 `/admin/:section` 共享固定 `_adminPageKey`，
+            // 用 push 会在同一 Navigator 中压入重复页面键触发崩溃，须用 go 原地切换分区。
+            onPressed: () => context.go(AdminOpsView.systemLogs.location),
           ),
           child:
               summary.health.isEmpty

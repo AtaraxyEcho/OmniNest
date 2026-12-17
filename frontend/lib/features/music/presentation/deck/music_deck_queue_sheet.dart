@@ -120,9 +120,7 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
             ? currentIdx + 1
             : 0;
     final items =
-        hosted && queueOffset > 0
-            ? allItems.sublist(queueOffset)
-            : allItems;
+        hosted && queueOffset > 0 ? allItems.sublist(queueOffset) : allItems;
     final sourceLabel = _queueSourceLabel(context, music);
     final countLabel = AppLocalizations.of(
       context,
@@ -151,7 +149,12 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
             ),
           ),
         Padding(
-          padding: EdgeInsets.fromLTRB(20, hosted ? 10 : 6, hosted ? 16 : 12, 0),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            hosted ? 10 : 6,
+            hosted ? 16 : 12,
+            0,
+          ),
           child: Row(
             children: [
               Expanded(
@@ -359,16 +362,39 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
     );
 
     if (hosted) {
-      final maxH = MediaQuery.sizeOf(context).height * 0.78;
+      final size = MediaQuery.sizeOf(context);
+      final tabletModal = isMobileTabletModal(context);
+      final maxH = size.height * 0.78;
+      if (tabletModal) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 540, maxHeight: maxH),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(32),
+                child: Material(
+                  color: env.sheetSolid,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(32),
+                      border: Border.all(color: env.line13),
+                    ),
+                    child: sheetBody,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return Align(
         alignment: Alignment.bottomCenter,
         heightFactor: 1.0,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: 520, maxHeight: maxH),
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(28),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             child: Material(
               color: env.sheetSolid,
               child: SafeArea(top: false, child: sheetBody),

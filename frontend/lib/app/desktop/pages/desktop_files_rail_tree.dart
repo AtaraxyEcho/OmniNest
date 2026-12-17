@@ -576,7 +576,7 @@ class _FolderTreeState extends ConsumerState<_FolderTree> {
                     ? skin.raise2
                     : hovered
                     ? skin.raise
-                    : Colors.transparent,
+                    : skin.raise.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(9),
             border:
                 dropActive

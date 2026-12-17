@@ -266,6 +266,8 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                     ],
                     decoration: InputDecoration(
                       isDense: true,
+                      visualDensity: VisualDensity.standard,
+                      constraints: const BoxConstraints(),
                       filled: false,
                       fillColor: Colors.transparent,
                       hintText: widget.hint,
@@ -311,7 +313,14 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                           enableSuggestions: !widget.obscure,
                           onChanged: widget.onChanged,
                           onSubmitted: widget.onSubmitted,
-                          style: DesktopType.field(skin.text),
+                          style: DesktopType.field(skin.text).copyWith(
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
+                          strutStyle: StrutStyle.fromTextStyle(
+                            DesktopType.field(skin.text),
+                            forceStrutHeight: true,
+                            leadingDistribution: TextLeadingDistribution.even,
+                          ),
                           cursorColor: skin.accent,
                           maxLines: 1,
                           minLines: 1,
@@ -333,12 +342,19 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                                 widget.maxLength,
                               ),
                           ],
+                          // 必须显式重置 constraints，防止继承全局 InputDecorationTheme 的
+                          // minHeight（36/44）导致 isCollapsed 输入框被撑高且文本贴顶。
                           decoration: InputDecoration(
                             isCollapsed: true,
+                            isDense: true,
+                            visualDensity: VisualDensity.standard,
+                            constraints: const BoxConstraints(),
                             filled: false,
                             fillColor: Colors.transparent,
                             hintText: widget.hint,
-                            hintStyle: DesktopType.field(skin.text3),
+                            hintStyle: DesktopType.field(skin.text3).copyWith(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                             contentPadding: EdgeInsets.zero,
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,

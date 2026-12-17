@@ -311,7 +311,7 @@ class _ViewToggle extends StatelessWidget {
                           ? skin.raise3
                           : hovered
                           ? skin.raise2
-                          : Colors.transparent,
+                          : skin.raise2.withValues(alpha: 0),
                   borderRadius: BorderRadius.circular(
                     DesktopMetrics.radiusToggle,
                   ),
@@ -319,7 +319,7 @@ class _ViewToggle extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: 16,
-                  color: selected ? skin.text : skin.text3,
+                  color: selected || hovered ? skin.text : skin.text2,
                 ),
               ),
             ),
@@ -758,65 +758,72 @@ class _FileTableHead extends StatelessWidget {
           : SizedBox(width: width, child: aligned);
     }
 
-    // 吸顶表头：深色沿用 70% 底色加局部磨砂，浅色对齐样例 `polish.css:524, 552`
-    // 使用 `.fx-main .f-head` 柔白磨砂面 `rgba(247,249,246,.92)` 与底线分隔，消除暖米灰横条。
+    // 吸顶表头：Solid 模式使用不透明 panelSolid 零模糊；Glass 模式深色沿用 70% 底色，
+    // 浅色对齐样例 `polish.css:524, 552` 使用柔白磨砂面 `rgba(247,249,246,.92)` 与底线分隔。
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final radius =
         skin.isDark
             ? BorderRadius.circular(DesktopMetrics.radiusButton)
             : BorderRadius.zero;
+    final head = Container(
+      height: _StickyFileTableHead.headHeight,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color:
+            solidSurface
+                ? skin.panelSolid
+                : skin.isDark
+                ? skin.bg.withValues(alpha: 0.7)
+                : DesktopPalette.filesHeadSurfaceLight,
+        borderRadius: radius,
+        border:
+            skin.isDark ? null : Border(bottom: BorderSide(color: skin.line2)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: _FileColumns.tick,
+            child: Center(
+              child: _TriStateSelectionTick(
+                allSelected: allSelected,
+                someSelected: someSelected,
+                onTap: onToggleSelectAll,
+              ),
+            ),
+          ),
+          const SizedBox(width: _FileColumns.gap),
+          const SizedBox(width: _FileColumns.icon),
+          const SizedBox(width: _FileColumns.gap),
+          cell(l10n.desktopColTitle, FileBrowserSortBy.name, flex: 5),
+          const SizedBox(width: _FileColumns.gap),
+          cell(
+            l10n.desktopFilesModified,
+            FileBrowserSortBy.updatedAt,
+            width: _FileColumns.modified,
+          ),
+          const SizedBox(width: _FileColumns.gap),
+          cell(
+            l10n.desktopFilesSize,
+            FileBrowserSortBy.size,
+            width: _FileColumns.size,
+            align: TextAlign.right,
+          ),
+          const SizedBox(width: _FileColumns.gap),
+          cell(l10n.filesAccess, null, width: _FileColumns.access),
+          const SizedBox(width: _FileColumns.actions),
+        ],
+      ),
+    );
+    if (solidSurface) {
+      return ClipRRect(borderRadius: radius, child: head);
+    }
     return ClipRRect(
       borderRadius: radius,
       child: BackdropFilter.grouped(
         filterConfig: ImageFilterConfig(
           desktopGlassFilter(blur: 14, saturation: 1),
         ),
-        child: Container(
-          height: _StickyFileTableHead.headHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color:
-                skin.isDark ? skin.bg.withValues(alpha: 0.7) : skin.panelSolid,
-            borderRadius: radius,
-            border:
-                skin.isDark
-                    ? null
-                    : Border(bottom: BorderSide(color: skin.line2)),
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: _FileColumns.tick,
-                child: Center(
-                  child: _TriStateSelectionTick(
-                    allSelected: allSelected,
-                    someSelected: someSelected,
-                    onTap: onToggleSelectAll,
-                  ),
-                ),
-              ),
-              const SizedBox(width: _FileColumns.gap),
-              const SizedBox(width: _FileColumns.icon),
-              const SizedBox(width: _FileColumns.gap),
-              cell(l10n.desktopColTitle, FileBrowserSortBy.name, flex: 5),
-              const SizedBox(width: _FileColumns.gap),
-              cell(
-                l10n.desktopFilesModified,
-                FileBrowserSortBy.updatedAt,
-                width: _FileColumns.modified,
-              ),
-              const SizedBox(width: _FileColumns.gap),
-              cell(
-                l10n.desktopFilesSize,
-                FileBrowserSortBy.size,
-                width: _FileColumns.size,
-                align: TextAlign.right,
-              ),
-              const SizedBox(width: _FileColumns.gap),
-              cell(l10n.filesAccess, null, width: _FileColumns.access),
-              const SizedBox(width: _FileColumns.actions),
-            ],
-          ),
-        ),
+        child: head,
       ),
     );
   }

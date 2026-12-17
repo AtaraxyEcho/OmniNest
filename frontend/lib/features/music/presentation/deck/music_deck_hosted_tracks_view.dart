@@ -67,19 +67,20 @@ class _MusicHostedLibraryTracksViewState
 
   List<MusicPlayableItem> _filteredAndSorted() {
     final q = _query.trim().toLowerCase();
-    final filtered = widget.allItems.where((item) {
-      final matchesFilter = switch (_filter) {
-        _TrackSourceFilter.all => true,
-        _TrackSourceFilter.favorites => item.track.favorite,
-        _TrackSourceFilter.local => item.ref is LocalMusicRef,
-        _TrackSourceFilter.netease => item.ref is! LocalMusicRef,
-      };
-      if (!matchesFilter) return false;
-      if (q.isEmpty) return true;
-      return item.track.title.toLowerCase().contains(q) ||
-          item.track.artistName.toLowerCase().contains(q) ||
-          item.track.albumTitle.toLowerCase().contains(q);
-    }).toList();
+    final filtered =
+        widget.allItems.where((item) {
+          final matchesFilter = switch (_filter) {
+            _TrackSourceFilter.all => true,
+            _TrackSourceFilter.favorites => item.track.favorite,
+            _TrackSourceFilter.local => item.ref is LocalMusicRef,
+            _TrackSourceFilter.netease => item.ref is! LocalMusicRef,
+          };
+          if (!matchesFilter) return false;
+          if (q.isEmpty) return true;
+          return item.track.title.toLowerCase().contains(q) ||
+              item.track.artistName.toLowerCase().contains(q) ||
+              item.track.albumTitle.toLowerCase().contains(q);
+        }).toList();
     switch (_sort) {
       case _TrackSortOrder.defaultOrder:
         break;
@@ -177,13 +178,21 @@ class _MusicHostedLibraryTracksViewState
                   child: TextField(
                     controller: _queryController,
                     onChanged: (v) => setState(() => _query = v),
+                    textAlignVertical: TextAlignVertical.center,
                     style: TextStyle(
                       color: env.ink,
                       fontSize: AppTypography.bodyMedium,
                     ),
                     decoration: InputDecoration(
+                      isCollapsed: true,
                       isDense: true,
+                      constraints: const BoxConstraints(),
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      contentPadding: EdgeInsets.zero,
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
                       hintText:
                           isZh ? '筛选歌曲、艺术家或专辑…' : 'Filter tracks, artists…',
                       hintStyle: TextStyle(
@@ -232,9 +241,7 @@ class _MusicHostedLibraryTracksViewState
                   decoration: BoxDecoration(
                     color: active ? env.accent : env.surfaceTint,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: active ? env.accent : env.line09,
-                    ),
+                    border: Border.all(color: active ? env.accent : env.line09),
                   ),
                   child: Text(
                     '$label · $count',
@@ -323,15 +330,17 @@ class _MusicHostedLibraryTracksViewState
                   .toggle(visible[index].track.id);
               return;
             }
-            ref.read(musicCenterControllerProvider.notifier).playItems(
-              visible,
-              startIndex: index,
-              source: MusicQueueSource(
-                kind: MusicQueueSourceKind.library,
-                platforms:
-                    widget.sources.map((item) => item.apiValue).toList(),
-              ),
-            );
+            ref
+                .read(musicCenterControllerProvider.notifier)
+                .playItems(
+                  visible,
+                  startIndex: index,
+                  source: MusicQueueSource(
+                    kind: MusicQueueSourceKind.library,
+                    platforms:
+                        widget.sources.map((item) => item.apiValue).toList(),
+                  ),
+                );
           },
           onToggleFavorite: widget.onToggleFavorite,
           onDelete: widget.onDelete,

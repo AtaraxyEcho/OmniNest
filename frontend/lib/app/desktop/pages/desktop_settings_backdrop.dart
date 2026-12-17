@@ -225,9 +225,8 @@ class _BackdropMasterCard extends ConsumerWidget {
     final notifier = ref.read(appBackdropControllerProvider.notifier);
     final settings = state.settings;
     final selected = state.selectedBackdrop;
-    final adaptiveContrast = ref.watch(desktopBackdropAdaptiveContrastProvider);
-    final dimColor =
-        skin.isDark ? DesktopPalette.veilDark : DesktopPalette.backdropDimLight;
+    // 桌面壁纸暗化统一纯暗压暗，取景框预览与实际桌面渲染保持 1:1 一致。
+    const dimColor = DesktopPalette.veilDark;
     return DesktopCard(
       title: l10n.desktopBackdropUse,
       child: Column(
@@ -260,48 +259,35 @@ class _BackdropMasterCard extends ConsumerWidget {
                   fit: StackFit.expand,
                   children: [
                     if (selected != null)
-                      DesktopBackdropContrastLayer(
-                        enabled: adaptiveContrast,
-                        active: true,
-                        foreground: skin.text,
-                        secondaryForeground: skin.text3,
-                        sampleKey: (
-                          selected.id,
-                          settings.dimAmount,
-                          settings.blurAmount,
-                          settings.fit,
-                          settings.alignment,
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            BackdropTilePreview(
-                              backdrop: selected,
-                              maxDecodeWidth: 1440,
-                              fit: switch (settings.fit) {
-                                AppBackdropFit.contain => BoxFit.contain,
-                                AppBackdropFit.fill => BoxFit.fill,
-                                AppBackdropFit.cover => BoxFit.cover,
-                              },
-                              alignment: switch (settings.alignment) {
-                                AppBackdropAlignment.top => Alignment.topCenter,
-                                AppBackdropAlignment.bottom =>
-                                  Alignment.bottomCenter,
-                                AppBackdropAlignment.center => Alignment.center,
-                              },
-                              // 取景框是默认作用域下唯一能看到模糊效果的地方；
-                              // 视频壁纸在壁纸层不做全屏模糊，这里同样不糊。
-                              blurSigma:
-                                  selected.isVideo ? 0 : settings.blurAmount,
-                            ),
-                            if (settings.dimAmount > 0.01)
-                              ColoredBox(
-                                color: dimColor.withValues(
-                                  alpha: settings.dimAmount,
-                                ),
+                      Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          BackdropTilePreview(
+                            backdrop: selected,
+                            maxDecodeWidth: 1440,
+                            fit: switch (settings.fit) {
+                              AppBackdropFit.contain => BoxFit.contain,
+                              AppBackdropFit.fill => BoxFit.fill,
+                              AppBackdropFit.cover => BoxFit.cover,
+                            },
+                            alignment: switch (settings.alignment) {
+                              AppBackdropAlignment.top => Alignment.topCenter,
+                              AppBackdropAlignment.bottom =>
+                                Alignment.bottomCenter,
+                              AppBackdropAlignment.center => Alignment.center,
+                            },
+                            // 取景框是默认作用域下唯一能看到模糊效果的地方；
+                            // 视频壁纸在壁纸层不做全屏模糊，这里同样不糊。
+                            blurSigma:
+                                selected.isVideo ? 0 : settings.blurAmount,
+                          ),
+                          if (settings.dimAmount > 0.01)
+                            ColoredBox(
+                              color: dimColor.withValues(
+                                alpha: settings.dimAmount,
                               ),
-                          ],
-                        ),
+                            ),
+                        ],
                       ),
                     // mock 侧栏与两张卡：比例照样例 17% / 44×30% / 28×28%。
                     Align(
@@ -410,10 +396,6 @@ class _BackdropPresentationCard extends ConsumerWidget {
     final settings = state.settings;
     final scope = ref.watch(desktopBackdropScopeProvider);
     final scopeController = ref.read(desktopBackdropScopeProvider.notifier);
-    final adaptiveContrast = ref.watch(desktopBackdropAdaptiveContrastProvider);
-    final contrastController = ref.read(
-      desktopBackdropAdaptiveContrastProvider.notifier,
-    );
     return DesktopCard(
       title: l10n.desktopBackdropPresentation,
       action: DesktopButton(
@@ -428,7 +410,6 @@ class _BackdropPresentationCard extends ConsumerWidget {
           unawaited(notifier.setBlurAmount(0));
           unawaited(notifier.setVideoMuted(true));
           unawaited(scopeController.select(DesktopBackdropScope.everywhere));
-          unawaited(contrastController.setEnabled(true));
           showDesktopToast(
             context,
             l10n.desktopBackdropResetDone,
@@ -447,10 +428,14 @@ class _BackdropPresentationCard extends ConsumerWidget {
               value: scope,
               small: true,
               labelOf:
-                  (value) =>
-                      value == DesktopBackdropScope.everywhere
-                          ? l10n.desktopBackdropEverywhere
-                          : l10n.desktopBackdropHomeMusic,
+                  (value) => switch (value) {
+                    DesktopBackdropScope.everywhere =>
+                      l10n.desktopBackdropEverywhere,
+                    DesktopBackdropScope.homeMusic =>
+                      l10n.desktopBackdropHomeMusic,
+                    DesktopBackdropScope.homeOnly =>
+                      l10n.desktopBackdropHomeOnly,
+                  },
               onChanged: (value) => unawaited(scopeController.select(value)),
             ),
           ),
@@ -512,16 +497,6 @@ class _BackdropPresentationCard extends ConsumerWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-          _BackdropRow(
-            title: l10n.desktopSettingsAdaptiveContrast,
-            description: l10n.desktopSettingsAdaptiveContrastDesc,
-            trailing: DesktopToggle(
-              value: adaptiveContrast,
-              label: l10n.desktopSettingsAdaptiveContrast,
-              onChanged:
-                  (value) => unawaited(contrastController.setEnabled(value)),
             ),
           ),
           _BackdropRow(

@@ -1,26 +1,27 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/app/theme/mobile_glass_tokens.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/app/theme/mobile_optical_glass_tokens.dart';
 import 'package:omninest/core/widgets/mobile_glass_painters.dart';
-import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
+import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
+import 'package:omninest/features/music/application/music_spectrum_frame.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
-import 'package:omninest/features/music/application/music_spectrum_frame.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 import 'package:omninest/features/music/presentation/widgets/music_mobile_mini_player_slot.dart';
-import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
-/// 壳层迷你播放插槽的浮起卡片规范测试：
-/// 左右 10 留边 + 圆角 18 + 高 58（样例配方，不再与底栏同宽贴边）；
-/// 下滑收起后同曲保持隐藏、切歌自动回归。
+/// 壳层迷你播放插槽的光学液态玻璃规范测试（对齐样例 `home_optical_liquid_glass.html`）：
+/// 16dp 左右留边 + 24dp 圆角 + 单层背景滤镜；进度轨被动不可交互；
+/// 播放态带封面抬升、均衡器与环境光晕。
 void main() {
   late ProviderContainer container;
 
@@ -56,9 +57,7 @@ void main() {
     addTearDown(() => container.dispose());
   });
 
-  testWidgets('渲染为液态玻璃全圆角胶囊：左右留边、圆角 999、按视口钳制高 52-58（liquid.css v5 配方）', (
-    tester,
-  ) async {
+  testWidgets('渲染为光学液态玻璃浮卡：16dp 留边、24dp 圆角、单层背景滤镜', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 760);
     addTearDown(tester.view.resetPhysicalSize);
@@ -68,7 +67,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(MusicMobileMiniPlayerSlot), findsOneWidget);
-
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -78,25 +76,43 @@ void main() {
       findsOneWidget,
       reason: '浮起卡片与底栏之间留出 8dp 间隙并保持 16dp 左右留边',
     );
-
-    final clip = tester.widget<ClipRRect>(find.byType(ClipRRect).first);
-    expect(clip.borderRadius, BorderRadius.circular(999));
-
     expect(
       find.byWidgetPredicate(
-        (widget) => widget is SizedBox && widget.height == 52,
+        (widget) =>
+            widget is ClipRRect &&
+            widget.borderRadius ==
+                BorderRadius.circular(MobileLayoutTokens.miniPlayerRadius),
       ),
       findsOneWidget,
+      reason: '卡片本体圆角取样例 rounded-lg（24dp）',
     );
-
-    // 玻璃模糊保留（BackdropFilter 在圆角裁剪内）。
     expect(find.byType(BackdropFilter), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('下滑收起后同曲保持隐藏，切歌自动回归', (tester) async {
+  testWidgets('底缘进度轨是被动指示：点按不触发跳转', (tester) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 760);
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(host());
+    await tester.pump(const Duration(seconds: 1));
+
+    final session =
+        container.read(musicPlaybackSessionProvider.notifier)
+            as _FakeSessionController;
+    final card = tester.getRect(find.text('Track A'));
+    await tester.tapAt(Offset(card.left + 24, card.bottom + 6));
+    await tester.pump();
+
+    expect(session.seekCalls, 0, reason: '样例把进度轨改成 pointer-events: none');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('播放态展示均衡器，暂停后收起', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -104,78 +120,11 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Track A'), findsOneWidget);
 
-    await tester.fling(find.text('Track A'), const Offset(0, 160), 800);
-    await tester.pumpAndSettle();
-    expect(find.text('Track A'), findsNothing, reason: '下滑收起');
-
     final controller =
         container.read(musicCenterControllerProvider.notifier)
             as _MutableFakeCenterController;
-
-    // 同一曲（状态刷新）保持隐藏。
-    controller.emit(_centerOf(_trackA));
-    await tester.pump();
-    expect(find.text('Track A'), findsNothing);
-
-    // 切歌后回归。
-    controller.emit(_centerOf(_trackB));
-    await tester.pump();
-    expect(find.text('Track B'), findsOneWidget);
-  });
-
-  testWidgets('平板迷你播放器采用固定停靠高度与宽屏封面尺寸', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(800, 1280);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    Widget tabletHost() {
-      return UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          theme: ThemeData.dark(),
-          localizationsDelegates: kOmniNestLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.bottomRight,
-              child: MusicMobileMiniPlayerSlot(
-                onOpenPlayer: _openPlayerStub,
-                maxWidth: 460,
-                outerPadding: EdgeInsets.zero,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    await tester.pumpWidget(tabletHost());
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is SizedBox && widget.height == 60,
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester.widget<ClipRRect>(find.byType(ClipRRect).first).borderRadius,
-      BorderRadius.circular(999),
-    );
-    expect(tester.getSize(find.byType(MusicDeckArtwork)).width, 48);
-    expect(tester.widget<Text>(find.text('Track A')).style?.fontSize, 14);
-
-    tester.view.physicalSize = const Size(1200, 900);
-    await tester.pumpWidget(tabletHost());
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is SizedBox && widget.height == 64,
-      ),
-      findsOneWidget,
-    );
-    expect(tester.getSize(find.byType(MusicDeckArtwork)).width, 52);
+    controller.emit(_centerOf(_trackA, playing: false));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
   });
 
@@ -206,13 +155,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     await tester.fling(find.text('Track A'), const Offset(0, -160), 800);
-    // 播放态均衡器（mini-wave）持续跳动，推入定量帧即可收口抛投惯性。
+    // 播放态均衡器持续跳动，推入定量帧即可收口抛投惯性。
     await tester.pump(const Duration(milliseconds: 400));
     expect(opened, 1, reason: '上滑速度低于 -240 应触发打开全屏播控');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('深色与浅色主题均采用 liquid.css 通透液态玻璃且无实心阴影污染模糊', (tester) async {
+  testWidgets('深浅主题均走光学玻璃材质，外投影由挖空画笔绘制', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetPhysicalSize);
@@ -238,7 +187,6 @@ void main() {
       );
     }
 
-    // 暗色模式：30% 本体 + 单层 BackdropFilter + v5 4 层内倒角 + 暗态字影。
     await tester.pumpWidget(themedHost(MobileEnvPalette.dark));
     await tester.pump(const Duration(seconds: 1));
     final darkFill = tester.widget<DecoratedBox>(
@@ -246,7 +194,7 @@ void main() {
     );
     expect(
       (darkFill.decoration as BoxDecoration).color,
-      MobileGlassTokens.dark.miniBody,
+      MobileOpticalGlassTokens.dark.miniBody,
     );
     expect(find.byType(BackdropFilter), findsOneWidget);
     expect(
@@ -256,8 +204,7 @@ void main() {
       findsAtLeastNWidgets(1),
     );
     final darkTitle = tester.widget<Text>(find.text('Track A'));
-    expect(darkTitle.style?.color, MobileGlassTokens.dark.inkActive);
-    expect(darkTitle.style?.shadows, isNotEmpty);
+    expect(darkTitle.style?.color, MobileOpticalGlassTokens.dark.ink);
     final polluted = tester
         .widgetList<DecoratedBox>(find.byType(DecoratedBox))
         .where(
@@ -267,7 +214,6 @@ void main() {
         );
     expect(polluted, isEmpty, reason: '外侧投影由挖空画笔绘制，不得污染 BackdropFilter');
 
-    // 浅色模式：零雾白本体 + 单层 BackdropFilter + 轻白字影保可读。
     await tester.pumpWidget(themedHost(MobileEnvPalette.light));
     await tester.pump(const Duration(seconds: 1));
     final lightFill = tester.widget<DecoratedBox>(
@@ -275,12 +221,12 @@ void main() {
     );
     expect(
       (lightFill.decoration as BoxDecoration).color,
-      MobileGlassTokens.light.miniBody,
+      MobileOpticalGlassTokens.light.miniBody,
     );
     expect(find.byType(BackdropFilter), findsOneWidget);
     final lightTitle = tester.widget<Text>(find.text('Track A'));
-    expect(lightTitle.style?.color, MobileGlassTokens.light.inkActive);
-    expect(lightTitle.style?.shadows, MobileGlassTokens.light.textShadows);
+    expect(lightTitle.style?.color, MobileOpticalGlassTokens.light.ink);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('水平慢速多帧拖拽跟手位移与对侧涌入回弹顺滑，不因复合阻尼卡死', (tester) async {
@@ -303,6 +249,8 @@ void main() {
 
     double trackTitleDx() => tester.getTopLeft(find.text('Track A')).dx;
     final restDx = trackTitleDx();
+    final nextIconFinder = find.byTooltip('下一个');
+    final restNextDx = tester.getTopLeft(nextIconFinder).dx;
 
     // 慢速 12 帧左滑 96dp（扣除 18dp touchSlop 后约 72dp 有效行程，单次阻尼产生 ~50dp 位移，
     // 而非旧复合阻尼卡死在 ~20dp），验证轻松跨过 46dp 切歌阈值并触发对侧涌入。
@@ -319,9 +267,16 @@ void main() {
       greaterThan(45),
       reason: '12 帧累计左滑 96dp 应跟手移动约 50dp，避免逐帧复合阻尼卡滞',
     );
+    expect(
+      tester.getTopLeft(nextIconFinder).dx,
+      closeTo(restNextDx, 0.5),
+      reason: '横滑只平移左侧曲目信息（#mini-track-swipe），右侧播控钮须保持静止',
+    );
 
-    // 松手触发切歌后进入对侧（右侧 +46dp）涌入并平滑归位到 restDx。
+    // 松手触发切歌：旧曲先向左划出（140ms），随后新曲自右侧对侧涌入并平滑归位。
     await gestureLeft.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
     expect(
       trackTitleDx(),
@@ -332,11 +287,114 @@ void main() {
     expect(trackTitleDx(), closeTo(restDx, 1.0));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('环境光晕裁切在 24dp 卡片内，点击下一首联动曲目滑移且取消按压不误触发切歌', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(host());
+    await tester.pump(const Duration(seconds: 1));
+
+    // 环境光晕（ImageFiltered）位于卡片 24dp ClipRRect 之内，对齐样例 overflow-hidden。
+    final cardClip = find.byWidgetPredicate(
+      (widget) =>
+          widget is ClipRRect &&
+          widget.borderRadius ==
+              BorderRadius.circular(MobileLayoutTokens.miniPlayerRadius),
+    );
+    expect(
+      find.descendant(of: cardClip, matching: find.byType(ImageFiltered)),
+      findsOneWidget,
+      reason: '环境光晕须受 24dp 卡片圆角裁切，不溢出到与底栏之间的空隙',
+    );
+
+    final controller =
+        container.read(musicCenterControllerProvider.notifier)
+            as _MutableFakeCenterController;
+    controller.emit(
+      _centerOf(_trackA).copyWith(playbackItems: const [], playbackIndex: -1),
+    );
+    await tester.pump();
+
+    final restDx = tester.getTopLeft(find.text('Track A')).dx;
+
+    // 按住下一首后拖离取消：不触发曲目滑移，且播控钮不留异常状态。
+    final cancelGesture = await tester.startGesture(
+      tester.getCenter(find.byTooltip('下一个')),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+    await cancelGesture.moveBy(const Offset(-40, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      tester.getTopLeft(find.text('Track A')).dx,
+      closeTo(restDx, 0.5),
+      reason: '在播控钮上横向拖拽不得触发曲目横滑',
+    );
+    await cancelGesture.up();
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(tester.getTopLeft(find.text('Track A')).dx, closeTo(restDx, 0.5));
+
+    // 正常点击下一首：曲目信息向左划出（140ms）后自右侧涌入（240ms）归位（样例 switchTrack(1)）。
+    await tester.tap(find.byTooltip('下一个'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    expect(
+      tester.getTopLeft(find.text('Track A')).dx,
+      lessThan(restDx - 4),
+      reason: '点击下一首须触发旧曲向左划出的切歌动效',
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
+    expect(
+      tester.getTopLeft(find.text('Track A')).dx,
+      greaterThan(restDx + 18),
+      reason: '旧曲划出结束后新曲应自右侧对侧涌入',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getTopLeft(find.text('Track A')).dx, closeTo(restDx, 1.0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('平板宽度下封面与文案按档放大', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1280);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Widget tabletHost() {
+      return UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomRight,
+              child: MusicMobileMiniPlayerSlot(
+                onOpenPlayer: _openPlayerStub,
+                maxWidth: 460,
+                outerPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(tabletHost());
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.getSize(find.byType(MusicDeckArtwork)).width, 48);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 void _openPlayerStub() {}
 
-MusicCenterState _centerOf(MusicTrack track) {
+MusicCenterState _centerOf(MusicTrack track, {bool playing = true}) {
   final item = MusicPlayableItem.local(track);
   return MusicCenterState(
     dashboard: MusicDashboard.empty(),
@@ -345,7 +403,7 @@ MusicCenterState _centerOf(MusicTrack track) {
     artists: const [],
     playlists: const [],
     currentItem: item,
-    isPlaying: true,
+    isPlaying: playing,
     playbackItems: [item],
     playbackIndex: 0,
   );
@@ -357,16 +415,6 @@ const MusicTrack _trackA = MusicTrack(
   title: 'Track A',
   artistName: 'Artist A',
   albumTitle: 'Album A',
-  format: 'FLAC',
-  favorite: false,
-);
-
-const MusicTrack _trackB = MusicTrack(
-  id: 'track-b',
-  fileNodeId: 'file-b',
-  title: 'Track B',
-  artistName: 'Artist B',
-  albumTitle: 'Album B',
   format: 'FLAC',
   favorite: false,
 );
@@ -385,6 +433,8 @@ class _MutableFakeCenterController extends MusicCenterController {
 }
 
 class _FakeSessionController extends MusicPlaybackSessionController {
+  int seekCalls = 0;
+
   @override
   MusicPlaybackSession build() {
     return MusicPlaybackSession(player: _IdlePlayback(), lastError: null);
@@ -393,6 +443,11 @@ class _FakeSessionController extends MusicPlaybackSessionController {
   @override
   Future<void> syncFromCenterState() async {
     // 测试假体：不触碰真实同步链路（其 late 字段依赖完整 build 生命周期）。
+  }
+
+  @override
+  Future<void> seekTo(Duration position) async {
+    seekCalls += 1;
   }
 }
 

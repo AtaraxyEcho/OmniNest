@@ -64,6 +64,7 @@ class _AlbumCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
     final resolvedCoverUrl =
         _firstMusicCover(album.listCoverUrl, album.coverUrl) ??
@@ -232,14 +233,14 @@ class _AlbumCard extends ConsumerWidget {
                     album.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.bodyStrong(skin.text),
+                    style: DesktopType.bodyStrong(tone.text),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.caption(skin.text3),
+                    style: DesktopType.caption(tone.text3),
                   ),
                 ],
               ),
@@ -497,6 +498,7 @@ class _TracksViewState extends State<_TracksView> {
                         value: _sort,
                         variant: DesktopSelectVariant.small,
                         width: 158,
+                        height: 36,
                         options: [
                           DesktopSelectOption(
                             value: _MusicTrackSort.title,

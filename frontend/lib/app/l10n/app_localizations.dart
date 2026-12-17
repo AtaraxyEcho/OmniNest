@@ -29094,6 +29094,12 @@ abstract class AppLocalizations {
   /// **'Home & Music'**
   String get desktopBackdropHomeMusic;
 
+  /// No description provided for @desktopBackdropHomeOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Home only'**
+  String get desktopBackdropHomeOnly;
+
   /// No description provided for @desktopBackdropKindImage.
   ///
   /// In en, this message translates to:
@@ -29795,18 +29801,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reading session saved · {minutes} min'**
   String desktopReaderSessionSaved(int minutes);
-
-  /// No description provided for @desktopSettingsAdaptiveContrast.
-  ///
-  /// In en, this message translates to:
-  /// **'Adaptive text contrast'**
-  String get desktopSettingsAdaptiveContrast;
-
-  /// No description provided for @desktopSettingsAdaptiveContrastDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatically adjust dim veil over bright wallpapers to keep text crisp.'**
-  String get desktopSettingsAdaptiveContrastDesc;
 
   /// No description provided for @desktopSettingsUnits.
   ///

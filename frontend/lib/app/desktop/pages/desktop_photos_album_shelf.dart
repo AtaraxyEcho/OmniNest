@@ -90,6 +90,7 @@ class _AlbumCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
     final duration = DesktopMotion.of(
       context,
@@ -207,12 +208,12 @@ class _AlbumCard extends StatelessWidget {
               album.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: DesktopType.bodyStrong(skin.text),
+              style: DesktopType.bodyStrong(tone.text),
             ),
             const SizedBox(height: 2),
             Text(
               l10n.desktopItemCount(album.photoCount),
-              style: DesktopType.caption(skin.text3),
+              style: DesktopType.caption(tone.text3),
             ),
           ],
         );
@@ -235,9 +236,9 @@ class _CreateAlbumCardState extends State<_CreateAlbumCard> {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
-    final color = _hovered ? skin.accent : skin.text3;
+    final color = _hovered ? tone.accent : tone.text3;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

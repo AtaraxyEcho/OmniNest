@@ -749,7 +749,9 @@ class _OtpBox extends StatelessWidget {
                 onChanged: onChanged,
                 style: DesktopType.displaySm(skin.text),
                 decoration: const InputDecoration(
+                  isCollapsed: true,
                   isDense: true,
+                  constraints: BoxConstraints(),
                   filled: false,
                   fillColor: Colors.transparent,
                   contentPadding: EdgeInsets.zero,

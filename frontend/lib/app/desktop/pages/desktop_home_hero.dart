@@ -165,25 +165,12 @@ class _QuietIntro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context, topZone: true);
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final halo =
-        backdropActive
-            ? [
-              Shadow(
-                color: skin.bg.withValues(alpha: 0.70),
-                blurRadius: 14,
-                offset: const Offset(0, 1),
-              ),
-            ]
-            : null;
-    final heroStyle = DesktopType.quietHeroTitle(
-      skin.text,
-      width,
-    ).copyWith(shadows: halo);
+    final heroStyle = DesktopType.quietHeroTitle(tone.text, width);
     final accentStyle = heroStyle.copyWith(
-      color: skin.accent,
+      color: tone.accent,
       fontStyle: FontStyle.italic,
     );
 
@@ -193,7 +180,7 @@ class _QuietIntro extends StatelessWidget {
       children: [
         Text(
           dateLabel.toUpperCase(),
-          style: DesktopType.quietEyebrow(skin.text3).copyWith(shadows: halo),
+          style: DesktopType.quietEyebrow(tone.text3),
         ),
         SizedBox(height: narrow ? 15 : 23),
         Text.rich(
@@ -211,9 +198,7 @@ class _QuietIntro extends StatelessWidget {
         // 样例 quiet.css:51 `.quiet-intro p`：12px / line-height 1.9。
         Text(
           l10n.desktopHomeQuietSubtitle,
-          style: DesktopType.caption(
-            skin.text2,
-          ).copyWith(height: 1.9, shadows: halo),
+          style: DesktopType.caption(tone.text2).copyWith(height: 1.9),
         ),
         const SizedBox(height: 24),
         if (contentFailed)
@@ -485,6 +470,7 @@ class _QuietStage extends StatelessWidget {
       compact: narrow,
       backdropActive: backdropActive,
       fahrenheit: weatherFahrenheit,
+      onTap: () => desktopGo(context, DesktopRoutes.settingsAppearance),
     );
 
     if (narrow) {
@@ -505,15 +491,15 @@ class _QuietStage extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final weatherWidth = math.min(270.0, constraints.maxWidth - 32.0);
+        final weatherWidth = math.min(280.0, constraints.maxWidth - 36.0);
         return Stack(
           clipBehavior: Clip.none,
           children: [
             window,
             if (weatherWidth >= 180)
               Positioned(
-                top: 16,
-                right: 16,
+                top: 18,
+                right: 22,
                 width: weatherWidth,
                 child: weatherCard,
               ),
@@ -677,6 +663,27 @@ class _QuietWindowState extends State<_QuietWindow> {
                           end: Alignment.bottomCenter,
                           colors: [Color(0x3B0A120F), Color(0x000A120F)],
                           stops: [0.0, 0.35],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // 右上角自然羽化暗角（挂在整幅视窗层上而非裁切小盒，供纯透明天气排版托底）。
+                  const Positioned(
+                    left: -2,
+                    top: -2,
+                    right: -2,
+                    bottom: -2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: Alignment(0.95, -0.95),
+                          radius: 0.92,
+                          colors: [
+                            DesktopPalette.quietWindowCornerScrimNear,
+                            DesktopPalette.quietWindowCornerScrimMid,
+                            DesktopPalette.quietWindowCornerScrimClear,
+                          ],
+                          stops: [0.0, 0.44, 1.0],
                         ),
                       ),
                     ),

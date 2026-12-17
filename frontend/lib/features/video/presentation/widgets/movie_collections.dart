@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -31,6 +32,7 @@ class CollectionsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final palette = context.movieRedesign;
+    final canvasTone = DesktopCanvasTextTone.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -61,7 +63,10 @@ class CollectionsSection extends ConsumerWidget {
                       '+ ${l10n.videoNewCollection}',
                       style: context.movieRedesignText.mono(
                         size: 12,
-                        color: palette.primary,
+                        color:
+                            canvasTone.onDarkBackdrop
+                                ? canvasTone.accent
+                                : palette.primary,
                       ),
                     ),
                   ),

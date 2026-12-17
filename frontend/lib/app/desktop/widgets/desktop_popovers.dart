@@ -19,8 +19,9 @@ import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 
-/// 顶栏浮层的共同外壳（样例 `.pop`）：不透明玻璃 + 描边 + 投影，
-/// 打开时按 `popin` 弹入（-6px、0.94 缩放、280ms spring）。
+/// 顶栏浮层的共同外壳（样例 `.pop`）：不透明玻璃 + 描边 + 投影。
+/// 打开时采用临界阻尼缓出曲线（-4px、0.97 缩放、200ms ease），避免 spring
+/// 过冲回弹在玻璃滤镜与文字亚像素采样上产生展开抖动。
 class DesktopPopover extends StatefulWidget {
   const DesktopPopover({
     required this.width,
@@ -29,10 +30,10 @@ class DesktopPopover extends StatefulWidget {
     this.padding = const EdgeInsets.all(14),
     this.borderRadius = DesktopMetrics.radiusPop,
     this.alignment = Alignment.topRight,
-    this.duration = DesktopMotion.pop,
-    this.curve = DesktopMotion.spring,
-    this.translateY = -6.0,
-    this.initialScale = 0.94,
+    this.duration = DesktopMotion.fast,
+    this.curve = DesktopMotion.ease,
+    this.translateY = -4.0,
+    this.initialScale = 0.97,
     super.key,
   });
 
@@ -102,29 +103,31 @@ class _DesktopPopoverState extends State<DesktopPopover>
           ),
         );
       },
-      child: Material(
-        color: Colors.transparent,
-        child: DesktopOutsetShadow(
-          borderRadius: radius,
-          shadows: skin.shadow,
-          child: DesktopGlassSurface(
+      child: RepaintBoundary(
+        child: Material(
+          color: Colors.transparent,
+          child: DesktopOutsetShadow(
             borderRadius: radius,
-            blur: 30,
-            saturation: 1.5,
-            child: Container(
-              width: widget.width,
-              constraints: BoxConstraints(
-                maxHeight:
-                    widget.maxHeight ??
-                    MediaQuery.sizeOf(context).height * 0.78,
+            shadows: skin.shadow,
+            child: DesktopGlassSurface(
+              borderRadius: radius,
+              blur: 30,
+              saturation: 1.5,
+              child: Container(
+                width: widget.width,
+                constraints: BoxConstraints(
+                  maxHeight:
+                      widget.maxHeight ??
+                      MediaQuery.sizeOf(context).height * 0.78,
+                ),
+                padding: widget.padding,
+                decoration: BoxDecoration(
+                  color: solidSurface ? skin.panelSolid : skin.pop,
+                  borderRadius: radius,
+                  border: Border.all(color: skin.line2),
+                ),
+                child: widget.child,
               ),
-              padding: widget.padding,
-              decoration: BoxDecoration(
-                color: solidSurface ? skin.panelSolid : skin.pop,
-                borderRadius: radius,
-                border: Border.all(color: skin.line2),
-              ),
-              child: widget.child,
             ),
           ),
         ),
@@ -496,10 +499,12 @@ class _AccountSegChip extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        child: Container(
+        child: AnimatedContainer(
+          duration: DesktopMotion.of(context, DesktopMotion.fast),
+          curve: DesktopMotion.ease,
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
-            color: selected ? skin.accent : Colors.transparent,
+            color: selected ? skin.accent : skin.accent.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(DesktopMetrics.radiusNav),
           ),
           child: Text(
@@ -565,13 +570,16 @@ class DesktopMenuTile extends StatelessWidget {
             (context, hovered) => GestureDetector(
               onTap: disabled ? null : onTap,
               behavior: HitTestBehavior.opaque,
-              child: Container(
+              child: AnimatedContainer(
+                duration: DesktopMotion.of(context, DesktopMotion.fast),
+                curve: DesktopMotion.ease,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: hovered ? skin.raise2 : Colors.transparent,
+                  color:
+                      hovered ? skin.raise2 : skin.raise2.withValues(alpha: 0),
                   borderRadius: BorderRadius.circular(
                     DesktopMetrics.radiusSmall,
                   ),
@@ -604,16 +612,8 @@ class DesktopMenuTile extends StatelessWidget {
             ),
       ),
     );
-    final index = enterIndex;
-    if (index == null) {
-      return tile;
-    }
-    return DesktopRise(
-      delay: DesktopMotion.menuStagger(context, index),
-      duration: DesktopMotion.soft,
-      offset: 0,
-      offsetX: -4,
-      child: tile,
-    );
+    // 不再对菜单行叠加横向位移交错动画：外层 DesktopPopover 已整体平滑展开，
+    // 内层逐行横移会在展开首帧造成视觉抖动。
+    return tile;
   }
 }

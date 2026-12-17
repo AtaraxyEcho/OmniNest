@@ -81,7 +81,9 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
           else
             SliverLayoutBuilder(
               builder: (context, _) {
-                final isTablet = MediaQuery.sizeOf(context).width >= 700;
+                final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                  MediaQuery.sizeOf(context),
+                );
                 final typeLabel =
                     widget.anime
                         ? l10n.videoSectionAnime

@@ -13,6 +13,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';

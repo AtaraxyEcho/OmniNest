@@ -18,6 +18,7 @@ import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_segment_pager.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/font_scale_control.dart';
 import 'package:omninest/core/widgets/workstation_portal_link.dart';
 import 'package:omninest/features/notifications/notification_ui.dart';
@@ -393,7 +394,9 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
           center?.albums.length ?? 0,
         ),
       };
-      final isTablet = MediaQuery.sizeOf(context).width >= 700;
+      final isTablet = ResponsiveBreakpoints.isTabletViewport(
+        MediaQuery.sizeOf(context),
+      );
       return MobilePageSurface(
         exposeBackdrop: true,
         backdropOpacity: 0.92,
@@ -435,9 +438,7 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   // 对齐原型 tablet.css:154-155：平板音乐主区放宽至 1320px，顶栏毛玻璃通栏铺满。
-                  constraints: BoxConstraints(
-                    maxWidth: isTablet ? 1320 : 650,
-                  ),
+                  constraints: BoxConstraints(maxWidth: isTablet ? 1320 : 650),
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: isTablet ? 36 : 20,
@@ -482,8 +483,8 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                       ),
                     ),
                   ),
-            ),
-          ),
+                ),
+              ),
         ),
       );
     }

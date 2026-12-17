@@ -337,9 +337,11 @@ class _ChangePasswordDialogState extends ConsumerState<ChangePasswordDialog> {
                 }
                 return null;
               },
+          textAlignVertical: TextAlignVertical.center,
           style: TextStyle(fontSize: AppTypography.bodyMedium, color: env.ink),
           decoration: InputDecoration(
             isCollapsed: true,
+            constraints: const BoxConstraints(),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 13,
               vertical: 12,

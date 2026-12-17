@@ -692,7 +692,7 @@ class _DesktopStorageLocationDrawerState
             ),
             const SizedBox(height: 6),
             if (externalAsync.isLoading && externalAsync.asData == null)
-              const DesktopSkeletonBox(height: 36)
+              const DesktopSkeletonBox(height: 40)
             else if (externalAsync.hasError && externalAsync.asData == null)
               Row(
                 children: [

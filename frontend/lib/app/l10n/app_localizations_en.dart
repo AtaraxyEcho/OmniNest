@@ -16086,6 +16086,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopBackdropHomeMusic => 'Home & Music';
 
   @override
+  String get desktopBackdropHomeOnly => 'Home only';
+
+  @override
   String get desktopBackdropKindImage => 'Image';
 
   @override
@@ -16483,13 +16486,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String desktopReaderSessionSaved(int minutes) {
     return 'Reading session saved · $minutes min';
   }
-
-  @override
-  String get desktopSettingsAdaptiveContrast => 'Adaptive text contrast';
-
-  @override
-  String get desktopSettingsAdaptiveContrastDesc =>
-      'Automatically adjust dim veil over bright wallpapers to keep text crisp.';
 
   @override
   String get desktopSettingsUnits => 'Temperature units';

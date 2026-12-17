@@ -38,7 +38,6 @@ class DesktopTitleBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final activePanel = ref.watch(desktopShellProvider.select((s) => s.panel));
     final isFullscreen = ref.watch(
@@ -64,23 +63,41 @@ class DesktopTitleBar extends ConsumerWidget {
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final veryNarrow = viewportWidth <= 700;
     final mediumNarrow = viewportWidth <= 950;
-    final barHeight =
-        veryNarrow
-            ? DesktopMetrics.titleBarNarrowHeight
-            : DesktopMetrics.titleBarHeight;
+    final barHeight = DesktopMetrics.titleBarHeightFor(viewportWidth);
     final leftPad =
         isMacOS ? (isFullscreen ? 16.0 : 76.0) : (veryNarrow ? 16.0 : 26.0);
 
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
+    final chrome = DesktopChromeGlassStyle.resolve(
+      context,
+      solidSurface: solidSurface,
+      backdropActive: backdropActive,
+    );
+    final searchMinWidth =
+        viewportWidth >= DesktopMetrics.tier4kBreakpoint
+            ? 360.0
+            : viewportWidth >= DesktopMetrics.tier2kBreakpoint
+            ? 320.0
+            : 240.0;
+    final searchMaxWidth =
+        viewportWidth >= DesktopMetrics.tier4kBreakpoint
+            ? 580.0
+            : viewportWidth >= DesktopMetrics.tier2kBreakpoint
+            ? 520.0
+            : 420.0;
+    final searchHeight =
+        viewportWidth >= DesktopMetrics.tier4kBreakpoint
+            ? 38.0
+            : viewportWidth >= DesktopMetrics.tier2kBreakpoint
+            ? 36.0
+            : 33.0;
     final bar = Container(
       height: barHeight,
       decoration: BoxDecoration(
-        color: skin.shellChromeSurfaceFor(
-          solid: solidSurface,
-          backdropActive: backdropActive,
-        ),
-        border: Border(bottom: BorderSide(color: skin.line)),
+        color: chrome.solidColor,
+        gradient: chrome.gradient,
+        border: Border(bottom: BorderSide(color: chrome.edgeLine)),
       ),
       child: Stack(
         fit: StackFit.expand,
@@ -103,6 +120,7 @@ class DesktopTitleBar extends ConsumerWidget {
                   compactBrand: veryNarrow,
                   compactMargin: compact,
                   hideNavButtons: mediumNarrow,
+                  chrome: chrome,
                   onToggleSidebar: shellController.toggleSidebar,
                   onBack: () {
                     final target = historyController.back();
@@ -121,6 +139,8 @@ class DesktopTitleBar extends ConsumerWidget {
                   key: const ValueKey<String>('desktop-titlebar-search'),
                   label: l10n.desktopSearchPill,
                   hideKbd: veryNarrow,
+                  height: searchHeight,
+                  chrome: chrome,
                   onTap: shellController.toggleCommandPalette,
                 );
                 final right = _TitleBarRight(
@@ -133,6 +153,7 @@ class DesktopTitleBar extends ConsumerWidget {
                   unread: unread,
                   hideTasks: mediumNarrow,
                   hideSecondaryButtons: veryNarrow,
+                  chrome: chrome,
                   onToggleTheme:
                       () => ref
                           .read(appearanceControllerProvider.notifier)
@@ -150,8 +171,8 @@ class DesktopTitleBar extends ConsumerWidget {
                       () => shellController.togglePanel(DesktopPanel.account),
                 );
 
-                // 样例 `quiet.css:18, 98`：1fr / minmax(240, 420) / 1fr (gap 18)；
-                // <=1180px 切换为 auto / minmax(160, 1fr) / auto (gap 15)。
+                // 样例 `quiet.css:18, 98, 266, 284`：1fr / minmax(240, 420) / 1fr (gap 18)；
+                // 2K 扩至 320–520、4K 扩至 360–580；<=1180px 切换为 auto / minmax(160, 1fr) / auto。
                 final gap = veryNarrow ? 10.0 : (compact ? 15.0 : 18.0);
                 return compact
                     ? Row(
@@ -178,9 +199,9 @@ class DesktopTitleBar extends ConsumerWidget {
                         ),
                         SizedBox(width: gap),
                         ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 240,
-                            maxWidth: 420,
+                          constraints: BoxConstraints(
+                            minWidth: searchMinWidth,
+                            maxWidth: searchMaxWidth,
                           ),
                           child: search,
                         ),
@@ -200,12 +221,12 @@ class DesktopTitleBar extends ConsumerWidget {
       ),
     );
 
-    return (solidSurface || !backdropActive)
+    return !chrome.useGlass
         ? bar
         : DesktopGlassSurface(
           borderRadius: BorderRadius.zero,
-          blur: 26,
-          saturation: 1.4,
+          blur: chrome.blur,
+          saturation: chrome.saturation,
           child: bar,
         );
   }
@@ -218,6 +239,7 @@ class _TitleBarLeft extends StatelessWidget {
     required this.compactBrand,
     required this.compactMargin,
     required this.hideNavButtons,
+    required this.chrome,
     required this.onToggleSidebar,
     required this.onBack,
     required this.onForward,
@@ -228,24 +250,31 @@ class _TitleBarLeft extends StatelessWidget {
   final bool compactBrand;
   final bool compactMargin;
   final bool hideNavButtons;
+  final DesktopChromeGlassStyle chrome;
   final VoidCallback onToggleSidebar;
   final VoidCallback onBack;
   final VoidCallback onForward;
 
   @override
   Widget build(BuildContext context) {
+    final btnColor = chrome.useGlass ? chrome.text2 : null;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
           padding: EdgeInsets.only(right: compactMargin ? 10 : 28),
-          child: DesktopBrandLockup(compact: compactBrand),
+          child: DesktopBrandLockup(
+            compact: compactBrand,
+            color: chrome.useGlass ? chrome.text : null,
+            markColor: chrome.useGlass ? chrome.accent : null,
+          ),
         ),
         if (!hideNavButtons) ...[
           DesktopIconButton(
             icon: DesktopIcons.sidebar,
             size: 25,
             iconSize: 17,
+            color: btnColor,
             tooltip: '${l10n.desktopToggleSidebar} (Ctrl+B)',
             onPressed: onToggleSidebar,
           ),
@@ -254,6 +283,7 @@ class _TitleBarLeft extends StatelessWidget {
             icon: DesktopIcons.left,
             size: 25,
             iconSize: 17,
+            color: btnColor,
             tooltip: '${l10n.desktopBack} (Alt+←)',
             onPressed: history.canGoBack ? onBack : null,
           ),
@@ -262,6 +292,7 @@ class _TitleBarLeft extends StatelessWidget {
             icon: DesktopIcons.chevron,
             size: 25,
             iconSize: 17,
+            color: btnColor,
             tooltip: '${l10n.desktopForward} (Alt+→)',
             onPressed: history.canGoForward ? onForward : null,
           ),
@@ -282,6 +313,7 @@ class _TitleBarRight extends StatelessWidget {
     required this.unread,
     required this.hideTasks,
     required this.hideSecondaryButtons,
+    required this.chrome,
     required this.onToggleTheme,
     required this.onToggleTasks,
     required this.onToggleNotifications,
@@ -298,6 +330,7 @@ class _TitleBarRight extends StatelessWidget {
   final int unread;
   final bool hideTasks;
   final bool hideSecondaryButtons;
+  final DesktopChromeGlassStyle chrome;
   final VoidCallback onToggleTheme;
   final VoidCallback onToggleTasks;
   final VoidCallback onToggleNotifications;
@@ -310,6 +343,7 @@ class _TitleBarRight extends StatelessWidget {
     final showWinControls =
         isDesktopPlatform && defaultTargetPlatform != TargetPlatform.macOS;
     final gap = hideSecondaryButtons ? 0.0 : 7.0;
+    final btnColor = chrome.useGlass ? chrome.text2 : null;
     return Padding(
       padding: EdgeInsets.only(
         right: showWinControls ? 0 : (hideSecondaryButtons ? 8 : 22),
@@ -320,7 +354,8 @@ class _TitleBarRight extends StatelessWidget {
           DesktopIconButton(
             icon: DesktopIcons.moon,
             iconSize: 17,
-            glyph: _ThemeGlyph(isDark: isDark),
+            color: btnColor,
+            glyph: _ThemeGlyph(isDark: isDark, color: btnColor),
             tooltip: l10n.desktopToggleTheme,
             onPressed: onToggleTheme,
           ),
@@ -330,6 +365,7 @@ class _TitleBarRight extends StatelessWidget {
               DesktopIconButton(
                 icon: DesktopIcons.tasks,
                 iconSize: 17,
+                color: btnColor,
                 tooltip: l10n.desktopBackgroundTasks,
                 active: activePanel == DesktopPanel.tasks,
                 badge: running,
@@ -341,6 +377,7 @@ class _TitleBarRight extends StatelessWidget {
             DesktopIconButton(
               icon: DesktopIcons.bell,
               iconSize: 17,
+              color: btnColor,
               tooltip: l10n.desktopNotifications,
               active: activePanel == DesktopPanel.notifications,
               badge: unread,
@@ -350,6 +387,7 @@ class _TitleBarRight extends StatelessWidget {
             DesktopIconButton(
               icon: DesktopIcons.panel,
               iconSize: 17,
+              color: btnColor,
               tooltip: '${l10n.desktopDetailsPanel} (Ctrl+.)',
               active: dockOpen,
               onPressed: onToggleDock,
@@ -365,7 +403,11 @@ class _TitleBarRight extends StatelessWidget {
           ),
           if (showWinControls) ...[
             const SizedBox(width: 4),
-            DesktopWindowControls(height: barHeight),
+            DesktopWindowControls(
+              height: barHeight,
+              iconColor: btnColor,
+              hoverColor: chrome.useGlass ? chrome.raise2 : null,
+            ),
           ],
         ],
       ),
@@ -376,9 +418,10 @@ class _TitleBarRight extends StatelessWidget {
 /// 主题图标交接（样例 `.theme-ico`）：日月同栈，一个转 90° 缩到 0.3 退场，
 /// 另一个从反方向转回来，600ms 弹簧 + 350ms 透明过渡。
 class _ThemeGlyph extends StatelessWidget {
-  const _ThemeGlyph({required this.isDark});
+  const _ThemeGlyph({required this.isDark, this.color});
 
   final bool isDark;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +447,7 @@ class _ThemeGlyph extends StatelessWidget {
             child: Icon(
               icon,
               size: 17,
-              color: IconTheme.of(context).color ?? skin.text2,
+              color: color ?? IconTheme.of(context).color ?? skin.text2,
             ),
           ),
         ),
@@ -429,17 +472,20 @@ class _SearchPill extends StatelessWidget {
   const _SearchPill({
     required this.label,
     required this.onTap,
+    required this.chrome,
+    this.height = 33,
     this.hideKbd = false,
     super.key,
   });
 
   final String label;
   final VoidCallback onTap;
+  final DesktopChromeGlassStyle chrome;
+  final double height;
   final bool hideKbd;
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusSearchPill);
     return DesktopHover(
       builder:
@@ -452,7 +498,7 @@ class _SearchPill extends StatelessWidget {
                   hovered
                       ? [
                         BoxShadow(
-                          color: skin.raise,
+                          color: chrome.raise,
                           blurRadius: 0,
                           spreadRadius: 4,
                         ),
@@ -461,19 +507,21 @@ class _SearchPill extends StatelessWidget {
               child: AnimatedContainer(
                 duration: MotionToken.reduced(context, MotionToken.fast),
                 curve: MotionToken.curve,
-                height: 33,
+                height: height,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: hovered ? skin.raise2 : skin.raise,
+                  color: hovered ? chrome.raise2 : chrome.searchBg,
                   borderRadius: radius,
-                  border: Border.all(color: hovered ? skin.line2 : skin.line),
+                  border: Border.all(
+                    color: hovered ? chrome.line2 : chrome.searchBorder,
+                  ),
                 ),
                 child: Row(
                   children: [
                     Icon(
                       DesktopIcons.search,
                       size: DesktopMetrics.iconSmall,
-                      color: hovered ? skin.text2 : skin.text3,
+                      color: hovered ? chrome.text2 : chrome.searchText,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -482,15 +530,25 @@ class _SearchPill extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: DesktopType.searchPill(
-                          hovered ? skin.text2 : skin.text3,
+                          hovered ? chrome.text2 : chrome.searchText,
                         ),
                       ),
                     ),
                     if (!hideKbd) ...[
                       const SizedBox(width: 8),
-                      const DesktopKbd('Ctrl'),
+                      DesktopKbd(
+                        'Ctrl',
+                        textColor: chrome.useGlass ? chrome.text3 : null,
+                        backgroundColor: chrome.useGlass ? chrome.raise : null,
+                        borderColor: chrome.useGlass ? chrome.line2 : null,
+                      ),
                       const SizedBox(width: 3),
-                      const DesktopKbd('K'),
+                      DesktopKbd(
+                        'K',
+                        textColor: chrome.useGlass ? chrome.text3 : null,
+                        backgroundColor: chrome.useGlass ? chrome.raise : null,
+                        borderColor: chrome.useGlass ? chrome.line2 : null,
+                      ),
                     ],
                   ],
                 ),

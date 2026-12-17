@@ -196,32 +196,43 @@ class _DesktopConfirmPopState extends State<DesktopConfirmPop>
 
 /// 样例 `desktop.css:60` `<kbd>` 键帽标签：双底边厚度模拟实体按键轮廓。
 class DesktopKbd extends StatelessWidget {
-  const DesktopKbd(this.label, {this.compact = false, super.key});
+  const DesktopKbd(
+    this.label, {
+    this.compact = false,
+    this.textColor,
+    this.backgroundColor,
+    this.borderColor,
+    super.key,
+  });
 
   final String label;
   final bool compact;
+  final Color? textColor;
+  final Color? backgroundColor;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final line = borderColor ?? skin.line2;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
       decoration: BoxDecoration(
-        color: skin.raise,
+        color: backgroundColor ?? skin.raise,
         borderRadius: BorderRadius.circular(5),
         border: Border(
-          top: BorderSide(color: skin.line2),
-          left: BorderSide(color: skin.line2),
-          right: BorderSide(color: skin.line2),
-          bottom: BorderSide(color: skin.line2, width: 2),
+          top: BorderSide(color: line),
+          left: BorderSide(color: line),
+          right: BorderSide(color: line),
+          bottom: BorderSide(color: line, width: 2),
         ),
       ),
       child: Text(
         label,
         style:
             compact
-                ? DesktopType.kbdSmall(skin.text2)
-                : DesktopType.kbd(skin.text2),
+                ? DesktopType.kbdSmall(textColor ?? skin.text2)
+                : DesktopType.kbd(textColor ?? skin.text2),
       ),
     );
   }

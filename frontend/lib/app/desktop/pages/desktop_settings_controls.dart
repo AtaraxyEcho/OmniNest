@@ -18,6 +18,15 @@ class _NavRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final chrome = DesktopChromeGlassStyle.resolve(
+      context,
+      solidSurface: solidSurface,
+      backdropActive: backdropActive,
+    );
+    final useLens = active && chrome.activeItemGradient != null;
+    final fg = active ? chrome.activeItemForeground : chrome.text2;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: DesktopFocusOutline(
@@ -34,11 +43,18 @@ class _NavRow extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     color:
-                        active
-                            ? skin.raise2
+                        useLens
+                            ? null
+                            : active
+                            ? chrome.raise2
                             : hovered
-                            ? skin.raise
-                            : Colors.transparent,
+                            ? chrome.raise
+                            : chrome.raise.withValues(alpha: 0),
+                    gradient: useLens ? chrome.activeItemGradient : null,
+                    border:
+                        useLens && chrome.activeItemBorder != null
+                            ? Border.all(color: chrome.activeItemBorder!)
+                            : null,
                     borderRadius: BorderRadius.circular(
                       DesktopMetrics.radiusButton,
                     ),
@@ -48,7 +64,7 @@ class _NavRow extends StatelessWidget {
                       Icon(
                         icon,
                         size: 16,
-                        color: active ? skin.accent : skin.text2,
+                        color: active ? (useLens ? fg : chrome.accent) : fg,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -57,7 +73,7 @@ class _NavRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: DesktopType.bodyStrong(
-                            active ? skin.text : skin.text2,
+                            active ? (useLens ? fg : chrome.text) : fg,
                           ),
                         ),
                       ),
@@ -124,7 +140,7 @@ class _AccentSwatch extends StatelessWidget {
                             ? skin.raise2
                             : hovered
                             ? skin.raise
-                            : Colors.transparent,
+                            : skin.raise.withValues(alpha: 0),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color:
@@ -132,7 +148,7 @@ class _AccentSwatch extends StatelessWidget {
                               ? skin.line2
                               : hovered
                               ? skin.line
-                              : Colors.transparent,
+                              : skin.line.withValues(alpha: 0),
                       width: DesktopMetrics.hairlineStrong,
                     ),
                   ),

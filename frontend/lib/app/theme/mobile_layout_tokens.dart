@@ -59,9 +59,40 @@ abstract final class MobileLayoutTokens {
     horizontal: 4,
   );
 
-  static const double miniPlayerTabletHeight = 60;
-  static const double miniPlayerTabletWideHeight = 64;
-  static const double miniPlayerShortLandscapeHeight = 50;
+  /// 底部悬浮栈（迷你播放器 + 导航坞）共用的左右留白与底距（样例 `px-page-margin` / `pb-gutter-lg`）。
+  static const double bottomStackPadding = 16;
+
+  /// 迷你播放器与导航坞之间的间隙（样例 `gap-gutter-sm`）。
+  static const double bottomStackGap = 8;
+
+  /// 导航坞高度：内边距 6 + 舱位（上下 6 + 图标 20 + 间隙 2 + 标签 14）+ 内边距 6。
+  static const double bottomDockHeight = 60;
+  static const double bottomDockInnerPadding = 6;
+  static const double bottomDockItemVerticalPadding = 6;
+  static const double bottomDockIconSize = 20;
+  static const double bottomDockItemGap = 2;
+
+  /// 标签行在 1.0 字号下的行高（样例 `label-sm` 11/14），用于按无障碍字号推算坞高。
+  static const double bottomDockLabelExtent = 14;
+
+  /// 选中舱位光学水滴宽度（样例 `.optical-droplet` 72px）。
+  static const double bottomDockDropletWidth = 72;
+
+  /// 迷你播放器卡片几何（样例 `rounded-lg` 24 + `px-12` / `py-8` + 40 封面）。
+  static const double miniPlayerRadius = 24;
+  static const double miniPlayerPaddingHorizontal = 12;
+  static const double miniPlayerPaddingVertical = 8;
+  static const double miniPlayerArtworkSize = 40;
+  static const double miniPlayerArtworkRadius = 12;
+  static const double miniPlayerShortLandscapeArtworkSize = 38;
+  static const double miniPlayerControlSize = 36;
+  static const double miniPlayerTabletControlSize = 44;
+  static const double miniPlayerProgressInset = 12;
+  static const double miniPlayerProgressHeight = 2.5;
+
+  /// 迷你播放器文案块在 1.0 字号下的高度（样例 13/18 + 12/16），用于按无障碍字号推算卡高。
+  static const double miniPlayerTextExtent = 34;
+
   static const double miniPlayerTabletDockReserve = 84;
   static const double miniPlayerShortLandscapeDockReserve = 60;
   static const double miniPlayerTabletArtworkSize = 48;
@@ -103,6 +134,22 @@ abstract final class MobileLayoutTokens {
   /// 按无障碍字号放大一个基准高度。
   static double scaleHeight(BuildContext context, double baseHeight) {
     return baseHeight * textHeightScale(context);
+  }
+
+  /// 导航坞在当前无障碍字号下的自然高度：标签行随字号放大，其余几何固定。
+  static double bottomDockHeightFor(BuildContext context) {
+    return bottomDockHeight +
+        bottomDockLabelExtent * (textHeightScale(context) - 1.0);
+  }
+
+  /// 迷你播放器在当前无障碍字号下的自然高度：封面与文案块取高者。
+  static double miniPlayerHeightFor(
+    BuildContext context, {
+    required double artworkSize,
+  }) {
+    final textExtent = miniPlayerTextExtent * textHeightScale(context);
+    return miniPlayerPaddingVertical * 2 +
+        (artworkSize > textExtent ? artworkSize : textExtent);
   }
 }
 

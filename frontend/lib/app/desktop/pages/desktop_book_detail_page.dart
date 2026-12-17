@@ -16,7 +16,9 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/route_exit.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart'
     show readerApiProvider;
 import 'package:omninest/features/reader/reader_dashboard.dart';
@@ -148,8 +150,177 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
             item.itemType.toUpperCase() == 'PDF' ||
             chapters.isNotEmpty;
         final bookTone = DesktopPalette.bookToneFor(item.id).tone;
+        final solidSurface = LowPerfScope.isSolidSurface(context);
+        final backdropActive = DesktopShellScope.isBackdropActive(context);
+        final useGlassHero = backdropActive && !solidSurface;
         final tone =
             Color.lerp(skin.panelSolid, bookTone, skin.isDark ? 0.24 : 0.30)!;
+        final heroRadius = BorderRadius.circular(DesktopMetrics.radiusHero);
+        final heroContent = Container(
+          clipBehavior: Clip.antiAlias,
+          // 样例 `.bp-hero { padding: 36px 44px; gap: 40px }`，壁纸 Glass 态走书色调半透磨砂（legible.css:119-152）。
+          padding: const EdgeInsets.symmetric(horizontal: 44, vertical: 36),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors:
+                  useGlassHero
+                      ? (skin.isDark
+                          ? [
+                            Color.lerp(
+                              DesktopPalette.panelSolidDark,
+                              bookTone,
+                              0.32,
+                            )!.withValues(alpha: 0.62),
+                            DesktopPalette.panelSolidDark.withValues(
+                              alpha: 0.54,
+                            ),
+                          ]
+                          : [
+                            Color.lerp(
+                              Colors.white,
+                              bookTone,
+                              0.22,
+                            )!.withValues(alpha: 0.78),
+                            Colors.white.withValues(alpha: 0.68),
+                          ])
+                      : [tone, skin.panelSolid],
+            ),
+            borderRadius: heroRadius,
+            boxShadow: useGlassHero ? null : skin.shadow,
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: heroRadius,
+            border: Border.all(
+              color:
+                  useGlassHero
+                      ? (skin.isDark
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : Colors.white.withValues(alpha: 0.52))
+                      : skin.line2,
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, heroConstraints) {
+              final stacked = heroConstraints.maxWidth < 860;
+              return Flex(
+                direction: stacked ? Axis.vertical : Axis.horizontal,
+                crossAxisAlignment:
+                    stacked
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
+                children: [
+                  // 样例 `.bp-cover`：200×300，静止 -14deg，hover 收到 -4deg。
+                  DesktopBookTilt(child: _BookCover(item: item, large: true)),
+                  SizedBox(width: stacked ? 0 : 40, height: stacked ? 24 : 0),
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            DesktopChip(formatLabel, solid: true),
+                            if (item.rating != null)
+                              DesktopChip(
+                                '★ ${item.rating!.toStringAsFixed(1)}',
+                              ),
+                            if (percent >= 90)
+                              DesktopChip(l10n.readerStatusCompleted),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.displayXl(
+                            skin.text,
+                            MediaQuery.sizeOf(context).width,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.authorName ?? '',
+                          style: DesktopType.medium(skin.text2),
+                        ),
+                        const SizedBox(height: 18),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: _ProgressBar(value: percent / 100),
+                        ),
+                        const SizedBox(height: 6),
+                        _HeroDurationLine(
+                          progressLabel: progressLabel,
+                          percent: percent,
+                          chaptersCount: chapters.length,
+                          isComic: item.isComic,
+                          totalMinutesThisWeek: stats?.totalMinutesThisWeek,
+                        ),
+                        const SizedBox(height: 22),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            DesktopButton(
+                              label:
+                                  hasProgress
+                                      ? l10n.readerContinueReading
+                                      : l10n.readerStartReading,
+                              icon: DesktopIcons.book,
+                              variant: DesktopButtonVariant.primary,
+                              large: true,
+                              onPressed:
+                                  !canOpenReader
+                                      ? null
+                                      : () => _openReading(
+                                        context,
+                                        item,
+                                        itemId,
+                                        chapters,
+                                        progress,
+                                        resume: hasProgress,
+                                      ),
+                            ),
+                            if (hasProgress)
+                              DesktopButton(
+                                label: l10n.desktopMoviesFromStart,
+                                icon: DesktopIcons.retry,
+                                variant: DesktopButtonVariant.soft,
+                                large: true,
+                                onPressed:
+                                    !canOpenReader
+                                        ? null
+                                        : () => _openReading(
+                                          context,
+                                          item,
+                                          itemId,
+                                          chapters,
+                                          null,
+                                          resume: false,
+                                        ),
+                              ),
+                            _DesktopBookShelfButton(item: item),
+                            _DesktopBookReadToggleButton(
+                              item: item,
+                              isCompleted: percent >= 90,
+                              chapters: chapters,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
 
         return SingleChildScrollView(
           child: DesktopPage(
@@ -166,158 +337,15 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              Container(
-                clipBehavior: Clip.antiAlias,
-                // 样例 `.bp-hero { padding: 36px 44px; gap: 40px }`。
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 44,
-                  vertical: 36,
-                ),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [tone, skin.panelSolid],
-                  ),
-                  borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusHero,
-                  ),
-                  boxShadow: skin.shadow,
-                ),
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusHero,
-                  ),
-                  border: Border.all(color: skin.line2),
-                ),
-                child: LayoutBuilder(
-                  builder: (context, heroConstraints) {
-                    final stacked = heroConstraints.maxWidth < 860;
-                    return Flex(
-                      direction: stacked ? Axis.vertical : Axis.horizontal,
-                      crossAxisAlignment:
-                          stacked
-                              ? CrossAxisAlignment.start
-                              : CrossAxisAlignment.center,
-                      children: [
-                        // 样例 `.bp-cover`：200×300，静止 -14deg，hover 收到 -4deg。
-                        DesktopBookTilt(
-                          child: _BookCover(item: item, large: true),
-                        ),
-                        SizedBox(
-                          width: stacked ? 0 : 40,
-                          height: stacked ? 24 : 0,
-                        ),
-                        Flexible(
-                          fit: FlexFit.loose,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  DesktopChip(formatLabel, solid: true),
-                                  if (item.rating != null)
-                                    DesktopChip(
-                                      '★ ${item.rating!.toStringAsFixed(1)}',
-                                    ),
-                                  if (percent >= 90)
-                                    DesktopChip(l10n.readerStatusCompleted),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                item.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.displayXl(
-                                  skin.text,
-                                  MediaQuery.sizeOf(context).width,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                item.authorName ?? '',
-                                style: DesktopType.medium(skin.text2),
-                              ),
-                              const SizedBox(height: 18),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 420,
-                                ),
-                                child: _ProgressBar(value: percent / 100),
-                              ),
-                              const SizedBox(height: 6),
-                              _HeroDurationLine(
-                                progressLabel: progressLabel,
-                                percent: percent,
-                                chaptersCount: chapters.length,
-                                isComic: item.isComic,
-                                totalMinutesThisWeek:
-                                    stats?.totalMinutesThisWeek,
-                              ),
-                              const SizedBox(height: 22),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  DesktopButton(
-                                    label:
-                                        hasProgress
-                                            ? l10n.readerContinueReading
-                                            : l10n.readerStartReading,
-                                    icon: DesktopIcons.book,
-                                    variant: DesktopButtonVariant.primary,
-                                    large: true,
-                                    onPressed:
-                                        !canOpenReader
-                                            ? null
-                                            : () => _openReading(
-                                              context,
-                                              item,
-                                              itemId,
-                                              chapters,
-                                              progress,
-                                              resume: hasProgress,
-                                            ),
-                                  ),
-                                  if (hasProgress)
-                                    DesktopButton(
-                                      label: l10n.desktopMoviesFromStart,
-                                      icon: DesktopIcons.retry,
-                                      variant: DesktopButtonVariant.soft,
-                                      large: true,
-                                      onPressed:
-                                          !canOpenReader
-                                              ? null
-                                              : () => _openReading(
-                                                context,
-                                                item,
-                                                itemId,
-                                                chapters,
-                                                null,
-                                                resume: false,
-                                              ),
-                                    ),
-                                  _DesktopBookShelfButton(item: item),
-                                  _DesktopBookReadToggleButton(
-                                    item: item,
-                                    isCompleted: percent >= 90,
-                                    chapters: chapters,
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
+              if (useGlassHero)
+                DesktopGlassSurface(
+                  borderRadius: heroRadius,
+                  blur: 24,
+                  saturation: 1.45,
+                  child: heroContent,
+                )
+              else
+                heroContent,
               const SizedBox(height: 24),
               _MetaStrip(
                 percent: percent,

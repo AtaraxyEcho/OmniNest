@@ -64,7 +64,9 @@ class _HostedFavoritesSectionState
                   ),
                 ],
               )
-              : MediaQuery.sizeOf(context).width >= 700
+              : ResponsiveBreakpoints.isTabletViewport(
+                MediaQuery.sizeOf(context),
+              )
               ? GridView.builder(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -237,7 +239,7 @@ class _HostedWatchlistSectionState
         ],
       );
     }
-    if (MediaQuery.sizeOf(context).width >= 700) {
+    if (ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
       return GridView.builder(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

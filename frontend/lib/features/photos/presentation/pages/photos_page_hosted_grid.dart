@@ -114,7 +114,7 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     final size = MediaQuery.sizeOf(context);
-    final isTablet = size.width >= 700;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     final spacing = isTablet ? 4.0 : 3.0;
     final gridRadius = isTablet ? 18.0 : 14.0;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
@@ -253,116 +253,101 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
                     }, childCount: widget.photos.length),
                   ),
                 ),
-              ]
-              else
+              ] else
                 for (var i = 0; i < dayGroups.length; i++) ...[
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    MediaQuery.sizeOf(context).width >= 700
-                        ? (MediaQuery.sizeOf(context).width * 0.036).clamp(
-                          24.0,
-                          56.0,
-                        )
-                        : 20.0,
-                    i == 0 ? 4 : 14,
-                    MediaQuery.sizeOf(context).width >= 700
-                        ? (MediaQuery.sizeOf(context).width * 0.036).clamp(
-                          24.0,
-                          56.0,
-                        )
-                        : 20.0,
-                    6,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: Builder(
-                      builder: (context) {
-                        final dayItems = dayGroups[i].items;
-                        final selectedInDay =
-                            dayItems
-                                .where((p) => selectedIds.contains(p.id))
-                                .length;
-                        return _DaySectionHeader(
-                          title: _formatDayTitle(context, dayGroups[i].day),
-                          // 原型写的是 `{n} items`（有选中时 `{n} of {m} selected`），
-                          // 不是「N 张照片」。
-                          countLabel:
-                              selectedInDay == 0
-                                  ? l10n.photosDayItemCount(dayItems.length)
-                                  : l10n.photosDaySelectedOf(
-                                    selectedInDay,
-                                    dayItems.length,
-                                  ),
-                          isTablet: isTablet,
-                          isSelectionMode: isSelectionMode,
-                          selectedCount: selectedInDay,
-                          totalCount: dayItems.length,
-                          onToggleDay: () {
-                            final dayIds = dayItems.map((p) => p.id);
-                            final allSelected = dayIds.every(
-                              selectedIds.contains,
-                            );
-                            notifier.setPhotosSelected(
-                              dayIds,
-                              selected: !allSelected,
-                            );
-                            OmniHaptic.select();
-                          },
-                        );
-                      },
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0,
+                      i == 0 ? 4 : 14,
+                      isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0,
+                      6,
                     ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal:
-                        MediaQuery.sizeOf(context).width >= 700
-                            ? (MediaQuery.sizeOf(context).width * 0.036).clamp(
-                              24.0,
-                              56.0,
-                            )
-                            : 20.0,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(gridRadius),
-                      child: GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        padding: EdgeInsets.zero,
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: widget.crossAxisCount,
-                          mainAxisSpacing: spacing,
-                          crossAxisSpacing: spacing,
-                        ),
-                        itemCount: dayGroups[i].items.length,
-                        itemBuilder: (context, index) {
-                          final photo = dayGroups[i].items[index];
-                          final selected = selectedIds.contains(photo.id);
-                          return _HostedSquarePhotoTile(
-                            key: _keyFor(photo.id),
-                            photo: photo,
+                    sliver: SliverToBoxAdapter(
+                      child: Builder(
+                        builder: (context) {
+                          final dayItems = dayGroups[i].items;
+                          final selectedInDay =
+                              dayItems
+                                  .where((p) => selectedIds.contains(p.id))
+                                  .length;
+                          return _DaySectionHeader(
+                            title: _formatDayTitle(context, dayGroups[i].day),
+                            // 原型写的是 `{n} items`（有选中时 `{n} of {m} selected`），
+                            // 不是「N 张照片」。
+                            countLabel:
+                                selectedInDay == 0
+                                    ? l10n.photosDayItemCount(dayItems.length)
+                                    : l10n.photosDaySelectedOf(
+                                      selectedInDay,
+                                      dayItems.length,
+                                    ),
+                            isTablet: isTablet,
                             isSelectionMode: isSelectionMode,
-                            isSelected: selected,
-                            onTap: () {
-                              if (isSelectionMode) {
-                                notifier.togglePhotoSelection(photo.id);
-                                OmniHaptic.select();
-                              } else {
-                                widget.onOpenPhoto(photo);
-                              }
+                            selectedCount: selectedInDay,
+                            totalCount: dayItems.length,
+                            onToggleDay: () {
+                              final dayIds = dayItems.map((p) => p.id);
+                              final allSelected = dayIds.every(
+                                selectedIds.contains,
+                              );
+                              notifier.setPhotosSelected(
+                                dayIds,
+                                selected: !allSelected,
+                              );
+                              OmniHaptic.select();
                             },
-                            onLongPressStart:
-                                () => _startDragSelect(photo, selectedIds),
                           );
                         },
                       ),
                     ),
                   ),
-                ),
-              ],
-              SliverToBoxAdapter(
-                child: SizedBox(height: 96 + safeBottom),
-              ),
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal:
+                          isTablet
+                              ? (size.width * 0.036).clamp(24.0, 56.0)
+                              : 20.0,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(gridRadius),
+                        child: GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: EdgeInsets.zero,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: widget.crossAxisCount,
+                                mainAxisSpacing: spacing,
+                                crossAxisSpacing: spacing,
+                              ),
+                          itemCount: dayGroups[i].items.length,
+                          itemBuilder: (context, index) {
+                            final photo = dayGroups[i].items[index];
+                            final selected = selectedIds.contains(photo.id);
+                            return _HostedSquarePhotoTile(
+                              key: _keyFor(photo.id),
+                              photo: photo,
+                              isSelectionMode: isSelectionMode,
+                              isSelected: selected,
+                              onTap: () {
+                                if (isSelectionMode) {
+                                  notifier.togglePhotoSelection(photo.id);
+                                  OmniHaptic.select();
+                                } else {
+                                  widget.onOpenPhoto(photo);
+                                }
+                              },
+                              onLongPressStart:
+                                  () => _startDragSelect(photo, selectedIds),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              SliverToBoxAdapter(child: SizedBox(height: 96 + safeBottom)),
             ],
           ),
         ),

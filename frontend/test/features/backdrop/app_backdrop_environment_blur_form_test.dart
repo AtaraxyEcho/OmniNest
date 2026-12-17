@@ -109,20 +109,15 @@ void main() {
     });
   });
 
-  testWidgets('移动壳层阅读路由仍按 focus 档折算环境模糊', (tester) async {
+  testWidgets('移动壳层阅读路由不再强加环境模糊，仅响应用户自设模糊', (tester) async {
     await _withTargetPlatform(TargetPlatform.android, () async {
       await _pumpReaderBackdrop(tester, viewport: const Size(390, 844));
 
       final surface = tester.widget<AppBackdropSurface>(
         find.byType(AppBackdropSurface),
       );
-      expect(
-        surface.environmentBlurSigma,
-        AppEnvironmentPresentation.of(
-          AppEnvironmentMode.focus,
-        ).blurSigmaFor(light: true),
-      );
-      expect(find.byType(ImageFiltered), findsOneWidget);
+      expect(surface.environmentBlurSigma, 0);
+      expect(find.byType(ImageFiltered), findsNothing);
     });
   });
 

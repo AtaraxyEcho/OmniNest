@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/mobile_chrome_tokens.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_glass_tokens.dart';
+import 'package:omninest/app/theme/mobile_optical_glass_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_floating_glass_chrome.dart';
 import 'package:omninest/core/widgets/mobile_glass_painters.dart';
@@ -31,7 +32,7 @@ void main() {
     );
   }
 
-  testWidgets('深色清透液态玻璃采用 v5 单一内倒角边缘，外阴影位于 ClipRRect 之外', (tester) async {
+  testWidgets('深色光学液态玻璃采用单层背景滤镜与外侧挖空投影', (tester) async {
     await tester.pumpWidget(
       wrap(
         palette: MobileEnvPalette.dark,
@@ -52,7 +53,7 @@ void main() {
     );
     expect(
       (fill.decoration as BoxDecoration).color,
-      MobileGlassTokens.dark.navBody,
+      MobileOpticalGlassTokens.dark.dockBody,
     );
     expect(
       find.byWidgetPredicate(
@@ -87,25 +88,22 @@ void main() {
     );
     expect(
       find.byWidgetPredicate(
-        (w) => w is CustomPaint && w.painter is MobileGlassSheenPainter,
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is CustomPaint && w.painter is MobileGlassCausticPainter,
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.byWidgetPredicate(
         (w) => w is CustomPaint && w.painter is MobileGlassInnerShadowPainter,
       ),
       findsOneWidget,
     );
+    // 浅色坞体抬升态须切到更亮的内倒角（样例 `.optical-glass.is-dragging`）。
+    expect(
+      MobileOpticalGlassTokens.light.dockLiftedInner,
+      isNot(equals(MobileOpticalGlassTokens.light.dockInner)),
+    );
+    expect(
+      MobileOpticalGlassTokens.light.dockLiftedInner[4].offset,
+      const Offset(0, 8),
+    );
   });
 
-  testWidgets('浅色液态玻璃采用零雾白本体与 softLight 焦散', (tester) async {
+  testWidgets('浅色迷你条采用极淡本体与单层背景滤镜', (tester) async {
     await tester.pumpWidget(
       wrap(
         palette: MobileEnvPalette.light,
@@ -127,24 +125,20 @@ void main() {
     );
     expect(
       (fill.decoration as BoxDecoration).color,
-      MobileGlassTokens.light.miniBody,
+      MobileOpticalGlassTokens.light.miniBody,
     );
-    final causticWidget = tester.widget<CustomPaint>(
-      find.byWidgetPredicate(
-        (w) => w is CustomPaint && w.painter is MobileGlassCausticPainter,
-      ),
-    );
-    final caustic = causticWidget.painter! as MobileGlassCausticPainter;
-    expect(caustic.opacity, MobileGlassTokens.light.causticOpacity);
-    expect(caustic.softLight, isTrue);
-    // 浅色迷你条须保留柔白文字底池（对齐 liquid.css:1044 + light.css:31）与冷灰接触细线。
     expect(
       find.byWidgetPredicate(
-        (w) => w is CustomPaint && w.painter is MobileGlassMiniTextPoolPainter,
+        (w) => w is CustomPaint && w.painter is MobileGlassInnerShadowPainter,
       ),
       findsOneWidget,
     );
-    expect(MobileGlassTokens.light.outer.first.spreadRadius, 0.5);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is MobileGlassOuterShadowPainter,
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('solid 模式、系统高对比度与低性能模式均去模糊回落清晰实底', (tester) async {

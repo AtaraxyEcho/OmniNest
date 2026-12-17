@@ -111,7 +111,7 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
           ),
           const SizedBox(height: 8),
           if (_error != null)
-            Text(_error!, style: DesktopType.caption(DesktopPalette.bad))
+            Text(_error!, style: DesktopType.caption(skin.bad))
           else if (latest != null)
             Text(
               l10n.settingsNewVersionFound(latest),
@@ -241,7 +241,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
             lead: Icon(
               DesktopIcons.signOut,
               size: 20,
-              color: DesktopPalette.bad,
+              color: DesktopSkin.of(context).bad,
             ),
             content: Text(
               detail,
@@ -333,7 +333,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
               ),
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, style: DesktopType.caption(DesktopPalette.bad)),
+                Text(_error!, style: DesktopType.caption(skin.bad)),
               ],
               const SizedBox(height: 14),
               Align(
@@ -511,8 +511,8 @@ class _PasswordStrengthMeter extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final tone = switch (score) {
       0 => skin.line,
-      1 => DesktopPalette.bad,
-      2 => DesktopPalette.warn,
+      1 => skin.bad,
+      2 => skin.warn,
       _ => skin.accent,
     };
     final label = switch (score) {

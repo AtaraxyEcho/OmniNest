@@ -27,6 +27,8 @@ import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/hosted_touch_canvas.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';

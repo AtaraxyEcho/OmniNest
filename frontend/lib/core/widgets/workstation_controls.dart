@@ -41,6 +41,7 @@ InputDecoration workstationInputDecoration(
   );
   return InputDecoration(
     isDense: true,
+    visualDensity: VisualDensity.standard,
     filled: true,
     fillColor: scheme.surfaceContainerLow,
     hintText: hintText,

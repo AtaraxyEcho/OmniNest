@@ -39,16 +39,19 @@ class DesktopEyebrow extends StatelessWidget {
   }
 }
 
-/// 将侧栏收起态下发给 `.page` 布局容器，驱动 `motion.css:136-138` 的
-/// `max-width: 1570px ↔ 1706px` 同步平滑过渡；脱离桌面壳层时默认展开态。
+/// 将侧栏收起态与紧凑密度下发给 `.page` 布局容器，驱动 `motion.css:136-138` 的
+/// `max-width: 1570px ↔ 1706px` 同步平滑过渡与 `quiet.css:139-143` 全局紧凑密度；
+/// 脱离桌面壳层时默认展开态与常规密度。
 class DesktopPageWidthScope extends InheritedWidget {
   const DesktopPageWidthScope({
     required this.sidebarSlim,
+    this.compactDensity = false,
     required super.child,
     super.key,
   });
 
   final bool sidebarSlim;
+  final bool compactDensity;
 
   static bool isSidebarSlim(BuildContext context) {
     return context
@@ -57,9 +60,17 @@ class DesktopPageWidthScope extends InheritedWidget {
         false;
   }
 
+  static bool isCompactDensity(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<DesktopPageWidthScope>()
+            ?.compactDensity ??
+        false;
+  }
+
   @override
   bool updateShouldNotify(DesktopPageWidthScope oldWidget) =>
-      oldWidget.sidebarSlim != sidebarSlim;
+      oldWidget.sidebarSlim != sidebarSlim ||
+      oldWidget.compactDensity != compactDensity;
 }
 
 double _desktopResolvedPageMaxWidth(BuildContext context, double baseMaxWidth) {
@@ -113,9 +124,15 @@ class DesktopPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final windowWidth = MediaQuery.sizeOf(context).width;
     final horizontal = _desktopHorizontalPadding(windowWidth);
+    final compactDensity = DesktopPageWidthScope.isCompactDensity(context);
     final resolvedTop =
         topPadding ??
-        (windowWidth <= 700 ? 22.0 : DesktopMetrics.pageTopPadding);
+        (compactDensity
+            ? DesktopMetrics.pageTopPaddingCompact
+            : windowWidth <= 700
+            ? 22.0
+            : DesktopMetrics.pageTopPadding);
+    final resolvedBottom = DesktopMetrics.playerBarClearanceFor(windowWidth);
     final targetMaxWidth = _desktopResolvedPageMaxWidth(context, maxWidth);
     // 跳过纯间距 SizedBox，避免占位间距消耗 40/110/180/250/320ms 级联槽位并分配多余动画控制器。
     var stageIndex = 0;
@@ -151,7 +168,7 @@ class DesktopPage extends StatelessWidget {
                       horizontal,
                       resolvedTop,
                       horizontal,
-                      DesktopMetrics.playerBarClearance,
+                      resolvedBottom,
                     ),
                     child: body,
                   ),
@@ -161,7 +178,7 @@ class DesktopPage extends StatelessWidget {
                     horizontal,
                     resolvedTop,
                     horizontal,
-                    DesktopMetrics.playerBarClearance,
+                    resolvedBottom,
                   ),
                   child: body,
                 ),
@@ -244,10 +261,19 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
       context,
       DesktopMetrics.pageMaxWidth,
     );
+    final compactDensity = DesktopPageWidthScope.isCompactDensity(context);
     final resolvedTopPadding =
-        windowWidth <= 700 && widget.topPadding == DesktopMetrics.pageTopPadding
-            ? 22.0
+        widget.topPadding == DesktopMetrics.pageTopPadding
+            ? (compactDensity
+                ? DesktopMetrics.pageTopPaddingCompact
+                : windowWidth <= 700
+                ? 22.0
+                : DesktopMetrics.pageTopPadding)
             : widget.topPadding;
+    final resolvedBottomPadding =
+        widget.bottomPadding == DesktopMetrics.playerBarClearance
+            ? DesktopMetrics.playerBarClearanceFor(windowWidth)
+            : widget.bottomPadding;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: targetMaxWidth),
       duration: DesktopMotion.of(context, DesktopMotion.sidebar),
@@ -264,32 +290,29 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
                 windowWidth: windowWidth,
                 maxWidth: animatedMaxWidth,
               );
-              return Scrollbar(
+              // 桌面端由 OmniNestScrollBehavior 统一挂载单一 Scrollbar，
+              // 避免嵌套双 Scrollbar 争抢点击与拖拽导致滚动条乱跳。
+              return CustomScrollView(
+                key: widget.scrollStorageKey,
                 controller: effectiveController,
-                child: CustomScrollView(
-                  key: widget.scrollStorageKey,
-                  controller: effectiveController,
-                  primary: false,
-                  slivers: [
-                    if (resolvedTopPadding > 0)
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: resolvedTopPadding),
-                      ),
-                    for (final sliver in widget.slivers)
-                      sliver is DesktopStickySliver
-                          ? sliver
-                          : SliverPadding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: sideInset,
-                            ),
-                            sliver: sliver,
-                          ),
-                    if (widget.bottomPadding > 0)
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: widget.bottomPadding),
-                      ),
-                  ],
-                ),
+                primary: false,
+                slivers: [
+                  if (resolvedTopPadding > 0)
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: resolvedTopPadding),
+                    ),
+                  for (final sliver in widget.slivers)
+                    sliver is DesktopStickySliver
+                        ? sliver
+                        : SliverPadding(
+                          padding: EdgeInsets.symmetric(horizontal: sideInset),
+                          sliver: sliver,
+                        ),
+                  if (resolvedBottomPadding > 0)
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: resolvedBottomPadding),
+                    ),
+                ],
               );
             },
           ),
@@ -319,17 +342,18 @@ class DesktopStickySliver extends StatefulWidget {
 }
 
 class _DesktopStickySliverState extends State<DesktopStickySliver> {
-  static const int _maxMeasurePasses = 8;
+  static const int _maxOscillationPasses = 6;
 
   double? _measuredHeight;
-  int _measurePasses = 0;
+  double? _previousHeight;
+  int _oscillationPasses = 0;
 
   @override
   void didUpdateWidget(DesktopStickySliver oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.minHeight != widget.minHeight ||
         oldWidget.maxHeight != widget.maxHeight) {
-      _measurePasses = 0;
+      _oscillationPasses = 0;
     }
   }
 
@@ -338,13 +362,22 @@ class _DesktopStickySliverState extends State<DesktopStickySliver> {
     if (next <= 0 || !next.isFinite) {
       return;
     }
-    if (_measurePasses >= _maxMeasurePasses) {
-      return;
-    }
     if (_measuredHeight != null && (_measuredHeight! - next).abs() <= 1.0) {
       return;
     }
-    _measurePasses += 1;
+    // 仅拦截同一轮相邻值来回抖动，不再把生命周期总测量次数封死在 8 次，
+    // 避免用户多次切换筛选条件后吸顶栏高度永久冻结。
+    final oscillating =
+        _previousHeight != null && (_previousHeight! - next).abs() <= 1.0;
+    if (oscillating) {
+      if (_oscillationPasses >= _maxOscillationPasses) {
+        return;
+      }
+      _oscillationPasses += 1;
+    } else {
+      _oscillationPasses = 0;
+    }
+    _previousHeight = _measuredHeight;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() => _measuredHeight = next);
@@ -451,9 +484,14 @@ class _DesktopStickySliverDelegate extends SliverPersistentHeaderDelegate {
                             final t = opacity.clamp(0.0, 1.0);
                             final barBox = DecoratedBox(
                               decoration: BoxDecoration(
-                                // 对齐 surface.css:17：Solid 模式吸顶栏使用实底 var(--bg) 且不启用模糊。
+                                // 对齐 surface.css:17：Solid 模式吸顶栏使用实底 var(--bg) 且不启用模糊；
+                                // 浅色吸顶玻璃采用 68% 柔雾（与顶栏/侧栏同档），避免暗动态壁纸透黑。
                                 color: skin.bg.withValues(
-                                  alpha: (solidSurface ? 1.0 : 0.38) * t,
+                                  alpha:
+                                      (solidSurface
+                                          ? 1.0
+                                          : (skin.isDark ? 0.38 : 0.68)) *
+                                      t,
                                 ),
                                 border: Border(
                                   bottom: BorderSide(
@@ -496,13 +534,16 @@ class _DesktopStickySliverDelegate extends SliverPersistentHeaderDelegate {
                       ),
                     ),
                   ),
-                  // 用不可滚的单子滚动容器包裹内容，确保首帧测量尚未完成或窄窗
-                  // 换行时绝不触发 RenderFlex overflow。
+                  // 顶对齐确保内容行增减高度时上排控件基准线零跳动；
+                  // 外包不可滚容器保证首帧测量未完成或窄窗换行时绝不触发 RenderFlex overflow。
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: Alignment.topLeft,
                     child: SingleChildScrollView(
                       physics: const NeverScrollableScrollPhysics(),
-                      child: content,
+                      child: _DesktopStickyStuckScope(
+                        onLightBar: stuck && !skin.isDark,
+                        child: content,
+                      ),
                     ),
                   ),
                 ],
@@ -577,44 +618,25 @@ class DesktopPageHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final backdropActive = DesktopShellScope.isBackdropActive(context);
-    final titleShadows =
-        backdropActive
-            ? <Shadow>[
-              Shadow(
-                color: skin.bg.withValues(alpha: 0.70),
-                blurRadius: 14,
-                offset: const Offset(0, 1),
-              ),
-            ]
-            : skin.isDark
-            ? <Shadow>[
-              Shadow(
-                color: Colors.black.withValues(alpha: 0.55),
-                blurRadius: 14,
-                offset: const Offset(0, 1),
-              ),
-            ]
-            : null;
+    final tone = DesktopCanvasTextTone.of(
+      context,
+      topZone: true,
+      onLightSurface: _DesktopStickyStuckScope.isOnLightBar(context),
+    );
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (eyebrow != null) DesktopEyebrow(eyebrow!),
+        if (eyebrow != null)
+          Text(eyebrow!.toUpperCase(), style: DesktopType.eyebrow(tone.text3)),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            title,
-            style: DesktopType.pageTitle(
-              skin.text,
-            ).copyWith(shadows: titleShadows),
-          ),
+          child: Text(title, style: DesktopType.pageTitle(tone.text)),
         ),
         if (subtitle != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(subtitle!, style: DesktopType.body(skin.text2)),
+            child: Text(subtitle!, style: DesktopType.body(tone.text2)),
           ),
       ],
     );
@@ -707,23 +729,17 @@ class DesktopSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final backdropActive = DesktopShellScope.isBackdropActive(context);
-    final titleShadows =
-        backdropActive
-            ? <Shadow>[
-              Shadow(
-                color: skin.bg.withValues(alpha: 0.70),
-                blurRadius: 14,
-                offset: const Offset(0, 1),
-              ),
-            ]
-            : null;
+    final tone = DesktopCanvasTextTone.of(context);
+    final effectiveCompact =
+        compact || DesktopPageWidthScope.isCompactDensity(context);
     return Padding(
       padding: EdgeInsets.only(
         bottom:
             quiet
-                ? DesktopMetrics.sectionGapQuiet
-                : compact
+                ? (effectiveCompact
+                    ? DesktopMetrics.sectionGapCompact
+                    : DesktopMetrics.sectionGapQuiet)
+                : effectiveCompact
                 ? DesktopMetrics.sectionGapCompact
                 : DesktopMetrics.sectionGap,
       ),
@@ -746,19 +762,24 @@ class DesktopSection extends StatelessWidget {
                               child: Text(
                                 eyebrow!.toUpperCase(),
                                 style: DesktopType.quietEyebrow(
-                                  skin.isDark ? skin.text3 : skin.text2,
+                                  tone.onDarkBackdrop
+                                      ? tone.text3
+                                      : (skin.isDark ? skin.text3 : skin.text2),
                                 ),
                               ),
                             )
-                            : DesktopEyebrow(eyebrow!),
+                            : Text(
+                              eyebrow!.toUpperCase(),
+                              style: DesktopType.eyebrow(tone.text3),
+                            ),
                       Padding(
                         padding: EdgeInsets.only(top: quiet ? 0 : 2),
                         child: Text(
                           title,
-                          style: (quiet
-                                  ? DesktopType.quietSectionTitle(skin.text)
-                                  : DesktopType.sectionTitle(skin.text))
-                              .copyWith(shadows: titleShadows),
+                          style:
+                              quiet
+                                  ? DesktopType.quietSectionTitle(tone.text)
+                                  : DesktopType.sectionTitle(tone.text),
                         ),
                       ),
                     ],
@@ -769,6 +790,10 @@ class DesktopSection extends StatelessWidget {
                     label: actionLabel!,
                     onPressed: onAction,
                     quiet: quiet,
+                    color:
+                        tone.onDarkBackdrop
+                            ? (quiet ? tone.text2 : tone.accent)
+                            : null,
                   ),
               ],
             ),
@@ -780,6 +805,26 @@ class DesktopSection extends StatelessWidget {
   }
 }
 
+class _DesktopStickyStuckScope extends InheritedWidget {
+  const _DesktopStickyStuckScope({
+    required this.onLightBar,
+    required super.child,
+  });
+
+  final bool onLightBar;
+
+  static bool isOnLightBar(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<_DesktopStickyStuckScope>()
+            ?.onLightBar ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(_DesktopStickyStuckScope oldWidget) =>
+      onLightBar != oldWidget.onLightBar;
+}
+
 /// 样例 `.link`：强调色文字 + 右尖括号（`quiet` 档用于首页弱化次级链接）。
 class DesktopLink extends StatelessWidget {
   const DesktopLink({
@@ -788,6 +833,7 @@ class DesktopLink extends StatelessWidget {
     this.icon,
     this.trailing = true,
     this.quiet = false,
+    this.color,
     super.key,
   });
 
@@ -796,11 +842,12 @@ class DesktopLink extends StatelessWidget {
   final IconData? icon;
   final bool trailing;
   final bool quiet;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final fg = quiet ? skin.text2 : skin.accent;
+    final fg = color ?? (quiet ? skin.text2 : skin.accent);
     return DesktopHover(
       enabled: onPressed != null,
       builder:

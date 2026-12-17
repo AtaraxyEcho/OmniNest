@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
@@ -101,6 +103,84 @@ void main() {
         findsNothing,
         reason: '收起动画结束后必须卸载详情坞子树，避免隐藏态继续参与布局与语义树。',
       );
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('柱状图在相邻柱与柱间距间往返悬停气泡持续平滑不闪烁', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await tester.pumpWidget(
+        wrapDesktop(
+          const Center(
+            child: SizedBox(
+              width: 320,
+              child: DesktopInteractiveBarChart(
+                animateHeight: false,
+                barSpacing: 8,
+                items: [
+                  DesktopChartBarItem(
+                    fraction: 0.4,
+                    color: Colors.green,
+                    tipTitle: '5/1',
+                    tipValue: '12 min',
+                  ),
+                  DesktopChartBarItem(
+                    fraction: 0.8,
+                    color: Colors.green,
+                    tipTitle: '5/2',
+                    tipValue: '45 min',
+                  ),
+                  DesktopChartBarItem(
+                    fraction: 0.6,
+                    color: Colors.green,
+                    tipTitle: '5/3',
+                    tipValue: '28 min',
+                  ),
+                  DesktopChartBarItem(
+                    fraction: 0.9,
+                    color: Colors.green,
+                    tipTitle: '5/4',
+                    tipValue: '60 min',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final chartRect = tester.getRect(find.byType(DesktopInteractiveBarChart));
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+
+      // 悬停第 1 根柱子
+      await gesture.moveTo(Offset(chartRect.left + 30, chartRect.center.dy));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('12 min'), findsOneWidget);
+
+      // 滑过第 1/2 柱间的 8px 缝隙：气泡不得消失
+      await gesture.moveTo(Offset(chartRect.left + 78, chartRect.center.dy));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('12 min'), findsOneWidget);
+
+      // 滑入第 2 根柱子并往返两次：单浮层平滑切换文案且无异常
+      await gesture.moveTo(Offset(chartRect.left + 110, chartRect.center.dy));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('45 min'), findsOneWidget);
+
+      await gesture.moveTo(Offset(chartRect.left + 30, chartRect.center.dy));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('12 min'), findsOneWidget);
+
+      await gesture.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(find.text('12 min'), findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;

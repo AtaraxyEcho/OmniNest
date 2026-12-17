@@ -12,6 +12,7 @@ import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
+import 'package:omninest/app/desktop/widgets/desktop_hover_preview.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
@@ -335,6 +336,10 @@ class _ResumeCard extends ConsumerWidget {
       title: item.title,
       caption: l10n.desktopPercentLeft(remaining),
       progress: item.progressPercent / 100,
+      videoItemId: item.id,
+      seriesId: item.seriesId,
+      durationSeconds: item.durationSeconds,
+      positionSeconds: item.positionSeconds,
       onTap: showQuickLook,
       onPlay: () => context.push(DesktopRoutes.moviePlay(item.id)),
       onSecondaryTapDown:
@@ -418,6 +423,9 @@ class _FreshCard extends ConsumerWidget {
       title: item.title,
       caption: captionParts.join(' · '),
       badge: l10n.desktopHomeNewBadge,
+      videoItemId: item.id,
+      seriesId: item.seriesId,
+      durationSeconds: item.runtimeSeconds,
       onTap: () => context.push(movieDetailRoute(item)),
       onPlay: () => context.push(DesktopRoutes.moviePlay(item.id)),
       onSecondaryTapDown:
@@ -480,14 +488,19 @@ class _WideCard extends StatelessWidget {
     required this.surface,
     this.progress,
     this.badge,
+    this.videoItemId,
+    this.seriesId,
+    this.durationSeconds,
+    this.positionSeconds,
   });
 
-  final String? imageUrl, badge;
+  final String? imageUrl, badge, videoItemId, seriesId;
   final String title, caption, playLabel;
   final VoidCallback onTap, onPlay;
   final GestureTapDownCallback onSecondaryTapDown;
   final DesktopSkin surface;
   final double? progress;
+  final int? durationSeconds, positionSeconds;
 
   @override
   Widget build(BuildContext context) {
@@ -513,6 +526,17 @@ class _WideCard extends StatelessWidget {
                         fallbackIcon: DesktopIcons.film,
                         iconSize: 32,
                       ),
+                      if (videoItemId != null || seriesId != null)
+                        Positioned.fill(
+                          child: DesktopHoverPreview(
+                            active: hovered,
+                            imageUrl: imageUrl,
+                            videoItemId: videoItemId,
+                            seriesId: seriesId,
+                            durationSeconds: durationSeconds,
+                            positionSeconds: positionSeconds,
+                          ),
+                        ),
                       DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -520,8 +544,8 @@ class _WideCard extends StatelessWidget {
                             end: Alignment.bottomCenter,
                             colors: [
                               Colors.transparent,
-                              const Color(0xFF05080A).withValues(alpha: 0.28),
-                              const Color(0xFF05080A).withValues(alpha: 0.92),
+                              DesktopPalette.stageBlack.withValues(alpha: 0.28),
+                              DesktopPalette.stageBlack.withValues(alpha: 0.92),
                             ],
                             stops: const [0.34, 0.60, 1.0],
                           ),

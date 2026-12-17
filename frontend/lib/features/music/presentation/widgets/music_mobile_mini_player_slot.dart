@@ -1,36 +1,40 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/app/theme/mobile_glass_tokens.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/app/theme/mobile_optical_glass_tokens.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/theme/track_hue_color.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/widgets/mobile_floating_glass_chrome.dart';
 import 'package:omninest/core/widgets/mobile_glass_painters.dart';
-import 'package:omninest/core/widgets/mobile_ui.dart';
-import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
-import 'package:omninest/features/music/presentation/widgets/music_playing_bars.dart';
 
-/// 应用级移动端壳层使用的清透液态玻璃迷你播放插槽（对齐新版 `liquid.css` v5/v6 与 `App.tsx`）。
+part 'music_mobile_mini_player_parts.dart';
+
+/// 应用级移动端壳层使用的光学液态玻璃迷你播放条（对齐样例 `home_optical_liquid_glass.html`）。
 ///
-/// - 全圆角胶囊（`borderRadius: 999`）、圆形封面（`borderRadius: 999`）与光泽水滴播放钮；
-/// - 3px 细水线进度条对齐标题下方（避开封面与右侧按钮），永不被胶囊圆角裁切；
-/// - 支持水平跟手拖拽滑切上下曲（带阻力与淡出回弹）、上滑展开全屏、下滑收起卡片。
+/// - 卡片：24dp 圆角 + 12/8 内边距 + 40dp 封面（12 圆角、外细环），不使用强调色；
+/// - 播放态：封面抬升并加深投影、标题右侧三条均衡器、卡片底缘外侧的环境光晕；
+/// - 播控：无框图标钮，按压时泛起一圈柔光晕，松开后向外扩散；整卡只随「下一首」轻微倾斜；
+/// - 进度：贴卡片底缘的渐隐细轨（无滑块），纯展示，不接收指针；
+/// - 手势：水平跟手拖拽切上下曲（旧曲划出、新曲自对侧涌入），上滑展开全屏播控。
 class MusicMobileMiniPlayerSlot extends ConsumerStatefulWidget {
   const MusicMobileMiniPlayerSlot({
     required this.onOpenPlayer,
@@ -55,32 +59,21 @@ class MusicMobileMiniPlayerSlot extends ConsumerStatefulWidget {
 class _MusicMobileMiniPlayerSlotState
     extends ConsumerState<MusicMobileMiniPlayerSlot>
     with SingleTickerProviderStateMixin {
-  final MobileGlassPulseController _pulseController =
-      MobileGlassPulseController();
-
-  /// 封面回读用的离屏边界；封面本身已鉴权解码，回读不产生第二次请求。
-  final GlobalKey _coverProbeKey = GlobalKey();
-
-  /// 当前封面的 8×8 平均色（`--np-tint`）；取样失败时保持 null。
-  Color? _coverTint;
-
-  /// 已取样过的曲目 id，避免同一封面重复回读。
-  String? _tintProbedForTrackId;
-
-  /// 已被下滑收起的曲目：切歌后自动回归。
-  String? _dismissedForTrackId;
-  bool? _lastReportedVisible;
-
-  /// 水平跟手滑切状态（对齐 App.tsx:326-349）：累计原始位移单次施加橡胶阻尼，
-  /// 并用 ValueNotifier + 单次 AnimationController 驱动内容位移，拖拽期零重建玻璃滤镜。
-  late final AnimationController _swipeReturnAnim;
+  /// 水平滑切的可视状态：位移与不透明度由单个控制器按阶段插值。
+  late final AnimationController _swipeAnim;
   final ValueNotifier<({double dx, double opacity})> _swipeVisual =
       ValueNotifier<({double dx, double opacity})>((dx: 0.0, opacity: 1.0));
+  ({double dx, double opacity}) _swipeFrom = (dx: 0.0, opacity: 1.0);
+  ({double dx, double opacity}) _swipeTo = (dx: 0.0, opacity: 1.0);
   double _rawSwipeDx = 0.0;
-  double _returnFromDx = 0.0;
-  double _returnFromOpacity = 1.0;
   bool _swiping = false;
+  int _swipeGeneration = 0;
 
+  /// 播控按压期间整卡倾斜（样例 `.is-pressing-right`，只跟随「下一首」）。
+  bool _pressing = false;
+  Timer? _pressTimer;
+
+  bool? _lastReportedVisible;
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration>? _durationSubscription;
   Duration _position = Duration.zero;
@@ -91,16 +84,28 @@ class _MusicMobileMiniPlayerSlotState
   @override
   void initState() {
     super.initState();
-    _swipeReturnAnim = AnimationController(
+    _swipeAnim = AnimationController(
       vsync: this,
-      duration: MotionToken.miniSwipeReturn,
-    )..addListener(_onSwipeReturnTick);
+      duration: MotionToken.opticalSwipeIn,
+    )..addListener(_onSwipeTick);
     _bindPlayer(ref.read(musicPlaybackSessionProvider).player);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _scheduleSync();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _positionSubscription?.cancel();
+    _durationSubscription?.cancel();
+    _pressTimer?.cancel();
+    _swipeAnim
+      ..removeListener(_onSwipeTick)
+      ..dispose();
+    _swipeVisual.dispose();
+    super.dispose();
   }
 
   void _notifyVisibility(bool visible) {
@@ -115,53 +120,63 @@ class _MusicMobileMiniPlayerSlotState
     });
   }
 
-  @override
-  void dispose() {
-    _positionSubscription?.cancel();
-    _durationSubscription?.cancel();
-    _swipeReturnAnim
-      ..removeListener(_onSwipeReturnTick)
-      ..dispose();
-    _swipeVisual.dispose();
-    _pulseController.dispose();
-    super.dispose();
-  }
-
-  double _dampSwipe(double raw) {
-    if (raw >= 0) {
-      return raw.clamp(0.0, 90.0) * 0.7 + (raw - 90.0).clamp(0.0, 60.0) * 0.1;
-    }
-    return raw.clamp(-90.0, 0.0) * 0.7 + (raw + 90.0).clamp(-60.0, 0.0) * 0.1;
-  }
-
-  void _onSwipeReturnTick() {
-    final t = MotionToken.miniSwipeCurve.transform(_swipeReturnAnim.value);
-    final opacityT = Curves.easeOut.transform(_swipeReturnAnim.value);
+  void _onSwipeTick() {
+    final t = MotionToken.opticalSwipeCurve.transform(_swipeAnim.value);
+    final opacityT = Curves.ease.transform(_swipeAnim.value);
     _swipeVisual.value = (
-      dx: _returnFromDx * (1.0 - t),
-      opacity: (_returnFromOpacity + (1.0 - _returnFromOpacity) * opacityT)
-          .clamp(0.0, 1.0),
+      dx: _swipeFrom.dx + (_swipeTo.dx - _swipeFrom.dx) * t,
+      opacity:
+          _swipeFrom.opacity +
+          (_swipeTo.opacity - _swipeFrom.opacity) * opacityT,
     );
   }
 
-  void _animateSwipeToRest({
-    required double fromDx,
-    required double fromOpacity,
-  }) {
-    if (MotionToken.prefersReduced(context)) {
-      _swipeReturnAnim.stop();
+  /// 样例 `switchTrack`：旧曲向反方向划出 26dp 并淡出，140ms 后换曲并自对侧涌入。
+  Future<void> _commitSwipe({required bool next}) async {
+    final generation = ++_swipeGeneration;
+    final dir = next ? 1.0 : -1.0;
+    final reduced = MotionToken.prefersReduced(context);
+    if (!reduced) {
+      _swipeFrom = _swipeVisual.value;
+      _swipeTo = (dx: -dir * _swipeOffset, opacity: 0.0);
+      _swipeAnim.duration = MotionToken.opticalSwipeOut;
+      await _swipeAnim.forward(from: 0.0);
+      if (!mounted || generation != _swipeGeneration) {
+        return;
+      }
+    }
+    await _runCommand(
+      next ? () => _controller.nextTrack() : () => _controller.previousTrack(),
+    );
+    if (!mounted || generation != _swipeGeneration) {
+      return;
+    }
+    if (reduced) {
       _swipeVisual.value = (dx: 0.0, opacity: 1.0);
       return;
     }
-    _returnFromDx = fromDx;
-    _returnFromOpacity = fromOpacity;
-    _swipeVisual.value = (dx: fromDx, opacity: fromOpacity);
-    _swipeReturnAnim.duration = MotionToken.miniSwipeReturn;
-    unawaited(_swipeReturnAnim.forward(from: 0.0));
+    _swipeFrom = (dx: dir * _swipeOffset, opacity: 0.0);
+    _swipeTo = (dx: 0.0, opacity: 1.0);
+    _swipeAnim.duration = MotionToken.opticalSwipeIn;
+    unawaited(_swipeAnim.forward(from: 0.0));
+  }
+
+  void _animateSwipeToRest() {
+    final current = _swipeVisual.value;
+    if (MotionToken.prefersReduced(context)) {
+      _swipeAnim.stop();
+      _swipeVisual.value = (dx: 0.0, opacity: 1.0);
+      return;
+    }
+    _swipeFrom = current;
+    _swipeTo = (dx: 0.0, opacity: 1.0);
+    _swipeAnim.duration = MotionToken.opticalSwipeIn;
+    unawaited(_swipeAnim.forward(from: 0.0));
   }
 
   void _onHorizontalDragStart(DragStartDetails details) {
-    _swipeReturnAnim.stop();
+    _swipeGeneration++;
+    _swipeAnim.stop();
     _rawSwipeDx = 0.0;
     if (!_swiping) {
       setState(() => _swiping = true);
@@ -170,50 +185,45 @@ class _MusicMobileMiniPlayerSlotState
 
   void _onHorizontalDragUpdate(DragUpdateDetails details) {
     _rawSwipeDx += details.delta.dx;
-    final damped = _dampSwipe(_rawSwipeDx);
-    final alpha = (damped.abs() / 70.0).clamp(0.0, 1.0);
-    final opacity = (1.0 - alpha * 0.55).clamp(0.45, 1.0);
-    _swipeVisual.value = (dx: damped, opacity: opacity);
+    // 样例：位移按 0.48 阻尼跟手，淡出按原始位移 140dp 线性衰减并保底 0.35。
+    final fade = math.max(0.35, 1.0 - _rawSwipeDx.abs() / 140.0);
+    _swipeVisual.value = (dx: _rawSwipeDx * 0.48, opacity: fade);
   }
 
   void _onHorizontalDragEnd(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0.0;
     final rawDx = _rawSwipeDx;
-    final current = _swipeVisual.value;
     _rawSwipeDx = 0.0;
     if (_swiping) {
       setState(() => _swiping = false);
     }
-    // Flutter 横滑识别器在 onHorizontalDragStart 前会消耗约 18dp 的 kTouchSlop，
-    // 46dp 起手后行程对应约 64dp 总手指滑动距离，严格对齐原型 App.tsx:347。
-    final committed = rawDx.abs() >= 46.0 || velocity.abs() >= 360.0;
-    if (!committed) {
-      _animateSwipeToRest(fromDx: current.dx, fromOpacity: current.opacity);
+    if (rawDx.abs() < _swipeCommitDistance) {
+      _animateSwipeToRest();
       return;
     }
     OmniHaptic.tap();
-    if (!widget.solidChrome) {
-      _pulseController.pulse(peak: 1.35);
-    }
-    final next = velocity <= -360.0 || (velocity.abs() < 360.0 && rawDx < 0);
-    if (next) {
-      unawaited(_runCommand(() => _controller.nextTrack()));
-    } else {
-      unawaited(_runCommand(() => _controller.previousTrack()));
-    }
-    // 对齐 App.tsx:332-333：旧曲划走后新曲从对侧 ±46dp 淡入涌入。
-    _animateSwipeToRest(fromDx: next ? 46.0 : -46.0, fromOpacity: 0.0);
+    unawaited(_commitSwipe(next: rawDx < 0));
   }
 
   void _onHorizontalDragCancel() {
-    final current = _swipeVisual.value;
     _rawSwipeDx = 0.0;
     if (_swiping) {
       setState(() => _swiping = false);
     }
-    if (current.dx.abs() > 0.5 || current.opacity < 0.99) {
-      _animateSwipeToRest(fromDx: current.dx, fromOpacity: current.opacity);
+    _animateSwipeToRest();
+  }
+
+  /// 样例只让「下一首」带整卡倾斜（`triggerPlayerTap(nextBtn, 'is-nudging', true)`）。
+  void _onControlPressed({required bool tilt}) {
+    if (!tilt) {
+      return;
     }
+    _pressTimer?.cancel();
+    setState(() => _pressing = true);
+    _pressTimer = Timer(MotionToken.opticalMiniPressHold, () {
+      if (mounted) {
+        setState(() => _pressing = false);
+      }
+    });
   }
 
   @override
@@ -222,8 +232,15 @@ class _MusicMobileMiniPlayerSlotState
     final center = ref.watch(musicCenterControllerProvider).asData?.value;
     final item = center?.currentItem;
     final track = item?.track ?? center?.activeTrack;
-    final visible = track != null && track.id != _dismissedForTrackId;
+    final visible = track != null;
     _notifyVisibility(visible);
+    if (!visible) {
+      return _visibilityTransition(
+        visible: false,
+        child: const SizedBox.shrink(),
+      );
+    }
+
     final viewport = MediaQuery.sizeOf(context);
     final shortLandscape =
         viewport.width > viewport.height &&
@@ -233,26 +250,42 @@ class _MusicMobileMiniPlayerSlotState
         viewport.height > ResponsiveBreakpoints.shortLandscapeMaxHeight;
     final wideTablet =
         tabletChrome && viewport.width >= ResponsiveBreakpoints.wide;
-    final miniHeight =
-        tabletChrome
-            ? wideTablet
-                ? MobileLayoutTokens.miniPlayerTabletWideHeight
-                : MobileLayoutTokens.miniPlayerTabletHeight
-            : shortLandscape
-            ? MobileLayoutTokens.miniPlayerShortLandscapeHeight
-            : (viewport.width * 0.144).clamp(52.0, 58.0).toDouble();
     final artSize =
         tabletChrome
-            ? wideTablet
+            ? (wideTablet
                 ? MobileLayoutTokens.miniPlayerTabletWideArtworkSize
-                : MobileLayoutTokens.miniPlayerTabletArtworkSize
-            : (miniHeight - 12).clamp(38.0, 46.0).toDouble();
-    if (!visible) {
-      return _visibilityTransition(
-        visible: false,
-        child: const SizedBox.shrink(),
-      );
-    }
+                : MobileLayoutTokens.miniPlayerTabletArtworkSize)
+            : (shortLandscape
+                ? MobileLayoutTokens.miniPlayerShortLandscapeArtworkSize
+                : MobileLayoutTokens.miniPlayerArtworkSize);
+    final controlSize =
+        tabletChrome
+            ? MobileLayoutTokens.miniPlayerTabletControlSize
+            : MobileLayoutTokens.miniPlayerControlSize;
+    final titleSize =
+        wideTablet
+            ? AppTypography.miniPlayerTabletWideTitle
+            : (tabletChrome
+                ? AppTypography.bodyLarge
+                : AppTypography.bodyMedium);
+
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final opaque =
+        widget.solidChrome ||
+        LowPerfScope.isLowPerf(context) ||
+        MediaQuery.highContrastOf(context);
+    final backdrop = BackdropVisualScope.of(context);
+    final lightOnDarkBackdrop =
+        !opaque &&
+        env.brightness == Brightness.light &&
+        backdrop.shouldUseLightInkOnBottom(env);
+    final tokens = MobileOpticalGlassTokens.resolve(
+      env.brightness,
+      lightOnDarkBackdrop: lightOnDarkBackdrop,
+      solid: widget.solidChrome,
+    );
+    final playing = center?.isPlaying == true;
     final progress =
         _duration.inMilliseconds <= 0
             ? 0.0
@@ -260,92 +293,107 @@ class _MusicMobileMiniPlayerSlotState
               0.0,
               1.0,
             );
-    final l10n = AppLocalizations.of(context);
-    final env = context.env;
-    final glassTokens = MobileGlassTokens.of(env.brightness);
-    final glassMode = !widget.solidChrome;
-    // 对齐 liquid.css:168, 174：清透液态玻璃采用全圆角胶囊（999）与圆形封面（999）。
-    final capsuleRadius = glassMode ? 999.0 : (tabletChrome ? 22.0 : 18.0);
-    final coverRadius = glassMode ? 999.0 : 12.0;
-    final playButtonSize = tabletChrome ? 44.0 : 40.0;
-    final titleColor = glassMode ? glassTokens.inkActive : env.ink;
-    final subtitleColor = glassMode ? glassTokens.inkSub : env.inkMuted;
-    final textShadows = glassMode ? glassTokens.textShadows : const <Shadow>[];
-    // 对齐原型 App.tsx:354 + foundation.css:314, 327：仅平板 >=860px 且非短横屏显示 4 根波形条。
-    final showWave =
-        center?.isPlaying == true &&
-        tabletChrome &&
-        viewport.width >= 860 &&
-        viewport.height >= 481;
-    final scrubLeft = miniHeight + 4.0;
-    final scrubRight =
-        tabletChrome ? 112.0 : (viewport.width <= 360 ? 96.0 : 104.0);
+    // 样例按曲目给 `--player-ambient`：这里取后端回填的曲目色相，缺省回落主题强调色。
+    final ambient = trackHueColor(track.hue, env.accent);
 
-    final trackRow = Row(
+    // 样例 `#mini-track-swipe`：仅封面与文案随横滑/切歌平移淡出，右侧播控钮始终静止。
+    final trackSwipeContent = Row(
       children: [
-        const SizedBox(width: 5),
         SizedBox.square(
           dimension: artSize,
-          child: RepaintBoundary(
-            key: _coverProbeKey,
-            child: Hero(
-              tag: 'music-now-playing-cover-${track.id}',
-              flightShuttleBuilder: (
-                flightContext,
-                animation,
-                flightDirection,
-                fromHeroContext,
-                toHeroContext,
-              ) {
-                return AnimatedBuilder(
-                  animation: animation,
-                  builder: (context, child) {
-                    final beginR = glassMode ? artSize / 2 : 12.0;
-                    final r = beginR + (28.0 - beginR) * animation.value;
-                    return ClipRRect(
-                      borderRadius: BorderRadius.circular(r),
-                      child: child,
-                    );
-                  },
-                  child: MusicDeckArtwork(
-                    title: track.title,
-                    imageUrl: track.coverUrl ?? track.listCoverUrl,
-                    borderRadius: 0,
+          child: AnimatedContainer(
+            duration: MotionToken.reduced(
+              context,
+              playing
+                  ? MotionToken.opticalCoverLift
+                  : MotionToken.opticalCoverRest,
+            ),
+            curve:
+                playing
+                    ? MotionToken.opticalCoverLiftCurve
+                    : MotionToken.opticalCoverRestCurve,
+            transformAlignment: Alignment.center,
+            transform:
+                Matrix4.identity()
+                  ..translateByDouble(0.0, playing ? -0.5 : 0.0, 0.0, 1.0)
+                  ..scaleByDouble(
+                    playing ? 1.02 : 0.92,
+                    playing ? 1.02 : 0.92,
+                    1.0,
+                    1.0,
                   ),
-                );
-              },
-              child: _MiniCoverArt(
-                title: track.title,
-                imageUrl: track.listCoverUrl,
-                borderRadius: coverRadius,
-                glassMode: glassMode,
-                tokens: glassTokens,
+            child: RepaintBoundary(
+              child: Hero(
+                tag: 'music-now-playing-cover-${track.id}',
+                flightShuttleBuilder: (
+                  flightContext,
+                  animation,
+                  flightDirection,
+                  fromHeroContext,
+                  toHeroContext,
+                ) {
+                  return AnimatedBuilder(
+                    animation: animation,
+                    builder: (context, child) {
+                      final r =
+                          MobileLayoutTokens.miniPlayerArtworkRadius +
+                          (28.0 - MobileLayoutTokens.miniPlayerArtworkRadius) *
+                              animation.value;
+                      return ClipRRect(
+                        borderRadius: BorderRadius.circular(r),
+                        child: child,
+                      );
+                    },
+                    child: MusicDeckArtwork(
+                      title: track.title,
+                      imageUrl: track.coverUrl ?? track.listCoverUrl,
+                      borderRadius: 0,
+                    ),
+                  );
+                },
+                child: _MiniCoverArt(
+                  title: track.title,
+                  imageUrl: track.listCoverUrl,
+                  ring: tokens.coverRing,
+                  playing: playing,
+                  shadow:
+                      playing
+                          ? tokens.coverPlayingShadows.first
+                          : tokens.coverRestShadows.first,
+                ),
               ),
             ),
           ),
         ),
-        SizedBox(width: tabletChrome ? 14 : 10),
+        const SizedBox(width: MobileLayoutTokens.miniPlayerPaddingHorizontal),
         Expanded(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                track.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: titleColor,
-                  fontSize:
-                      wideTablet
-                          ? AppTypography.miniPlayerTabletWideTitle
-                          : tabletChrome
-                          ? AppTypography.bodyLarge
-                          : AppTypography.labelSmall,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: glassMode ? 0.08 : null,
-                  shadows: textShadows.isEmpty ? null : textShadows,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tokens.ink,
+                        fontSize: titleSize,
+                        fontWeight: FontWeight.w600,
+                        // 样例 `#mini-track-title` 写死 650 与 -0.01em。
+                        fontVariations: const [FontVariation('wght', 650)],
+                        letterSpacing: -0.01 * titleSize,
+                        shadows: tokens.inkShadows,
+                        height: 16 / 13,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _MiniEqualizer(playing: playing, color: tokens.ink),
+                ],
               ),
               const SizedBox(height: 2),
               Text(
@@ -353,27 +401,47 @@ class _MusicMobileMiniPlayerSlotState
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: subtitleColor,
-                  fontSize:
-                      tabletChrome
-                          ? AppTypography.labelMedium
-                          : AppTypography.labelSmall,
-                  shadows: textShadows.isEmpty ? null : textShadows,
+                  color: tokens.inkVariant,
+                  fontSize: AppTypography.bodySmall,
+                  fontWeight: FontWeight.w400,
+                  letterSpacing: 0.1,
+                  shadows: tokens.inkShadows,
+                  height: 15 / 12,
                 ),
               ),
             ],
           ),
         ),
-        if (showWave) ...[
-          const SizedBox(width: 6),
-          MusicPlayingBars(
-            color:
-                env.brightness == Brightness.light ? env.accentInk : env.accent,
-            size: 13,
-            barWidth: 2,
-            active: true,
-          ),
-        ],
+      ],
+    );
+
+    final controlsRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _OpticalCtrlButton(
+          size: controlSize,
+          tokens: tokens,
+          tooltip: playing ? l10n.musicPause : l10n.musicPlay,
+          icon: playing ? Icons.pause : Icons.play_arrow,
+          onTap: () {
+            OmniHaptic.tap();
+            _onControlPressed(tilt: false);
+            unawaited(_runCommand(_controller.togglePlayback));
+          },
+        ),
+        const SizedBox(width: 4),
+        _OpticalCtrlButton(
+          size: controlSize,
+          tokens: tokens,
+          nudge: true,
+          tooltip: l10n.coreNext,
+          icon: Icons.skip_next,
+          onTap: () {
+            OmniHaptic.tap();
+            _onControlPressed(tilt: true);
+            unawaited(_commitSwipe(next: true));
+          },
+        ),
       ],
     );
 
@@ -388,124 +456,112 @@ class _MusicMobileMiniPlayerSlotState
             constraints: BoxConstraints(maxWidth: widget.maxWidth),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: _onHorizontalDragStart,
-              onHorizontalDragUpdate: _onHorizontalDragUpdate,
-              onHorizontalDragEnd: _onHorizontalDragEnd,
-              onHorizontalDragCancel: _onHorizontalDragCancel,
-              // 对齐原型 App.tsx:327-350：仅支持上滑展开全屏播控（取消误触下滑永久隐藏陷阱）。
+              // 样例仅支持上滑展开全屏播控。
               onVerticalDragEnd: (details) {
                 final velocity = details.primaryVelocity ?? 0;
                 if (velocity < -240) {
                   widget.onOpenPlayer();
                 }
               },
-              child: MobileFloatingGlassChrome(
-                borderRadius: capsuleRadius,
-                solid: widget.solidChrome,
-                miniPlayer: true,
-                accentWash: true,
-                lifted: _swiping,
-                coverTint: _coverTint,
-                pulseController: _pulseController,
-                child: SizedBox(
-                  height: miniHeight,
+              child: AnimatedContainer(
+                duration: MotionToken.reduced(
+                  context,
+                  MotionToken.opticalMiniPress,
+                ),
+                curve: MotionToken.opticalMiniPressCurve,
+                transformAlignment: Alignment.center,
+                transform:
+                    _pressing
+                        ? (Matrix4.identity()
+                          // CSS `perspective(600px) rotateY(1.4deg)`：右缘向屏内压低。
+                          ..setEntry(3, 2, -1 / 600)
+                          ..rotateY(1.4 * math.pi / 180)
+                          ..scaleByDouble(0.988, 0.988, 1.0, 1.0))
+                        : Matrix4.identity(),
+                child: MobileFloatingGlassChrome(
+                  borderRadius: MobileLayoutTokens.miniPlayerRadius,
+                  solid: widget.solidChrome,
+                  miniPlayer: true,
+                  lifted: _pressing,
+                  // 最新版样例明暗两态 `.mini-player-glass` 统一挂 10dp 窄边缘 SDF 折射。
+                  refract: !widget.solidChrome,
+                  ambientTint: ambient,
                   child: Stack(
-                    fit: StackFit.expand,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ClipRect(
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: InkWell(
-                                  onTap: () {
-                                    if (!widget.solidChrome) {
-                                      _pulseController.pulse(peak: 1.35);
-                                    }
-                                    widget.onOpenPlayer();
+                      // 样例 `.mini-player-glass::after` 位于 `overflow-hidden` 卡内底缘，
+                      // 贴封面下方柔和泛光且受 24dp 圆角裁切，不溢出到与底栏之间的空隙。
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: -10,
+                        height: 22,
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            child: _AmbientGlow(
+                              color: ambient,
+                              opacity: tokens.ambientOpacity,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal:
+                              MobileLayoutTokens.miniPlayerPaddingHorizontal,
+                          vertical:
+                              MobileLayoutTokens.miniPlayerPaddingVertical,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                dragStartBehavior: DragStartBehavior.down,
+                                onTap: widget.onOpenPlayer,
+                                onHorizontalDragStart: _onHorizontalDragStart,
+                                onHorizontalDragUpdate: _onHorizontalDragUpdate,
+                                onHorizontalDragEnd: _onHorizontalDragEnd,
+                                onHorizontalDragCancel: _onHorizontalDragCancel,
+                                child: ValueListenableBuilder<
+                                  ({double dx, double opacity})
+                                >(
+                                  valueListenable: _swipeVisual,
+                                  child: trackSwipeContent,
+                                  builder: (context, swipe, child) {
+                                    return Transform.translate(
+                                      offset: Offset(swipe.dx, 0),
+                                      child: Opacity(
+                                        opacity: swipe.opacity,
+                                        alwaysIncludeSemantics: true,
+                                        child: child,
+                                      ),
+                                    );
                                   },
-                                  borderRadius: BorderRadius.circular(
-                                    glassMode ? 999 : 14,
-                                  ),
-                                  child: ValueListenableBuilder<
-                                    ({double dx, double opacity})
-                                  >(
-                                    valueListenable: _swipeVisual,
-                                    child: trackRow,
-                                    builder: (context, swipe, child) {
-                                      return Transform.translate(
-                                        offset: Offset(swipe.dx, 0),
-                                        child: Opacity(
-                                          opacity: swipe.opacity,
-                                          alwaysIncludeSemantics: true,
-                                          child: child,
-                                        ),
-                                      );
-                                    },
-                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          _MiniPlayDiscButton(
-                            size: playButtonSize,
-                            glassMode: glassMode,
-                            tokens: glassTokens,
-                            tooltip:
-                                center?.isPlaying == true
-                                    ? l10n.musicPause
-                                    : l10n.musicPlay,
-                            icon:
-                                center?.isPlaying == true
-                                    ? OmniIcons.pause
-                                    : OmniIcons.play,
-                            onTap: () {
-                              OmniHaptic.tap();
-                              if (!widget.solidChrome) {
-                                _pulseController.pulse(peak: 1.35);
-                              }
-                              unawaited(
-                                _runCommand(_controller.togglePlayback),
-                              );
-                            },
-                          ),
-                          const SizedBox(width: 2),
-                          _MiniStrokeButton(
-                            size: tabletChrome ? 44 : 40,
-                            color: titleColor,
-                            shadows:
-                                glassMode ? glassTokens.nextIconShadows : null,
-                            tooltip: l10n.coreNext,
-                            icon: OmniIcons.next,
-                            onTap: () {
-                              OmniHaptic.tap();
-                              unawaited(_runCommand(_controller.nextTrack));
-                            },
-                          ),
-                          // 原型 `.mini-player` 液态玻璃右侧内边距为 7px（liquid.css:171）。
-                          SizedBox(width: glassMode ? 7 : 8),
-                        ],
+                            const SizedBox(
+                              width:
+                                  MobileLayoutTokens
+                                      .miniPlayerPaddingHorizontal,
+                            ),
+                            controlsRow,
+                          ],
+                        ),
                       ),
-                      // 对齐 liquid.css:374-434, 487-510：无论玻璃或实底模式，进度条均内缩对齐标题下方。
                       Positioned(
-                        left: scrubLeft,
-                        right: scrubRight,
-                        bottom: widget.solidChrome ? 1 : 4,
-                        height: 3,
-                        child: IgnorePointer(
-                          child: LinearGradientProgress(
-                            value: progress.clamp(0, 1),
-                            barColor:
-                                env.brightness == Brightness.light
-                                    ? env.accentInk
-                                    : env.accent,
-                            trackColor:
-                                glassMode
-                                    ? glassTokens.progressTrackColor
-                                    : env.line07,
-                            glow: glassMode,
+                        left: MobileLayoutTokens.miniPlayerProgressInset,
+                        right: MobileLayoutTokens.miniPlayerProgressInset,
+                        bottom: 0,
+                        height: MobileLayoutTokens.miniPlayerProgressHeight,
+                        // 样例把进度轨改成被动指示：`pointer-events: none` + `aria-hidden`。
+                        child: ExcludeSemantics(
+                          child: IgnorePointer(
+                            child: _OpticalProgressTrack(
+                              value: progress,
+                              trackColors: tokens.progressTrackColors,
+                              fillColors: tokens.progressFillColors,
+                            ),
                           ),
                         ),
                       ),
@@ -601,367 +657,10 @@ class _MusicMobileMiniPlayerSlotState
       unawaited(
         ref.read(musicPlaybackSessionProvider.notifier).syncFromCenterState(),
       );
-      unawaited(_probeCoverTint());
     });
   }
-
-  /// 回读已渲染封面的 8×8 平均色，对齐原型 `App.tsx:315-323` 的 canvas 取样。
-  ///
-  /// 走 `RenderRepaintBoundary.toImage` 而非重新拉图：迷你播放器的封面已经完成鉴权
-  /// 与解码，回读不会把 Bearer 带进探测逻辑，也不会为 5% 环境色多发一次请求。
-  Future<void> _probeCoverTint() async {
-    final center = ref.read(musicCenterControllerProvider).asData?.value;
-    final track = center?.currentItem?.track ?? center?.activeTrack;
-    final trackId = track?.id;
-    if (trackId == null) {
-      if (_coverTint != null || _tintProbedForTrackId != null) {
-        setState(() {
-          _coverTint = null;
-          _tintProbedForTrackId = null;
-        });
-      }
-      return;
-    }
-    if (trackId == _tintProbedForTrackId) {
-      return;
-    }
-    final renderObject = _coverProbeKey.currentContext?.findRenderObject();
-    if (renderObject is! RenderRepaintBoundary ||
-        !renderObject.hasSize ||
-        renderObject.size.isEmpty) {
-      return;
-    }
-    _tintProbedForTrackId = trackId;
-    // 样例在换曲时先清空再取样，避免上一首的封面色停留到新封面解码完成。
-    if (_coverTint != null) {
-      setState(() => _coverTint = null);
-    }
-    final longestSide = math.max(
-      renderObject.size.width,
-      renderObject.size.height,
-    );
-    ui.Image? image;
-    try {
-      image = await renderObject.toImage(pixelRatio: 8 / longestSide);
-      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (data == null || !mounted) {
-        return;
-      }
-      final bytes = Uint8List.view(
-        data.buffer,
-        data.offsetInBytes,
-        data.lengthInBytes,
-      );
-      final count = bytes.length ~/ 4;
-      if (count == 0) {
-        return;
-      }
-      var r = 0;
-      var g = 0;
-      var b = 0;
-      for (var i = 0; i + 2 < bytes.length; i += 4) {
-        r += bytes[i];
-        g += bytes[i + 1];
-        b += bytes[i + 2];
-      }
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _coverTint = Color.fromARGB(255, r ~/ count, g ~/ count, b ~/ count);
-      });
-    } on Object {
-      // 平台纹理无法离屏捕获时保持未设置，与样例「取样失败就不设 --np-tint」一致；
-      // 环境色缺失只损失 5% 氛围，不影响播放与任何操作。
-    } finally {
-      image?.dispose();
-    }
-  }
 }
 
-/// 迷你播放器封面承载件：对齐 `liquid.css:174, 734-736` 全圆封面、0.5px 外细环与顶缘内高光。
-class _MiniCoverArt extends StatelessWidget {
-  const _MiniCoverArt({
-    required this.title,
-    required this.imageUrl,
-    required this.borderRadius,
-    required this.glassMode,
-    required this.tokens,
-  });
-
-  final String title;
-  final String? imageUrl;
-  final double borderRadius;
-  final bool glassMode;
-  final MobileGlassTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    final artwork = MusicDeckArtwork(
-      title: title,
-      imageUrl: imageUrl,
-      borderRadius: borderRadius,
-    );
-    if (!glassMode) {
-      return artwork;
-    }
-    return CustomPaint(
-      painter: MobileGlassOuterShadowPainter(
-        radius: borderRadius,
-        shadows: [
-          if (tokens.coverArtHairline.a > 0)
-            BoxShadow(color: tokens.coverArtHairline, spreadRadius: 0.5),
-        ],
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          artwork,
-          IgnorePointer(
-            child: CustomPaint(
-              painter: MobileGlassInnerShadowPainter(
-                radius: borderRadius,
-                shadows: [
-                  MobileInnerShadow(
-                    tokens.coverArtTopHighlight,
-                    const Offset(0, 1),
-                    0.5,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 迷你播放器主播放钮：与底栏选中水珠统一为无高亮清透液态玻璃圆滴材质。
-class _MiniPlayDiscButton extends StatelessWidget {
-  const _MiniPlayDiscButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onTap,
-    required this.glassMode,
-    required this.tokens,
-    this.size = 40,
-  });
-
-  final String tooltip;
-  final OmniIconsData icon;
-  final VoidCallback onTap;
-  final bool glassMode;
-  final MobileGlassTokens tokens;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final env = context.env;
-    if (!glassMode) {
-      return Tooltip(
-        message: tooltip,
-        child: MobilePressable(
-          semanticLabel: tooltip,
-          onTap: onTap,
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: env.accent,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: OmniIcon(
-              icon: icon,
-              size: 18,
-              color: env.onAccent,
-              filled: icon == OmniIcons.play,
-            ),
-          ),
-        ),
-      );
-    }
-
-    final half = size / 2;
-    final isLight = env.brightness == Brightness.light;
-    final playOpticalShift =
-        icon == OmniIcons.play ? const Offset(1.0, 0.0) : Offset.zero;
-    return Tooltip(
-      message: tooltip,
-      child: MobilePressable(
-        semanticLabel: tooltip,
-        pressedScale: 0.92,
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: size,
-          child: CustomPaint(
-            painter: MobileGlassOuterShadowPainter(
-              radius: half,
-              shadows: [
-                BoxShadow(
-                  color: tokens.playDropletContactRing,
-                  spreadRadius: 0.5,
-                ),
-                BoxShadow(
-                  color: env.accent.withValues(alpha: isLight ? 0.32 : 0.24),
-                  offset: const Offset(0, 4),
-                  blurRadius: 10,
-                  spreadRadius: -3,
-                ),
-              ],
-            ),
-            child: ClipOval(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(
-                    painter: MobileGlassPlayDropletPainter(
-                      accent: env.accent,
-                      isLight: isLight,
-                      tokens: tokens,
-                    ),
-                  ),
-                  Center(
-                    child: Transform.translate(
-                      offset: playOpticalShift,
-                      child: OmniIcon(
-                        icon: icon,
-                        size: 17,
-                        color: env.onAccent,
-                        filled: icon == OmniIcons.play,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 迷你条描边钮（样例 40×40 命中盒，带统一按压回弹与暗态液态浮影）。
-class _MiniStrokeButton extends StatelessWidget {
-  const _MiniStrokeButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onTap,
-    this.color,
-    this.shadows,
-    this.size,
-  });
-
-  final String tooltip;
-  final OmniIconsData icon;
-  final VoidCallback onTap;
-  final Color? color;
-  final List<Shadow>? shadows;
-  final double? size;
-
-  @override
-  Widget build(BuildContext context) {
-    final iconColor = color ?? context.env.ink;
-    return Tooltip(
-      message: tooltip,
-      child: MobilePressable(
-        semanticLabel: tooltip,
-        pressedScale: 0.90,
-        onTap: onTap,
-        child: SizedBox(
-          width: size ?? 40,
-          height: size ?? 40,
-          child: Center(
-            child: OmniIcon(
-              icon: icon,
-              size: 19,
-              color: iconColor,
-              shadows: shadows,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 迷你条的水线进度：强调色走到 value 比例，液态玻璃态呈微亮渐变丝线 + 6px 辉光。
-class LinearGradientProgress extends StatelessWidget {
-  const LinearGradientProgress({
-    required this.value,
-    required this.barColor,
-    required this.trackColor,
-    this.glow = false,
-    super.key,
-  });
-
-  final double value;
-  final Color barColor;
-  final Color trackColor;
-  final bool glow;
-
-  @override
-  Widget build(BuildContext context) {
-    final factor = value <= 0 ? 0.0 : value.clamp(0.0, 1.0);
-    return Stack(
-      clipBehavior: Clip.none,
-      fit: StackFit.expand,
-      children: [
-        if (trackColor.a > 0)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: trackColor,
-              borderRadius: glow ? BorderRadius.circular(3) : null,
-            ),
-          ),
-        FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: factor,
-          child:
-              glow
-                  ? CustomPaint(
-                    painter: _GlowingProgressThreadPainter(color: barColor),
-                  )
-                  : ColoredBox(color: barColor),
-        ),
-      ],
-    );
-  }
-}
-
-class _GlowingProgressThreadPainter extends CustomPainter {
-  const _GlowingProgressThreadPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) {
-      return;
-    }
-    final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(3));
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..color = color.withValues(alpha: 0.60)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0),
-    );
-    // polarity-stable
-    final highlight = Color.lerp(color, Colors.white, 0.45) ?? color;
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [color, highlight],
-        ).createShader(rect),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_GlowingProgressThreadPainter oldDelegate) {
-    return oldDelegate.color != color;
-  }
-}
+/// 样例横滑切歌的提交阈值与划出/涌入位移（`switchTrack` 的 ±34 / ±26）。
+const double _swipeCommitDistance = 34;
+const double _swipeOffset = 26;

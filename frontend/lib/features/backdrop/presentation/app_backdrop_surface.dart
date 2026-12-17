@@ -27,6 +27,7 @@ class AppBackdropSurface extends ConsumerStatefulWidget {
     required this.policy,
     required this.environmentBlurSigma,
     required this.active,
+    this.darkDimOnly = false,
     super.key,
   });
 
@@ -41,6 +42,11 @@ class AppBackdropSurface extends ConsumerStatefulWidget {
   /// 一层全屏 `ImageFilter.blur`，深色前景与该模糊层合成时沿边界出现对角亮缝。
   final double environmentBlurSigma;
   final bool active;
+
+  /// 暗化层是否始终使用纯黑压暗而非浅色主题白纱。
+  ///
+  /// 启用本项后浅色主题下调节暗度滑块只压暗背景而不再叠白雾，避免冲淡壁纸黑位与通透感。
+  final bool darkDimOnly;
 
   @override
   ConsumerState<AppBackdropSurface> createState() => _AppBackdropSurfaceState();
@@ -145,9 +151,11 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
               ),
             )
             : animatedMedia;
-    // 样例 `extra.css:128`：浅色主题下壁纸暗纱应切换为浅石纸遮罩 `#F4F6F2`，避免把文字压黑。
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final dimBase = isLight ? DesktopPalette.backdropDimLight : Colors.black;
+    final dimBase =
+        !widget.darkDimOnly && isLight
+            ? DesktopPalette.backdropDimLight
+            : Colors.black;
     return ExcludeSemantics(
       child: IgnorePointer(
         child: RepaintBoundary(

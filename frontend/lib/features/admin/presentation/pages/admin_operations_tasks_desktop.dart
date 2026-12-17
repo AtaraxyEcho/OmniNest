@@ -223,6 +223,7 @@ class _DesktopTasksPanel extends StatelessWidget {
                         DesktopSelect<String>(
                           value: taskType,
                           variant: DesktopSelectVariant.small,
+                          height: 34,
                           options: [
                             for (final value in taskTypes)
                               DesktopSelectOption(

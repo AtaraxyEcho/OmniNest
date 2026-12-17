@@ -94,35 +94,34 @@ class _NotificationMobileViewState
         backdropOpacity: 0.92,
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          body: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              // 对齐原型 tablet.css:221-232：平板 1120px 宽舞台，手机 650 窄栏。
-              constraints: BoxConstraints(maxWidth: isTablet ? 1120 : 650),
-              child: MobileOverlayScaffold(
-                title: l10n.notificationTitle,
-                subtitle:
-                    unreadCount > 0
-                        ? l10n.notificationUnreadCount(unreadCount)
-                        : l10n.notificationSubtitleAllRead,
-                onBack:
-                    () =>
-                        context.canPop()
-                            ? context.pop()
-                            : context.go('/portal'),
-                scrollResetKey: state.filter,
-                actions: [
-                  MobileGlassIconButton(
-                    tooltip: l10n.profileNotificationSettings,
-                    vector: OmniIcons.settings,
-                    // push 而非 go：`/profile/notifications` 只是重定向入口，
-                    // 用 go 会换掉整条栈，之后侧滑没有可弹层直接结束 Activity。
-                    onPressed:
-                        () => unawaited(context.push('/profile/notifications')),
-                  ),
-                ],
-                bodyBuilder:
-                    (context, topInset) => NestedScrollView(
+          body: MobileOverlayScaffold(
+            title: l10n.notificationTitle,
+            subtitle:
+                unreadCount > 0
+                    ? l10n.notificationUnreadCount(unreadCount)
+                    : l10n.notificationSubtitleAllRead,
+            onBack:
+                () => context.canPop() ? context.pop() : context.go('/portal'),
+            scrollResetKey: state.filter,
+            actions: [
+              MobileGlassIconButton(
+                tooltip: l10n.profileNotificationSettings,
+                vector: OmniIcons.settings,
+                // push 而非 go：`/profile/notifications` 只是重定向入口，
+                // 用 go 会换掉整条栈，之后侧滑没有可弹层直接结束 Activity。
+                onPressed:
+                    () => unawaited(context.push('/profile/notifications')),
+              ),
+            ],
+            bodyBuilder:
+                (context, topInset) => Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    // 对齐原型 tablet.css:221-232：顶栏通栏铺满，正文区在平板使用 1120px 宽舞台。
+                    constraints: BoxConstraints(
+                      maxWidth: isTablet ? 1120 : 650,
+                    ),
+                    child: NestedScrollView(
                       headerSliverBuilder:
                           (context, _) => [
                             SliverToBoxAdapter(
@@ -198,8 +197,8 @@ class _NotificationMobileViewState
                           ],
                       body: _buildBody(context, state, canManage),
                     ),
-              ),
-            ),
+                  ),
+                ),
           ),
         ),
       ),

@@ -297,7 +297,7 @@ class DesktopRecentFiles extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
     final recentAsync = ref.watch(fileRecentEntriesProvider);
     final files =
@@ -373,14 +373,21 @@ class DesktopRecentFiles extends ConsumerWidget {
                                       ),
                                     ),
                             behavior: HitTestBehavior.opaque,
-                            child: Container(
+                            child: AnimatedContainer(
+                              duration: DesktopMotion.of(
+                                context,
+                                DesktopMotion.fast,
+                              ),
+                              curve: DesktopMotion.ease,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
                                 vertical: 9,
                               ),
                               decoration: BoxDecoration(
                                 color:
-                                    hovered ? skin.raise2 : Colors.transparent,
+                                    hovered
+                                        ? tone.hoverFill
+                                        : tone.hoverFill.withValues(alpha: 0),
                                 borderRadius: BorderRadius.circular(
                                   DesktopMetrics.radius,
                                 ),
@@ -408,13 +415,13 @@ class DesktopRecentFiles extends ConsumerWidget {
                                       files[index].name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: DesktopType.rowTitle(skin.text),
+                                      style: DesktopType.rowTitle(tone.text),
                                     ),
                                   ),
                                   const SizedBox(width: 12),
                                   Text(
                                     formatFileSize(files[index].sizeBytes),
-                                    style: DesktopType.caption(skin.text3),
+                                    style: DesktopType.caption(tone.text3),
                                   ),
                                   if (files[index].updatedAt != null) ...[
                                     const SizedBox(width: 12),
@@ -428,7 +435,7 @@ class DesktopRecentFiles extends ConsumerWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: TextAlign.right,
-                                        style: DesktopType.caption(skin.text3),
+                                        style: DesktopType.caption(tone.text3),
                                       ),
                                     ),
                                   ],
@@ -520,6 +527,7 @@ class _DesktopActivityTimelineState
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
     final notifState = ref.watch(notificationControllerProvider);
     final items = notifState.items.take(4).toList();
@@ -580,76 +588,106 @@ class _DesktopActivityTimelineState
                                   Expanded(
                                     child: Container(
                                       width: 1,
-                                      color: skin.line,
+                                      color: tone.hairline,
                                     ),
                                   ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 8),
                           Expanded(
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap:
-                                    () => ref
-                                        .read(desktopShellProvider.notifier)
-                                        .setPanel(DesktopPanel.notifications),
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: 14,
-                                    top: 3,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: Column(
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: DesktopHover(
+                                builder:
+                                    (context, hovered) => GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap:
+                                          () => ref
+                                              .read(
+                                                desktopShellProvider.notifier,
+                                              )
+                                              .setPanel(
+                                                DesktopPanel.notifications,
+                                              ),
+                                      child: AnimatedContainer(
+                                        duration: DesktopMotion.of(
+                                          context,
+                                          DesktopMotion.fast,
+                                        ),
+                                        curve: DesktopMotion.ease,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              hovered
+                                                  ? tone.hoverFill
+                                                  : tone.hoverFill.withValues(
+                                                    alpha: 0,
+                                                  ),
+                                          borderRadius: BorderRadius.circular(
+                                            DesktopMetrics.radius,
+                                          ),
+                                        ),
+                                        child: Row(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Text(
-                                              (items[index].title ?? '')
-                                                      .isNotEmpty
-                                                  ? items[index].title!
-                                                  : (synthesizedNotificationText(
-                                                        items[index],
-                                                        l10n,
-                                                      ) ??
-                                                      l10n.desktopNotifications),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: DesktopType.denseStrong(
-                                                skin.text,
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    (items[index].title ?? '')
+                                                            .isNotEmpty
+                                                        ? items[index].title!
+                                                        : (synthesizedNotificationText(
+                                                              items[index],
+                                                              l10n,
+                                                            ) ??
+                                                            l10n.desktopNotifications),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style:
+                                                        DesktopType.denseStrong(
+                                                          tone.text,
+                                                        ),
+                                                  ),
+                                                  if ((items[index].message ??
+                                                          '')
+                                                      .isNotEmpty)
+                                                    Text(
+                                                      items[index].message!,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style:
+                                                          DesktopType.caption(
+                                                            tone.text3,
+                                                          ),
+                                                    ),
+                                                ],
                                               ),
                                             ),
-                                            if ((items[index].message ?? '')
-                                                .isNotEmpty)
-                                              Text(
-                                                items[index].message!,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: DesktopType.caption(
-                                                  skin.text3,
-                                                ),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              _formatRelativeTime(
+                                                l10n,
+                                                items[index].createdAt,
                                               ),
+                                              style: DesktopType.caption(
+                                                tone.text3,
+                                              ),
+                                            ),
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        _formatRelativeTime(
-                                          l10n,
-                                          items[index].createdAt,
-                                        ),
-                                        style: DesktopType.caption(skin.text3),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                    ),
                               ),
                             ),
                           ),

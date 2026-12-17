@@ -250,179 +250,176 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
         ),
     ];
 
-    return Scrollbar(
+    // 桌面端由 OmniNestScrollBehavior 统一挂载单一 Scrollbar，
+    // 不再外包第二层 Scrollbar，避免双滚动条在同一 ScrollController 上争抢点击/拖拽手势。
+    return SingleChildScrollView(
+      key: const PageStorageKey<String>('desktop-home-scroll'),
       controller: _scroll,
-      child: SingleChildScrollView(
-        key: const PageStorageKey<String>('desktop-home-scroll'),
-        controller: _scroll,
-        child: DesktopPage(
-          topPadding:
-              compact
-                  ? DesktopMetrics.pageTopPaddingCompact
-                  : DesktopMetrics.pageTopPadding,
-          children: [
-            DesktopSkeletonSwitcher(
-              regionId: 'home-trunk',
-              hasData: !trunkLoading,
-              loading: trunkLoading,
-              skeleton: const _HomeTrunkSkeleton(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _QuietHero(
-                    showSky: !backdropActive,
-                    dateLabel: DateFormat.MMMMEEEEd(locale).format(now),
-                    greeting: greeting,
-                    firstName: firstName,
-                    hour: hour,
-                    weather: weather,
-                    contentFailed: homeContentFailed,
-                    retryLabel: l10n.commonRetry,
-                    onRetryContent: () {
-                      ref.invalidate(movieDashboardProvider);
-                      ref.invalidate(photoDashboardProvider);
-                      ref.invalidate(musicPortalSnapshotProvider);
-                      ref.invalidate(readerDashboardProvider);
-                    },
-                    reduceMotion: appearance.reduceMotion,
-                    backdropActive: backdropActive,
-                    compact: compact,
-                    weatherFahrenheit: appearance.weatherFahrenheit,
-                    resumeTitle: movieSnapshot.resumeTitle,
-                    resumeArtUrl: movieSnapshot.resumeArtUrl,
-                    resumeSubtitle: resumeSubtitleParts.join(' · '),
-                    resumeProgress: movieSnapshot.resumeProgress,
-                    onResume:
-                        movieSnapshot.resumeId == null
-                            ? null
-                            : () => context.push(
-                              DesktopRoutes.moviePlay(movieSnapshot.resumeId!),
-                            ),
-                    onOpenWindow: () {
-                      final id = movieSnapshot.resumeId;
-                      if (id == null) {
-                        context.go(DesktopRoutes.movies);
-                        return;
-                      }
-                      ref
-                          .read(desktopShellProvider.notifier)
-                          .showDetail(
-                            DesktopDetailData(
-                              id: 'film:$id',
-                              kind: 'film',
-                              title: movieSnapshot.resumeTitle ?? '',
-                              subtitle: resumeSubtitleParts.join(' · '),
-                              imageUrl: movieSnapshot.resumeArtUrl,
-                              progress: movieSnapshot.resumeProgress / 100,
-                              factsLabel: l10n.desktopOpenDetails,
-                              primary: DesktopDetailAction(
-                                label: l10n.desktopPlay,
-                                icon: DesktopIcons.play,
-                                onPressed:
-                                    (ctx, r) => desktopPush(
-                                      ctx,
-                                      DesktopRoutes.moviePlay(id),
-                                    ),
-                              ),
-                              secondary: DesktopDetailAction(
-                                label: l10n.desktopOpenDetails,
-                                icon: DesktopIcons.info,
-                                onPressed:
-                                    (ctx, r) => desktopPush(
-                                      ctx,
-                                      movieDetailRouteFromIds(
-                                        videoItemId: id,
-                                        seriesId: movieSnapshot.resumeSeriesId,
-                                      ),
-                                    ),
-                              ),
-                            ),
-                          );
-                    },
-                    onStartListening: () {
-                      final trackId = musicSnapshot.trackId;
-                      if (trackId == null) {
-                        context.go(DesktopRoutes.music);
-                        return;
-                      }
-                      ref
-                          .read(musicPortalActionsProvider)
-                          .playTrackById(trackId);
-                      context.push(DesktopRoutes.nowPlaying);
-                    },
-                  ),
-                  _QuietShortcuts(
-                    movieCount: movieSnapshot.count + movieSnapshot.seriesCount,
-                    moviesInProgress: movieSnapshot.inProgressCount,
-                    trackCount: musicSnapshot.trackCount,
-                    listeningHours: musicSnapshot.listeningHours,
-                    photoCount: photoSnapshot.count,
-                    photosAddedToday: photoSnapshot.addedToday,
-                    bookCount: readerSnapshot.total,
-                    readingStreak: readingStats.streak,
-                    backdropActive: backdropActive,
-                    compact: compact,
-                  ),
-                  DesktopSection(
-                    quiet: true,
-                    eyebrow: l10n.desktopHomeQuietInProgress,
-                    title: l10n.desktopContinueWatching,
-                    actionLabel: l10n.desktopAllMovies,
-                    onAction: () => context.go(DesktopRoutes.movies),
-                    child: const DesktopContinueRail(),
-                  ),
-                ],
-              ),
-            ),
-            const DesktopNewMoviesSection(),
-            _TwoColumns(
-              left: DesktopSection(
-                quiet: true,
-                eyebrow: l10n.desktopHomeQuietMadeForMoment,
-                title: l10n.desktopEveningListening,
-                actionLabel: l10n.desktopOpenMusic,
-                onAction: () => context.go(DesktopRoutes.music),
-                child: const DesktopListeningRow(),
-              ),
-              right: DesktopSection(
-                quiet: true,
-                eyebrow: l10n.desktopBooksEyebrow,
-                title: l10n.desktopCurrentlyReading,
-                actionLabel: l10n.desktopOpenReader,
-                onAction: () => context.go(DesktopRoutes.reader),
-                child: const DesktopReadingCard(),
-              ),
-            ),
-            DesktopSection(
-              quiet: true,
-              eyebrow: l10n.desktopFreshArrivals,
-              title: l10n.desktopRecentPhotos,
-              actionLabel: l10n.desktopOpenPhotos,
-              onAction: () => context.go(DesktopRoutes.photos),
-              child: const DesktopPhotoStrip(),
-            ),
-            _TwoColumns(
-              equal: true,
-              left: DesktopSection(
-                quiet: true,
-                title: l10n.desktopRecentFiles,
-                actionLabel: l10n.desktopOpenFiles,
-                onAction: () => context.go(DesktopRoutes.files),
-                child: const DesktopRecentFiles(),
-              ),
-              right: DesktopSection(
-                quiet: true,
-                title: l10n.desktopActivity,
-                actionLabel: l10n.desktopNotifications,
-                onAction:
-                    () => ref
+      child: DesktopPage(
+        topPadding:
+            compact
+                ? DesktopMetrics.pageTopPaddingCompact
+                : DesktopMetrics.pageTopPadding,
+        children: [
+          DesktopSkeletonSwitcher(
+            regionId: 'home-trunk',
+            hasData: !trunkLoading,
+            loading: trunkLoading,
+            skeleton: const _HomeTrunkSkeleton(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _QuietHero(
+                  showSky: !backdropActive,
+                  dateLabel: DateFormat.MMMMEEEEd(locale).format(now),
+                  greeting: greeting,
+                  firstName: firstName,
+                  hour: hour,
+                  weather: weather,
+                  contentFailed: homeContentFailed,
+                  retryLabel: l10n.commonRetry,
+                  onRetryContent: () {
+                    ref.invalidate(movieDashboardProvider);
+                    ref.invalidate(photoDashboardProvider);
+                    ref.invalidate(musicPortalSnapshotProvider);
+                    ref.invalidate(readerDashboardProvider);
+                  },
+                  reduceMotion: appearance.reduceMotion,
+                  backdropActive: backdropActive,
+                  compact: compact,
+                  weatherFahrenheit: appearance.weatherFahrenheit,
+                  resumeTitle: movieSnapshot.resumeTitle,
+                  resumeArtUrl: movieSnapshot.resumeArtUrl,
+                  resumeSubtitle: resumeSubtitleParts.join(' · '),
+                  resumeProgress: movieSnapshot.resumeProgress,
+                  onResume:
+                      movieSnapshot.resumeId == null
+                          ? null
+                          : () => context.push(
+                            DesktopRoutes.moviePlay(movieSnapshot.resumeId!),
+                          ),
+                  onOpenWindow: () {
+                    final id = movieSnapshot.resumeId;
+                    if (id == null) {
+                      context.go(DesktopRoutes.movies);
+                      return;
+                    }
+                    ref
                         .read(desktopShellProvider.notifier)
-                        .togglePanel(DesktopPanel.notifications),
-                child: const DesktopActivityTimeline(),
-              ),
+                        .showDetail(
+                          DesktopDetailData(
+                            id: 'film:$id',
+                            kind: 'film',
+                            title: movieSnapshot.resumeTitle ?? '',
+                            subtitle: resumeSubtitleParts.join(' · '),
+                            imageUrl: movieSnapshot.resumeArtUrl,
+                            progress: movieSnapshot.resumeProgress / 100,
+                            factsLabel: l10n.desktopOpenDetails,
+                            primary: DesktopDetailAction(
+                              label: l10n.desktopPlay,
+                              icon: DesktopIcons.play,
+                              onPressed:
+                                  (ctx, r) => desktopPush(
+                                    ctx,
+                                    DesktopRoutes.moviePlay(id),
+                                  ),
+                            ),
+                            secondary: DesktopDetailAction(
+                              label: l10n.desktopOpenDetails,
+                              icon: DesktopIcons.info,
+                              onPressed:
+                                  (ctx, r) => desktopPush(
+                                    ctx,
+                                    movieDetailRouteFromIds(
+                                      videoItemId: id,
+                                      seriesId: movieSnapshot.resumeSeriesId,
+                                    ),
+                                  ),
+                            ),
+                          ),
+                        );
+                  },
+                  onStartListening: () {
+                    final trackId = musicSnapshot.trackId;
+                    if (trackId == null) {
+                      context.go(DesktopRoutes.music);
+                      return;
+                    }
+                    ref.read(musicPortalActionsProvider).playTrackById(trackId);
+                    context.push(DesktopRoutes.nowPlaying);
+                  },
+                ),
+                _QuietShortcuts(
+                  movieCount: movieSnapshot.count + movieSnapshot.seriesCount,
+                  moviesInProgress: movieSnapshot.inProgressCount,
+                  trackCount: musicSnapshot.trackCount,
+                  listeningHours: musicSnapshot.listeningHours,
+                  photoCount: photoSnapshot.count,
+                  photosAddedToday: photoSnapshot.addedToday,
+                  bookCount: readerSnapshot.total,
+                  readingStreak: readingStats.streak,
+                  backdropActive: backdropActive,
+                  compact: compact,
+                ),
+                DesktopSection(
+                  quiet: true,
+                  eyebrow: l10n.desktopHomeQuietInProgress,
+                  title: l10n.desktopContinueWatching,
+                  actionLabel: l10n.desktopAllMovies,
+                  onAction: () => context.go(DesktopRoutes.movies),
+                  child: const DesktopContinueRail(),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const DesktopNewMoviesSection(),
+          _TwoColumns(
+            left: DesktopSection(
+              quiet: true,
+              eyebrow: l10n.desktopHomeQuietMadeForMoment,
+              title: l10n.desktopEveningListening,
+              actionLabel: l10n.desktopOpenMusic,
+              onAction: () => context.go(DesktopRoutes.music),
+              child: const DesktopListeningRow(),
+            ),
+            right: DesktopSection(
+              quiet: true,
+              eyebrow: l10n.desktopBooksEyebrow,
+              title: l10n.desktopCurrentlyReading,
+              actionLabel: l10n.desktopOpenReader,
+              onAction: () => context.go(DesktopRoutes.reader),
+              child: const DesktopReadingCard(),
+            ),
+          ),
+          DesktopSection(
+            quiet: true,
+            eyebrow: l10n.desktopFreshArrivals,
+            title: l10n.desktopRecentPhotos,
+            actionLabel: l10n.desktopOpenPhotos,
+            onAction: () => context.go(DesktopRoutes.photos),
+            child: const DesktopPhotoStrip(),
+          ),
+          _TwoColumns(
+            equal: true,
+            left: DesktopSection(
+              quiet: true,
+              title: l10n.desktopRecentFiles,
+              actionLabel: l10n.desktopOpenFiles,
+              onAction: () => context.go(DesktopRoutes.files),
+              child: const DesktopRecentFiles(),
+            ),
+            right: DesktopSection(
+              quiet: true,
+              title: l10n.desktopActivity,
+              actionLabel: l10n.desktopNotifications,
+              onAction:
+                  () => ref
+                      .read(desktopShellProvider.notifier)
+                      .togglePanel(DesktopPanel.notifications),
+              child: const DesktopActivityTimeline(),
+            ),
+          ),
+        ],
       ),
     );
   }

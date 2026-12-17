@@ -17,6 +17,9 @@ import 'package:omninest/app/desktop/widgets/desktop_error_boundary.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -239,7 +242,7 @@ void main() {
     expect(rect.center.dx, closeTo((26 + kDesktopViewport.width) / 2, 1));
   });
 
-  testWidgets('播放条只有一层玻璃：描边面板与模糊背板同宽同高', (tester) async {
+  testWidgets('播放条只有一层玻璃：按 playerctl.css 锚定主舞台居中 900×84', (tester) async {
     await pumpShell(tester);
 
     final player = find.byType(DesktopPlayerBar);
@@ -252,22 +255,26 @@ void main() {
     );
     expect(glass, findsOneWidget);
     expect(panel, findsOneWidget);
-    expect(tester.getSize(glass), const Size(1080, 72));
+    expect(tester.getSize(glass), const Size(900, 84));
     expect(tester.getRect(panel), tester.getRect(glass));
-    expect(tester.getRect(glass).left, 260);
-    expect(tester.getRect(glass).bottom, 985);
+    // 1600 宽窗口减 204 侧栏 = 1396 主舞台，900 宽播放岛在主舞台水平居中：204 + (1396 - 900)/2 = 452。
+    expect(tester.getRect(glass).left, closeTo(452, 0.5));
+    expect(tester.getRect(glass).bottom, closeTo(984, 0.5));
   });
 
-  testWidgets('窄屏播放条按 more.css 收成 860px 并保留 14px 外边距', (tester) async {
+  testWidgets('窄屏播放条在主舞台内留出对称边距并自适应缩窄', (tester) async {
     await pumpShell(tester, viewport: const Size(1100, 800));
 
     final glass = find.byKey(const ValueKey('desktop-player-bar-glass'));
-    expect(tester.getSize(glass), const Size(860, 72));
-    expect(tester.getRect(glass).left, 120);
-    expect(tester.getRect(glass).right, 980);
+    final rect = tester.getRect(glass);
+    // 1100 <= 1180 侧栏为 184，主舞台 916，3.5% 边距 = 38.5，可用宽 = 839。
+    expect(rect.width, closeTo(839, 1));
+    expect(rect.height, 84);
+    expect(rect.left, closeTo(184 + 38.5, 1));
+    expect(rect.right, closeTo(1100 - 38.5, 1));
   });
 
-  testWidgets('播放条保留样例的完整控件组，队列键可再次收起坞', (tester) async {
+  testWidgets('播放条保留样例的完整控件组，点击音量键弹出垂直音量胶囊，队列键可收起坞', (tester) async {
     final container = await pumpShell(tester);
     final player = find.byType(DesktopPlayerBar);
 
@@ -278,7 +285,6 @@ void main() {
       'desktop-player-play',
       'desktop-player-next',
       'desktop-player-queue',
-      'desktop-player-mute',
       'desktop-player-volume',
       'desktop-player-expand',
     ]) {
@@ -294,12 +300,30 @@ void main() {
       reason: '样例 .pb-track 的 title 挂在整个按钮上',
     );
 
+    // 点击音量按钮打开向上垂直胶囊浮层，内含静音钮。
+    await tester.tap(find.byKey(const ValueKey('desktop-player-volume')));
+    await tester.pump();
+    await tester.pump(
+      DesktopMotion.volumePop + const Duration(milliseconds: 50),
+    );
+    expect(
+      find.byKey(const ValueKey('desktop-player-volume-popover')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('desktop-player-mute')), findsOneWidget);
+
+    // 打开队列坞会自动收起音量浮层，再点一次队列键可收起坞。
     final queue = find.byKey(const ValueKey('desktop-player-queue'));
     expect(container.read(desktopShellProvider).dockOpen, isFalse);
     await tester.tap(queue);
     await tester.pump();
+    await tester.pump(DesktopMotion.fast + const Duration(milliseconds: 50));
     expect(container.read(desktopShellProvider).dockOpen, isTrue);
     expect(container.read(desktopShellProvider).dockTab, DesktopDockTab.queue);
+    expect(
+      find.byKey(const ValueKey('desktop-player-volume-popover')),
+      findsNothing,
+    );
     await tester.tap(queue);
     await tester.pump();
     expect(container.read(desktopShellProvider).dockOpen, isFalse);
@@ -885,14 +909,17 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).color!.a,
-      closeTo(0.38, 0.01),
-    );
-    expect(
-      findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).color!.a,
-      closeTo(0.38, 0.01),
-    );
+    // 深色壁纸态：标题栏与侧栏使用 legible.css 超清半透水晶渐变（非不透明实色）。
+    final darkTitleGrad =
+        findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).gradient
+            as LinearGradient?;
+    final darkSidebarGrad =
+        findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).gradient
+            as LinearGradient?;
+    expect(darkTitleGrad, isNotNull);
+    expect(darkSidebarGrad, isNotNull);
+    expect(darkTitleGrad!.colors.first.a, lessThan(0.5));
+    expect(darkSidebarGrad!.colors.first.a, lessThan(0.5));
 
     await container
         .read(appearanceControllerProvider.notifier)
@@ -916,18 +943,17 @@ void main() {
       ),
       findsOneWidget,
     );
-    final lightSkin = DesktopSkin.resolve(
-      isDark: false,
-      accent: DesktopAccent.sage,
-    );
-    expect(
-      findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).color,
-      lightSkin.shellChromeSurfaceFor(solid: false),
-    );
-    expect(
-      findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).color,
-      lightSkin.shellChromeSurfaceFor(solid: false),
-    );
+    // 浅色壁纸态：切换为浅色超清水晶渐变（高透亮白渐变色阶）。
+    final lightTitleGrad =
+        findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).gradient
+            as LinearGradient?;
+    final lightSidebarGrad =
+        findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).gradient
+            as LinearGradient?;
+    expect(lightTitleGrad, isNotNull);
+    expect(lightSidebarGrad, isNotNull);
+    expect(lightTitleGrad!.colors.first.r, greaterThan(0.9));
+    expect(lightSidebarGrad!.colors.first.r, greaterThan(0.9));
   });
 
   testWidgets('深浅切换在 themeFade 结束帧侧栏与标题栏同步到位无滞后', (tester) async {
@@ -946,18 +972,131 @@ void main() {
     await tester.pump();
     await tester.pump(DesktopMotion.themeFade);
 
+    final lightSidebarBox = findShellChromeBox(
+      tester,
+      DesktopSidebar,
+      isTitleBar: false,
+    );
+    final lightTitleBox = findShellChromeBox(
+      tester,
+      DesktopTitleBar,
+      isTitleBar: true,
+    );
     final lightSkin = DesktopSkin.resolve(
       isDark: false,
       accent: DesktopAccent.sage,
     );
-    expect(
-      findShellChromeBox(tester, DesktopSidebar, isTitleBar: false).color,
-      lightSkin.shellChromeSurfaceFor(solid: false),
+    // 无壁纸走原生磨砂色，开启壁纸走浅色水晶渐变：二者都在结束帧同步切到浅色。
+    if (lightSidebarBox.gradient is LinearGradient) {
+      expect(
+        (lightSidebarBox.gradient! as LinearGradient).colors.first.r,
+        greaterThan(0.9),
+      );
+      expect(
+        (lightTitleBox.gradient! as LinearGradient).colors.first.r,
+        greaterThan(0.9),
+      );
+    } else {
+      expect(
+        lightSidebarBox.color,
+        lightSkin.shellChromeSurfaceFor(solid: false),
+      );
+      expect(
+        lightTitleBox.color,
+        lightSkin.shellChromeSurfaceFor(solid: false),
+      );
+    }
+  });
+
+  testWidgets('浅色壁纸态收起侧栏全程零溢出且底部播放条挂载音质徽章', (tester) async {
+    final asset = AppBackdropAsset(
+      id: 'bundled-mountain',
+      path: bundledDefaultWallpaperAssetPath,
+      title: 'Mountain Fog',
+      mediaType: AppBackdropMediaType.image,
+      sourceType: AppBackdropSourceType.bundled,
+      fileSize: 0,
+      modifiedAt: DateTime(2026),
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
     );
-    expect(
-      findShellChromeBox(tester, DesktopTitleBar, isTitleBar: true).color,
-      lightSkin.shellChromeSurfaceFor(solid: false),
+    final activeState = AppBackdropState(
+      backdrops: <AppBackdropAsset>[asset],
+      settings: AppBackdropSettings(
+        enabled: true,
+        selectedBackdropId: asset.id,
+      ),
     );
+    final container = await pumpShell(
+      tester,
+      extraOverrides: [
+        appBackdropControllerProvider.overrideWith(
+          () => _StubShellBackdropController(activeState),
+        ),
+      ],
+    );
+    await container
+        .read(appearanceControllerProvider.notifier)
+        .setThemeMode(ThemeMode.light);
+    await tester.pump();
+    await tester.pump(
+      DesktopMotion.themeFade + const Duration(milliseconds: 80),
+    );
+
+    expect(
+      find.byKey(const ValueKey('desktop-music-quality-badge')),
+      findsOneWidget,
+      reason: '播放音质入口应常驻底部播放条，不再占用音乐页顶部 Tab 栏',
+    );
+
+    container.read(desktopShellProvider.notifier).toggleSidebar();
+    for (final step in const <int>[80, 160, 260, 380, 520]) {
+      await tester.pump(Duration(milliseconds: step));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pump(DesktopMotion.sidebar);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('浅色模式下按壁纸明暗采样切换画布裸字极性且亮壁纸保持原深色字', (tester) async {
+    late DesktopCanvasTextTone darkTone;
+    late DesktopCanvasTextTone brightTone;
+
+    Future<void> pumpTone(BackdropVisualTone backdropTone) async {
+      await tester.pumpWidget(
+        wrapDesktop(
+          DesktopShellScope(
+            hosted: true,
+            backdropActive: true,
+            backdropTone: backdropTone,
+            child: Builder(
+              builder: (context) {
+                final resolved = DesktopCanvasTextTone.of(context);
+                if (backdropTone.isOverallDark) {
+                  darkTone = resolved;
+                } else {
+                  brightTone = resolved;
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+          dark: false,
+        ),
+      );
+      await tester.pump();
+    }
+
+    await pumpTone(BackdropVisualTone.darkDefault);
+    await pumpTone(BackdropVisualTone.lightDefault);
+
+    expect(darkTone.onDarkBackdrop, isTrue);
+    expect(darkTone.text, DesktopPalette.quietWindowInk);
+    expect(darkTone.accent, DesktopPalette.sageDark);
+
+    expect(brightTone.onDarkBackdrop, isFalse);
+    expect(brightTone.text, DesktopPalette.textLight);
+    expect(brightTone.accent, DesktopPalette.sageLight);
   });
 }
 

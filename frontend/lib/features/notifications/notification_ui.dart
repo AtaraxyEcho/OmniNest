@@ -1,5 +1,5 @@
 export 'package:omninest/features/notifications/application/notification_controller.dart'
-    show notificationRecentPreviewProvider;
+    show notificationRecentPreviewProvider, unreadCountProvider;
 export 'package:omninest/features/notifications/domain/notification_models.dart'
     show NotificationDto;
 export 'package:omninest/features/notifications/presentation/utils/notification_time_format.dart';

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:omninest/app/desktop/desktop_backdrop_contrast.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -40,7 +39,6 @@ class MobileBackdropControls extends ConsumerWidget {
     if (settings == null) return const SizedBox.shrink();
     final controller = ref.read(appBackdropControllerProvider.notifier);
     final scope = ref.watch(desktopBackdropScopeProvider);
-    final contrast = ref.watch(desktopBackdropAdaptiveContrastProvider);
     final effectiveFit =
         settings.fit == AppBackdropFit.contain
             ? AppBackdropFit.contain
@@ -80,15 +78,19 @@ class MobileBackdropControls extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             MobileAppearanceOptions<DesktopBackdropScope>(
-              columns: 2,
+              columns: 3,
               values: DesktopBackdropScope.values,
               selected: scope,
               semanticLabel: l10n.desktopBackdropApplyTo,
               labelBuilder:
-                  (value) =>
-                      value == DesktopBackdropScope.everywhere
-                          ? l10n.desktopBackdropEverywhere
-                          : l10n.desktopBackdropHomeMusic,
+                  (value) => switch (value) {
+                    DesktopBackdropScope.everywhere =>
+                      l10n.desktopBackdropEverywhere,
+                    DesktopBackdropScope.homeMusic =>
+                      l10n.desktopBackdropHomeMusic,
+                    DesktopBackdropScope.homeOnly =>
+                      l10n.desktopBackdropHomeOnly,
+                  },
               onSelected:
                   (value) => unawaited(
                     ref
@@ -157,16 +159,6 @@ class MobileBackdropControls extends ConsumerWidget {
         valueLabel: '${(settings.dimAmount * 100).round()}%',
         onChanged: (value) => unawaited(controller.setDimAmount(value / 100)),
       ),
-      _MobileBackdropToggle(
-        icon: Icons.contrast_rounded,
-        label: l10n.desktopSettingsAdaptiveContrast,
-        subtitle: l10n.desktopSettingsAdaptiveContrastDesc,
-        value: contrast,
-        onChanged:
-            ref
-                .read(desktopBackdropAdaptiveContrastProvider.notifier)
-                .setEnabled,
-      ),
       _MobileBackdropSlider(
         label: l10n.portalLocalBackdropBlur,
         value: settings.blurAmount,
@@ -175,7 +167,10 @@ class MobileBackdropControls extends ConsumerWidget {
         onChanged: controller.setBlurAmount,
       ),
       _MobileBackdropToggle(
-        icon: settings.videoMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+        icon:
+            settings.videoMuted
+                ? Icons.volume_off_rounded
+                : Icons.volume_up_rounded,
         label:
             Localizations.localeOf(context).languageCode == 'zh'
                 ? '视频背景声音'
@@ -240,7 +235,6 @@ class MobileBackdropControls extends ConsumerWidget {
   Future<void> _reset(BuildContext context, WidgetRef ref) async {
     final controller = ref.read(appBackdropControllerProvider.notifier);
     final scope = ref.read(desktopBackdropScopeProvider.notifier);
-    final contrast = ref.read(desktopBackdropAdaptiveContrastProvider.notifier);
     final l10n = AppLocalizations.of(context);
     await controller.setFit(AppBackdropFit.cover);
     await controller.setAlignment(AppBackdropAlignment.center);
@@ -248,7 +242,6 @@ class MobileBackdropControls extends ConsumerWidget {
     await controller.setBlurAmount(0);
     await controller.setVideoMuted(true);
     await scope.select(DesktopBackdropScope.everywhere);
-    await contrast.setEnabled(true);
     if (context.mounted) {
       showOmniFeedback(context, l10n.desktopBackdropResetDone);
     }

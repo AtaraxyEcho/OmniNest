@@ -361,7 +361,6 @@ void main() {
       expect(find.text('动态'), findsOneWidget);
       expect(find.text('我的'), findsOneWidget);
       expect(find.text('显示方式'), findsWidgets);
-      expect(find.text('自适应文字对比度'), findsOneWidget);
       expect(find.text('视频静音'), findsWidgets);
       expect(find.text('重置'), findsOneWidget);
       expect(tester.takeException(), isNull);

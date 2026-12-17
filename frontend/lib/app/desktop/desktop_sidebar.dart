@@ -164,11 +164,9 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final veryNarrow = viewportWidth <= 700;
-    final mediumWidth = viewportWidth <= 1180;
     final rawExpanded = ref.watch(
       desktopShellProvider.select((s) => s.sidebarExpanded),
     );
@@ -195,19 +193,31 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
         (async) => async.asData?.value.continueWatching.length,
       ),
     );
-    final expandedWidth =
-        mediumWidth
-            ? DesktopMetrics.sidebarMediumWidth
-            : DesktopMetrics.sidebarWidth;
-    final horizontalPad = veryNarrow ? 10.0 : 14.0;
+    final expandedWidth = DesktopMetrics.sidebarExpandedWidthFor(viewportWidth);
+    final horizontalPad =
+        veryNarrow
+            ? 10.0
+            : viewportWidth >= DesktopMetrics.tier4kBreakpoint
+            ? 18.0
+            : viewportWidth >= DesktopMetrics.tier2kBreakpoint
+            ? 16.0
+            : 14.0;
     final expandedInnerWidth = expandedWidth - horizontalPad * 2;
     final itemHeight =
         compact
             ? DesktopMetrics.navItemHeightCompact
+            : viewportWidth >= DesktopMetrics.tier4kBreakpoint
+            ? 44.0
+            : viewportWidth >= DesktopMetrics.tier2kBreakpoint
+            ? 42.0
             : DesktopMetrics.navItemHeight;
     final subItemHeight =
         compact
             ? DesktopMetrics.navItemSubHeightCompact
+            : viewportWidth >= DesktopMetrics.tier4kBreakpoint
+            ? 38.0
+            : viewportWidth >= DesktopMetrics.tier2kBreakpoint
+            ? 37.0
             : DesktopMetrics.navItemSubHeight;
     final groupGap = compact ? 3.0 : 7.0;
     final pinnedTopGap = compact ? 24.0 : 40.0;
@@ -215,6 +225,11 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
 
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
+    final chrome = DesktopChromeGlassStyle.resolve(
+      context,
+      solidSurface: solidSurface,
+      backdropActive: backdropActive,
+    );
     // 严格对齐原型 quiet.css:223-243：侧栏自身按 204↔68px 真实收缩，内层 padding 保持
     // 14px，使每个 nav-item 选中/悬停胶囊从 176px 平滑收缩为居中 40×39px 圆角方框
     // （11 + 18 + 11 = 40px），图标位置纹丝不动且右圆角/右边距绝不被裁切。
@@ -241,6 +256,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                     expandedInnerWidth: expandedInnerWidth,
                     topPadding: 0,
                     bottomPadding: 13 + groupGap,
+                    chrome: chrome,
                   ),
                 for (final item in desktopNavItems(l10n))
                   AnimatedPadding(
@@ -256,6 +272,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                       labelOpacity: _labelOpacity,
                       expandedInnerWidth: expandedInnerWidth,
                       height: itemHeight,
+                      chrome: chrome,
                       onTap: () => desktopGo(context, item.route),
                     ),
                   ),
@@ -267,6 +284,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                     expandedInnerWidth: expandedInnerWidth,
                     topPadding: pinnedTopGap - groupGap,
                     bottomPadding: 13,
+                    chrome: chrome,
                   ),
                   _SidebarItem(
                     icon: DesktopIcons.music,
@@ -278,6 +296,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                     expandedInnerWidth: expandedInnerWidth,
                     height: subItemHeight,
                     dense: true,
+                    chrome: chrome,
                     onTap: () => desktopGo(context, DesktopRoutes.music),
                   ),
                   const SizedBox(height: 1),
@@ -293,6 +312,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                     expandedInnerWidth: expandedInnerWidth,
                     height: subItemHeight,
                     dense: true,
+                    chrome: chrome,
                     onTap:
                         () => desktopGo(
                           context,
@@ -312,6 +332,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                     expandedInnerWidth: expandedInnerWidth,
                     height: subItemHeight,
                     dense: true,
+                    chrome: chrome,
                     onTap:
                         () => desktopGo(
                           context,
@@ -332,6 +353,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                     labelOpacity: _labelOpacity,
                     expandedInnerWidth: expandedInnerWidth,
                     height: itemHeight,
+                    chrome: chrome,
                     onTap: () => desktopGo(context, DesktopRoutes.admin),
                   ),
                   const SizedBox(height: 8),
@@ -348,6 +370,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                   labelOpacity: _labelOpacity,
                   expandedInnerWidth: expandedInnerWidth,
                   height: itemHeight,
+                  chrome: chrome,
                   onTap: () => desktopGo(context, DesktopRoutes.settings),
                 ),
                 if (!veryNarrow) ...[
@@ -357,6 +380,7 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                     labelOpacity: _labelOpacity,
                     expandedInnerWidth: expandedInnerWidth,
                     stats: storage,
+                    chrome: chrome,
                   ),
                 ],
                 const SizedBox(height: 100),
@@ -383,11 +407,9 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
           child: ClipRect(
             child: Container(
               decoration: BoxDecoration(
-                color: skin.shellChromeSurfaceFor(
-                  solid: solidSurface,
-                  backdropActive: backdropActive,
-                ),
-                border: Border(right: BorderSide(color: skin.line)),
+                color: chrome.solidColor,
+                gradient: chrome.gradient,
+                border: Border(right: BorderSide(color: chrome.edgeLine)),
               ),
               child: child,
             ),
@@ -395,12 +417,12 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
         );
       },
     );
-    return (solidSurface || !backdropActive)
+    return !chrome.useGlass
         ? rail
         : DesktopGlassSurface(
           borderRadius: BorderRadius.zero,
-          blur: 26,
-          saturation: 1.4,
+          blur: chrome.blur,
+          saturation: chrome.saturation,
           child: rail,
         );
   }
@@ -414,6 +436,7 @@ class _SidebarSectionLabel extends StatelessWidget {
     required this.expandedInnerWidth,
     required this.topPadding,
     required this.bottomPadding,
+    required this.chrome,
   });
 
   final String label;
@@ -422,10 +445,10 @@ class _SidebarSectionLabel extends StatelessWidget {
   final double expandedInnerWidth;
   final double topPadding;
   final double bottomPadding;
+  final DesktopChromeGlassStyle chrome;
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
     return ExcludeSemantics(
       excluding: !expanded,
       child: AnimatedPadding(
@@ -449,7 +472,7 @@ class _SidebarSectionLabel extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.clip,
                   softWrap: false,
-                  style: DesktopType.sidebarEyebrow(skin.text3),
+                  style: DesktopType.sidebarEyebrow(chrome.text3),
                 ),
               ),
             ),
@@ -469,6 +492,7 @@ class _SidebarItem extends StatelessWidget {
     required this.labelOpacity,
     required this.expandedInnerWidth,
     required this.height,
+    required this.chrome,
     required this.onTap,
     this.shortcut,
     this.count,
@@ -482,6 +506,7 @@ class _SidebarItem extends StatelessWidget {
   final Animation<double> labelOpacity;
   final double expandedInnerWidth;
   final double height;
+  final DesktopChromeGlassStyle chrome;
   final VoidCallback onTap;
   final String? shortcut;
   final int? count;
@@ -489,7 +514,6 @@ class _SidebarItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
     final tooltipMessage =
         shortcut != null
             ? '$label ($shortcut)'
@@ -500,7 +524,7 @@ class _SidebarItem extends StatelessWidget {
         shortcut != null && MediaQuery.textScalerOf(context).scale(1) <= 1.3;
     final veryNarrow = MediaQuery.sizeOf(context).width <= 700;
     final leftPad = veryNarrow ? 12.0 : (dense ? 12.0 : 11.0);
-    final rightPad = veryNarrow ? 12.0 : (dense ? 11.0 : 10.0);
+    final rightPad = veryNarrow ? 11.0 : (dense ? 11.0 : 10.0);
     final iconSize = dense ? 16.0 : DesktopMetrics.iconMedium;
     final trailingWidth = math.max(
       0.0,
@@ -529,27 +553,42 @@ class _SidebarItem extends StatelessWidget {
                     duration: DesktopMotion.of(context, DesktopMotion.fast),
                     curve: DesktopMotion.ease,
                     builder: (context, hoverT, _) {
+                      final useLens =
+                          active && chrome.activeItemGradient != null;
+                      final hasBorder =
+                          useLens && chrome.activeItemBorder != null;
                       final bgColor =
-                          active
-                              ? skin.raise2
+                          useLens
+                              ? null
+                              : active
+                              ? chrome.raise2
                               : Color.lerp(
-                                Colors.transparent,
-                                skin.raise,
+                                chrome.raise.withValues(alpha: 0),
+                                chrome.raise,
                                 hoverT,
                               )!;
                       final fgColor =
                           active
-                              ? skin.accent
-                              : Color.lerp(skin.text2, skin.text, hoverT)!;
-                      return AnimatedContainer(
-                        duration: DesktopMotion.of(context, DesktopMotion.fast),
-                        curve: DesktopMotion.ease,
+                              ? chrome.activeItemForeground
+                              : Color.lerp(chrome.text2, chrome.text, hoverT)!;
+                      return Container(
                         height: height,
                         // 样例 `quiet.css:225-226`：展开与折叠采用完全相同的左内边距，
-                        // 右边扣除 1px 侧栏边框，使收起态 39px 胶囊恰好居中包裹图标。
-                        padding: EdgeInsets.fromLTRB(leftPad, 0, rightPad, 0),
+                        // 有 1px 水晶透镜描边时两侧各扣除 1px，既保持图标 x 坐标纹丝不动，
+                        // 也避免 39px 收起胶囊被 2px 描边挤出 2px 横向溢出。
+                        padding: EdgeInsets.fromLTRB(
+                          math.max(0, leftPad - (hasBorder ? 1.0 : 0.0)),
+                          0,
+                          math.max(0, rightPad - (hasBorder ? 1.0 : 0.0)),
+                          0,
+                        ),
                         decoration: BoxDecoration(
                           color: bgColor,
+                          gradient: useLens ? chrome.activeItemGradient : null,
+                          border:
+                              hasBorder
+                                  ? Border.all(color: chrome.activeItemBorder!)
+                                  : null,
                           borderRadius: BorderRadius.circular(
                             DesktopMetrics.radiusNav,
                           ),
@@ -607,7 +646,7 @@ class _SidebarItem extends StatelessWidget {
                                               Text(
                                                 '$count',
                                                 style: DesktopType.micro(
-                                                  skin.text3,
+                                                  chrome.text3,
                                                 ),
                                               ),
                                             ],
@@ -645,16 +684,17 @@ class _StorageCard extends StatelessWidget {
     required this.labelOpacity,
     required this.expandedInnerWidth,
     required this.stats,
+    required this.chrome,
   });
 
   final bool expanded;
   final Animation<double> labelOpacity;
   final double expandedInnerWidth;
   final FileStorageStats? stats;
+  final DesktopChromeGlassStyle chrome;
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final used = stats == null ? '—' : formatFileSize(stats!.usedBytes);
     final unlimited = stats?.isQuotaUnlimited ?? true;
@@ -689,7 +729,7 @@ class _StorageCard extends StatelessWidget {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: hovered ? skin.raise2 : Colors.transparent,
+                  color: hovered ? chrome.raise2 : Colors.transparent,
                   borderRadius: BorderRadius.circular(
                     DesktopMetrics.radiusSearchPill,
                   ),
@@ -710,15 +750,15 @@ class _StorageCard extends StatelessWidget {
                             (context, animatedFraction, child) => CustomPaint(
                               painter: _RingPainter(
                                 fraction: animatedFraction,
-                                track: skin.raise3,
-                                value: skin.accent,
+                                track: chrome.line2,
+                                value: chrome.accent,
                               ),
                               child: child,
                             ),
                         child: Center(
                           child: Text(
                             percentText,
-                            style: DesktopType.quietMicro(skin.text).copyWith(
+                            style: DesktopType.quietMicro(chrome.text).copyWith(
                               fontWeight: FontWeight.w600,
                               height: 1.0,
                             ),
@@ -750,7 +790,7 @@ class _StorageCard extends StatelessWidget {
                                       softWrap: false,
                                       overflow: TextOverflow.fade,
                                       style: DesktopType.quietCaption(
-                                        skin.text,
+                                        chrome.text,
                                       ),
                                     ),
                                     Text(
@@ -758,7 +798,9 @@ class _StorageCard extends StatelessWidget {
                                       maxLines: 1,
                                       softWrap: false,
                                       overflow: TextOverflow.fade,
-                                      style: DesktopType.quietMicro(skin.text3),
+                                      style: DesktopType.quietMicro(
+                                        chrome.text3,
+                                      ),
                                     ),
                                   ],
                                 ),

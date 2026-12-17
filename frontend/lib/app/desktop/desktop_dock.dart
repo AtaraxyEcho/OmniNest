@@ -95,14 +95,23 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final dockOpen = ref.watch(desktopShellProvider.select((s) => s.dockOpen));
     final dockTab = ref.watch(desktopShellProvider.select((s) => s.dockTab));
     final detail = ref.watch(desktopShellProvider.select((s) => s.detail));
     final controller = ref.read(desktopShellProvider.notifier);
 
+    final dockWidth = DesktopMetrics.dockWidthFor(
+      MediaQuery.sizeOf(context).width,
+    );
     final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final chrome = DesktopChromeGlassStyle.resolve(
+      context,
+      solidSurface: solidSurface,
+      backdropActive: backdropActive,
+      isDock: true,
+    );
 
     if (dockOpen && !_mountedContent) {
       _mountedContent = true;
@@ -115,8 +124,8 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
             ? ClipRect(
               child: OverflowBox(
                 alignment: Alignment.centerLeft,
-                minWidth: DesktopMetrics.dockWidth,
-                maxWidth: DesktopMetrics.dockWidth,
+                minWidth: dockWidth,
+                maxWidth: dockWidth,
                 child: AnimatedBuilder(
                   animation: _contentSlide,
                   builder: (context, child) {
@@ -150,7 +159,7 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
                     );
                   },
                   child: SizedBox(
-                    width: DesktopMetrics.dockWidth,
+                    width: dockWidth,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
                       child: Column(
@@ -199,12 +208,10 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
             )
             : const Offstage(offstage: true, child: SizedBox.shrink());
 
-    final solidSurface = LowPerfScope.isSolidSurface(context);
-    final useGlass = backdropActive && !solidSurface;
     final dockBox = AnimatedContainer(
       duration: DesktopMotion.of(context, DesktopMotion.dock),
       curve: DesktopMotion.ease,
-      width: dockOpen ? DesktopMetrics.dockWidth : 0,
+      width: dockOpen ? dockWidth : 0,
       onEnd: () {
         if (!mounted) {
           return;
@@ -216,27 +223,25 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
       },
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
-        // 对齐原型 polish.css:656-657 + motion.css:95 + surface.css:15：
-        // 与顶栏/侧栏共用同一 chrome 表面决策，深色 Glass 透底、浅色无壁纸实底、Solid 全实底。
-        color:
-            !_mountedContent
-                ? null
-                : skin.shellChromeSurfaceFor(
-                  solid: solidSurface,
-                  backdropActive: backdropActive,
-                ),
+        // 对齐 legible.css:294-399 & surface.css:19-20：
+        // 玻璃开壁纸时采用 145° 通透水晶渐变 + 1px 内嵌高光边；实底/无壁纸回退不透明 bg。
+        color: !_mountedContent ? null : chrome.solidColor,
+        gradient: !_mountedContent ? null : chrome.gradient,
         border: Border(
           left: BorderSide(
-            color: skin.line,
+            color: chrome.edgeLine,
             width: dockOpen ? DesktopMetrics.hairline : 0,
           ),
         ),
       ),
       child:
-          _mountedContent && useGlass
+          _mountedContent && chrome.useGlass
               ? BackdropFilter.grouped(
                 filterConfig: ImageFilterConfig(
-                  desktopGlassFilter(blur: 26, saturation: 1.4),
+                  desktopGlassFilter(
+                    blur: chrome.blur,
+                    saturation: chrome.saturation,
+                  ),
                 ),
                 child: innerContent,
               )

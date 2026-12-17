@@ -404,7 +404,10 @@ Widget _hostedContinueRail(
       ),
       const SizedBox(height: 12),
       SizedBox(
-        height: MediaQuery.sizeOf(context).width >= 700 ? 168 : 140,
+        height:
+            ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
+                ? 168
+                : 140,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.only(right: 20),
@@ -439,8 +442,9 @@ class _HostedWideContinueCard extends StatelessWidget {
       if (remaining != null) l10n.videoHeroMinutesLeft(remaining),
     ].join(' · ');
     final progress = (item.progressPercent / 100).clamp(0.0, 1.0);
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isTablet = screenWidth >= 700;
+    final viewport = MediaQuery.sizeOf(context);
+    final screenWidth = viewport.width;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
     final cardWidth =
         isTablet ? (screenWidth * 0.28).clamp(280.0, 320.0) : 236.0;
     final cardHeight = isTablet ? 168.0 : 134.0;
@@ -634,7 +638,9 @@ Widget _hostedCategoryPosterRail(
 Widget _hostedFilmRows(List<MovieVideoItem> items) {
   return SliverLayoutBuilder(
     builder: (context, constraints) {
-      final isTablet = MediaQuery.sizeOf(context).width >= 700;
+      final isTablet = ResponsiveBreakpoints.isTabletViewport(
+        MediaQuery.sizeOf(context),
+      );
       if (isTablet) {
         return SliverPadding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),

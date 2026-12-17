@@ -6,6 +6,7 @@ import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 
@@ -29,10 +30,26 @@ const Color _onArtworkIcon = Color(0xCCFFFFFF);
 
 /// 对齐原型 `music.css:20` `saturate(1.3)` 的 Rec.709 色彩饱和度矩阵。
 const List<double> _nowHeroSaturateMatrix = <double>[
-  1.23622, -0.21456, -0.02166, 0, 0,
-  -0.06378, 1.08544, -0.02166, 0, 0,
-  -0.06378, -0.21456, 1.27834, 0, 0,
-  0, 0, 0, 1, 0,
+  1.23622,
+  -0.21456,
+  -0.02166,
+  0,
+  0,
+  -0.06378,
+  1.08544,
+  -0.02166,
+  0,
+  0,
+  -0.06378,
+  -0.21456,
+  1.27834,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
 ];
 
 /// 样例内容组件族（Extension index.css 逐值移植）：海报轨/专辑卡/
@@ -171,7 +188,8 @@ class SamplePosterCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: env.ink,
+                color: BackdropVisualScope.of(context).floatingInk(env),
+                shadows: BackdropVisualScope.of(context).floatingShadows(env),
               ),
             ),
             const SizedBox(height: 2),
@@ -181,7 +199,8 @@ class SamplePosterCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: AppTypography.labelFloor,
-                color: env.inkMuted,
+                color: BackdropVisualScope.of(context).floatingMutedInk(env),
+                shadows: BackdropVisualScope.of(context).floatingShadows(env),
               ),
             ),
           ],
@@ -359,7 +378,10 @@ class SampleAlbumCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: titleFontSize,
                 fontWeight: FontWeight.w600,
-                color: context.env.ink,
+                color: BackdropVisualScope.of(context).floatingInk(context.env),
+                shadows: BackdropVisualScope.of(
+                  context,
+                ).floatingShadows(context.env),
               ),
             ),
             const SizedBox(height: 2),
@@ -369,7 +391,12 @@ class SampleAlbumCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: AppTypography.labelSmall,
-                color: context.env.inkMuted,
+                color: BackdropVisualScope.of(
+                  context,
+                ).floatingMutedInk(context.env),
+                shadows: BackdropVisualScope.of(
+                  context,
+                ).floatingShadows(context.env),
               ),
             ),
           ],
@@ -602,9 +629,7 @@ class SampleNowPlayingCard extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color:
-                isLight
-                    ? env.heroGlow
-                    : Colors.black.withValues(alpha: 0.30),
+                isLight ? env.heroGlow : Colors.black.withValues(alpha: 0.30),
             blurRadius: isLight ? 40 : 44,
             spreadRadius: isLight ? -20 : 0,
             offset: const Offset(0, 20),

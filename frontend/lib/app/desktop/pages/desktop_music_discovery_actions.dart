@@ -1,43 +1,5 @@
 part of 'desktop_music_page.dart';
 
-const List<String> _desktopMusicQualityLevels = <String>[
-  'hires',
-  'lossless',
-  'exhigh',
-  'higher',
-  'standard',
-];
-
-const Map<String, int> _desktopMusicQualityOrder = <String, int>{
-  'jymaster': 0,
-  'jyeffect': 1,
-  'sky': 2,
-  'dolby': 3,
-  'hires': 4,
-  'lossless': 5,
-  'exhigh': 6,
-  'higher': 7,
-  'standard': 8,
-};
-
-Future<void> _saveMusicQuality(BuildContext context, String quality) async {
-  final l10n = AppLocalizations.of(context);
-  try {
-    final container = ProviderScope.containerOf(context, listen: false);
-    await container
-        .read(musicLocalPreferencesControllerProvider.notifier)
-        .setOnlineQuality(quality);
-  } on Object catch (error) {
-    if (!context.mounted) return;
-    showDesktopToast(
-      context,
-      l10n.musicSaveFailed(errorReason(error, l10n)),
-      kind: DesktopToastKind.error,
-      icon: DesktopIcons.info,
-    );
-  }
-}
-
 extension _DesktopMusicDiscovery on _DesktopMusicPageState {
   Future<void> _openArtist(MusicArtist artist) async {
     final l10n = AppLocalizations.of(context);

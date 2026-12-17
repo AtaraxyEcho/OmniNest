@@ -12,12 +12,17 @@ import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 ///
 /// 复现“编辑库源 / OAuth 应用”弹窗的字段混排形态：无 helper 时
 /// 36（桌面）/ 44（触控），带 helperText 时 46 / 54。
-Widget _wrap(Widget child) {
+Widget _wrap(Widget child, {bool workstation = true}) {
   return MaterialApp(
     theme: OmniNestTheme.light(),
     localizationsDelegates: kOmniNestLocalizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(body: AdminWorkstationScope(child: Center(child: child))),
+    home: Scaffold(
+      body:
+          workstation
+              ? AdminWorkstationScope(child: Center(child: child))
+              : Center(child: child),
+    ),
   );
 }
 
@@ -33,6 +38,18 @@ void _runParityChecks(WidgetTester tester) {
     dropdownHelper.height,
     textHelper.height,
     reason: '下拉与输入框（带 helperText）必须等高',
+  );
+  final plainBox = tester.getRect(find.byKey(const Key('text-plain')));
+  final plainEditable = tester.getRect(
+    find.descendant(
+      of: find.byKey(const Key('text-plain')),
+      matching: find.byType(EditableText),
+    ),
+  );
+  expect(
+    (plainEditable.center.dy - plainBox.center.dy).abs(),
+    lessThanOrEqualTo(1.5),
+    reason: '标准 TextField 内部文本必须垂直居中：box=$plainBox, editable=$plainEditable',
   );
 }
 
@@ -58,6 +75,31 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_wrap(_form()));
+    await tester.pumpAndSettle();
+    _runParityChecks(tester);
+  });
+
+  testWidgets('全局主题（非工位）桌面密度：同一表单内下拉与输入框高度一致', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(_wrap(_form(), workstation: false));
+      await tester.pumpAndSettle();
+      _runParityChecks(tester);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('全局主题（非工位）触控密度：同一表单内下拉与输入框高度一致', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_wrap(_form(), workstation: false));
     await tester.pumpAndSettle();
     _runParityChecks(tester);
   });

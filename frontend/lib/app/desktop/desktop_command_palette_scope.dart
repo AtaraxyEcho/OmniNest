@@ -48,7 +48,7 @@ class _ScopeRow extends StatelessWidget {
                                         ? skin.accent
                                         : hovered
                                         ? skin.raise
-                                        : Colors.transparent,
+                                        : skin.raise.withValues(alpha: 0),
                                 borderRadius: BorderRadius.circular(
                                   DesktopMetrics.radiusPill,
                                 ),

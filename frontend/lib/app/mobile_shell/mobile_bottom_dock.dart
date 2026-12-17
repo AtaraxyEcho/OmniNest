@@ -1,28 +1,36 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart' show LongPressGestureRecognizer;
+import 'package:flutter/gestures.dart'
+    show HorizontalDragGestureRecognizer, LongPressGestureRecognizer;
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
-import 'package:omninest/app/theme/mobile_chrome_tokens.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/app/theme/mobile_glass_tokens.dart';
+import 'package:omninest/app/theme/mobile_glass_tokens.dart'
+    show MobileInnerShadow;
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/app/theme/mobile_optical_glass_tokens.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/widgets/mobile_floating_glass_chrome.dart';
 import 'package:omninest/core/widgets/mobile_glass_painters.dart';
-import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 
-/// 移动端底部悬浮清透液态玻璃胶囊导航（对齐新版 `liquid.css` v5/v6 与 `liquidRefract.ts`）。
+part 'mobile_bottom_dock_parts.dart';
+
+/// 移动端底部悬浮光学液态玻璃导航坞（对齐样例 `home_optical_liquid_glass.html`）。
 ///
-/// - 胶囊外廓：全圆角胶囊（`borderRadius: 999`）、内边距 `7×6`，单一 4 层内倒角边缘 +
-///   3 层外环境影 + 静态零循环凸面边缘折射（仅触控/切页/拖拽触发 900ms 阻尼水波脉冲）；
-/// - 水滴滑块：单颗清透水珠以 620ms 弹簧滑移 + 760ms 体积守恒果冻拉伸，顶部高光随位置跟踪固定顶光；
-/// - 长按拖拽：长按 280ms 抬升水滴跟随手指滑动预览各舱位，松手平滑落位切页；
-/// - 实底 / 高对比度 / 低性能模式自动去模糊、停脉冲并回落不透明表面。
+/// - 坞体：全圆角胶囊 + 6dp 内边距，单层微模糊背景滤镜 + 胶囊边缘凸面折射，
+///   边缘只有一组内倒角与一层内壁细环；
+/// - 选中水滴：72dp 宽、通栏高的清透水珠，切页时走关键帧滑移（跨 1 格 420ms、
+///   跨 ≥2 格 520ms，幅度更大）并叠一道焦散扫光；长按 220ms 抬升为放大镜，
+///   拖拽时磁吸到各舱位中心、镜片随速度向运动方向倾斜并轻微纵向跟随；
+/// - 舱位：图标 20dp + 标签 11dp，选中只换墨色与轻微抬升；跨多格时中间舱位
+///   被「扫过」，新选中舱位走进入关键帧；
+/// - 实底 / 高对比度 / 低性能模式去模糊、停折射并回落不透明表面。
 class MobileBottomDock extends StatefulWidget {
   const MobileBottomDock({
     required this.selectedIndex,
@@ -39,182 +47,499 @@ class MobileBottomDock extends StatefulWidget {
   State<MobileBottomDock> createState() => _MobileBottomDockState();
 }
 
+/// 水滴在两次舱位切换之间的静态形态（样例 `is-stretching` / `is-settling`）。
+enum _DropletPhase { idle, stretch, settle }
+
+/// 水滴滑移关键帧（样例 `droplet-glide-near`：<进度, scaleX, scaleY>）。
+const List<(double, double, double)> _nearGlideFrames = [
+  (0.0, 0.92, 0.94),
+  (0.32, 1.40, 0.82),
+  (0.68, 0.92, 1.09),
+  (0.86, 1.03, 0.98),
+  (1.0, 1.0, 1.0),
+];
+
+/// 跨 ≥2 格的滑移关键帧（样例 `droplet-glide-far`）。
+const List<(double, double, double)> _farGlideFrames = [
+  (0.0, 0.90, 0.94),
+  (0.34, 1.62, 0.76),
+  (0.70, 0.90, 1.11),
+  (0.88, 1.04, 0.97),
+  (1.0, 1.0, 1.0),
+];
+
+/// 新选中舱位图标进入关键帧（样例 `tab-icon-enter`：<进度, 纵向位移, 缩放>）。
+const List<(double, double, double)> _tabIconEnterFrames = [
+  (0.0, 1.0, 0.84),
+  (0.55, -3.0, 1.16),
+  (1.0, -1.0, 1.05),
+];
+
+/// 新选中舱位标签进入关键帧（样例 `tab-label-enter`：<进度, 缩放>）。
+const List<(double, double)> _tabLabelEnterFrames = [
+  (0.0, 0.94),
+  (0.55, 1.04),
+  (1.0, 1.0),
+];
+
+/// 焦散扫光峰值进度（样例 `droplet-caustic-sweep` 35% 处最亮）。
+const double _causticPeak = 0.35;
+
+/// 焦散扫光的横向行程（样例 `translateX(-28%) → 0% → 28%`）。
+const double _causticTravel = 0.28;
+
 class _MobileBottomDockState extends State<MobileBottomDock>
-    with SingleTickerProviderStateMixin {
-  final MobileGlassPulseController _pulseController =
-      MobileGlassPulseController();
-  late final AnimationController _jellyController;
+    with TickerProviderStateMixin {
+  /// 手指按在某个舱位上、尚未进入长按或拖拽（样例 `is-pressing`）。
+  bool _pressing = false;
+  int _pressedIndex = -1;
 
-  double _jellyScaleX = 1.0;
-  double _jellyScaleY = 1.0;
+  /// 长按抬升为放大镜并跟随手指（样例 `is-long-pressing` + `is-scrubbing`）。
+  bool _longPressing = false;
+  double _scrubPos = 0.0;
+  double _scrubStretch = 0.0;
+  double _scrubTilt = 0.0;
+  double _scrubDy = 0.0;
+  double _lastScrubX = 0.0;
+  double _startY = 0.0;
 
-  // 长按拖拽交互状态（对齐 liquidRefract.ts:147-198）。
+  /// 未长按的横向拖拽：越过滑动阈值后按手指所在舱位实时切页（样例 `is-dragging`）。
   bool _dragging = false;
-  double _dragDx = 0.0;
-  double _dragVelocity = 0.0;
-  double _lastDragLocalX = 0.0;
-  double _lastBandWidth = 0.0;
-  int _lastSlotCount = 4;
+
+  /// 坞体抬升档（样例 `.optical-glass.is-dragging` / `.is-long-pressing`）。
+  bool _lifted = false;
+
   int? _hotIndex;
-  Timer? _dragVelocityDecay;
+  _DropletPhase _phase = _DropletPhase.idle;
+  Timer? _phaseTimer;
+  Timer? _velocityTimer;
+  Timer? _liftTimer;
+
+  /// 切页滑移与焦散扫光：两个控制器的进度分别驱动形变与高光；
+  /// `_gliding` 按样例 `430ms / 530ms` 保持清透滑移材质，撤回时由水滴补间平滑淡回常态。
+  late final AnimationController _glideAnim;
+  late final AnimationController _causticAnim;
+  late final Listenable _glideListenable;
+  int _glideDistance = 0;
+  bool _gliding = false;
+  Timer? _glideHoldTimer;
+
+  /// 新选中舱位的进入动效与被扫过的中间舱位。
+  late final AnimationController _enterAnim;
+  int? _enteringIndex;
+  Timer? _enterTimer;
+  final Set<int> _swept = <int>{};
+  final Map<int, Timer> _sweptStartTimers = <int, Timer>{};
+  final Map<int, Timer> _sweptEndTimers = <int, Timer>{};
+
+  /// 药丸滑移时长：按跨越舱位数分档（样例 `pill.style.transitionDuration`）。
+  Duration _pillDuration = MotionToken.opticalPillGlide;
+
+  /// 水滴形态快照与其补间：形态未变时复用同一实例，避免每次重建都重启动画。
+  MobileOpticalDropletLook? _dropletLook;
+  late _DropletLookTween _dropletTween;
+
+  double _bandWidth = 0.0;
+  int _slotCount = 4;
 
   @override
   void initState() {
     super.initState();
-    _jellyController = AnimationController(
+    _glideAnim = AnimationController(vsync: this);
+    _causticAnim = AnimationController(
       vsync: this,
-      duration: MotionToken.navBeadJelly,
+      duration: MotionToken.opticalCausticSweep,
+    );
+    _glideListenable = Listenable.merge(<Listenable>[_glideAnim, _causticAnim]);
+    _enterAnim = AnimationController(
+      vsync: this,
+      duration: MotionToken.opticalTabEnterIcon,
     );
   }
 
   @override
   void didUpdateWidget(MobileBottomDock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedIndex != widget.selectedIndex &&
-        !widget.solidChrome) {
-      _triggerTabSwitchOptics(oldWidget.selectedIndex, widget.selectedIndex);
+    if (oldWidget.selectedIndex == widget.selectedIndex) {
+      return;
     }
+    // 长按预览期间只换墨色，不播滑移与进入动效（样例 hover 分支不走 setActiveTab）。
+    if (_longPressing) {
+      return;
+    }
+    _applySelectionMotion(
+      previous: oldWidget.selectedIndex,
+      next: widget.selectedIndex,
+    );
   }
 
   @override
   void dispose() {
-    _dragVelocityDecay?.cancel();
-    _jellyController.dispose();
-    _pulseController.dispose();
+    _phaseTimer?.cancel();
+    _glideHoldTimer?.cancel();
+    _velocityTimer?.cancel();
+    _liftTimer?.cancel();
+    _enterTimer?.cancel();
+    for (final timer in _sweptStartTimers.values) {
+      timer.cancel();
+    }
+    for (final timer in _sweptEndTimers.values) {
+      timer.cancel();
+    }
+    _glideAnim.dispose();
+    _causticAnim.dispose();
+    _enterAnim.dispose();
     super.dispose();
   }
 
-  void _triggerTabSwitchOptics(int from, int to) {
-    _pulseController.pulse(peak: 2.4);
-    if (MotionToken.prefersReduced(context)) {
+  /// 切页动效：药丸时长按距离分档，水滴走滑移关键帧，新舱位进入、中间舱位被扫过。
+  void _applySelectionMotion({required int previous, required int next}) {
+    final distance = (next - previous).abs();
+    _pillDuration =
+        distance >= 3
+            ? MotionToken.opticalPillGlideFar
+            : (distance == 2
+                ? MotionToken.opticalPillGlideMid
+                : MotionToken.opticalPillGlideNear);
+    if (distance == 0 || MotionToken.prefersReduced(context)) {
       return;
     }
-    final dist = (to - from).abs().clamp(1, 3);
-    final peakX = 1.10 + dist * 0.07;
-    final peakY = 1.0 - (peakX - 1.0) * 0.55;
-    _jellyScaleX = peakX;
-    _jellyScaleY = peakY;
-    unawaited(_jellyController.forward(from: 0.0));
-  }
-
-  (double, double) _evaluateJellyScale() {
-    final t = _jellyController.value;
-    if (!_jellyController.isAnimating || t <= 0.0 || t >= 1.0) {
-      return (1.0, 1.0);
-    }
-    // 复刻 liquidRefract.ts:127-133 体积守恒果冻关键帧。
-    final dx = _jellyScaleX - 1.0;
-    final dy = _jellyScaleY - 1.0;
-    if (t < 0.28) {
-      final k = Curves.easeInOut.transform(t / 0.28);
-      return (1.0 + dx * k, 1.0 + dy * k);
-    }
-    if (t < 0.58) {
-      final k = Curves.easeInOut.transform((t - 0.28) / 0.30);
-      final targetX = 1.0 - dx * 0.35;
-      final targetY = 1.0 + dx * 0.40;
-      return (_lerp(_jellyScaleX, targetX, k), _lerp(_jellyScaleY, targetY, k));
-    }
-    if (t < 0.80) {
-      final k = Curves.easeInOut.transform((t - 0.58) / 0.22);
-      final startX = 1.0 - dx * 0.35;
-      final startY = 1.0 + dx * 0.40;
-      final targetX = 1.0 + dx * 0.12;
-      final targetY = 1.0 - dx * 0.10;
-      return (_lerp(startX, targetX, k), _lerp(startY, targetY, k));
-    }
-    final k = Curves.easeInOut.transform((t - 0.80) / 0.20);
-    final startX = 1.0 + dx * 0.12;
-    final startY = 1.0 - dx * 0.10;
-    return (_lerp(startX, 1.0, k), _lerp(startY, 1.0, k));
-  }
-
-  double _lerp(double a, double b, double t) => a + (b - a) * t;
-
-  void _startDrag({
-    required double localX,
-    required double bandWidth,
-    required int slotCount,
-  }) {
-    if (widget.solidChrome || MotionToken.prefersReduced(context)) {
-      return;
-    }
-    final slotWidth = bandWidth / slotCount;
-    final baseCenter = slotWidth * (widget.selectedIndex + 0.5);
-    final minDx = -widget.selectedIndex * slotWidth;
-    final maxDx = (slotCount - 1 - widget.selectedIndex) * slotWidth;
-    final dx = (localX - _glassNavHorizontalPadding - baseCenter).clamp(
-      minDx,
-      maxDx,
+    final far = distance >= 2;
+    _glideDistance = distance;
+    _phaseTimer?.cancel();
+    _glideHoldTimer?.cancel();
+    _phase = _DropletPhase.idle;
+    _gliding = true;
+    _glideAnim.duration =
+        far ? MotionToken.opticalGlideFar : MotionToken.opticalGlideNear;
+    _glideAnim.forward(from: 0.0);
+    _causticAnim.forward(from: 0.0);
+    _glideHoldTimer = Timer(
+      far ? MotionToken.opticalGlideFarHold : MotionToken.opticalGlideNearHold,
+      () {
+        if (mounted && _gliding) {
+          setState(() => _gliding = false);
+        }
+      },
     );
-    final hot = ((widget.selectedIndex * slotWidth + dx) / slotWidth)
-        .round()
-        .clamp(0, slotCount - 1);
-    OmniHaptic.tap();
-    _pulseController.pulse(peak: 2.4);
-    _lastDragLocalX = localX;
-    setState(() {
-      _dragging = true;
-      _dragDx = dx;
-      _dragVelocity = 0.0;
-      _hotIndex = hot;
-    });
-  }
 
-  void _updateDrag({
-    required double localX,
-    required double bandWidth,
-    required int slotCount,
-  }) {
-    if (!_dragging) {
-      return;
-    }
-    final deltaX = localX - _lastDragLocalX;
-    _lastDragLocalX = localX;
-    final slotWidth = bandWidth / slotCount;
-    final baseCenter = slotWidth * (widget.selectedIndex + 0.5);
-    final minDx = -widget.selectedIndex * slotWidth;
-    final maxDx = (slotCount - 1 - widget.selectedIndex) * slotWidth;
-    final dx = (localX - _glassNavHorizontalPadding - baseCenter).clamp(
-      minDx,
-      maxDx,
-    );
-    final hot = ((widget.selectedIndex * slotWidth + dx) / slotWidth)
-        .round()
-        .clamp(0, slotCount - 1);
-    final nextVel = _dragVelocity * 0.65 + deltaX * 0.35;
-    _dragVelocityDecay?.cancel();
-    _dragVelocityDecay = Timer(const Duration(milliseconds: 110), () {
-      if (mounted && _dragging) {
-        setState(() => _dragVelocity = 0.0);
+    _enteringIndex = next;
+    _enterTimer?.cancel();
+    _enterAnim.forward(from: 0.0);
+    _enterTimer = Timer(MotionToken.opticalTabEnterHold, () {
+      if (mounted) {
+        setState(() => _enteringIndex = null);
       }
     });
-    if (hot != _hotIndex) {
-      OmniHaptic.tap();
+
+    if (distance > 1) {
+      final direction = next > previous ? 1 : -1;
+      for (var step = 1; step < distance; step++) {
+        _scheduleSwept(previous + direction * step, step);
+      }
     }
-    setState(() {
-      _dragDx = dx;
-      _dragVelocity = nextVel;
-      _hotIndex = hot;
+  }
+
+  /// 中间舱位在药丸经过时被「扫过」：逐格延迟 65ms 抬起，保持 160ms 后回落。
+  void _scheduleSwept(int index, int step) {
+    _sweptStartTimers[index]?.cancel();
+    _sweptStartTimers[index] = Timer(
+      MotionToken.opticalTabSweptDelay * step,
+      () {
+        if (!mounted) {
+          return;
+        }
+        _sweptEndTimers[index]?.cancel();
+        setState(() => _swept.add(index));
+        _sweptEndTimers[index] = Timer(MotionToken.opticalTabSweptHold, () {
+          if (mounted) {
+            setState(() => _swept.remove(index));
+          }
+        });
+      },
+    );
+  }
+
+  /// 原地落位回弹（样例 `triggerDropletMotion(0)` → `is-settling` 140ms）。
+  void _triggerSettle() {
+    _phaseTimer?.cancel();
+    if (MotionToken.prefersReduced(context)) {
+      setState(() => _phase = _DropletPhase.idle);
+      return;
+    }
+    setState(() => _phase = _DropletPhase.settle);
+    _phaseTimer = Timer(MotionToken.opticalSettleHoldTap, () {
+      if (mounted) {
+        setState(() => _phase = _DropletPhase.idle);
+      }
     });
   }
 
-  void _endDrag({required bool cancelled}) {
+  int _indexAtBandX(double bandX) {
+    if (_bandWidth <= 0 || bandX < 0 || bandX > _bandWidth) {
+      return -1;
+    }
+    final colWidth = _bandWidth / _slotCount;
+    return (bandX / colWidth).floor().clamp(0, _slotCount - 1);
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    final index = _indexAtBandX(
+      event.localPosition.dx - MobileLayoutTokens.bottomDockInnerPadding,
+    );
+    if (index < 0) {
+      return;
+    }
+    setState(() {
+      _pressing = true;
+      _pressedIndex = index;
+    });
+  }
+
+  void _clearPress() {
+    if (!_pressing && _pressedIndex < 0) {
+      return;
+    }
+    setState(() {
+      _pressing = false;
+      _pressedIndex = -1;
+    });
+  }
+
+  void _onLongPressStart(LongPressStartDetails details) {
+    if (widget.solidChrome ||
+        _pressedIndex < 0 ||
+        MotionToken.prefersReduced(context)) {
+      return;
+    }
+    final index = _pressedIndex;
+    OmniHaptic.tap();
+    _phaseTimer?.cancel();
+    _glideHoldTimer?.cancel();
+    _glideAnim.stop();
+    _causticAnim.stop();
+    _lastScrubX = details.localPosition.dx;
+    _startY = details.localPosition.dy;
+    setState(() {
+      _longPressing = true;
+      _lifted = true;
+      _pressing = false;
+      _gliding = false;
+      _phase = _DropletPhase.idle;
+      _scrubPos = index.toDouble();
+      _scrubStretch = 0.0;
+      _scrubTilt = 0.0;
+      _scrubDy = 0.0;
+      _hotIndex = index;
+    });
+    if (index != widget.selectedIndex) {
+      widget.onSelected(index);
+    }
+  }
+
+  void _onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
+    if (!_longPressing || _bandWidth <= 0) {
+      return;
+    }
+    final bandX =
+        details.localPosition.dx - MobileLayoutTokens.bottomDockInnerPadding;
+    final colWidth = _bandWidth / _slotCount;
+    final rawPos = (bandX - colWidth / 2) / colWidth;
+    // 样例：先夹到首尾舱位中心，再按 |offset|^1.35 向最近舱位磁吸。
+    final clampedRaw = rawPos.clamp(0.0, (_slotCount - 1).toDouble());
+    final nearest = clampedRaw.round().clamp(0, _slotCount - 1);
+    final offset = clampedRaw - nearest;
+    final magnetized =
+        nearest + offset.sign * math.pow(offset.abs(), 1.35).toDouble();
+
+    final signedVelocity = (details.localPosition.dx - _lastScrubX).clamp(
+      -18.0,
+      18.0,
+    );
+    _lastScrubX = details.localPosition.dx;
+    // 样例按单帧位移（上限 18dp）给镜片加最多 0.14 的横向拉伸与 2.2dp 的弯月面倾斜，
+    // 停手 80ms 后一起回落；纵向按 0.12 系数跟随并夹在 ±2.5dp。
+    final stretch = (signedVelocity.abs() / 18.0) * 0.14;
+    final tilt = (signedVelocity / 18.0) * 2.2;
+    final dy = ((details.localPosition.dy - _startY) * 0.12).clamp(-2.5, 2.5);
+    _velocityTimer?.cancel();
+    _velocityTimer = Timer(MotionToken.opticalScrubVelocityReset, () {
+      if (mounted && _longPressing) {
+        setState(() {
+          _scrubStretch = 0.0;
+          _scrubTilt = 0.0;
+        });
+      }
+    });
+    final ratio = (bandX / _bandWidth).clamp(0.0, 0.999);
+    final hover = (ratio * _slotCount).floor().clamp(0, _slotCount - 1);
+    setState(() {
+      _scrubPos = magnetized;
+      _scrubStretch = stretch;
+      _scrubTilt = tilt;
+      _scrubDy = dy;
+      if (hover != _hotIndex) {
+        _hotIndex = hover;
+        OmniHaptic.tap();
+        widget.onSelected(hover);
+      }
+    });
+  }
+
+  void _onLongPressEnd({required bool cancelled}) {
+    if (!_longPressing) {
+      return;
+    }
+    _velocityTimer?.cancel();
+    setState(() {
+      _longPressing = false;
+      _lifted = false;
+      _scrubStretch = 0.0;
+      _scrubTilt = 0.0;
+      _scrubDy = 0.0;
+      _hotIndex = null;
+      // 样例松手后把药丸过渡时长压回 370ms 再滑回选中舱位。
+      _pillDuration = MotionToken.opticalPillGlideNear;
+    });
+    _triggerSettle();
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    if (_longPressing) {
+      return;
+    }
+    _glideHoldTimer?.cancel();
+    setState(() {
+      _dragging = true;
+      _lifted = true;
+      _pressing = false;
+      _gliding = false;
+      _hotIndex = widget.selectedIndex;
+      _phase = _DropletPhase.stretch;
+    });
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (!_dragging || _longPressing || _bandWidth <= 0) {
+      return;
+    }
+    final bandX =
+        details.localPosition.dx - MobileLayoutTokens.bottomDockInnerPadding;
+    final ratio = (bandX / _bandWidth).clamp(0.0, 0.999);
+    final hover = (ratio * _slotCount).floor().clamp(0, _slotCount - 1);
+    if (hover == _hotIndex) {
+      return;
+    }
+    _hotIndex = hover;
+    OmniHaptic.tap();
+    widget.onSelected(hover);
+  }
+
+  void _onDragEnd() {
     if (!_dragging) {
       return;
     }
-    _dragVelocityDecay?.cancel();
-    final target = _hotIndex;
-    _pulseController.pulse(peak: 2.4);
     setState(() {
       _dragging = false;
-      _dragDx = 0.0;
-      _dragVelocity = 0.0;
       _hotIndex = null;
     });
-    if (!cancelled && target != null && target != widget.selectedIndex) {
-      widget.onSelected(target);
+    _liftTimer?.cancel();
+    _liftTimer = Timer(MotionToken.opticalDragRelease, () {
+      if (mounted && !_longPressing) {
+        setState(() => _lifted = false);
+      }
+    });
+    if (_phase == _DropletPhase.stretch) {
+      _triggerSettle();
     }
+  }
+
+  void _handleTabTap(int index) {
+    if (_dragging || _longPressing) {
+      return;
+    }
+    if (index == widget.selectedIndex) {
+      _triggerSettle();
+    }
+    widget.onSelected(index);
+  }
+
+  MobileOpticalDropletLook _resolveLook(MobileOpticalGlassTokens tokens) {
+    if (_longPressing) {
+      return tokens.dropletLens;
+    }
+    if (_gliding) {
+      return tokens.dropletGlide;
+    }
+    if (_pressing) {
+      return tokens.dropletPress;
+    }
+    return switch (_phase) {
+      _DropletPhase.stretch => tokens.dropletStretch,
+      _DropletPhase.settle => tokens.dropletSettle,
+      _DropletPhase.idle => tokens.dropletNormal,
+    };
+  }
+
+  /// 把长按拖拽时的实时偏移量叠到当前水滴快照上，避免每帧重建水滴主补间。
+  MobileOpticalDropletLook _applyScrubDelta(
+    MobileOpticalDropletLook base, {
+    required double stretch,
+    required double tilt,
+  }) {
+    var result = base;
+    if (tilt.abs() > 0.001) {
+      final inner = List<MobileInnerShadow>.of(result.inner);
+      if (inner.length > 3) {
+        inner[2] = MobileInnerShadow(
+          inner[2].color,
+          inner[2].offset + Offset(tilt, 0),
+          inner[2].blur,
+          inner[2].spread,
+        );
+        inner[3] = MobileInnerShadow(
+          inner[3].color,
+          inner[3].offset + Offset(tilt, 0),
+          inner[3].blur,
+          inner[3].spread,
+        );
+      }
+      final outer = List<BoxShadow>.of(result.outer);
+      if (outer.isNotEmpty) {
+        final first = outer[0];
+        outer[0] = BoxShadow(
+          color: first.color,
+          offset: first.offset + Offset(tilt, 0),
+          blurRadius: first.blurRadius,
+          spreadRadius: first.spreadRadius,
+        );
+      }
+      result = result.copyWithShadows(inner: inner, outer: outer);
+    }
+    if (stretch.abs() > 0.001) {
+      result = result.copyWithScale(
+        result.scaleX + stretch,
+        result.scaleY - stretch * 0.35,
+      );
+    }
+    return result;
+  }
+
+  /// 关键帧插值：每段区间按样例的 `animation-timing-function` 缓动。
+  (double, double) _glideScaleAt(double t) {
+    final frames = _glideDistance >= 2 ? _farGlideFrames : _nearGlideFrames;
+    for (var i = 0; i < frames.length - 1; i++) {
+      final a = frames[i];
+      final b = frames[i + 1];
+      if (t <= b.$1) {
+        final span = b.$1 - a.$1;
+        final raw = span <= 0 ? 1.0 : ((t - a.$1) / span).clamp(0.0, 1.0);
+        final k = MotionToken.opticalGlideCurve.transform(raw);
+        return (a.$2 + (b.$2 - a.$2) * k, a.$3 + (b.$3 - a.$3) * k);
+      }
+    }
+    final last = frames.last;
+    return (last.$2, last.$3);
   }
 
   @override
@@ -227,17 +552,10 @@ class _MobileBottomDockState extends State<MobileBottomDock>
       (icon: OmniIcons.folder, label: l10n.mobileNavFiles),
     ];
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final bottomPadding = bottomInset > 12 ? bottomInset : 12.0;
-    final viewportWidth = MediaQuery.sizeOf(context).width;
-    final iconSize = (viewportWidth * 0.061).clamp(22.0, 24.0).toDouble();
-    final horizontalPadding =
-        widget.solidChrome
-            ? _solidNavHorizontalPadding
-            : _glassNavHorizontalPadding;
-    final verticalPadding =
-        widget.solidChrome
-            ? _solidNavVerticalPadding
-            : _glassNavVerticalPadding;
+    final bottomPadding = math.max(
+      bottomInset,
+      MobileLayoutTokens.bottomStackPadding,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -245,224 +563,258 @@ class _MobileBottomDockState extends State<MobileBottomDock>
         // 竖屏小平板（600–699）收拢到 460dp 居中，手机铺满内容带。
         final tabGroupMaxWidth =
             width >= 600 ? 460.0 : MobileLayoutTokens.chromeMaxWidth;
-        final navBarHeight = (width * 0.155).clamp(58.0, 64.0).toDouble();
-        final pillWidth =
-            widget.solidChrome
-                ? (width * 0.125).clamp(44.0, 54.0).toDouble()
-                : (width * 0.135).clamp(48.0, 58.0).toDouble();
-        final pillHeight = (width * 0.082).clamp(30.0, 32.0).toDouble();
-        final navBandHeight = navBarHeight - verticalPadding * 2;
         return Padding(
-          padding: EdgeInsets.fromLTRB(12, 0, 12, bottomPadding),
+          padding: EdgeInsets.fromLTRB(
+            MobileLayoutTokens.bottomStackPadding,
+            0,
+            MobileLayoutTokens.bottomStackPadding,
+            bottomPadding,
+          ),
           child: Center(
             child: ConstrainedBox(
               key: const ValueKey('omninest.mobile.bottom-nav'),
               constraints: BoxConstraints(maxWidth: tabGroupMaxWidth),
-              child: LayoutBuilder(
-                builder: (context, innerConstraints) {
-                  final bandWidth =
-                      innerConstraints.maxWidth - horizontalPadding * 2;
-                  _lastBandWidth = bandWidth;
-                  _lastSlotCount = destinations.length;
-                  final baseLeft = _navPillLeft(
-                    bandWidth: bandWidth,
-                    selectedIndex: widget.selectedIndex,
-                    slotCount: destinations.length,
-                    pillWidth: pillWidth,
-                  );
-                  final pillLeft = baseLeft + (_dragging ? _dragDx : 0.0);
-                  final normalizedPos =
-                      bandWidth <= 0
-                          ? 0.5
-                          : ((pillLeft + pillWidth / 2) / bandWidth).clamp(
-                            0.0,
-                            1.0,
-                          );
-                  // 顶部固定光源（liquidRefract.ts:140-143）：高光随水滴水平位移反方向偏移。
-                  final tiltBias =
-                      _dragging
-                          ? (-_dragVelocity * 1.2).clamp(-14.0, 14.0)
-                          : 0.0;
-                  final highlightX =
-                      ((50.0 + (0.5 - normalizedPos) * 40.0 + tiltBias).clamp(
-                        18.0,
-                        82.0,
-                      )) /
-                      100.0;
-                  final dragStretch =
-                      _dragging
-                          ? (_dragVelocity.abs() * 0.03).clamp(0.0, 0.30)
-                          : 0.0;
-                  final dragTiltRad =
-                      _dragging
-                          ? (_dragVelocity * 0.6).clamp(-7.0, 7.0) *
-                              math.pi /
-                              180.0
-                          : 0.0;
+              child: _buildDock(context, destinations),
+            ),
+          ),
+        );
+      },
+    );
+  }
 
-                  return RawGestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    gestures: <Type, GestureRecognizerFactory>{
-                      LongPressGestureRecognizer:
-                          GestureRecognizerFactoryWithHandlers<
-                            LongPressGestureRecognizer
-                          >(
-                            () => LongPressGestureRecognizer(
-                              duration: MotionToken.navDragHold,
-                              debugOwner: this,
-                            ),
-                            (instance) {
-                              instance
-                                ..onLongPressStart = (details) {
-                                  _startDrag(
-                                    localX: details.localPosition.dx,
-                                    bandWidth: _lastBandWidth,
-                                    slotCount: _lastSlotCount,
-                                  );
-                                }
-                                ..onLongPressMoveUpdate = (details) {
-                                  _updateDrag(
-                                    localX: details.localPosition.dx,
-                                    bandWidth: _lastBandWidth,
-                                    slotCount: _lastSlotCount,
-                                  );
-                                }
-                                ..onLongPressEnd = (_) {
-                                  _endDrag(cancelled: false);
-                                }
-                                ..onLongPressCancel = () {
-                                  _endDrag(cancelled: true);
-                                };
-                            },
-                          ),
-                    },
+  Widget _buildDock(
+    BuildContext context,
+    List<({OmniIconsData icon, String label})> destinations,
+  ) {
+    final env = context.env;
+    final opaque =
+        widget.solidChrome ||
+        LowPerfScope.isLowPerf(context) ||
+        MediaQuery.highContrastOf(context);
+    final backdrop = BackdropVisualScope.of(context);
+    final lightOnDarkBackdrop =
+        !opaque &&
+        env.brightness == Brightness.light &&
+        backdrop.shouldUseLightInkOnBottom(env);
+    final tokens = MobileOpticalGlassTokens.resolve(
+      env.brightness,
+      lightOnDarkBackdrop: lightOnDarkBackdrop,
+      solid: widget.solidChrome,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const innerPadding = MobileLayoutTokens.bottomDockInnerPadding;
+        final bandWidth = constraints.maxWidth - innerPadding * 2;
+        _bandWidth = bandWidth;
+        _slotCount = destinations.length;
+        final colWidth = bandWidth / destinations.length;
+        final pillLeft =
+            (_longPressing ? _scrubPos : widget.selectedIndex.toDouble()) *
+            colWidth;
+        final dropletWidth = math.min(
+          MobileLayoutTokens.bottomDockDropletWidth,
+          colWidth - 8,
+        );
+        final look = _resolveLook(tokens);
+        if (!identical(_dropletLook, look)) {
+          _dropletLook = look;
+          _dropletTween = _DropletLookTween(end: look);
+        }
+
+        return RawGestureDetector(
+          behavior: HitTestBehavior.opaque,
+          gestures: <Type, GestureRecognizerFactory>{
+            LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<
+              LongPressGestureRecognizer
+            >(
+              () => LongPressGestureRecognizer(
+                duration: MotionToken.opticalLongPressHold,
+                debugOwner: this,
+              ),
+              (instance) {
+                instance.onLongPressStart = _onLongPressStart;
+                instance.onLongPressMoveUpdate = _onLongPressMoveUpdate;
+                instance.onLongPressEnd =
+                    (_) => _onLongPressEnd(cancelled: false);
+                instance.onLongPressCancel =
+                    () => _onLongPressEnd(cancelled: true);
+              },
+            ),
+            HorizontalDragGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                  HorizontalDragGestureRecognizer
+                >(() => HorizontalDragGestureRecognizer(debugOwner: this), (
+                  instance,
+                ) {
+                  instance.onStart = _onDragStart;
+                  instance.onUpdate = _onDragUpdate;
+                  instance.onEnd = (_) => _onDragEnd();
+                  instance.onCancel = _onDragEnd;
+                }),
+          },
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: _onPointerDown,
+            onPointerUp: (_) => _clearPress(),
+            onPointerCancel: (_) => _clearPress(),
+            child: AnimatedScale(
+              scale: _lifted ? 1.018 : 1.0,
+              duration: MotionToken.reduced(
+                context,
+                MotionToken.opticalDockLift,
+              ),
+              curve: MotionToken.opticalDockLiftCurve,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
                     child: MobileFloatingGlassChrome(
-                      borderRadius: widget.solidChrome ? 24 : 999,
+                      borderRadius: 999,
                       solid: widget.solidChrome,
-                      lifted: _dragging,
-                      pulseController: _pulseController,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: navBarHeight),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: horizontalPadding,
-                            vertical: verticalPadding,
+                      lifted: _lifted,
+                      // 最新版样例明暗两态 `.optical-glass` 统一挂 10dp 窄边缘 SDF 折射。
+                      refract: !opaque,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(innerPadding),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        AnimatedPositioned(
+                          key: const ValueKey(
+                            'omninest.mobile.bottom-nav-pill',
                           ),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              AnimatedPositioned(
-                                key: const ValueKey(
-                                  'omninest.mobile.bottom-nav-pill',
-                                ),
-                                duration:
-                                    _dragging
-                                        ? Duration.zero
-                                        : MotionToken.reduced(
-                                          context,
-                                          widget.solidChrome
-                                              ? MotionToken.spaceSwitch
-                                              : MotionToken.navBeadSpring,
-                                        ),
-                                curve:
-                                    widget.solidChrome
-                                        ? MotionToken.easeSmooth
-                                        : MotionToken.navBeadCurve,
-                                left: pillLeft,
-                                top: _navPillTop(
+                          duration:
+                              _longPressing
+                                  ? Duration.zero
+                                  : MotionToken.reduced(context, _pillDuration),
+                          curve: MotionToken.opticalPillCurve,
+                          left: pillLeft,
+                          top: 0,
+                          bottom: 0,
+                          width: colWidth,
+                          child: IgnorePointer(
+                            child: Center(
+                              child: TweenAnimationBuilder<
+                                MobileOpticalDropletLook
+                              >(
+                                tween: _dropletTween,
+                                duration: MotionToken.reduced(
                                   context,
-                                  bandHeight: navBandHeight,
-                                  pillHeight: pillHeight,
+                                  _longPressing
+                                      ? MotionToken.opticalLensMorph
+                                      : MotionToken.opticalDropletMorph,
                                 ),
-                                width: pillWidth,
-                                height: pillHeight,
-                                child: IgnorePointer(
-                                  child: AnimatedBuilder(
-                                    animation: _jellyController,
-                                    builder: (context, child) {
-                                      final (jx, jy) = _evaluateJellyScale();
-                                      final sx =
-                                          _dragging
-                                              ? (1.12 + dragStretch * 1.1)
-                                              : jx;
-                                      final sy =
-                                          _dragging
-                                              ? (1.10 - dragStretch * 0.75)
-                                              : jy;
-                                      final liftY = _dragging ? -3.0 : 0.0;
-                                      return AnimatedContainer(
-                                        duration:
-                                            _jellyController.isAnimating
-                                                ? Duration.zero
-                                                : MotionToken.reduced(
-                                                  context,
-                                                  MotionToken.navDragLift,
-                                                ),
-                                        curve: MotionToken.navDragCurve,
-                                        transformAlignment: Alignment.center,
-                                        transform:
-                                            Matrix4.identity()
-                                              ..translateByDouble(
-                                                0.0,
-                                                liftY,
-                                                0.0,
-                                                1.0,
-                                              )
-                                              ..rotateZ(dragTiltRad)
-                                              ..scaleByDouble(sx, sy, 1.0, 1.0),
-                                        child: child,
-                                      );
-                                    },
-                                    child: _MobileNavActivePill(
-                                      width: pillWidth,
-                                      height: pillHeight,
-                                      solidChrome: widget.solidChrome,
-                                      dragging: _dragging,
-                                      highlightX: highlightX,
-                                      dragVelocity:
-                                          _dragging ? _dragVelocity : 0.0,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  for (
-                                    var index = 0;
-                                    index < destinations.length;
-                                    index++
-                                  )
-                                    Expanded(
-                                      child: _MobileNavDestination(
-                                        icon: destinations[index].icon,
-                                        label: destinations[index].label,
-                                        selected:
-                                            _dragging
-                                                ? _hotIndex == index
-                                                : widget.selectedIndex == index,
-                                        draggingBar: _dragging,
-                                        hot: _dragging && _hotIndex == index,
-                                        solidChrome: widget.solidChrome,
-                                        pillWidth: pillWidth,
-                                        pillHeight: pillHeight,
-                                        iconSize: iconSize,
-                                        onTap: () {
-                                          if (!widget.solidChrome) {
-                                            _pulseController.pulse(peak: 1.9);
-                                          }
-                                          widget.onSelected(index);
-                                        },
+                                curve:
+                                    _longPressing
+                                        ? MotionToken.opticalLensCurve
+                                        : MotionToken.opticalDropletCurve,
+                                builder: (context, value, _) {
+                                  return TweenAnimationBuilder<
+                                    ({double stretch, double tilt, double dy})
+                                  >(
+                                    tween: _ScrubDeltaTween(
+                                      end: (
+                                        stretch: _scrubStretch,
+                                        tilt: _scrubTilt,
+                                        dy: _scrubDy,
                                       ),
                                     ),
-                                ],
+                                    duration: MotionToken.reduced(
+                                      context,
+                                      MotionToken.opticalDockLift,
+                                    ),
+                                    curve: Curves.easeOut,
+                                    builder: (context, scrub, _) {
+                                      return AnimatedBuilder(
+                                        animation: _glideListenable,
+                                        builder: (context, _) {
+                                          final gliding =
+                                              _glideAnim.isAnimating &&
+                                              _glideDistance > 0;
+                                          var resolved = value;
+                                          if (gliding) {
+                                            final scale = _glideScaleAt(
+                                              _glideAnim.value,
+                                            );
+                                            resolved = resolved.copyWithScale(
+                                              scale.$1,
+                                              scale.$2,
+                                            );
+                                          } else {
+                                            resolved = _applyScrubDelta(
+                                              resolved,
+                                              stretch: scrub.stretch,
+                                              tilt: scrub.tilt,
+                                            );
+                                          }
+                                          return Transform.translate(
+                                            offset: Offset(0, scrub.dy),
+                                            child: Transform.scale(
+                                              scaleX: resolved.scaleX,
+                                              scaleY: resolved.scaleY,
+                                              child: _OpticalDroplet(
+                                                look: resolved,
+                                                width: dropletWidth,
+                                                opaque: opaque,
+                                                fill: tokens.solidDropletFill,
+                                                causticT:
+                                                    _causticAnim.isAnimating
+                                                        ? _causticAnim.value
+                                                        : null,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  );
+                                },
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
+                        AnimatedBuilder(
+                          animation: _enterAnim,
+                          builder: (context, _) {
+                            return Row(
+                              children: [
+                                for (
+                                  var index = 0;
+                                  index < destinations.length;
+                                  index++
+                                )
+                                  Expanded(
+                                    child: _DockTab(
+                                      icon: destinations[index].icon,
+                                      label: destinations[index].label,
+                                      tokens: tokens,
+                                      selected:
+                                          _longPressing
+                                              ? _hotIndex == index
+                                              : widget.selectedIndex == index,
+                                      pressed:
+                                          _pressing && _pressedIndex == index,
+                                      longPressing: _longPressing,
+                                      swept: _swept.contains(index),
+                                      enterT:
+                                          _enteringIndex == index
+                                              ? _enterAnim.value
+                                              : null,
+                                      onTap: () => _handleTabTap(index),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ),
           ),
@@ -472,392 +824,29 @@ class _MobileBottomDockState extends State<MobileBottomDock>
   }
 }
 
-class _MobileNavDestination extends StatelessWidget {
-  const _MobileNavDestination({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.draggingBar,
-    required this.hot,
-    required this.solidChrome,
-    required this.pillWidth,
-    required this.pillHeight,
-    required this.iconSize,
-    required this.onTap,
-  });
-
-  final OmniIconsData icon;
-  final String label;
-  final bool selected;
-  final bool draggingBar;
-  final bool hot;
-  final bool solidChrome;
-  final double pillWidth;
-  final double pillHeight;
-  final double iconSize;
-  final VoidCallback onTap;
+class _DropletLookTween extends Tween<MobileOpticalDropletLook> {
+  _DropletLookTween({required MobileOpticalDropletLook end})
+    : super(begin: null, end: end);
 
   @override
-  Widget build(BuildContext context) {
-    final env = context.env;
-    final isLight = env.brightness == Brightness.light;
-    final tokens = MobileGlassTokens.of(env.brightness);
-
-    final Color idleInk;
-    final Color activeIconInk;
-    final Color labelColor;
-    final List<Shadow> textShadows;
-
-    if (solidChrome) {
-      idleInk = isLight ? const Color(0xFF5D6962) : const Color(0x99FFFFFF);
-      activeIconInk =
-          isLight ? const Color(0xFF1F3A14) : const Color(0xFF182013);
-      labelColor = selected ? env.ink : idleInk;
-      textShadows = const [];
-    } else {
-      idleInk = tokens.ink;
-      activeIconInk = tokens.resolveActiveIconInk(
-        brightness: env.brightness,
-        accent: env.accent,
-        accentInk: env.accentInk,
-      );
-      labelColor = selected ? tokens.inkActive : idleInk;
-      textShadows = tokens.textShadows;
-    }
-
-    final iconColor = selected ? activeIconInk : idleInk;
-    final iconScale =
-        solidChrome ? 1.0 : (hot ? 1.20 : (selected ? 1.10 : 1.0));
-    final iconLiftY =
-        solidChrome ? 0.0 : (hot ? -2.0 : (selected ? -1.0 : 0.0));
-    final itemOpacity = draggingBar && !hot ? 0.72 : 1.0;
-
-    final itemColumn = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: pillWidth,
-          height: pillHeight,
-          child: Center(
-            child: AnimatedContainer(
-              duration: MotionToken.reduced(context, MotionToken.navIconBounce),
-              curve: MotionToken.navIconBounceCurve,
-              transformAlignment: Alignment.center,
-              transform:
-                  (iconScale != 1.0 || iconLiftY != 0.0)
-                      ? (Matrix4.identity()
-                        ..translateByDouble(0.0, iconLiftY, 0.0, 1.0)
-                        ..scaleByDouble(iconScale, iconScale, 1.0, 1.0))
-                      : Matrix4.identity(),
-              child: OmniIcon(
-                icon: icon,
-                size: iconSize,
-                strokeWidth: selected ? 2.1 : 1.8,
-                color: iconColor,
-                shadows: solidChrome ? null : tokens.iconShadows,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: _navItemGap),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: _navLabelStyle(
-            ink: labelColor,
-            bold: !solidChrome || selected,
-            shadows: textShadows,
-          ),
-        ),
-      ],
-    );
-
-    return Tooltip(
-      message: label,
-      child: MobilePressable(
-        semanticLabel: label,
-        pressedScale: solidChrome ? 0.92 : 0.90,
-        onTap: onTap,
-        child: AnimatedOpacity(
-          duration: MotionToken.reduced(context, MotionToken.fast),
-          opacity: itemOpacity,
-          alwaysIncludeSemantics: true,
-          child:
-              !solidChrome && tokens.buttonPoolColor.a > 0
-                  ? Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: FractionallySizedBox(
-                            widthFactor: 0.78,
-                            heightFactor: 0.86,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: RadialGradient(
-                                  colors: [
-                                    tokens.buttonPoolColor,
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      itemColumn,
-                    ],
-                  )
-                  : itemColumn,
-        ),
-      ),
-    );
+  MobileOpticalDropletLook lerp(double t) {
+    return MobileOpticalDropletLook.lerp(begin!, end!, t);
   }
 }
 
-class _MobileNavActivePill extends StatelessWidget {
-  const _MobileNavActivePill({
-    required this.width,
-    required this.height,
-    required this.solidChrome,
-    required this.dragging,
-    required this.highlightX,
-    this.dragVelocity = 0.0,
-  });
-
-  final double width;
-  final double height;
-  final bool solidChrome;
-  final bool dragging;
-  final double highlightX;
-  final double dragVelocity;
+class _ScrubDeltaTween
+    extends Tween<({double stretch, double tilt, double dy})> {
+  _ScrubDeltaTween({required ({double stretch, double tilt, double dy}) end})
+    : super(begin: null, end: end);
 
   @override
-  Widget build(BuildContext context) {
-    final env = context.env;
-    final isLight = env.brightness == Brightness.light;
-    if (solidChrome) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: MobileChromeTokens.activeFill(
-            brightness: env.brightness,
-            accent: env.accent,
-          ),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: SizedBox(width: width, height: height),
-      );
-    }
-
-    final tokens = MobileGlassTokens.of(env.brightness);
-    const beadRadius = 999.0;
-    final radius = BorderRadius.circular(beadRadius);
-    // 对齐 liquid.css:579-598, 647-686, 875-890：常态轻接触影，拖拽时抬升水滴并显青/粉色散边与强调色投影。
-    final beadShadows = <BoxShadow>[
-      BoxShadow(color: tokens.beadRimColor, spreadRadius: 0.5),
-      BoxShadow(
-        color: tokens.beadDropShadow,
-        offset: Offset(0, dragging ? 3 : 1),
-        blurRadius: dragging ? 8 : 2,
-      ),
-      if (dragging)
-        BoxShadow(
-          color: env.accent.withValues(alpha: isLight ? 0.28 : 0.36),
-          offset: const Offset(0, 10),
-          blurRadius: 14,
-          spreadRadius: -8,
-        ),
-    ];
-
-    final beadInnerShadows = <MobileInnerShadow>[
-      MobileInnerShadow(tokens.beadTopInner, const Offset(0, 1.0), 1.5),
-      MobileInnerShadow(
-        tokens.beadBottomInner,
-        const Offset(0, -1.5),
-        tokens.beadBottomInnerBlur,
-        tokens.beadBottomInnerSpread,
-      ),
-      if (dragging) ...[
-        // 对齐 liquidRefract.ts：拖拽速度越快，透镜两侧青/粉色散偏移与柔和度越明显。
-        MobileInnerShadow(
-          tokens.beadCyanEdge,
-          Offset((1.5 + dragVelocity.abs() * 0.22).clamp(1.5, 3.6), 0),
-          (2.5 + dragVelocity.abs() * 0.12).clamp(2.5, 4.0),
-        ),
-        MobileInnerShadow(
-          tokens.beadPinkEdge,
-          Offset(-(1.5 + dragVelocity.abs() * 0.22).clamp(1.5, 3.6), 0),
-          (2.5 + dragVelocity.abs() * 0.12).clamp(2.5, 4.0),
-        ),
-      ],
-    ];
-
-    final beadStack = Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: env.accent.withValues(
-              alpha: dragging ? 0.08 : tokens.beadAccentAlpha,
-            ),
-            borderRadius: radius,
-          ),
-        ),
-        if (tokens.playDropletTopGloss.a > 0)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: tokens.playDropletTopGloss,
-              borderRadius: radius,
-            ),
-          ),
-        CustomPaint(
-          painter: MobileGlassBeadSpecularPainter(
-            highlightX: highlightX,
-            isLight: isLight,
-            peakColor: tokens.beadSpecularPeak,
-            midColor: tokens.beadSpecularMid,
-            bottomArcColor: tokens.beadBottomArc,
-          ),
-        ),
-        CustomPaint(
-          painter: MobileGlassInnerShadowPainter(
-            radius: beadRadius,
-            clipToRadius: false,
-            shadows: beadInnerShadows,
-          ),
-        ),
-      ],
-    );
-
-    return SizedBox(
-      width: width,
-      height: height,
-      child: CustomPaint(
-        painter: MobileGlassOuterShadowPainter(
-          radius: beadRadius,
-          shadows: beadShadows,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child:
-              dragging
-                  ? BackdropFilter(
-                    filter: ui.ImageFilter.compose(
-                      outer: ColorFilter.matrix(
-                        _beadLensColorMatrix(
-                          saturation:
-                              (1.7 + dragVelocity.abs() * 0.035).clamp(
-                                1.7,
-                                2.05,
-                              ),
-                          brightness:
-                              (1.18 + dragVelocity.abs() * 0.008).clamp(
-                                1.18,
-                                1.26,
-                              ),
-                        ),
-                      ),
-                      inner: ui.ImageFilter.blur(
-                        sigmaX: 0.4,
-                        sigmaY: 0.4,
-                        tileMode: TileMode.clamp,
-                      ),
-                    ),
-                    child: beadStack,
-                  )
-                  : beadStack,
-        ),
-      ),
+  ({double stretch, double tilt, double dy}) lerp(double t) {
+    final a = begin!;
+    final b = end!;
+    return (
+      stretch: a.stretch + (b.stretch - a.stretch) * t,
+      tilt: a.tilt + (b.tilt - a.tilt) * t,
+      dy: a.dy + (b.dy - a.dy) * t,
     );
   }
-}
-
-/// 生成水珠拖拽放大镜饱和度 + 亮度 5×4 矩阵（对齐 liquid.css:583 `saturate(1.7) brightness(1.18)`）。
-List<double> _beadLensColorMatrix({
-  required double saturation,
-  required double brightness,
-}) {
-  const lumR = 0.2126;
-  const lumG = 0.7152;
-  const lumB = 0.0722;
-  final invS = 1.0 - saturation;
-  final r = invS * lumR;
-  final g = invS * lumG;
-  final b = invS * lumB;
-  return <double>[
-    (r + saturation) * brightness,
-    g * brightness,
-    b * brightness,
-    0,
-    0,
-    r * brightness,
-    (g + saturation) * brightness,
-    b * brightness,
-    0,
-    0,
-    r * brightness,
-    g * brightness,
-    (b + saturation) * brightness,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
-}
-
-const double _glassNavHorizontalPadding = 7;
-const double _glassNavVerticalPadding = 6;
-const double _solidNavHorizontalPadding = 6;
-const double _solidNavVerticalPadding = 5;
-const double _navItemGap = 2;
-const double _navLabelHeightFactor = 1.1;
-
-double _navPillLeft({
-  required double bandWidth,
-  required int selectedIndex,
-  required int slotCount,
-  required double pillWidth,
-}) {
-  final slotWidth = bandWidth / slotCount;
-  return slotWidth * (selectedIndex + 0.5) - pillWidth / 2;
-}
-
-double _navPillTop(
-  BuildContext context, {
-  required double bandHeight,
-  required double pillHeight,
-}) {
-  final painter = TextPainter(
-    text: TextSpan(
-      text: '甲',
-      style: _navLabelStyle(ink: Colors.transparent, bold: false),
-    ),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  )..layout();
-  final labelExtent = painter.height;
-  painter.dispose();
-  final groupHeight = pillHeight + _navItemGap + labelExtent;
-  return ((bandHeight - groupHeight) / 2).clamp(0.0, bandHeight).toDouble();
-}
-
-TextStyle _navLabelStyle({
-  required Color ink,
-  required bool bold,
-  List<Shadow> shadows = const [],
-}) {
-  return TextStyle(
-    color: ink,
-    // 原型 `.bottom-nav small` 是 11px，不是标签档的 10px。
-    fontSize: AppTypography.labelSmall,
-    fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
-    height: _navLabelHeightFactor,
-    shadows: shadows.isEmpty ? null : shadows,
-  );
 }

@@ -149,7 +149,7 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
                                           ? skin.accentWash(0.12)
                                           : hovered
                                           ? skin.raise
-                                          : Colors.transparent,
+                                          : skin.raise.withValues(alpha: 0),
                                   borderRadius: BorderRadius.circular(
                                     DesktopMetrics.radiusButton,
                                   ),
@@ -162,7 +162,7 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
                                       color:
                                           hovered
                                               ? skin.text3
-                                              : Colors.transparent,
+                                              : skin.text3.withValues(alpha: 0),
                                     ),
                                     const SizedBox(width: 10),
                                     SizedBox(

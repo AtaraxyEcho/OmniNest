@@ -187,7 +187,9 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
   }
 
   int _resolveGridColumns(double width) {
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     final options =
         isTablet ? _tabletGridDensityOptions : _phoneGridDensityOptions;
     final current = _hostedGridColumns;
@@ -198,7 +200,9 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
   }
 
   void _cycleGridDensity(double width) {
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     final options =
         isTablet ? _tabletGridDensityOptions : _phoneGridDensityOptions;
     final active = _resolveGridColumns(width);

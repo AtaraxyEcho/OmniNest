@@ -220,60 +220,60 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
       backdropOpacity: 0.92,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            // 对齐原型 tablet.css:221-240：平板使用 1120px 宽舞台，手机维持 650 窄栏。
-            constraints: BoxConstraints(maxWidth: isTablet ? 1120 : 650),
-            child: MobileOverlayScaffold(
-              title: l10n.desktopBackgroundTasks,
-              subtitle: l10n.desktopTasksSummary(active, failed),
-              backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onBack: () {
-                if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                } else {
-                  context.go('/portal');
+        body: MobileOverlayScaffold(
+          title: l10n.desktopBackgroundTasks,
+          subtitle: l10n.desktopTasksSummary(active, failed),
+          backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onBack: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              context.go('/portal');
+            }
+          },
+          scrollResetKey: _filter,
+          actions: [
+            if (hasFinished)
+              MobileGlassIconButton(
+                tooltip: isZh ? '清理已完成' : 'Clear finished',
+                vector: OmniIcons.check,
+                onPressed: () {
+                  setState(() {
+                    for (final t in tasks) {
+                      if (t.isCompleted || t.isCancelled) {
+                        _dismissedTaskIds.add(t.id);
+                      }
+                    }
+                    for (final item in imports) {
+                      if (item.status == MediaImportQueueStatus.completed) {
+                        _dismissedImportIds.add(item.id);
+                      }
+                    }
+                  });
+                  showOmniFeedback(
+                    context,
+                    isZh ? '已清理完成的任务' : 'Cleared finished tasks',
+                    severity: OmniFeedbackSeverity.success,
+                  );
+                },
+              ),
+            MobileGlassIconButton(
+              tooltip: l10n.videoRefreshTooltip,
+              vector: OmniIcons.refresh,
+              onPressed: () {
+                if (!_loading) {
+                  unawaited(_load());
                 }
               },
-              scrollResetKey: _filter,
-              actions: [
-                if (hasFinished)
-                  MobileGlassIconButton(
-                    tooltip: isZh ? '清理已完成' : 'Clear finished',
-                    vector: OmniIcons.check,
-                    onPressed: () {
-                      setState(() {
-                        for (final t in tasks) {
-                          if (t.isCompleted || t.isCancelled) {
-                            _dismissedTaskIds.add(t.id);
-                          }
-                        }
-                        for (final item in imports) {
-                          if (item.status == MediaImportQueueStatus.completed) {
-                            _dismissedImportIds.add(item.id);
-                          }
-                        }
-                      });
-                      showOmniFeedback(
-                        context,
-                        isZh ? '已清理完成的任务' : 'Cleared finished tasks',
-                        severity: OmniFeedbackSeverity.success,
-                      );
-                    },
-                  ),
-                MobileGlassIconButton(
-                  tooltip: l10n.videoRefreshTooltip,
-                  vector: OmniIcons.refresh,
-                  onPressed: () {
-                    if (!_loading) {
-                      unawaited(_load());
-                    }
-                  },
-                ),
-              ],
-              bodyBuilder:
-                  (context, topInset) => NestedScrollView(
+            ),
+          ],
+          bodyBuilder:
+              (context, topInset) => Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  // 对齐原型 tablet.css:221-240：顶栏通栏铺满，正文区在平板使用 1120px 宽舞台。
+                  constraints: BoxConstraints(maxWidth: isTablet ? 1120 : 650),
+                  child: NestedScrollView(
                     headerSliverBuilder:
                         (context, _) => [
                           SliverToBoxAdapter(child: SizedBox(height: topInset)),
@@ -299,8 +299,8 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                       horizontalPad: horizontalPad,
                     ),
                   ),
-            ),
-          ),
+                ),
+              ),
         ),
       ),
     );

@@ -9,15 +9,19 @@ export 'package:omninest/app/appearance/domain/appearance_accent.dart';
 ///
 /// 强调色档位逐值取自样例 `Settings.tsx:14`，包括样例明确提供的 Iris 选项。
 abstract final class DesktopPalette {
-  // ── 强调色档（quiet.css:7,138-140,183 柔化终值，四档）────────────────
+  // ── 强调色档（quiet.css:135-138 跨端统一四强调色板）──────────────────
   static const Color sageDark = Color(0xFFB8C4A6);
-  static const Color sageLight = Color(0xFF476138);
-  static const Color mistDark = Color(0xFF9DB7D4);
-  static const Color mistLight = Color(0xFF3F6A93);
-  static const Color copperDark = Color(0xFFD1A47C);
-  static const Color copperLight = Color(0xFF8F5624);
-  static const Color irisDark = Color(0xFFB0A5D6);
-  static const Color irisLight = Color(0xFF6A58B0);
+  static const Color sageLight = Color(0xFF4B633C);
+  static const Color sageDarkInk = Color(0xFF141C12);
+  static const Color mistDark = Color(0xFF8FB2D6);
+  static const Color mistLight = Color(0xFF3A6694);
+  static const Color mistDarkInk = Color(0xFF0E1722);
+  static const Color copperDark = Color(0xFFD6A67A);
+  static const Color copperLight = Color(0xFF945724);
+  static const Color copperDarkInk = Color(0xFF1F140A);
+  static const Color irisDark = Color(0xFFA99BD8);
+  static const Color irisLight = Color(0xFF6552A8);
+  static const Color irisDarkInk = Color(0xFF161224);
 
   // ── 深色主题（quiet.css:2-8 暖矿物灰炭色系）─────────────────────────
   static const Color bgDark = Color(0xFF141514);
@@ -35,24 +39,24 @@ abstract final class DesktopPalette {
   static const Color drawerShadow = Color(0x99000000);
   static const Color popBaseDark = Color(0xFF232420);
   static const Color textDark = Color(0xFFEBECE5);
-  static const Color text2Dark = Color(0xFFA4A59D);
-  static const Color text3Dark = Color(0xFF85877E);
-  static const Color accentInkDark = Color(0xFF0A1411);
+  static const Color text2Dark = Color(0xFFADAFA6);
+  static const Color text3Dark = Color(0xFF95988F);
+  static const Color accentInkDark = Color(0xFF141C12);
   static const Color warmDark = Color(0xFFC0AB89);
   static const Color veilDark = Color(0xFF080B0E);
   static const Color raiseBaseDark = Color(0xFFE5E5D0);
   static const Color shadowDark = Color(0xA6000000);
   static const Color shadowSoftDark = Color(0x4D000000);
 
-  // ── 浅色主题（quiet.css:183 暖亚麻石纸色系）─────────────────────────
+  // ── 浅色主题（quiet.css:188 + legible.css:44 暖亚麻石纸色系）─────────
   static const Color bgLight = Color(0xFFECEAE2);
   static const Color bg2Light = Color(0xFFE4E2D9);
   static const Color panelSolidLight = Color(0xFFFDFCF9);
   static const Color panelBaseLight = Color(0xFFFBFAF6);
   static const Color popBaseLight = Color(0xFFFCFDFB);
-  static const Color textLight = Color(0xFF272B23);
-  static const Color text2Light = Color(0xFF565B4E);
-  static const Color text3Light = Color(0xFF6A6F61);
+  static const Color textLight = Color(0xFF232720);
+  static const Color text2Light = Color(0xFF3B4638);
+  static const Color text3Light = Color(0xFF515D4C);
   static const Color accentInkLight = Color(0xFFFFFFFF);
   static const Color warmLight = Color(0xFF85582C);
   static const Color veilLight = Color(0xFFEEF0EC);
@@ -82,6 +86,24 @@ abstract final class DesktopPalette {
   static const Color quietWindowInk = Color(0xFFF6F4EA);
   static const Color quietWindowDot = Color(0xFFF3E9CC);
   static const Color quietWeatherIcon = Color(0xFFF3E2BD);
+  static const Color weatherSunTop = Color(0xFFFFF0A8);
+  static const Color weatherSunBottom = Color(0xFFF3B342);
+  static const Color weatherMoonTop = Color(0xFFFAF0D1);
+  static const Color weatherMoonBottom = Color(0xFFD6C08E);
+  static const Color weatherCloudTop = Color(0xFFFCFDFF);
+  static const Color weatherCloudBottom = Color(0xFFDCE5EE);
+  static const Color weatherCloudBackTop = Color(0xB8EEF4FA);
+  static const Color weatherCloudBackBottom = Color(0x70C6D5E4);
+  static const Color weatherCloudStormTop = Color(0xFFE3EAF2);
+  static const Color weatherCloudStormBottom = Color(0xFF9EB0C4);
+  static const Color weatherRainDrop = Color(0xFF96D4FF);
+  static const Color weatherBolt = Color(0xFFFFD86B);
+  static const Color weatherSnow = Color(0xFFEBF5FF);
+  static const Color quietWindowCornerScrimNear = Color(0x7809100E);
+  static const Color quietWindowCornerScrimMid = Color(0x2E09100E);
+  static const Color quietWindowCornerScrimClear = Color(0x0009100E);
+  static const Color quietWeatherShadowNear = Color(0x99000000);
+  static const Color quietWeatherShadowFar = Color(0x59000000);
 
   /// 弹窗/抽屉遮罩（样例 `--scrim-bg: rgba(4,7,9,.4)`）。
   static const Color scrim = Color(0x66040809);
@@ -95,6 +117,30 @@ abstract final class DesktopPalette {
   static const Color solidGlassFillHover = Color(0xD8080A0C);
   static const Color solidGlassEdge = Color(0x29FFFFFF);
   static const Color solidGlassInk = Color(0xFFF6F6F2);
+
+  /// Solid 模式浅色卡片与弹窗纯白底（`surface.css:10` / `playerctl.css:159`）。
+  static const Color solidPanelLight = Color(0xFFFAF9F5);
+  static const Color solidPopLight = Color(0xFFFFFFFF);
+  static const Color solidPlayerDark = Color(0xFF14171A);
+  static const Color solidVolumePopDark = Color(0xFF171B20);
+  static const Color solidVolumePopLight = Color(0xFFFFFFFF);
+
+  /// 浅色模式高对比语义状态标签（`legible.css:163-165`）。
+  static const Color tagOkLight = Color(0xFF195630);
+  static const Color tagOkBgLight = Color(0x1F1C5C34);
+  static const Color tagOkLineLight = Color(0x421C5C34);
+  static const Color tagWarnLight = Color(0xFF874C0C);
+  static const Color tagWarnBgLight = Color(0x219A5A12);
+  static const Color tagWarnLineLight = Color(0x479A5A12);
+  static const Color tagBadLight = Color(0xFF9C2220);
+  static const Color tagBadBgLight = Color(0x1FA62926);
+  static const Color tagBadLineLight = Color(0x42A62926);
+
+  /// 桌面播放栏收藏红心与音质浮层底色（`playerctl.css:313-314, 480, 490`）。
+  static const Color playerLikedDark = Color(0xFFFF6B87);
+  static const Color playerLikedLight = Color(0xFFD93A5E);
+  static const Color qualityPopDark = Color(0xF014191C);
+  static const Color qualityPopLight = Color(0xF2FAFCF9);
 
   /// 已有一层弹层时的浅遮罩（样例 `desktop.css:140` 的 `.2` alpha）。
   static const Color scrimNested = Color(0x33040809);

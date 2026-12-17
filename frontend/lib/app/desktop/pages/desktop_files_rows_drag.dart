@@ -344,7 +344,13 @@ class _DesktopDraftFolderEditorState extends State<_DesktopDraftFolderEditor> {
         cursorColor: skin.accent,
         decoration: const InputDecoration(
           isCollapsed: true,
+          isDense: true,
+          constraints: BoxConstraints(),
+          filled: false,
+          fillColor: Colors.transparent,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
           contentPadding: EdgeInsets.zero,
         ),
         onSubmitted: (_) => _submit(),

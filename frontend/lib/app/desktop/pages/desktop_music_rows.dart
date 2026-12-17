@@ -35,7 +35,7 @@ class _DesktopOnlineTrackRow extends StatelessWidget {
                         ? skin.accentWash(0.10)
                         : hovered
                         ? skin.raise
-                        : Colors.transparent,
+                        : skin.raise.withValues(alpha: 0),
                 borderRadius: BorderRadius.circular(
                   DesktopMetrics.radiusContextMenu,
                 ),
@@ -513,7 +513,7 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
                     ? skin.accentWash(0.10)
                     : _hovered
                     ? skin.raise
-                    : Colors.transparent,
+                    : skin.raise.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(
               DesktopMetrics.radiusContextMenu,
             ),

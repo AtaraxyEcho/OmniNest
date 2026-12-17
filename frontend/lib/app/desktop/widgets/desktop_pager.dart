@@ -244,7 +244,7 @@ class _PagerButton extends StatelessWidget {
                           ? skin.accent
                           : hovered
                           ? skin.raise2
-                          : Colors.transparent,
+                          : skin.raise2.withValues(alpha: 0),
                   borderRadius: BorderRadius.circular(
                     DesktopMetrics.radiusIconButton,
                   ),

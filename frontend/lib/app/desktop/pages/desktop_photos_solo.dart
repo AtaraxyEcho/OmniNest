@@ -16,7 +16,7 @@ class _SoloNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final camera = <String?>[
       photo.cameraMake,
       photo.cameraModel,
@@ -32,18 +32,18 @@ class _SoloNote extends StatelessWidget {
       children: [
         Text(
           l10n.desktopPhotosSingleCapture.toUpperCase(),
-          style: DesktopType.eyebrow(skin.text3),
+          style: DesktopType.eyebrow(tone.text3),
         ),
         const SizedBox(height: 4),
         Text(
           photo.title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: DesktopType.panelTitle(skin.text),
+          style: DesktopType.panelTitle(tone.text),
         ),
         if (_placeLabel(photo) case final place?) ...[
           const SizedBox(height: 2),
-          Text(place, style: DesktopType.dense(skin.text3)),
+          Text(place, style: DesktopType.dense(tone.text3)),
         ],
         if (camera.isNotEmpty || exposure.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -57,13 +57,13 @@ class _SoloNote extends StatelessWidget {
                     width: 74,
                     child: Text(
                       l10n.desktopPhotosCamera,
-                      style: DesktopType.secondary(skin.text3),
+                      style: DesktopType.secondary(tone.text3),
                     ),
                   ),
                   Expanded(
                     child: Text(
                       camera,
-                      style: DesktopType.secondary(skin.text2),
+                      style: DesktopType.secondary(tone.text2),
                     ),
                   ),
                 ],
@@ -77,13 +77,13 @@ class _SoloNote extends StatelessWidget {
                   width: 74,
                   child: Text(
                     l10n.desktopPhotosExposure,
-                    style: DesktopType.secondary(skin.text3),
+                    style: DesktopType.secondary(tone.text3),
                   ),
                 ),
                 Expanded(
                   child: Text(
                     exposure,
-                    style: DesktopType.secondary(skin.text2),
+                    style: DesktopType.secondary(tone.text2),
                   ),
                 ),
               ],

@@ -55,12 +55,13 @@ ui.ImageFilter liquidGlassBaseFilter({
     inner: ui.ImageFilter.blur(
       sigmaX: sigma,
       sigmaY: sigma,
-      tileMode: ui.TileMode.mirror,
+      // 对齐 Chromium `backdrop-filter: blur()` 的 kClamp 边界语义，避免胶囊边缘镜像反折暗边。
+      tileMode: ui.TileMode.clamp,
     ),
   );
 }
 
-/// Impeller 凸面边缘折射 + 色散着色器管理（静态缓存零静止开销，仅交互脉冲时动态重建）。
+/// Impeller 胶囊边缘折射着色器管理（静态缓存零静止开销，仅交互脉冲时动态重建）。
 abstract final class MobileGlassRefraction {
   static ui.FragmentProgram? _program;
   static Future<void>? _loading;
@@ -101,7 +102,7 @@ abstract final class MobileGlassRefraction {
     }
   }
 
-  /// 构造单 Pass 凸面边缘折射 + 色散 + 色彩矩阵滤镜。
+  /// 构造单 Pass 胶囊边缘折射 + 色彩矩阵滤镜。
   ///
   /// 当 `pulseMultiplier == 1.0`（静止态）时命中静态缓存，不重复分配 `FragmentShader`。
   static ui.ImageFilter? filter({
@@ -112,10 +113,11 @@ abstract final class MobileGlassRefraction {
     required double saturation,
     required double brightness,
     double blurPx = 0.0,
-    double bezel = 20.0,
-    // SVG feDisplacementMap 实际最大位移为 scale * 0.5（18 * 0.5 = 9.0dp），
-    // 取 9.5dp 还原原型弯月面折射幅度且杜绝边缘撕裂折叠。
-    double baseScale = 9.5,
+    // 样例 `buildCapsuleRefractionMap`：bezel = min(16, r * 0.45) 与尺寸相关，
+    // 必须由调用方按玻璃尺寸算好传入；baseScale 是 feDisplacementMap 的最大
+    // 逻辑位移（120/255 × scale 14 ≈ 6.6dp）。
+    required double bezel,
+    required double baseScale,
     double pulseMultiplier = 1.0,
   }) {
     final program = _program;
@@ -130,6 +132,7 @@ abstract final class MobileGlassRefraction {
             ? '${size.width.round()}x${size.height.round()}'
                 '@${globalOrigin.dx.round()},${globalOrigin.dy.round()}'
                 '/${dpr.toStringAsFixed(2)}/${radius.round()}'
+                '/${bezel.toStringAsFixed(1)}/${effectiveScale.toStringAsFixed(2)}'
                 '/${saturation.toStringAsFixed(2)}/${brightness.toStringAsFixed(2)}'
                 '/${blurPx.toStringAsFixed(2)}'
             : null;

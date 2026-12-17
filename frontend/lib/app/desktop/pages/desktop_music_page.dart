@@ -46,14 +46,11 @@ import 'package:omninest/features/files/application/media_import_service.dart'
 import 'package:omninest/features/music/application/music_artist_albums_controller.dart';
 import 'package:omninest/features/music/application/music_daily_recommendation_controller.dart';
 import 'package:omninest/features/music/application/music_history_controller.dart';
-import 'package:omninest/features/music/application/music_local_preferences_controller.dart';
 import 'package:omninest/features/music/application/music_scan_job_controller.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/music_portal.dart';
-import 'package:omninest/features/music/presentation/player/music_playback_settings_dialog.dart'
-    show musicQualityLabel;
 import 'package:omninest/features/video/application/media_import_task_waiter.dart';
 
 // 页面骨架、主视觉和曲目行分开放置，以职责拆分满足单文件长度守卫。
@@ -666,7 +663,6 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                 sticky: true,
                 actions: [
                   _importAction(context, l10n),
-                  const _MusicQualitySelector(),
                   _MusicNavigation(
                     value: _tab,
                     labels: labels,

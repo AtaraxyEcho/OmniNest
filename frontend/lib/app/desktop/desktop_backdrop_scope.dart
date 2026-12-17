@@ -12,8 +12,11 @@ enum DesktopBackdropScope {
   /// 全站：所有工作区页面都铺壁纸。
   everywhere,
 
-  /// 首页与音乐：其余页面保持纯环境光，读长文/看片时更干净。
+  /// 首页与音乐：其余页面保持纯色环境底，读长文/看片时更干净。
   homeMusic,
+
+  /// 仅首页：只在门户首页展示壁纸，媒体库/音乐/阅读/文件均退回纯色环境底。
+  homeOnly,
 }
 
 const _scopeKey = 'desktop.backdrop.scope';
@@ -47,6 +50,8 @@ class DesktopBackdropScopeController extends Notifier<DesktopBackdropScope> {
         state = DesktopBackdropScope.everywhere;
       } else if (saved == DesktopBackdropScope.homeMusic.name) {
         state = DesktopBackdropScope.homeMusic;
+      } else if (saved == DesktopBackdropScope.homeOnly.name) {
+        state = DesktopBackdropScope.homeOnly;
       }
     } on Object {
       // 偏好后端不可用（比如测试环境还没注册插件）时保持默认值，

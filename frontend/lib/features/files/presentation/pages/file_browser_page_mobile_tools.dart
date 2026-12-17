@@ -108,84 +108,98 @@ class _InlineGoUpBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final panelFill = backdropVisual.workspaceSurfaceFill(env);
+    final panelBorder = backdropVisual.workspaceSurfaceBorder(env);
     final crumbs = state.breadcrumbs;
     final rootLabel =
         state.spaceType == 'SHARED'
             ? l10n.filesSharedSpace
             : l10n.filesHomeTabMyFiles;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: env.line07)),
-      ),
+      decoration:
+          panelFill != null
+              ? BoxDecoration(
+                color: panelFill,
+                borderRadius: BorderRadius.circular(14),
+                border:
+                    panelBorder != null ? Border.all(color: panelBorder) : null,
+              )
+              : BoxDecoration(
+                border: Border(bottom: BorderSide(color: env.line07)),
+              ),
       child: SizedBox(
         height: 44,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Row(
-            children: [
-              InkWell(
-                onTap: () => unawaited(controller.goToRoot()),
-                borderRadius: BorderRadius.circular(10),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OmniIcon(
-                        icon: OmniIcons.folder,
-                        size: 14,
-                        color: env.accentInk,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        rootLabel,
-                        style: TextStyle(
-                          fontSize: AppTypography.labelSmall,
-                          fontWeight: FontWeight.w600,
-                          color: env.accentInk,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              for (var i = 0; i < crumbs.length; i++) ...[
-                OmniIcon(
-                  icon: OmniIcons.chevron,
-                  size: 12,
-                  color: env.inkFaint,
-                ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: panelFill != null ? 6 : 0),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
                 InkWell(
-                  onTap:
-                      i == crumbs.length - 1
-                          ? null
-                          : () => unawaited(controller.goToBreadcrumb(i)),
+                  onTap: () => unawaited(controller.goToRoot()),
                   borderRadius: BorderRadius.circular(10),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 8,
                     ),
-                    child: Text(
-                      crumbs[i].name,
-                      style: TextStyle(
-                        fontSize: AppTypography.labelSmall,
-                        fontWeight:
-                            i == crumbs.length - 1
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                        color:
-                            i == crumbs.length - 1 ? env.ink : env.inkMuted,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OmniIcon(
+                          icon: OmniIcons.folder,
+                          size: 14,
+                          color: env.accentInk,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          rootLabel,
+                          style: TextStyle(
+                            fontSize: AppTypography.labelSmall,
+                            fontWeight: FontWeight.w600,
+                            color: env.accentInk,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
+                for (var i = 0; i < crumbs.length; i++) ...[
+                  OmniIcon(
+                    icon: OmniIcons.chevron,
+                    size: 12,
+                    color: env.inkFaint,
+                  ),
+                  InkWell(
+                    onTap:
+                        i == crumbs.length - 1
+                            ? null
+                            : () => unawaited(controller.goToBreadcrumb(i)),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        crumbs[i].name,
+                        style: TextStyle(
+                          fontSize: AppTypography.labelSmall,
+                          fontWeight:
+                              i == crumbs.length - 1
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                          color:
+                              i == crumbs.length - 1 ? env.ink : env.inkMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

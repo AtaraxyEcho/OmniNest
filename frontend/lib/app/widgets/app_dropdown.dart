@@ -221,6 +221,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
                               dense ? FloatingLabelBehavior.never : null,
                           helperText: widget.helperText,
                           isDense: true,
+                          visualDensity: VisualDensity.standard,
                           suffixText:
                               widget.suffixText == null ||
                                       widget.suffixText!.isEmpty

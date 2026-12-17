@@ -614,6 +614,7 @@ class _ReaderMobileCatalogViewState
                   decoration: InputDecoration(
                     isDense: true,
                     isCollapsed: true,
+                    constraints: const BoxConstraints(),
                     filled: false,
                     fillColor: Colors.transparent,
                     contentPadding: EdgeInsets.zero,

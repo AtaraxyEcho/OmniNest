@@ -416,6 +416,7 @@ class _FileDraftFolderRowState extends State<FileDraftFolderRow> {
     final field = TextField(
       controller: _controller,
       focusNode: _focusNode,
+      textAlignVertical: TextAlignVertical.center,
       style: TextStyle(
         fontSize: AppTypography.bodyMedium,
         fontWeight: FontWeight.w600,
@@ -423,6 +424,7 @@ class _FileDraftFolderRowState extends State<FileDraftFolderRow> {
       ),
       decoration: const InputDecoration(
         isDense: true,
+        constraints: BoxConstraints(),
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
         focusedBorder: InputBorder.none,

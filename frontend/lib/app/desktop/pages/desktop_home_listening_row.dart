@@ -7,6 +7,7 @@ class DesktopListeningRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
     final snapshotAsync = ref.watch(musicPortalSnapshotProvider);
     final snapshot = snapshotAsync.asData?.value;
@@ -241,7 +242,7 @@ class DesktopListeningRow extends ConsumerWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: DesktopType.quietLink(
-                                          skin.text,
+                                          tone.text,
                                         ).copyWith(fontWeight: FontWeight.w500),
                                       ),
                                       Text(
@@ -249,7 +250,7 @@ class DesktopListeningRow extends ConsumerWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: DesktopType.quietMicro(
-                                          skin.text3,
+                                          tone.text3,
                                         ),
                                       ),
                                     ],

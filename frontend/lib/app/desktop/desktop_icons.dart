@@ -35,7 +35,8 @@ abstract final class DesktopIcons {
   static const IconData heart = Icons.favorite_border_rounded;
   static const IconData heartFilled = Icons.favorite_rounded;
   static const IconData grid = Icons.grid_view_outlined;
-  static const IconData list = Icons.list_rounded;
+  // 与 grid_view_outlined 保持相同描边体量，避免视图切换栏左侧清晰、右侧过细发虚。
+  static const IconData list = Icons.view_list_outlined;
   static const IconData list2 = Icons.notes_rounded;
   static const IconData plus = Icons.add_rounded;
   static const IconData cloud = Icons.cloud_outlined;
@@ -70,6 +71,7 @@ abstract final class DesktopIcons {
   static const IconData panel = Icons.vertical_split_outlined;
   static const IconData command = Icons.keyboard_outlined;
   static const IconData volume = Icons.volume_up_outlined;
+  static const IconData volumeLow = Icons.volume_down_outlined;
   static const IconData mute = Icons.volume_off_outlined;
   static const IconData lock = Icons.lock_outline_rounded;
   static const IconData trash = Icons.delete_outline_rounded;

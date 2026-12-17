@@ -1,17 +1,24 @@
-// 环境层两极性分档的真行为守卫：壁纸在两态都保持可见，差别只在被压弱的程度
-// 与叠上去的那一层洗色（暗态压暗、浅态洗白）。
-// 极性源是外观设置（根主题明暗），壁纸不参与判定。
+// 移动端四空间壁纸清晰可见、轻护底与三档作用域守卫：
+// - 全站作用域下 Home / Library / Reader / Files 明暗两态均保持 100% 清晰可见；
+// - 仅保留极轻边缘护底，不再叠加 70%~91% 浓重白雾或黑幕，且暗化滑块固定走纯黑压暗；
+// - 切换为「仅首页」时仅门户生效，音乐/媒体库/阅读/文件平滑退场至纯色环境底。
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/theme/app_theme.dart';
+import 'package:omninest/app/theme/backdrop_scrim_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_scene_controller.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_tone_sampler.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop_policy.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_host.dart';
+import 'package:omninest/features/backdrop/presentation/app_backdrop_surface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const String _owner = 'route:/library';
 
@@ -49,11 +56,17 @@ class _StubBackdropController extends AppBackdropController {
   Future<void> ensureFreshServerUrls({bool force = false}) async {}
 }
 
-Future<void> _pumpShellBackdrop(
+Future<ProviderContainer> _pumpShellBackdrop(
   WidgetTester tester, {
   required Brightness brightness,
   required AppBackdropPolicy policy,
+  String owner = _owner,
+  DesktopBackdropScope scope = DesktopBackdropScope.everywhere,
+  BackdropVisualTone tone = BackdropVisualTone.darkDefault,
 }) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{
+    'desktop.backdrop.scope': scope.name,
+  });
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -64,6 +77,7 @@ Future<void> _pumpShellBackdrop(
       appBackdropControllerProvider.overrideWith(
         () => _StubBackdropController(_wallpaper()),
       ),
+      appBackdropToneProvider.overrideWith((ref) async => tone),
     ],
   );
   addTearDown(container.dispose);
@@ -82,15 +96,15 @@ Future<void> _pumpShellBackdrop(
         ),
       ),
     );
-    await tester.pumpAndSettle();
-
+    await container.read(desktopBackdropScopeProvider.notifier).select(scope);
     container
         .read(appBackdropSceneControllerProvider.notifier)
-        .request(_owner, policy);
+        .request(owner, policy);
     await tester.pumpAndSettle();
   } finally {
     debugDefaultTargetPlatformOverride = null;
   }
+  return container;
 }
 
 double _surfaceOpacity(WidgetTester tester) {
@@ -114,11 +128,13 @@ Color? _stageFill(WidgetTester tester) {
   return tester.widget<ColoredBox>(match.first).color;
 }
 
-/// 遮罩层真正画出来的那一层（渐变档是 DecoratedBox，平涂档是 ColoredBox）。
 Object? _scrimPaint(WidgetTester tester) {
   final scoped = find.byKey(
     const ValueKey<String>('omninest.backdrop.environment-scrim'),
   );
+  if (scoped.evaluate().isEmpty) {
+    return null;
+  }
   for (final type in <Type>[DecoratedBox, ColoredBox]) {
     final match = find.descendant(
       of: scoped,
@@ -139,103 +155,119 @@ LinearGradient? _scrimGradient(WidgetTester tester) {
   return (paint.decoration as BoxDecoration).gradient as LinearGradient?;
 }
 
-Color? _scrimFlat(WidgetTester tester) {
-  final paint = _scrimPaint(tester);
-  return paint is ColoredBox ? paint.color : null;
-}
-
 void main() {
-  testWidgets('浅态工作区三档按原型 light.css 柔化壁纸且不叠加平涂白幕', (tester) async {
-    final expected = <(AppBackdropPolicy, double)>[
-      (AppBackdropPolicy.ambientMedia, 0.22),
-      (AppBackdropPolicy.focusReading, 0.08),
-      (AppBackdropPolicy.utilitySurface, 0.08),
-    ];
-    for (final (policy, expectedOpacity) in expected) {
+  testWidgets('浅态四空间按壁纸明暗自适应护底：暗顶走极轻暗边，亮顶走极轻纸纱', (tester) async {
+    for (final policy in const <AppBackdropPolicy>[
+      AppBackdropPolicy.portalMobile,
+      AppBackdropPolicy.ambientMedia,
+      AppBackdropPolicy.focusReading,
+      AppBackdropPolicy.utilitySurface,
+    ]) {
       await _pumpShellBackdrop(
         tester,
         brightness: Brightness.light,
         policy: policy,
+        tone: BackdropVisualTone.darkDefault,
       );
 
+      expect(_surfaceOpacity(tester), 1.0);
       expect(
-        _surfaceOpacity(tester),
-        closeTo(expectedOpacity, 0.001),
-        reason: '${policy.environmentMode} 浅态壁纸按 light.css 降至柔和呼吸感',
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('omninest.backdrop.surface')),
+          matching: find.byType(ColorFiltered),
+        ),
+        findsNothing,
+        reason: '不叠加降饱和滤镜，保持原图色泽',
       );
-      expect(
-        _scrimFlat(tester),
-        isNull,
-        reason: '${policy.environmentMode} 浅态 `.environment-color` 为透明，不画平涂实块',
+      final surface = tester.widget<AppBackdropSurface>(
+        find.byType(AppBackdropSurface),
       );
+      expect(surface.darkDimOnly, isTrue, reason: '浅色暗化滑块固定走纯黑压暗，不叠白雾');
+      final darkTopGradient = _scrimGradient(tester);
+      expect(darkTopGradient, isNotNull);
+      expect(darkTopGradient!.colors.first.a, closeTo(0.18, 0.01));
+      expect(darkTopGradient.colors[1].a, closeTo(0.06, 0.01));
+      expect(darkTopGradient.colors.last.a, closeTo(0.22, 0.01));
+
+      await _pumpShellBackdrop(
+        tester,
+        brightness: Brightness.light,
+        policy: policy,
+        tone: BackdropVisualTone.lightDefault,
+      );
+      final brightTopGradient = _scrimGradient(tester);
+      expect(brightTopGradient, isNotNull);
+      expect(brightTopGradient!.colors, const <Color>[
+        BackdropStageColors.lightImmersiveStart,
+        BackdropStageColors.lightImmersiveMid,
+        BackdropStageColors.lightImmersiveEnd,
+      ]);
+      expect(brightTopGradient.colors.last.a, lessThanOrEqualTo(0.20));
     }
   });
 
-  testWidgets('浅态沉浸档保持原图色泽与底部纸色渐隐（light.css:39-40）', (tester) async {
+  testWidgets('暗态四空间常规壁纸走极轻边缘压暗，高亮雪景壁纸温和补强护底', (tester) async {
+    for (final policy in const <AppBackdropPolicy>[
+      AppBackdropPolicy.portalMobile,
+      AppBackdropPolicy.ambientMedia,
+      AppBackdropPolicy.focusReading,
+      AppBackdropPolicy.utilitySurface,
+    ]) {
+      await _pumpShellBackdrop(
+        tester,
+        brightness: Brightness.dark,
+        policy: policy,
+        tone: BackdropVisualTone.darkDefault,
+      );
+
+      expect(_surfaceOpacity(tester), 1.0);
+      final gradient = _scrimGradient(tester);
+      expect(gradient, isNotNull);
+      expect(gradient!.colors.first.a, closeTo(0.14, 0.01));
+      expect(gradient.colors[1].a, closeTo(0.06, 0.01));
+      expect(gradient.colors.last.a, closeTo(0.22, 0.01));
+      expect(_stageFill(tester), MobileEnvPalette.dark.stageSolid);
+    }
+
     await _pumpShellBackdrop(
       tester,
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       policy: AppBackdropPolicy.portalMobile,
+      tone: BackdropVisualTone.lightDefault,
     );
-
-    expect(_surfaceOpacity(tester), 1);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('omninest.backdrop.surface')),
-        matching: find.byType(ColorFiltered),
-      ),
-      findsNothing,
-      reason: 'light.css `.environment > img` 为 `filter: none`，保持原图鲜活',
-    );
-    final gradient = _scrimGradient(tester);
-    expect(gradient, isNotNull);
-    expect(gradient!.colors, const <Color>[
-      Color(0x00F4F5F1),
-      Color(0x00F4F5F1),
-      Color(0xD9F4F5F1),
-    ]);
-    expect(gradient.stops, <double>[0, 0.62, 1]);
+    final brightScrim = _scrimGradient(tester);
+    expect(brightScrim, isNotNull);
+    expect(brightScrim!.colors.first.a, closeTo(0.34, 0.01));
+    expect(brightScrim.colors[1].a, closeTo(0.22, 0.01));
+    expect(brightScrim.colors.last.a, closeTo(0.38, 0.01));
   });
 
-  testWidgets('暗极性工作区档位保持壁纸可见与黑色压暗遮罩', (tester) async {
+  testWidgets('作用域「仅首页」仅放行门户，阻断音乐与媒体库/阅读/文件', (tester) async {
+    await _pumpShellBackdrop(
+      tester,
+      brightness: Brightness.dark,
+      policy: AppBackdropPolicy.portalMobile,
+      owner: 'route:/portal',
+      scope: DesktopBackdropScope.homeOnly,
+    );
+    expect(_surfaceOpacity(tester), 1.0);
+
+    await _pumpShellBackdrop(
+      tester,
+      brightness: Brightness.dark,
+      policy: AppBackdropPolicy.musicDeck,
+      owner: 'route:/music',
+      scope: DesktopBackdropScope.homeOnly,
+    );
+    expect(_surfaceOpacity(tester), 0.0);
+
     await _pumpShellBackdrop(
       tester,
       brightness: Brightness.dark,
       policy: AppBackdropPolicy.ambientMedia,
+      owner: 'route:/library',
+      scope: DesktopBackdropScope.homeOnly,
     );
-
-    expect(
-      _surfaceOpacity(tester),
-      AppEnvironmentPresentation.of(
-        AppEnvironmentMode.ambient,
-      ).opacityFor(light: false),
-    );
-    final gradient = _scrimGradient(tester);
-    expect(gradient, isNotNull);
-    expect(gradient!.colors.first.a, closeTo(0.28, 0.01));
-    expect(gradient.colors.last.a, closeTo(0.89, 0.01));
-    expect(_stageFill(tester), MobileEnvPalette.dark.stageSolid);
-  });
-
-  test('壁纸强度按极性与档位对齐原型：浅态 ambient 22%、focus/utility 8%', () {
-    const expected = <AppEnvironmentMode, (double, double)>{
-      AppEnvironmentMode.immersive: (1, 1),
-      AppEnvironmentMode.ambient: (0.48, 0.22),
-      AppEnvironmentMode.focus: (0.28, 0.08),
-      AppEnvironmentMode.utility: (0.14, 0.08),
-    };
-    for (final entry in expected.entries) {
-      final presentation = AppEnvironmentPresentation.of(entry.key);
-      expect(
-        presentation.opacityFor(light: false),
-        closeTo(entry.value.$1, 0.001),
-        reason: '${entry.key} 暗态强度',
-      );
-      expect(
-        presentation.opacityFor(light: true),
-        closeTo(entry.value.$2, 0.001),
-        reason: '${entry.key} 浅态强度对齐 light.css:41-44',
-      );
-    }
+    expect(_surfaceOpacity(tester), 0.0);
   });
 }

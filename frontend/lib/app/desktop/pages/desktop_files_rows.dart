@@ -99,7 +99,7 @@ class _FileRow extends StatelessWidget {
                           ? skin.accentWash(0.13)
                           : hovered
                           ? skin.raise
-                          : Colors.transparent,
+                          : skin.raise.withValues(alpha: 0),
                   borderRadius:
                       !selected && !hovered && !highlighted && !skin.isDark
                           ? BorderRadius.zero
@@ -122,7 +122,7 @@ class _FileRow extends StatelessWidget {
                           ? Border.all(color: skin.line)
                           : !skin.isDark
                           ? Border(bottom: BorderSide(color: skin.line))
-                          : Border.all(color: Colors.transparent),
+                          : Border.all(color: skin.line.withValues(alpha: 0)),
                 ),
                 child: Row(
                   children: [

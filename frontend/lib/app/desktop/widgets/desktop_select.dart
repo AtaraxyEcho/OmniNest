@@ -157,7 +157,8 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
         };
     final radius = switch (widget.variant) {
       DesktopSelectVariant.pill => DesktopMetrics.radiusCapsule,
-      _ => 9.0,
+      DesktopSelectVariant.field => DesktopMetrics.radiusButton,
+      DesktopSelectVariant.small => 9.0,
     };
     final focused = _focus.hasFocus || _open;
     final current = _current;
@@ -263,6 +264,9 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                                 overflow: TextOverflow.ellipsis,
                                 style: DesktopType.dense(
                                   current == null ? skin.text3 : skin.text,
+                                ).copyWith(
+                                  leadingDistribution:
+                                      TextLeadingDistribution.even,
                                 ),
                               ),
                             )
@@ -274,6 +278,9 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                                 overflow: TextOverflow.ellipsis,
                                 style: DesktopType.dense(
                                   current == null ? skin.text3 : skin.text,
+                                ).copyWith(
+                                  leadingDistribution:
+                                      TextLeadingDistribution.even,
                                 ),
                               ),
                             ),
@@ -448,16 +455,29 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                           child: TextField(
                             controller: _search,
                             focusNode: _searchFocus,
-                            style: DesktopType.dense(skin.text),
+                            textAlignVertical: TextAlignVertical.center,
+                            style: DesktopType.dense(skin.text).copyWith(
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                             cursorColor: skin.accent,
                             decoration: InputDecoration(
+                              isCollapsed: true,
                               isDense: true,
+                              constraints: const BoxConstraints(),
+                              filled: false,
+                              fillColor: Colors.transparent,
+                              contentPadding: EdgeInsets.zero,
                               border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
                               hintText:
                                   MaterialLocalizations.of(
                                     context,
                                   ).searchFieldLabel,
-                              hintStyle: DesktopType.dense(skin.text3),
+                              hintStyle: DesktopType.dense(skin.text3).copyWith(
+                                leadingDistribution:
+                                    TextLeadingDistribution.even,
+                              ),
                             ),
                             onChanged:
                                 (value) => setState(() {

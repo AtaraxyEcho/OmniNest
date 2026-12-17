@@ -15524,6 +15524,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopBackdropHomeMusic => '首页与音乐';
 
   @override
+  String get desktopBackdropHomeOnly => '仅首页';
+
+  @override
   String get desktopBackdropKindImage => '图片';
 
   @override
@@ -15897,12 +15900,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String desktopReaderSessionSaved(int minutes) {
     return '已保存阅读记录 · $minutes 分钟';
   }
-
-  @override
-  String get desktopSettingsAdaptiveContrast => '自适应文字对比度';
-
-  @override
-  String get desktopSettingsAdaptiveContrastDesc => '根据壁纸亮度自动调节压暗遮罩，确保文字清晰可读。';
 
   @override
   String get desktopSettingsUnits => '温度单位';

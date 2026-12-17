@@ -254,6 +254,7 @@ class _GroupHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
     final allSelected = count > 0 && selectedCount == count;
     final partiallySelected = selectedCount > 0 && !allSelected;
@@ -303,14 +304,14 @@ class _GroupHead extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        Text(label, style: DesktopType.displaySm(skin.text)),
+        Text(label, style: DesktopType.displaySm(tone.text)),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
             selectedCount > 0
                 ? l10n.photosGroupSelectedCount(selectedCount, count)
                 : l10n.photosItemCount(count),
-            style: DesktopType.caption(skin.text3),
+            style: DesktopType.caption(tone.text3),
           ),
         ),
         if (onReset != null) ...[
@@ -320,6 +321,7 @@ class _GroupHead extends StatelessWidget {
             alwaysIncludeSemantics: true,
             child: DesktopLink(
               label: l10n.desktopPhotosResetOrder,
+              color: tone.onDarkBackdrop ? tone.accent : null,
               onPressed: onReset,
             ),
           ),

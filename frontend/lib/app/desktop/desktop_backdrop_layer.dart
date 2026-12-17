@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:omninest/app/desktop/desktop_backdrop_contrast.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
-import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 
 /// 统一桌面壁纸范围判断，让常规工作区与沉浸路由切换到壁纸时使用同一条路由规则。
@@ -13,6 +11,9 @@ bool desktopBackdropAppliesToRoute(DesktopBackdropScope scope, String path) {
     return true;
   }
   final routePath = Uri.tryParse(path)?.path ?? path.split('?').first;
+  if (scope == DesktopBackdropScope.homeOnly) {
+    return routePath == DesktopRoutes.home;
+  }
   return routePath == DesktopRoutes.home ||
       routePath.startsWith('${DesktopRoutes.music}/') ||
       routePath == DesktopRoutes.music;
@@ -103,8 +104,6 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     final desiredActive = inScope && motionAllowed && routeCurrent;
-    final adaptiveContrast = ref.watch(desktopBackdropAdaptiveContrastProvider);
-    final skin = DesktopSkin.of(context);
     _syncActiveState(desiredActive);
 
     // 切出壁纸作用域时不再返回空盒子：那样会把 AppBackdropSurface 连同
@@ -116,33 +115,21 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
         offstage: !inScope,
         child: KeyedSubtree(
           key: const ValueKey('desktop-backdrop'),
-          child: DesktopBackdropContrastLayer(
-            enabled: adaptiveContrast,
+          child: AppBackdropSurface(
+            asset: asset,
+            settings: state.settings,
+            policy: AppBackdropPolicy(
+              scene: AppBackdropScene.work,
+              visible: true,
+              playbackMode: AppBackdropPlaybackMode.continuous,
+              readabilityMode: AppBackdropReadabilityMode.content,
+              motionAllowed: motionAllowed,
+            ),
+            // 桌面给 0：环境档的 sigma 是移动壳层语义，压到实底前景页上会沿
+            // 边界出现对角亮缝（`app_backdrop_surface.dart` 的既有结论）。
+            environmentBlurSigma: 0,
             active: _effectiveActive ?? desiredActive,
-            foreground: skin.text,
-            secondaryForeground: skin.text3,
-            sampleKey: (
-              asset.id,
-              state.settings.dimAmount,
-              state.settings.blurAmount,
-              state.settings.fit,
-              state.settings.alignment,
-            ),
-            child: AppBackdropSurface(
-              asset: asset,
-              settings: state.settings,
-              policy: AppBackdropPolicy(
-                scene: AppBackdropScene.work,
-                visible: true,
-                playbackMode: AppBackdropPlaybackMode.continuous,
-                readabilityMode: AppBackdropReadabilityMode.content,
-                motionAllowed: motionAllowed,
-              ),
-              // 桌面给 0：环境档的 sigma 是移动壳层语义，压到实底前景页上会沿
-              // 边界出现对角亮缝（`app_backdrop_surface.dart` 的既有结论）。
-              environmentBlurSigma: 0,
-              active: _effectiveActive ?? desiredActive,
-            ),
+            darkDimOnly: true,
           ),
         ),
       ),

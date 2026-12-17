@@ -42,9 +42,19 @@ abstract final class DesktopMotion {
   /// 共享退场曲线 `--motion-ease-out: cubic-bezier(.4, 0, .6, 1)`（`motion-tokens.css:7`）。
   static const Cubic easeOutExit = Cubic(0.4, 0, 0.6, 1);
 
+  /// 桌面播放栏向上音量胶囊弹出曲线（`playerctl.css:539` `cubic-bezier(.22, 1.16, .36, 1)`）。
+  static const Cubic volumePopCurve = Cubic(0.22, 1.16, 0.36, 1);
+
   // ── 时长（样例实测）─────────────────────────────────────────────────
   /// `.tb-btn` 的背景/颜色过渡。
   static const Duration fast = Duration(milliseconds: 200);
+
+  /// 桌面播放栏音量浮层弹出 / 音质浮层弹出 / 播放图标切换 / 收藏红心弹跳（`playerctl.css`）。
+  static const Duration volumePop = Duration(milliseconds: 220);
+  static const Duration qualityPop = Duration(milliseconds: 200);
+  static const Duration playerControlSwap = Duration(milliseconds: 260);
+  static const Duration playerLikePop = Duration(milliseconds: 420);
+  static const Duration playerBarSurface = Duration(milliseconds: 350);
 
   /// Photos 样例长按 300ms 后进入照片排序拖动。
   /// 海报卡滑出播放钮的入场时长（样例 `Movies.tsx` 的 hover 提示）。

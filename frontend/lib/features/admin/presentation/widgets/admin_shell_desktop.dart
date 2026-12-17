@@ -184,7 +184,7 @@ class _DesktopAdminNavItem extends StatelessWidget {
                             ? skin.raise2
                             : hovered
                             ? skin.raise
-                            : Colors.transparent,
+                            : skin.raise.withValues(alpha: 0),
                     borderRadius: BorderRadius.circular(
                       DesktopMetrics.radiusButton,
                     ),

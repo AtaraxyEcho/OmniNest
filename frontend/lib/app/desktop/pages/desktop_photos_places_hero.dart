@@ -341,6 +341,7 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                       decoration: InputDecoration(
                         isCollapsed: true,
                         isDense: true,
+                        constraints: const BoxConstraints(),
                         filled: false,
                         fillColor: Colors.transparent,
                         hoverColor: Colors.transparent,

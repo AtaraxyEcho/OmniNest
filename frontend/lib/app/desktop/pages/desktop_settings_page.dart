@@ -10,7 +10,6 @@ import 'package:go_router/go_router.dart';
 
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
 import 'package:omninest/app/appearance/application/font_scale_controller.dart';
-import 'package:omninest/app/desktop/desktop_backdrop_contrast.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/desktop/desktop_brand.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';

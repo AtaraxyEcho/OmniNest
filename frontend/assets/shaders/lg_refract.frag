@@ -4,11 +4,12 @@
 // ImageFilter.shader 契约：首个 uniform 必须为 vec2（引擎写入绑定纹理物理尺寸），
 // 首个 sampler2D 为背景滤镜输入纹理。
 //
-// 严格对齐原型 `src/mobile/liquidRefract.ts`：
-// - 凸面圆弧剖面 SDF 20dp 边缘折射，中心区域平坦清透且仅 1 次采样；
-// - 修正 SVG feDisplacementMap 0.5 归一化系数（uScale 即真实最大逻辑像素位移 ~9.5dp），
-//   杜绝脉冲期过度折叠与边缘撕裂；
-// - 边缘叠加细腻 RGB 色散（1.08 / 1.00 / 0.92）与单 Pass Rec.709 色彩控制。
+// 严格对齐最新版样例 `home_optical_liquid_glass (1).html` 的 `buildRoundedRectRefractionMap`
+// 与 `#optical-bevel-refract`(scale=16) / `#mini-player-bevel-refract`(scale=14)：
+// - 统一采用圆角矩形 SDF，仅在最外 10dp 窄环带（bezel = min(10, min(w,h)*0.30)）内位移；
+// - 边缘 1.5dp 内平滑归零（edgeFade = clamp(depth / 1.5dp, 0, 1)），幅度曲线为
+//   pow(sin(t * pi/2), 1.45) * edgeFade，沿外法线向外取样（三通道同位移）；
+// - 支持单 Pass 饱和/亮度调整；与外层 `ImageFilter.blur` 组合时按样例顺序先折射再高斯模糊。
 uniform vec2 uSize;
 uniform vec2 uWidgetSize;
 uniform vec2 uOrigin;
@@ -49,7 +50,9 @@ void main() {
   vec2 safeSize = max(uSize, vec2(1.0));
   float dpr = max(uDpr, 1.0);
 
-  // 兼容局部裁剪纹理与全屏快照两种 BackdropFilter 坐标系；同时校验 frag 落点避免坐标误判。
+  // 兼容局部裁剪纹理与全屏快照两种 BackdropFilter 坐标系；外层组合 blur 时会扩张
+  // 求值包围盒，因此校验容差留足 48dp，防止边沿像素误判为局部坐标。
+  float originMargin = 48.0 * dpr;
   bool hasValidOrigin =
       uOrigin.x >= -1.0 &&
       uOrigin.y >= -1.0 &&
@@ -57,10 +60,10 @@ void main() {
   bool isFullScreenTexture =
       hasValidOrigin &&
       (safeSize.x > uWidgetSize.x * 1.15 || safeSize.y > uWidgetSize.y * 1.5) &&
-      frag.x >= (uOrigin.x - 8.0) &&
-      frag.x <= (uOrigin.x + uWidgetSize.x + 8.0) &&
-      frag.y >= (uOrigin.y - 8.0) &&
-      frag.y <= (uOrigin.y + uWidgetSize.y + 8.0);
+      frag.x >= (uOrigin.x - originMargin) &&
+      frag.x <= (uOrigin.x + uWidgetSize.x + originMargin) &&
+      frag.y >= (uOrigin.y - originMargin) &&
+      frag.y <= (uOrigin.y + uWidgetSize.y + originMargin);
   vec2 boxSize = isFullScreenTexture
       ? max(uWidgetSize, vec2(1.0))
       : max(safeSize, vec2(1.0));
@@ -70,25 +73,26 @@ void main() {
   vec2 p = localPos - halfSize;
   float r = min(uRadius, min(halfSize.x, halfSize.y));
 
-  // 对齐 liquidRefract.ts:44-54：凸面圆弧剖面斜率，外缘平滑弯曲、中心平直无畸变。
+  // 圆角矩形 SDF（兼容全圆角胶囊与 24dp 迷你条）：depth 为距外缘的向内距离（物理像素）。
   vec2 q = abs(p) - (halfSize - r);
   vec2 o = max(q, vec2(0.0));
   float oLen = length(o);
   float depth = -(oLen + min(max(q.x, q.y), 0.0) - r);
 
-  float bezelPx = max(min(uBezel * dpr, r), 1.0);
-  float t = clamp(depth / bezelPx, 0.0, 1.0);
-  float u = 1.0 - t;
-  // 平滑凸面折射曲线：在 u->1 时平缓封顶至 1.0，避免贴边 1px 梯度奇点造成锯齿折叠。
-  float mag = min(1.0, (u / sqrt(1.0 - u * u + 0.08)) / 3.65);
+  // 样例 buildRoundedRectRefractionMap：bezel = min(10, min(w,h) * 0.30)，
+  // edgeFade = min(1, distFromEdge / 1.5)，mag = pow(sin(t * pi/2), 1.45) * edgeFade。
+  float bezelPx = max(min(uBezel * dpr, min(boxSize.x, boxSize.y) * 0.30), 1.0);
+  float t = 1.0 - clamp(depth / bezelPx, 0.0, 1.0);
+  float edgeFade = clamp(depth / (1.5 * dpr), 0.0, 1.0);
+  float mag = pow(sin(t * 1.5707963), 1.45) * edgeFade;
+  bool inBezel = depth > 0.0 && depth < bezelPx;
 
   vec2 baseUv = frag / safeSize;
   vec2 blurStep = (uBlurPx > 0.05) ? vec2(uBlurPx * dpr) / safeSize : vec2(0.0);
   vec3 rgb;
 
-  if (mag < 0.002 || uScale <= 0.001) {
+  if (!inBezel || uScale <= 0.001) {
     if (uBlurPx > 0.05) {
-      // 浅色模式单 Pass 极轻量亚像素微柔化（对齐原型 --lg-blur: 0.5px），暗态跳过保持单采样。
       rgb = sampleSoft(baseUv, blurStep);
     } else {
       rgb = sampleTex(toSampleUv(baseUv));
@@ -96,36 +100,28 @@ void main() {
   } else {
     vec2 signP = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
     vec2 n;
-    if (oLen > 0.0001) {
-      n = (o / oLen) * signP;
+    if (q.x > 0.0 && q.y > 0.0) {
+      n = (o / max(oLen, 0.0001)) * signP;
     } else if (q.x > q.y) {
       n = vec2(signP.x, 0.0);
     } else {
       n = vec2(0.0, signP.y);
     }
 
-    // 限制最大位移不超过半高 42%，防止脉冲峰值把对侧边缘折入当前侧；
-    // 收敛色散至 ±2.2%（1.022 / 1.0 / 0.978），保留微弱光学棱镜感同时消除文字彩边。
     float maxDispPx = min(uScale * dpr, min(halfSize.x, halfSize.y) * 0.42);
-    vec2 disp = (-n * mag * maxDispPx) / safeSize;
-    vec2 uvR = baseUv + disp * 1.022;
-    vec2 uvG = baseUv + disp;
-    vec2 uvB = baseUv + disp * 0.978;
+    vec2 uv = baseUv + (n * mag * maxDispPx) / safeSize;
     if (uBlurPx > 0.05) {
-      vec3 gSoft = sampleSoft(uvG, blurStep);
-      rgb.r = mix(gSoft.r, sampleTex(toSampleUv(uvR)).r, 0.65);
-      rgb.g = gSoft.g;
-      rgb.b = mix(gSoft.b, sampleTex(toSampleUv(uvB)).b, 0.65);
+      rgb = sampleSoft(uv, blurStep);
     } else {
-      rgb.r = sampleTex(toSampleUv(uvR)).r;
-      rgb.g = sampleTex(toSampleUv(uvG)).g;
-      rgb.b = sampleTex(toSampleUv(uvB)).b;
+      rgb = sampleTex(toSampleUv(uv));
     }
   }
 
-  // Rec.709 饱和度提振与亮度控制（单 Pass 完成）。
-  float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  rgb = mix(vec3(luma), rgb, uSaturation) * uBrightness;
+  // 当外层由 ImageFilter.compose 统一执行饱和/亮度矩阵时传 1.0/1.0 跳过，避免二次计算。
+  if (abs(uSaturation - 1.0) > 0.001 || abs(uBrightness - 1.0) > 0.001) {
+    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    rgb = mix(vec3(luma), rgb, uSaturation) * uBrightness;
+  }
 
   fragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 }

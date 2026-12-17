@@ -247,6 +247,7 @@ class _SearchHeader extends StatelessWidget {
                     focusNode: focusNode,
                     keyboardType: TextInputType.webSearch,
                     textInputAction: TextInputAction.search,
+                    textAlignVertical: TextAlignVertical.center,
                     inputFormatters: <TextInputFormatter>[
                       LengthLimitingTextInputFormatter(
                         ScopedSearchLimits.maxQueryLength,
@@ -260,13 +261,16 @@ class _SearchHeader extends StatelessWidget {
                     onChanged: onChanged,
                     onSubmitted: onSubmitted,
                     decoration: InputDecoration(
+                      isCollapsed: true,
+                      isDense: true,
+                      constraints: const BoxConstraints(),
+                      contentPadding: EdgeInsets.zero,
                       filled: false,
                       fillColor: Colors.transparent,
                       hoverColor: Colors.transparent,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      isCollapsed: true,
                       hintStyle: TextStyle(
                         color: context.env.ink40,
                         fontSize: AppTypography.titleMedium,

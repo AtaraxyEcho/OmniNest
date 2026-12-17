@@ -309,7 +309,9 @@ class _DesktopColorPickerState extends State<DesktopColorPicker> {
                       cursorColor: Colors.white,
                       decoration: const InputDecoration(
                         counterText: '',
+                        isCollapsed: true,
                         isDense: true,
+                        constraints: BoxConstraints(),
                         filled: false,
                         fillColor: Colors.transparent,
                         contentPadding: EdgeInsets.symmetric(

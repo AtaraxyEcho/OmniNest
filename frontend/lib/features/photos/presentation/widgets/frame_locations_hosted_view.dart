@@ -692,11 +692,15 @@ class _PlacesSearchFieldState extends State<_PlacesSearchField> {
               focusNode: _focusNode,
               onChanged: (_) => widget.onChanged(),
               cursorColor: env.accentInk,
+              textAlignVertical: TextAlignVertical.center,
               style: TextStyle(
                 fontSize: AppTypography.bodyLarge,
                 color: env.ink,
               ),
               decoration: InputDecoration(
+                isCollapsed: true,
+                isDense: true,
+                constraints: const BoxConstraints(),
                 filled: false,
                 fillColor: Colors.transparent,
                 hoverColor: Colors.transparent,
@@ -708,7 +712,6 @@ class _PlacesSearchFieldState extends State<_PlacesSearchField> {
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),
             ),
@@ -880,9 +883,7 @@ class _PlacesHeroCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(3),
               color:
-                  i == activeIndex
-                      ? env.accent
-                      : MobileEnvPalette.dark.line25,
+                  i == activeIndex ? env.accent : MobileEnvPalette.dark.line25,
             ),
           ),
         ],

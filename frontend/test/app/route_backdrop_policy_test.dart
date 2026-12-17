@@ -79,22 +79,20 @@ void main() {
       }
     });
 
-    test('环境模式呈现阶梯随档位单调递减', () {
-      final immersive = AppEnvironmentPresentation.of(
-        AppEnvironmentMode.immersive,
-      );
-      final ambient = AppEnvironmentPresentation.of(AppEnvironmentMode.ambient);
-      final focus = AppEnvironmentPresentation.of(AppEnvironmentMode.focus);
-      final utility = AppEnvironmentPresentation.of(AppEnvironmentMode.utility);
-      expect(immersive.wallpaperOpacity, 1);
-      expect(ambient.wallpaperOpacity, lessThan(immersive.wallpaperOpacity));
-      expect(focus.wallpaperOpacity, lessThan(ambient.wallpaperOpacity));
-      expect(utility.wallpaperOpacity, lessThan(focus.wallpaperOpacity));
-      expect(ambient.blurSigma, greaterThan(0));
-      expect(focus.blurSigma, greaterThan(ambient.blurSigma));
+    test('四空间环境模式均保持 100% 壁纸清晰度且不强加环境模糊', () {
+      for (final mode in AppEnvironmentMode.values) {
+        final presentation = AppEnvironmentPresentation.of(mode);
+        expect(presentation.wallpaperOpacity, 1);
+        expect(presentation.lightWallpaperOpacity, 1);
+        expect(presentation.blurSigma, 0);
+        expect(presentation.blurSigmaFor(light: false), 0);
+        expect(presentation.blurSigmaFor(light: true), 0);
+        expect(presentation.darkPhotoSaturate, isNull);
+        expect(presentation.hasLightPhotoFilter, isFalse);
+      }
     });
 
-    test('四空间分支策略全部可见且共享同一壁纸身份', () {
+    test('四空间分支策略全部可见、允许连贯播放且共享同一壁纸身份', () {
       for (final policy in const <AppBackdropPolicy>[
         AppBackdropPolicy.portalMobile,
         AppBackdropPolicy.ambientMedia,
@@ -102,6 +100,8 @@ void main() {
         AppBackdropPolicy.utilitySurface,
       ]) {
         expect(policy.visible, isTrue);
+        expect(policy.motionAllowed, isTrue);
+        expect(policy.playbackMode, AppBackdropPlaybackMode.continuous);
       }
       expect(
         AppBackdropPolicy.portalMobile.environmentMode,

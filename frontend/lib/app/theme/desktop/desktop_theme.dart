@@ -115,9 +115,17 @@ abstract final class DesktopTheme {
         thickness: DesktopMetrics.hairline,
         space: DesktopMetrics.hairline,
       ),
-      // 样例 polish.css:157-169 的统一滚动条：稳定 4.5px 胶囊滑块，悬停染强调色。
+      // 样例 polish.css:157-169 的统一滚动条：常驻 4.5px 胶囊滑块，悬停/拖拽扩至 7px 便于抓握，
+      // crossAxisMargin: 4 避开无边框窗口右侧 5px 边缘缩放热区。
       scrollbarTheme: ScrollbarThemeData(
-        thickness: const WidgetStatePropertyAll(4.5),
+        thickness: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.dragged) ||
+              states.contains(WidgetState.hovered)) {
+            return 7.0;
+          }
+          return 4.5;
+        }),
+        crossAxisMargin: 4,
         radius: const Radius.circular(DesktopMetrics.radiusPill),
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.dragged)) {

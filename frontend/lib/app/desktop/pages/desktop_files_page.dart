@@ -33,6 +33,7 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_code_l10n.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
@@ -289,25 +290,41 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
     final isBusy = contentSignature?.isBusy ?? false;
     final draftFolderName = contentSignature?.draftFolderName;
 
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final cardRadius = BorderRadius.circular(18);
     final mainCardBody = Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
-        // 对齐原型 motion.css:99：浅色 .fx-main 使用不透明纸白 var(--panel-solid)，深色为低亮通透舱。
-        color: skin.isDark ? const Color(0xA80C1013) : skin.panelSolid,
+        // 对齐原型 surface.css:25-29 & legible.css:112-118：
+        // Solid 模式严格不透明 panelSolid；Glass 模式深色半透舱、浅色壁纸水晶面。
+        color:
+            solidSurface
+                ? skin.panelSolid
+                : skin.isDark
+                ? skin.card
+                : (backdropActive
+                    ? Colors.white.withValues(alpha: 0.60)
+                    : skin.panelSolid),
         borderRadius: cardRadius,
         border: Border.all(
-          color: skin.isDark ? skin.line : const Color(0x2418241E),
+          color:
+              solidSurface
+                  ? skin.line
+                  : (skin.isDark
+                      ? skin.line
+                      : (backdropActive
+                          ? Colors.white.withValues(alpha: 0.46)
+                          : skin.line2)),
         ),
         boxShadow:
             skin.isDark
                 ? const <BoxShadow>[]
-                : const <BoxShadow>[
+                : [
                   BoxShadow(
-                    color: Color(0x59283730),
+                    color: DesktopPalette.shadowLight,
                     blurRadius: 30,
                     spreadRadius: -18,
-                    offset: Offset(0, 10),
+                    offset: const Offset(0, 10),
                   ),
                 ],
       ),

@@ -650,11 +650,14 @@ class _SearchField extends StatelessWidget {
                 focusNode: focusNode,
                 onSubmitted: (_) => onSubmit(),
                 cursorColor: skin.accent,
+                textAlignVertical: TextAlignVertical.center,
                 style: DesktopType.medium(
                   skin.text,
                 ).copyWith(fontSize: 16), // ignore: font_size_whitelist
                 decoration: InputDecoration(
+                  isCollapsed: true,
                   isDense: true,
+                  constraints: const BoxConstraints(),
                   filled: false,
                   fillColor: Colors.transparent,
                   hoverColor: Colors.transparent,

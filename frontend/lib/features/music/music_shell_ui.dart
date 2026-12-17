@@ -9,3 +9,5 @@ export 'package:omninest/features/music/presentation/widgets/music_mobile_mini_p
     show MusicMobileMiniPlayerSlot;
 export 'package:omninest/features/music/presentation/widgets/music_mobile_top_bar_actions.dart'
     show MusicMobileTopBarActions;
+export 'package:omninest/features/music/presentation/widgets/tablet_docked_player_bar.dart'
+    show TabletDockedPlayerBar;

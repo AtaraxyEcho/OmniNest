@@ -177,6 +177,7 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
                   DesktopSelect<_ReaderSort>(
                     value: sort,
                     width: 148,
+                    height: 36,
                     variant: DesktopSelectVariant.small,
                     options: [
                       for (final value in _ReaderSort.values)
@@ -252,20 +253,24 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Text(
-                l10n.desktopReaderTitleCount(visibleCount),
-                style: DesktopType.caption(skin.text3),
-              ),
-              const Spacer(),
-              if (hasActiveFilters)
-                DesktopLink(
-                  label: l10n.desktopReaderClearFilters,
-                  trailing: false,
-                  onPressed: onClearFilters,
+          // 固定底行高度，避免切换「全部/图书/漫画」导致「清除筛选」显隐时吸顶栏高度跳变。
+          SizedBox(
+            height: 28,
+            child: Row(
+              children: [
+                Text(
+                  l10n.desktopReaderTitleCount(visibleCount),
+                  style: DesktopType.caption(skin.text3),
                 ),
-            ],
+                const Spacer(),
+                if (hasActiveFilters)
+                  DesktopLink(
+                    label: l10n.desktopReaderClearFilters,
+                    trailing: false,
+                    onPressed: onClearFilters,
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -521,14 +526,14 @@ class _LibraryViewToggle extends StatelessWidget {
               width: 30,
               height: 28,
               decoration: BoxDecoration(
-                color: active ? skin.raise3 : Colors.transparent,
+                color: active ? skin.raise3 : skin.raise3.withValues(alpha: 0),
                 borderRadius: BorderRadius.circular(7),
               ),
               child: Center(
                 child: Icon(
                   icon,
                   size: 16,
-                  color: active ? skin.text : skin.text3,
+                  color: active ? skin.text : skin.text2,
                 ),
               ),
             ),

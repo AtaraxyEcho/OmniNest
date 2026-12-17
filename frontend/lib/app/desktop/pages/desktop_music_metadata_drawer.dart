@@ -563,6 +563,7 @@ class _DesktopMusicMetadataDrawerState
             style: DesktopType.field(skin.text),
             cursorColor: skin.accent,
             decoration: InputDecoration(
+              constraints: const BoxConstraints(),
               hintText: hintText,
               hintStyle: DesktopType.field(skin.text3),
               filled: false,

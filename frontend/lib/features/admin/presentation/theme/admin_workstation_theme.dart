@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/feature/admin_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/workstation_skin.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
@@ -74,11 +76,13 @@ class AdminWorkstationScope extends StatelessWidget {
     final base = Theme.of(context);
     if (DesktopShellScope.isHosted(context)) {
       final skin = DesktopSkin.of(context);
+      final solidSurface = LowPerfScope.isSolidSurface(context);
+      final cardSurface = skin.cardSurfaceFor(solid: solidSurface);
       final admin = AdminColors(
         surface: skin.bg,
         surfaceContainerLowest: skin.bg,
-        surfaceContainerLow: skin.card,
-        surfaceContainer: skin.card,
+        surfaceContainerLow: cardSurface,
+        surfaceContainer: cardSurface,
         surfaceContainerHigh: skin.raise,
         surfaceContainerHighest: skin.raise2,
         onSurface: skin.text,
@@ -87,10 +91,10 @@ class AdminWorkstationScope extends StatelessWidget {
         primaryContainer: skin.accentWash(0.14),
         secondary: skin.text2,
         tertiary: skin.accent,
-        error: skin.bad,
+        error: skin.isDark ? skin.bad : DesktopPalette.tagBadLight,
         outlineVariant: skin.line,
-        success: skin.ok,
-        warning: skin.warm,
+        success: skin.isDark ? skin.ok : DesktopPalette.tagOkLight,
+        warning: skin.isDark ? skin.warm : DesktopPalette.tagWarnLight,
         info: skin.accent,
       );
       final extensions = base.extensions.values
@@ -99,10 +103,10 @@ class AdminWorkstationScope extends StatelessWidget {
       return Theme(
         data: base.copyWith(
           colorScheme: base.colorScheme.copyWith(
-            surface: skin.card,
+            surface: cardSurface,
             surfaceContainerLowest: skin.bg,
-            surfaceContainerLow: skin.card,
-            surfaceContainer: skin.card,
+            surfaceContainerLow: cardSurface,
+            surfaceContainer: cardSurface,
             surfaceContainerHigh: skin.raise,
             surfaceContainerHighest: skin.raise2,
             onSurface: skin.text,
@@ -110,7 +114,7 @@ class AdminWorkstationScope extends StatelessWidget {
             primary: skin.accent,
             onPrimary: skin.accentInk,
             outlineVariant: skin.line,
-            error: skin.bad,
+            error: skin.isDark ? skin.bad : DesktopPalette.tagBadLight,
           ),
           extensions: extensions,
         ),

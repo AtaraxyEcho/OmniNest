@@ -41,13 +41,18 @@ class BackdropTilePreview extends StatelessWidget {
     if (blurSigma <= 0.05) {
       return preview;
     }
-    return ImageFiltered(
-      imageFilter: ImageFilter.blur(
-        sigmaX: blurSigma,
-        sigmaY: blurSigma,
-        tileMode: TileMode.decal,
+    return ClipRect(
+      child: Transform.scale(
+        scale: 1.0 + blurSigma / 200.0,
+        child: ImageFiltered(
+          imageFilter: ImageFilter.blur(
+            sigmaX: blurSigma,
+            sigmaY: blurSigma,
+            tileMode: TileMode.clamp,
+          ),
+          child: preview,
+        ),
       ),
-      child: preview,
     );
   }
 
@@ -63,7 +68,12 @@ class BackdropTilePreview extends StatelessWidget {
           // 瓦片只有百来像素宽，按显示器物理像素解码会为每个素材留一张
           // 4K 位图；720 档已远超显示采样率，像素上不引入可辨差异。
           maxDecodeWidth: maxDecodeWidth,
-          fallbackUrl: backdrop.path.isNotEmpty ? backdrop.path : null,
+          // 视频原地址是 mp4 流，不得作为图片组件失败回退 URL。
+          fallbackUrl:
+              backdrop.mediaType != AppBackdropMediaType.video &&
+                      backdrop.path.isNotEmpty
+                  ? backdrop.path
+                  : null,
         );
       }
       if (backdrop.mediaType != AppBackdropMediaType.video &&
@@ -79,7 +89,7 @@ class BackdropTilePreview extends StatelessWidget {
       return const _BackdropVideoPlaceholder();
     }
     if (backdrop.sourceType == AppBackdropSourceType.bundled) {
-      return const BundledWallpaperPoster();
+      return BundledWallpaperPoster(fit: fit, alignment: alignment);
     }
     return const _BackdropVideoPlaceholder();
   }

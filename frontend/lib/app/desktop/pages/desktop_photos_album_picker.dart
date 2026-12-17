@@ -148,10 +148,12 @@ class _PhotoAlbumPickerTile extends StatelessWidget {
       builder:
           (context, hovered) => InkWell(
             onTap: onTap,
-            child: Container(
+            child: AnimatedContainer(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              curve: DesktopMotion.ease,
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
               decoration: BoxDecoration(
-                color: hovered ? skin.raise : Colors.transparent,
+                color: hovered ? skin.raise : skin.raise.withValues(alpha: 0),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(

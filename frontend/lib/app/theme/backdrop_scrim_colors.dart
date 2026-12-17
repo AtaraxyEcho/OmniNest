@@ -41,10 +41,10 @@ abstract final class BackdropStageColors {
   static const Color panelStart = Color(0xFF0B1720);
   static const Color panelEnd = Color(0xFF162234);
 
-  /// 浅态沉浸纸面渐隐（对齐原型 liquid.css:154：25% -> 55% 处 45% -> 100% 处 70%）。
-  static const Color lightImmersiveStart = Color(0x40F4F5F1);
-  static const Color lightImmersiveMid = Color(0x73F4F5F1);
-  static const Color lightImmersiveEnd = Color(0xB3F4F5F1);
+  /// 浅态壁纸轻护底渐隐（顶 8% -> 中 4% -> 底 16%）：仅柔化状态栏与底栏边界，不发白冲淡壁纸。
+  static const Color lightImmersiveStart = Color(0x14F4F5F1);
+  static const Color lightImmersiveMid = Color(0x0AF4F5F1);
+  static const Color lightImmersiveEnd = Color(0x28F4F5F1);
 
   /// 浅态纸面基色（对齐 light.css `--bg-solid: #f4f5f1`）。
   static const Color lightPaperWash = Color(0xFFF4F5F1);

@@ -288,6 +288,9 @@ ThemeData workstationThemeData({
       errorBorder: _outlineInputBorder(scheme.error),
       focusedErrorBorder: _outlineInputBorder(scheme.error),
       isDense: true,
+      // 显式固定 standard，避免外层 Theme 的 VisualDensity.compact 注入
+      // -8px _densityOffset.dy 导致输入框与下拉框文本整体偏上/偏下。
+      visualDensity: VisualDensity.standard,
       // 内容内边距与 AppDropdown 闭合态对齐（其底部收 2px 补偿
       // EditableText 与 InputDecorator 的基线差）；最小高度同取
       // fieldHeight 令牌（与 AppDropdown 的 ConstrainedBox 完全一致），

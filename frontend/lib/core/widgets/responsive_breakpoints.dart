@@ -15,9 +15,18 @@ enum MobileViewportTier {
   tabletRail,
 }
 
+/// 移动/平板四档设备形态枚举（严格对齐原型 `src/mobile/useLayout.ts:3`）。
+enum DeviceLayoutTier {
+  phonePortrait,
+  phoneLandscape,
+  tabletPortrait,
+  tabletLandscape,
+}
+
 /// 移动端/平板四档横竖屏布局参数（严格对齐原型 `src/mobile/useLayout.ts`）。
 class MobileResponsiveLayout {
   const MobileResponsiveLayout({
+    required this.tier,
     required this.tablet,
     required this.landscape,
     required this.recentCount,
@@ -25,6 +34,7 @@ class MobileResponsiveLayout {
     required this.railCount,
   });
 
+  final DeviceLayoutTier tier;
   final bool tablet;
   final bool landscape;
   final int recentCount;
@@ -132,6 +142,12 @@ class ResponsiveBreakpoints {
     return MobileViewportTier.phonePortrait;
   }
 
+  /// 判断当前视口是否属于平板形态（短边 >= 700dp，旋转不变，对齐 `useLayout.ts:8`）。
+  ///
+  /// 避免使用 `size.width >= 700`，后者会把宽屏手机横屏（如 844×390）误判为平板。
+  static bool isTabletViewport(Size size) =>
+      size.shortestSide >= tabletRailStart;
+
   /// 按短边 >= 700 与宽高比推导横竖屏统一栅格/轨容量（对齐 `useLayout.ts`）。
   static MobileResponsiveLayout layoutSpecFor(Size size) {
     final shortSide = size.width < size.height ? size.width : size.height;
@@ -139,6 +155,7 @@ class ResponsiveBreakpoints {
     final landscape = size.width > size.height;
     if (tablet && landscape) {
       return MobileResponsiveLayout(
+        tier: DeviceLayoutTier.tabletLandscape,
         tablet: true,
         landscape: true,
         recentCount: 6,
@@ -148,6 +165,7 @@ class ResponsiveBreakpoints {
     }
     if (tablet) {
       return MobileResponsiveLayout(
+        tier: DeviceLayoutTier.tabletPortrait,
         tablet: true,
         landscape: false,
         recentCount: 5,
@@ -157,6 +175,7 @@ class ResponsiveBreakpoints {
     }
     if (landscape) {
       return const MobileResponsiveLayout(
+        tier: DeviceLayoutTier.phoneLandscape,
         tablet: false,
         landscape: true,
         recentCount: 4,
@@ -165,6 +184,7 @@ class ResponsiveBreakpoints {
       );
     }
     return const MobileResponsiveLayout(
+      tier: DeviceLayoutTier.phonePortrait,
       tablet: false,
       landscape: false,
       recentCount: 3,

@@ -216,6 +216,7 @@ class _BookCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final progress = normalizeReaderProgressPercent(item.progressPercent);
     return DesktopHover(
       builder: (context, hovered) {
@@ -294,14 +295,14 @@ class _BookCard extends ConsumerWidget {
                 item.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: DesktopType.rowTitle(skin.text),
+                style: DesktopType.rowTitle(tone.text),
               ),
               const SizedBox(height: 2),
               Text(
                 item.authorName ?? '',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: DesktopType.caption(skin.text3),
+                style: DesktopType.caption(tone.text3),
               ),
               if (progress > 0) ...[
                 const SizedBox(height: 8),

@@ -86,6 +86,7 @@ class DesktopGlassSurface extends StatelessWidget {
     required this.borderRadius,
     this.blur = 24,
     this.saturation = 1.3,
+    this.brightness = 1.0,
     super.key,
   });
 
@@ -93,6 +94,7 @@ class DesktopGlassSurface extends StatelessWidget {
   final BorderRadius borderRadius;
   final double blur;
   final double saturation;
+  final double brightness;
 
   @override
   Widget build(BuildContext context) {
@@ -103,11 +105,15 @@ class DesktopGlassSurface extends StatelessWidget {
     return ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter.grouped(
-        // 组合滤镜（blur + saturate）用默认构造包原 filter，像素与
+        // 组合滤镜（blur + saturate + brightness）用默认构造包原 filter，像素与
         // `filter:` 完全一致；bounded 与 compose 不可组合，故不迁移到
         // `ImageFilterConfig.blur`。
         filterConfig: ImageFilterConfig(
-          desktopGlassFilter(blur: blur, saturation: saturation),
+          desktopGlassFilter(
+            blur: blur,
+            saturation: saturation,
+            brightness: brightness,
+          ),
         ),
         child: RepaintBoundary(
           // 子内容单独成层：按钮 hover、进度更新这类局部重绘不会再顺着

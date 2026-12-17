@@ -7,6 +7,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
@@ -202,6 +203,10 @@ class LibrarySectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final shadows = backdropVisual.floatingShadows(env);
+    final pillInk = backdropVisual.actionPillInk(env);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -215,11 +220,12 @@ class LibrarySectionHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   // 样例 `.mx-sect-head small` 取 `--muted`。
-                  color: context.env.inkMuted,
+                  color: backdropVisual.floatingMutedInk(env),
                   fontSize: AppTypography.labelMicro,
                   height: 1.45,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.4,
+                  shadows: shadows,
                 ),
               ),
               const SizedBox(height: 3),
@@ -228,7 +234,7 @@ class LibrarySectionHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: context.env.ink,
+                  color: backdropVisual.floatingInk(env),
                   fontFamily: AppTypography.serifFamily,
                   fontFamilyFallback: AppTypography.serifFamilyFallback,
                   fontSize:
@@ -237,6 +243,7 @@ class LibrarySectionHeader extends StatelessWidget {
                           : AppTypography.sectionHeadingLarge,
                   fontWeight: FontWeight.w400,
                   height: 1.0,
+                  shadows: shadows,
                 ),
               ),
             ],
@@ -247,8 +254,8 @@ class LibrarySectionHeader extends StatelessWidget {
             onPressed: onAction,
             style: TextButton.styleFrom(
               // 样例 `.mx-sect-head > button` 胶囊浅底 + 柔和墨色（detail.css:157 / tablet.css:51）。
-              backgroundColor: context.env.surfaceTint,
-              foregroundColor: context.env.inkMuted,
+              backgroundColor: backdropVisual.actionPillFill(env),
+              foregroundColor: pillInk,
               minimumSize: Size(48, isTablet ? 36 : 32),
               padding: EdgeInsets.symmetric(horizontal: isTablet ? 14 : 11),
               shape: const StadiumBorder(),
@@ -265,11 +272,7 @@ class LibrarySectionHeader extends StatelessWidget {
               children: [
                 Text(actionLabel!),
                 const SizedBox(width: 2),
-                OmniIcon(
-                  icon: OmniIcons.chevron,
-                  size: 14,
-                  color: context.env.inkMuted,
-                ),
+                OmniIcon(icon: OmniIcons.chevron, size: 14, color: pillInk),
               ],
             ),
           ),

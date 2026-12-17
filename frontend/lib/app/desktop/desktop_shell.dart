@@ -48,7 +48,9 @@ import 'package:omninest/app/theme/desktop/desktop_theme.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_tone_sampler.dart';
 import 'package:omninest/features/music/music_portal.dart';
 
 part 'desktop_shell_immersive.dart';

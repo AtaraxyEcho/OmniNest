@@ -284,13 +284,22 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
                                         child: TextField(
                                           controller: _searchController,
                                           focusNode: _searchFocusNode,
+                                          textAlignVertical:
+                                              TextAlignVertical.center,
                                           style: TextStyle(
                                             color: context.env.ink,
                                             fontSize: AppTypography.bodyMedium,
                                           ),
                                           decoration: InputDecoration(
+                                            isCollapsed: true,
                                             isDense: true,
+                                            constraints: const BoxConstraints(),
+                                            filled: false,
+                                            fillColor: Colors.transparent,
+                                            contentPadding: EdgeInsets.zero,
                                             border: InputBorder.none,
+                                            enabledBorder: InputBorder.none,
+                                            focusedBorder: InputBorder.none,
                                             hintText: l10n.videoSearch,
                                             hintStyle: TextStyle(
                                               color: context.env.inkMuted,

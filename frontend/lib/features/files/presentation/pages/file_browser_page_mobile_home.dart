@@ -82,9 +82,17 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
-                  MediaQuery.sizeOf(context).width >= 700 ? 34 : 16,
+                  ResponsiveBreakpoints.isTabletViewport(
+                        MediaQuery.sizeOf(context),
+                      )
+                      ? 34
+                      : 16,
                   shellInsets.top + 12,
-                  MediaQuery.sizeOf(context).width >= 700 ? 34 : 16,
+                  ResponsiveBreakpoints.isTabletViewport(
+                        MediaQuery.sizeOf(context),
+                      )
+                      ? 34
+                      : 16,
                   bottomReserve,
                 ),
                 sliver: SliverMainAxisGroup(
@@ -188,12 +196,11 @@ class _HomeToolbar extends StatelessWidget {
             builder: (context) {
               final solidSurface = LowPerfScope.isSolidSurface(context);
               final isLight = env.brightness == Brightness.light;
-              final trackBg =
-                  solidSurface
-                      ? env.sheetSolid
-                      : (isLight
-                          ? env.ink.withValues(alpha: 0.05)
-                          : env.surfaceTint);
+              final backdropVisual = BackdropVisualScope.of(context);
+              final trackBg = backdropVisual.switchTrackFill(
+                env,
+                solidSurface: solidSurface,
+              );
               final thumbBg =
                   isLight ? env.sheetSolid : env.ink.withValues(alpha: 0.13);
               return Container(
@@ -298,8 +305,14 @@ class _HomeToolbar extends StatelessWidget {
                     height: 40,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: env.surfaceTint,
+                      color: BackdropVisualScope.of(
+                        context,
+                      ).toolControlFill(env),
                       borderRadius: BorderRadius.circular(13),
+                      border:
+                          BackdropVisualScope.of(context).active
+                              ? Border.all(color: env.line10)
+                              : null,
                     ),
                     child: Row(
                       children: [
@@ -313,18 +326,22 @@ class _HomeToolbar extends StatelessWidget {
                           child: TextField(
                             controller: searchController,
                             onChanged: onSearchChanged,
+                            textAlignVertical: TextAlignVertical.center,
                             style: TextStyle(
                               color: env.ink,
                               fontSize: AppTypography.bodyLarge,
                             ),
                             decoration: InputDecoration(
+                              isCollapsed: true,
+                              isDense: true,
+                              constraints: const BoxConstraints(),
+                              contentPadding: EdgeInsets.zero,
                               filled: false,
                               fillColor: Colors.transparent,
                               hoverColor: Colors.transparent,
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
                               focusedBorder: InputBorder.none,
-                              isCollapsed: true,
                               hintText: l10n.filesSearchFiles,
                               hintStyle: TextStyle(
                                 color: env.ink40,
@@ -621,6 +638,10 @@ class _HomeInlineList {
                 .where((f) => f.name.toLowerCase().contains(needle))
                 .toList(growable: false);
     if (files.isEmpty) {
+      final env = context.env;
+      final backdropVisual = BackdropVisualScope.of(context);
+      final emptyColor = backdropVisual.floatingMutedInk(env);
+      final emptyShadows = backdropVisual.floatingShadows(env);
       return [
         SliverToBoxAdapter(
           child: Padding(
@@ -628,17 +649,14 @@ class _HomeInlineList {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                OmniIcon(
-                  icon: OmniIcons.folder,
-                  size: 22,
-                  color: context.env.white46,
-                ),
+                OmniIcon(icon: OmniIcons.folder, size: 22, color: emptyColor),
                 const SizedBox(width: 10),
                 Text(
                   l10n.filesEmpty,
                   style: TextStyle(
-                    color: context.env.inkMuted,
+                    color: emptyColor,
                     fontSize: AppTypography.bodyMedium,
+                    shadows: emptyShadows,
                   ),
                 ),
               ],
@@ -723,7 +741,9 @@ class _HomeInlineList {
         ),
       );
     }
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     if (state.viewMode == FileBrowserViewMode.grid) {
       slivers.add(
         SliverGrid(
@@ -827,40 +847,61 @@ class _HomeInlineList {
         ),
       );
     } else {
-      slivers.add(
-        SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final file = visible[index];
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FileEnvRow(
-                  file: file,
-                  selected: state.selectedFileIds.contains(file.id),
-                  showBottomBorder: index + 1 < visible.length,
-                  onLongPress:
-                      !state.isBusy
-                          ? () => controller.toggleSelection(file.id)
-                          : null,
-                  onMore:
-                      (!state.isBusy && !state.hasSelection)
-                          ? () => unawaited(
-                            _showMobileFileActions(
-                              context,
-                              ref: ref,
-                              file: file,
-                              controller: controller,
-                              state: state,
-                            ),
-                          )
-                          : null,
-                  onTap: () => _activate(context, file),
-                ),
-              ],
-            );
-          }, childCount: visible.length),
-        ),
+      final env = context.env;
+      final backdropVisual = BackdropVisualScope.of(context);
+      final panelFill = backdropVisual.workspaceSurfaceFill(env);
+      final panelBorder = backdropVisual.workspaceSurfaceBorder(env);
+      final listSliver = SliverList(
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final file = visible[index];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FileEnvRow(
+                file: file,
+                selected: state.selectedFileIds.contains(file.id),
+                showBottomBorder: index + 1 < visible.length,
+                onLongPress:
+                    !state.isBusy
+                        ? () => controller.toggleSelection(file.id)
+                        : null,
+                onMore:
+                    (!state.isBusy && !state.hasSelection)
+                        ? () => unawaited(
+                          _showMobileFileActions(
+                            context,
+                            ref: ref,
+                            file: file,
+                            controller: controller,
+                            state: state,
+                          ),
+                        )
+                        : null,
+                onTap: () => _activate(context, file),
+              ),
+            ],
+          );
+        }, childCount: visible.length),
       );
+      // 仅在壁纸实际可见时为文件列表补一层轻磨砂背板，纯色模式或「仅首页」下保持无框扁平列表。
+      if (panelFill != null) {
+        slivers.add(
+          DecoratedSliver(
+            decoration: BoxDecoration(
+              color: panelFill,
+              borderRadius: BorderRadius.circular(20),
+              border:
+                  panelBorder != null ? Border.all(color: panelBorder) : null,
+            ),
+            sliver: SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              sliver: listSliver,
+            ),
+          ),
+        );
+      } else {
+        slivers.add(listSliver);
+      }
     }
     return slivers;
   }
@@ -996,14 +1037,32 @@ class _HomeStorageStrip extends StatelessWidget {
         formatFileSize(value.quotaBytes),
       ),
     };
-    // 对齐原型 `.storage-strip`：扁平底边发丝线 + 43×43 云图标舱 + 单行标题与用量 + 3px 进度条，无外框与右箭头。
+    final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final panelFill = backdropVisual.workspaceSurfaceFill(env);
+    final panelBorder = backdropVisual.workspaceSurfaceBorder(env);
+    // 对齐原型 `.storage-strip`：纯色模式无外框仅留底边发丝线；壁纸生效时浮出轻磨砂卡片保底对比度。
     return InkWell(
       onTap: onTap,
+      borderRadius: panelFill != null ? BorderRadius.circular(18) : null,
       child: Container(
-        padding: const EdgeInsets.only(bottom: 14),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.env.line07)),
-        ),
+        padding:
+            panelFill != null
+                ? const EdgeInsets.symmetric(horizontal: 14, vertical: 12)
+                : const EdgeInsets.only(bottom: 14),
+        decoration:
+            panelFill != null
+                ? BoxDecoration(
+                  color: panelFill,
+                  borderRadius: BorderRadius.circular(18),
+                  border:
+                      panelBorder != null
+                          ? Border.all(color: panelBorder)
+                          : null,
+                )
+                : BoxDecoration(
+                  border: Border(bottom: BorderSide(color: env.line07)),
+                ),
         child: Row(
           children: [
             Container(

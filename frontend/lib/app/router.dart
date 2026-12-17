@@ -8,6 +8,7 @@ import 'package:omninest/app/boot_gate.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
 import 'package:omninest/app/desktop/pages/desktop_home_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_login_page.dart';
+import 'package:omninest/app/desktop/pages/desktop_server_setup_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_movie_detail_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_series_detail_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_movies_page.dart';
@@ -175,7 +176,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       _animatedRoute(
         '/server-setup',
-        (state) => const ServerSetupPage(),
+        (state) => const DesktopFormSwitch(
+          desktop: DesktopServerSetupPage(),
+          mobile: ServerSetupPage(),
+        ),
         mobileKind: _MobileRouteTransitionKind.soft,
       ),
       GoRoute(

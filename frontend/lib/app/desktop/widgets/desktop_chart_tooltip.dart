@@ -72,7 +72,6 @@ class _DesktopBarTipOverlayState extends State<DesktopBarTipOverlay> {
       }
     });
     if (!shouldShow && _portalController.isShowing) {
-      // 尽量在下一帧前及时收回，避免残影。
       WidgetsBinding.instance.scheduleFrame();
     }
   }
@@ -135,6 +134,204 @@ class _DesktopBarTipOverlayState extends State<DesktopBarTipOverlay> {
                         ),
                       )
                       : const SizedBox.shrink(),
+            ),
+          ),
+        );
+      },
+      child: CompositedTransformTarget(link: _layerLink, child: widget.child),
+    );
+  }
+}
+
+@immutable
+class _ChartTipSpec {
+  const _ChartTipSpec({
+    required this.anchorX,
+    required this.align,
+    this.title,
+    this.value,
+    this.subtitle,
+    this.dotColor,
+  });
+
+  final double anchorX;
+  final DesktopChartTipAlign align;
+  final String? title;
+  final String? value;
+  final String? subtitle;
+  final Color? dotColor;
+
+  bool get hasContent =>
+      (title?.isNotEmpty ?? false) || (value?.isNotEmpty ?? false);
+}
+
+/// 整张图表共享的单一持久化悬停浮层：
+/// 在相邻柱子/分段间移动时仅平滑滑动横坐标与更新文案，绝不销毁重建 `OverlayPortal`，
+/// 彻底消除旧方案逐柱 show/hide 引发的一帧空白闪动；离开图表后按统一快曲线淡出收起。
+class _ChartSingleTipHost extends StatefulWidget {
+  const _ChartSingleTipHost({required this.spec, required this.child});
+
+  final _ChartTipSpec? spec;
+  final Widget child;
+
+  @override
+  State<_ChartSingleTipHost> createState() => _ChartSingleTipHostState();
+}
+
+class _ChartSingleTipHostState extends State<_ChartSingleTipHost>
+    with SingleTickerProviderStateMixin {
+  final LayerLink _layerLink = LayerLink();
+  final OverlayPortalController _portalController = OverlayPortalController();
+  late final AnimationController _fadeController = AnimationController(
+    vsync: this,
+    duration: MotionToken.resolveForPlatform(MotionToken.fast),
+    reverseDuration: MotionToken.resolveForPlatform(MotionToken.fast),
+  )..addStatusListener(_handleFadeStatus);
+
+  _ChartTipSpec? _lastSpec;
+
+  bool get _shouldShow => widget.spec != null && widget.spec!.hasContent;
+
+  void _handleFadeStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed &&
+        !_shouldShow &&
+        _portalController.isShowing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _shouldShow) return;
+        if (_portalController.isShowing) {
+          _portalController.hide();
+        }
+      });
+    }
+  }
+
+  void _syncVisibility({required bool instant}) {
+    if (_shouldShow) {
+      _lastSpec = widget.spec;
+      if (!_portalController.isShowing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_shouldShow) return;
+          if (!_portalController.isShowing) {
+            _portalController.show();
+          }
+        });
+      }
+      if (instant) {
+        _fadeController.value = 1.0;
+      } else {
+        _fadeController.forward();
+      }
+    } else {
+      if (instant) {
+        _fadeController.value = 0.0;
+        if (_portalController.isShowing) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _shouldShow) return;
+            if (_portalController.isShowing) {
+              _portalController.hide();
+            }
+          });
+        }
+      } else if (_fadeController.value > 0) {
+        _fadeController.reverse();
+      }
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_shouldShow) {
+      _lastSpec = widget.spec;
+      _syncVisibility(instant: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ChartSingleTipHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final instant = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (_shouldShow) {
+      _lastSpec = widget.spec;
+    }
+    if ((oldWidget.spec != null && oldWidget.spec!.hasContent) != _shouldShow) {
+      _syncVisibility(instant: instant);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fadeController
+      ..removeStatusListener(_handleFadeStatus)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = _shouldShow ? widget.spec : _lastSpec;
+    final glideDuration = MotionToken.reduced(context, MotionToken.fast);
+    return OverlayPortal(
+      controller: _portalController,
+      overlayChildBuilder: (context) {
+        if (spec == null || !spec.hasContent) {
+          return const SizedBox.shrink();
+        }
+        final targetShift = switch (spec.align) {
+          DesktopChartTipAlign.left => 0.0,
+          DesktopChartTipAlign.center => -0.5,
+          DesktopChartTipAlign.right => -1.0,
+        };
+        return Align(
+          alignment: Alignment.topLeft,
+          child: ExcludeSemantics(
+            child: IgnorePointer(
+              child: CompositedTransformFollower(
+                link: _layerLink,
+                showWhenUnlinked: false,
+                targetAnchor: Alignment.topLeft,
+                followerAnchor: Alignment.bottomLeft,
+                offset: const Offset(0, -8),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: FadeTransition(
+                    opacity: CurvedAnimation(
+                      parent: _fadeController,
+                      curve: DesktopMotion.ease,
+                    ),
+                    alwaysIncludeSemantics: true,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: spec.anchorX),
+                      duration: glideDuration,
+                      curve: DesktopMotion.ease,
+                      builder: (context, animatedX, child) {
+                        return Transform.translate(
+                          offset: Offset(animatedX, 0),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween<double>(end: targetShift),
+                            duration: glideDuration,
+                            curve: DesktopMotion.ease,
+                            builder:
+                                (context, shift, inner) =>
+                                    FractionalTranslation(
+                                      translation: Offset(shift, 0),
+                                      child: inner,
+                                    ),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: _DesktopTipCapsule(
+                        title: spec.title,
+                        value: spec.value,
+                        subtitle: spec.subtitle,
+                        dotColor: spec.dotColor,
+                        align: spec.align,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         );
@@ -306,7 +503,7 @@ class DesktopChartBarItem {
   final String? tipSubtitle;
 }
 
-/// 交互式柱状图：支持悬停气泡（自动边缘避让）、非悬停柱压暗至 `0.4` 与可选首尾日期轴。
+/// 交互式柱状图：支持整图连续指针跟踪（柱间缝隙零断层）、单一平滑滑动气泡与非悬停柱压暗。
 class DesktopInteractiveBarChart extends StatefulWidget {
   const DesktopInteractiveBarChart({
     required this.items,
@@ -345,37 +542,108 @@ class _DesktopInteractiveBarChartState
     extends State<DesktopInteractiveBarChart> {
   int? _hoveredIndex;
 
+  void _updateHoverFromDx(double dx, double width) {
+    final count = widget.items.length;
+    if (count <= 0 || width <= 0) return;
+    final slotWidth = width / count;
+    final next = (dx / slotWidth).floor().clamp(0, count - 1);
+    if (_hoveredIndex != next) {
+      setState(() => _hoveredIndex = next);
+    }
+  }
+
+  void _clearHover() {
+    if (_hoveredIndex != null) {
+      setState(() => _hoveredIndex = null);
+    }
+  }
+
+  _ChartTipSpec? _buildTipSpec(double width) {
+    final index = _hoveredIndex;
+    final items = widget.items;
+    if (index == null || index < 0 || index >= items.length || width <= 0) {
+      return null;
+    }
+    final item = items[index];
+    final align = resolveDesktopChartTipAlign(index, items.length);
+    final slotWidth = width / items.length;
+    final barWidth =
+        index == items.length - 1
+            ? slotWidth
+            : math.max(0.0, slotWidth - widget.barSpacing);
+    final slotLeft = index * slotWidth;
+    final anchorX = switch (align) {
+      DesktopChartTipAlign.left => slotLeft,
+      DesktopChartTipAlign.center => slotLeft + barWidth / 2,
+      DesktopChartTipAlign.right => slotLeft + barWidth,
+    };
+    return _ChartTipSpec(
+      anchorX: anchorX,
+      align: align,
+      title: item.tipTitle,
+      value: item.tipValue,
+      subtitle: item.tipSubtitle,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
     final hasAxis =
         (widget.axisStartLabel?.isNotEmpty ?? false) ||
         (widget.axisEndLabel?.isNotEmpty ?? false);
-    final animationsDisabled = MediaQuery.disableAnimationsOf(context);
+    final dimDuration = MotionToken.reduced(context, MotionToken.fast);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
           height: widget.height,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      right: i == items.length - 1 ? 0 : widget.barSpacing,
-                    ),
-                    child: _buildBarSlot(
-                      context,
-                      index: i,
-                      item: items[i],
-                      total: items.length,
-                      animationsDisabled: animationsDisabled,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              return _ChartSingleTipHost(
+                spec: _buildTipSpec(width),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.basic,
+                  opaque: true,
+                  onEnter:
+                      (event) =>
+                          _updateHoverFromDx(event.localPosition.dx, width),
+                  onHover:
+                      (event) =>
+                          _updateHoverFromDx(event.localPosition.dx, width),
+                  onExit: (_) => _clearHover(),
+                  // 透明占位命中层：让矮柱上方空白与柱间 barSpacing 缝隙全部参与命中，
+                  // 确保鼠标在相邻柱间横向滑动时绝不因落入空隙触发虚假 onExit 闪烁。
+                  child: ColoredBox(
+                    color: Colors.transparent,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < items.length; i++)
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                right:
+                                    i == items.length - 1
+                                        ? 0
+                                        : widget.barSpacing,
+                              ),
+                              child: _buildBarSlot(
+                                context,
+                                index: i,
+                                item: items[i],
+                                dimDuration: dimDuration,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-            ],
+              );
+            },
           ),
         ),
         if (hasAxis) ...[
@@ -396,8 +664,7 @@ class _DesktopInteractiveBarChartState
     BuildContext context, {
     required int index,
     required DesktopChartBarItem item,
-    required int total,
-    required bool animationsDisabled,
+    required Duration dimDuration,
   }) {
     final isHovered = _hoveredIndex == index;
     final dimmed = _hoveredIndex != null && !isHovered;
@@ -440,34 +707,12 @@ class _DesktopInteractiveBarChartState
       bar = DesktopStagger(index: index, child: bar);
     }
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.basic,
-      onEnter: (_) {
-        if (_hoveredIndex != index) {
-          setState(() => _hoveredIndex = index);
-        }
-      },
-      onExit: (_) {
-        if (_hoveredIndex == index) {
-          setState(() => _hoveredIndex = null);
-        }
-      },
-      child: DesktopBarTipOverlay(
-        visible: isHovered,
-        title: item.tipTitle,
-        value: item.tipValue,
-        subtitle: item.tipSubtitle,
-        align: resolveDesktopChartTipAlign(index, total),
-        child: AnimatedOpacity(
-          opacity: dimmed ? 0.4 : 1.0,
-          duration:
-              animationsDisabled
-                  ? Duration.zero
-                  : const Duration(milliseconds: 140),
-          alwaysIncludeSemantics: true,
-          child: bar,
-        ),
-      ),
+    return AnimatedOpacity(
+      opacity: dimmed ? 0.4 : 1.0,
+      duration: dimDuration,
+      curve: DesktopMotion.ease,
+      alwaysIncludeSemantics: true,
+      child: bar,
     );
   }
 }
@@ -490,7 +735,7 @@ class DesktopChartSegment {
   final String? percentLabel;
 }
 
-/// 交互式分段占比条：支持悬停气泡、非悬停段压暗至 `0.4` 与外部图例双向悬停联动。
+/// 交互式分段占比条：支持整条连续指针跟踪、单一滑动悬停气泡与外部图例双向悬停联动。
 class DesktopInteractiveSegmentedBar extends StatefulWidget {
   const DesktopInteractiveSegmentedBar({
     required this.segments,
@@ -529,56 +774,59 @@ class _DesktopInteractiveSegmentedBarState
 
   void _setHovered(int? index) {
     if (widget.onHoverChanged != null) {
-      widget.onHoverChanged!(index);
+      if (widget.hoveredIndex != index) {
+        widget.onHoverChanged!(index);
+      }
     } else if (_internalHoveredIndex != index) {
       setState(() => _internalHoveredIndex = index);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final activeIndices = <int>[
-      for (var i = 0; i < widget.segments.length; i++)
-        if (widget.segments[i].flex > 0) i,
-    ];
-    final hovered = _effectiveHoveredIndex;
-    final animationsDisabled = MediaQuery.disableAnimationsOf(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(widget.borderRadius),
-      child: SizedBox(
-        height: widget.height,
-        child: Row(
-          children: [
-            for (var pos = 0; pos < activeIndices.length; pos++)
-              _buildSegment(
-                index: activeIndices[pos],
-                pos: pos,
-                activeCount: activeIndices.length,
-                segment: widget.segments[activeIndices[pos]],
-                hovered: hovered,
-                animationsDisabled: animationsDisabled,
-              ),
-            if (widget.remainingFlex > 0 || activeIndices.isEmpty)
-              Expanded(
-                flex: activeIndices.isEmpty ? 10000 : widget.remainingFlex,
-                child: ColoredBox(color: widget.trackColor),
-              ),
-          ],
-        ),
-      ),
-    );
+  int? _resolveSegmentIndexAt({
+    required double dx,
+    required double width,
+    required List<int> activeIndices,
+    required int totalFlex,
+  }) {
+    if (activeIndices.isEmpty || width <= 0 || totalFlex <= 0) {
+      return null;
+    }
+    final clampedDx = dx.clamp(0.0, width);
+    var cursor = 0.0;
+    for (final segIndex in activeIndices) {
+      final segWidth = width * (widget.segments[segIndex].flex / totalFlex);
+      if (clampedDx <= cursor + segWidth) {
+        return segIndex;
+      }
+      cursor += segWidth;
+    }
+    return null;
   }
 
-  Widget _buildSegment({
-    required int index,
-    required int pos,
-    required int activeCount,
-    required DesktopChartSegment segment,
+  _ChartTipSpec? _buildTipSpec({
+    required double width,
+    required List<int> activeIndices,
+    required int totalFlex,
     required int? hovered,
-    required bool animationsDisabled,
   }) {
-    final isHovered = hovered == index;
-    final dimmed = hovered != null && !isHovered;
+    if (hovered == null ||
+        hovered < 0 ||
+        hovered >= widget.segments.length ||
+        width <= 0 ||
+        totalFlex <= 0) {
+      return null;
+    }
+    final pos = activeIndices.indexOf(hovered);
+    if (pos < 0) {
+      return null;
+    }
+    var segLeft = 0.0;
+    for (var i = 0; i < pos; i++) {
+      segLeft += width * (widget.segments[activeIndices[i]].flex / totalFlex);
+    }
+    final segment = widget.segments[hovered];
+    final segWidth = width * (segment.flex / totalFlex);
+    final activeCount = activeIndices.length;
     final align =
         activeCount <= 1
             ? DesktopChartTipAlign.center
@@ -587,40 +835,109 @@ class _DesktopInteractiveSegmentedBarState
             : pos == activeCount - 1
             ? DesktopChartTipAlign.right
             : DesktopChartTipAlign.center;
+    final anchorX = switch (align) {
+      DesktopChartTipAlign.left => segLeft,
+      DesktopChartTipAlign.center => segLeft + segWidth / 2,
+      DesktopChartTipAlign.right => segLeft + segWidth,
+    };
     final valueText =
         segment.percentLabel != null && segment.percentLabel!.isNotEmpty
             ? '${segment.valueLabel} · ${segment.percentLabel}'
             : segment.valueLabel;
-    return Expanded(
-      flex: segment.flex,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.basic,
-        onEnter: (_) => _setHovered(index),
-        onExit: (_) {
-          if (_effectiveHoveredIndex == index) {
-            _setHovered(null);
-          }
-        },
-        child: DesktopBarTipOverlay(
-          visible: isHovered,
-          title: segment.label,
-          value: valueText,
-          dotColor: segment.color,
-          align: align,
-          child: AnimatedOpacity(
-            opacity: dimmed ? 0.4 : 1.0,
-            duration:
-                animationsDisabled
-                    ? Duration.zero
-                    : const Duration(milliseconds: 140),
-            alwaysIncludeSemantics: true,
+    return _ChartTipSpec(
+      anchorX: anchorX,
+      align: align,
+      title: segment.label,
+      value: valueText,
+      dotColor: segment.color,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeIndices = <int>[
+      for (var i = 0; i < widget.segments.length; i++)
+        if (widget.segments[i].flex > 0) i,
+    ];
+    final usedFlex = activeIndices.fold<int>(
+      0,
+      (sum, i) => sum + widget.segments[i].flex,
+    );
+    final remaining =
+        activeIndices.isEmpty ? 10000 : math.max(0, widget.remainingFlex);
+    final totalFlex = usedFlex + remaining;
+    final hovered = _effectiveHoveredIndex;
+    final dimDuration = MotionToken.reduced(context, MotionToken.fast);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return _ChartSingleTipHost(
+          spec: _buildTipSpec(
+            width: width,
+            activeIndices: activeIndices,
+            totalFlex: totalFlex,
+            hovered: hovered,
+          ),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.basic,
+            opaque: true,
+            onEnter:
+                (event) => _setHovered(
+                  _resolveSegmentIndexAt(
+                    dx: event.localPosition.dx,
+                    width: width,
+                    activeIndices: activeIndices,
+                    totalFlex: totalFlex,
+                  ),
+                ),
+            onHover:
+                (event) => _setHovered(
+                  _resolveSegmentIndexAt(
+                    dx: event.localPosition.dx,
+                    width: width,
+                    activeIndices: activeIndices,
+                    totalFlex: totalFlex,
+                  ),
+                ),
+            onExit: (_) => _setHovered(null),
             child: ColoredBox(
-              color: segment.color,
-              child: const SizedBox.expand(),
+              color: Colors.transparent,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(widget.borderRadius),
+                child: SizedBox(
+                  height: widget.height,
+                  child: Row(
+                    children: [
+                      for (final segIndex in activeIndices)
+                        Expanded(
+                          flex: widget.segments[segIndex].flex,
+                          child: AnimatedOpacity(
+                            opacity:
+                                hovered != null && hovered != segIndex
+                                    ? 0.4
+                                    : 1.0,
+                            duration: dimDuration,
+                            curve: DesktopMotion.ease,
+                            alwaysIncludeSemantics: true,
+                            child: ColoredBox(
+                              color: widget.segments[segIndex].color,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ),
+                      if (remaining > 0)
+                        Expanded(
+                          flex: remaining,
+                          child: ColoredBox(color: widget.trackColor),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

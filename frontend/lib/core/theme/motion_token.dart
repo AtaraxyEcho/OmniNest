@@ -68,29 +68,116 @@ class MotionToken {
   /// 移动端模块页退场与轻浮层/详情切换（原型 `--motion-t-fast: .3s`）。
   static const mobilePushExit = Duration(milliseconds: 300);
 
-  /// 液态玻璃底栏选中水滴滑块弹簧时长（原型 `.nav-glider` 620ms）。
-  static const navBeadSpring = Duration(milliseconds: 620);
+  /// 平板侧轨弹簧激活滑块（`tablet.css:288` 380ms）与微交互（180ms/280ms）。
+  static const tabletRailGlider = Duration(milliseconds: 380);
+  static const tabletRailIcon = Duration(milliseconds: 280);
+  static const tabletPlayerToggle = Duration(milliseconds: 360);
+  static const tabletDialogEnter = Duration(milliseconds: 300);
+  static const tabletDialogExit = Duration(milliseconds: 220);
 
-  /// 液态玻璃底栏图标抬升回弹时长（原型 `.bottom-nav button > span` 500ms）。
-  static const navIconBounce = Duration(milliseconds: 500);
+  /// 光学液态玻璃底栏选中舱位滑移时长（样例 `.optical-active-pill` 420ms）。
+  static const opticalPillGlide = Duration(milliseconds: 420);
 
-  /// 液态玻璃水纹折射呼吸周期（兼容常量）。
-  static const liquidRipple = Duration(seconds: 14);
+  /// 药丸滑移按跨越的舱位数分档（样例 `setActiveTab`：跨 1 格 370ms、2 格 440ms、≥3 格 500ms）。
+  static const opticalPillGlideNear = Duration(milliseconds: 370);
+  static const opticalPillGlideMid = Duration(milliseconds: 440);
+  static const opticalPillGlideFar = Duration(milliseconds: 500);
 
-  /// 液态玻璃交互折射脉冲阻尼回落时长（原型 `liquidRefract.ts` `D = 900ms`）。
-  static const liquidPulse = Duration(milliseconds: 900);
+  /// 光学水滴形态过渡时长（样例 `.optical-droplet` 240ms）。
+  static const opticalDropletMorph = Duration(milliseconds: 240);
 
-  /// 液态玻璃底栏水滴滑块果冻拉伸回弹时长（原型 `liquidRefract.ts` `760ms`）。
-  static const navBeadJelly = Duration(milliseconds: 760);
+  /// 光学水滴长按抬升为放大镜的过渡时长（样例 `.is-long-pressing` 280ms）。
+  static const opticalLensMorph = Duration(milliseconds: 280);
 
-  /// 液态玻璃底栏长按激活拖拽阈值（原型 `liquidRefract.ts:184` `280ms`）。
-  static const navDragHold = Duration(milliseconds: 280);
+  /// 光学底栏长按进入拖拽预览的阈值（样例 220ms）。
+  static const opticalLongPressHold = Duration(milliseconds: 220);
 
-  /// 液态玻璃底栏长按拖拽抬升/落位过渡时长（原型 `liquid.css` `300ms`）。
-  static const navDragLift = Duration(milliseconds: 300);
+  /// 水滴切页滑移关键帧时长（样例 `droplet-glide-near` 420ms / `droplet-glide-far` 520ms）。
+  static const opticalGlideNear = Duration(milliseconds: 420);
+  static const opticalGlideFar = Duration(milliseconds: 520);
 
-  /// 迷你播放器横滑切歌回弹时长（原型 `liquid.css` `.mini-main` `500ms`）。
-  static const miniSwipeReturn = Duration(milliseconds: 500);
+  /// 水滴滑移清透材质撤回延迟（样例 `setTimeout(..., far ? 530 : 430)`）。
+  static const opticalGlideNearHold = Duration(milliseconds: 430);
+  static const opticalGlideFarHold = Duration(milliseconds: 530);
+
+  /// 水滴滑移时的焦散扫光时长（样例 `droplet-caustic-sweep` 440ms）。
+  static const opticalCausticSweep = Duration(milliseconds: 440);
+
+  /// 光学水滴落位回弹保持时长（样例 `is-settling` 140ms）。
+  static const opticalSettleHoldTap = Duration(milliseconds: 140);
+
+  /// 光学底栏拖拽期间松开后撤掉抬升态的延迟（样例 120ms）。
+  static const opticalDragRelease = Duration(milliseconds: 120);
+
+  /// 长按拖拽时镜片拉伸的回落延迟（样例 80ms）。
+  static const opticalScrubVelocityReset = Duration(milliseconds: 80);
+
+  /// 光学底栏整体抬升缩放过渡（样例 `.optical-glass` 120ms）。
+  static const opticalDockLift = Duration(milliseconds: 120);
+
+  /// 光学底栏舱位按压缩放（样例 `.dock-tab` 200ms）。
+  static const opticalTabPress = Duration(milliseconds: 200);
+
+  /// 光学底栏图标与标签的选中形变（样例 320ms / 280ms）与墨色切换（样例 200ms）。
+  static const opticalTabIcon = Duration(milliseconds: 320);
+  static const opticalTabLabel = Duration(milliseconds: 280);
+  static const opticalTabInk = Duration(milliseconds: 200);
+
+  /// 舱位图标不透明度过渡（样例 `.dock-tab-icon` opacity 180ms）。
+  static const opticalTabIconOpacity = Duration(milliseconds: 180);
+
+  /// 新选中舱位的进入关键帧（样例 `tab-icon-enter` 380ms / `tab-label-enter` 340ms）。
+  static const opticalTabEnterIcon = Duration(milliseconds: 380);
+  static const opticalTabEnterLabel = Duration(milliseconds: 340);
+
+  /// 进入动效播完后摘掉状态类的延迟（样例 `setTimeout(..., 400)`）。
+  static const opticalTabEnterHold = Duration(milliseconds: 400);
+
+  /// 跨多格时中间舱位被「扫过」的逐格延迟与保持时长（样例 `is-swept`）。
+  static const opticalTabSweptDelay = Duration(milliseconds: 65);
+  static const opticalTabSweptHold = Duration(milliseconds: 160);
+
+  /// 光学迷你播放器按压倾斜过渡（样例 `.mini-player-glass` 260ms）。
+  static const opticalMiniPress = Duration(milliseconds: 260);
+
+  /// 迷你播放器播控按压后撤掉倾斜态的保持时长（样例 150ms）。
+  static const opticalMiniPressHold = Duration(milliseconds: 150);
+
+  /// 播控光晕按压缩拢（样例 `:active::before` 100ms）、取消淡出（160ms）与释放扩散（480ms）。
+  static const opticalBloomPress = Duration(milliseconds: 100);
+  static const opticalBloomFadeOut = Duration(milliseconds: 160);
+  static const opticalBloomRelease = Duration(milliseconds: 480);
+
+  /// 播控图标按压回弹（样例 300ms）。
+  static const opticalIconPop = Duration(milliseconds: 300);
+
+  /// 迷你播放器横滑切歌：旧曲划出（样例 140ms）与对侧涌入（样例 240ms）。
+  static const opticalSwipeOut = Duration(milliseconds: 140);
+  static const opticalSwipeIn = Duration(milliseconds: 240);
+
+  /// 进度条宽度过渡（样例 `.mini-progress-fill` 240ms）。
+  static const opticalProgress = Duration(milliseconds: 240);
+
+  /// 播放态封面回落（样例 `#mini-track-cover` 380ms / 投影 360ms）与抬升（`.is-playing` 480ms / 投影 440ms）。
+  static const opticalCoverRest = Duration(milliseconds: 380);
+  static const opticalCoverLift = Duration(milliseconds: 480);
+  static const opticalCoverShadowRest = Duration(milliseconds: 360);
+  static const opticalCoverShadowLift = Duration(milliseconds: 440);
+
+  /// 均衡器显隐（样例 `.mini-eq` opacity 220ms / transform 240ms）。
+  static const opticalEqFade = Duration(milliseconds: 220);
+  static const opticalEqSpread = Duration(milliseconds: 240);
+
+  /// 均衡器三条柱的脉冲周期与起播延迟（样例 `eq-pulse` 780 / 620 / 860ms alternate）。
+  static const opticalEqPulseA = Duration(milliseconds: 780);
+  static const opticalEqPulseB = Duration(milliseconds: 620);
+  static const opticalEqPulseC = Duration(milliseconds: 860);
+  static const opticalEqPulseDelayB = Duration(milliseconds: 180);
+  static const opticalEqPulseDelayC = Duration(milliseconds: 320);
+
+  /// 底部环境光晕的色相与强度过渡（样例 `::after` background 420ms / opacity 280ms）。
+  static const opticalAmbientHue = Duration(milliseconds: 420);
+  static const opticalAmbientFade = Duration(milliseconds: 280);
 
   /// 开关拨杆与轻量弹簧（原型 250ms）。
   static const spring = Duration(milliseconds: 250);
@@ -209,17 +296,53 @@ class MotionToken {
   /// 移动端开关拨杆弹簧曲线（原型 `--m-spring: cubic-bezier(.34, 1.4, .64, 1)`）。
   static const springCurve = Cubic(0.34, 1.4, 0.64, 1.0);
 
-  /// 液态玻璃底栏水滴滑块过冲弹簧曲线（原型 `cubic-bezier(.34, 1.45, .5, 1)`）。
-  static const navBeadCurve = Cubic(0.34, 1.45, 0.5, 1.0);
+  /// 光学底栏选中舱位过冲弹簧（样例 `cubic-bezier(.28, 1.32, .48, 1)`）。
+  static const opticalPillCurve = Cubic(0.28, 1.32, 0.48, 1.0);
 
-  /// 液态玻璃底栏图标抬升弹簧曲线（原型 `cubic-bezier(.34, 1.6, .5, 1)`）。
-  static const navIconBounceCurve = Cubic(0.34, 1.6, 0.5, 1.0);
+  /// 光学水滴常态形变与舱位按压回弹（样例 `cubic-bezier(.22, 1.4, .36, 1)`）。
+  static const opticalDropletCurve = Cubic(0.22, 1.4, 0.36, 1.0);
 
-  /// 液态玻璃水滴长按抬升变形曲线（原型 `cubic-bezier(.2, .9, .3, 1.25)`）。
-  static const navDragCurve = Cubic(0.20, 0.90, 0.30, 1.25);
+  /// 光学水滴长按抬升为放大镜（样例 `cubic-bezier(.22, 1.48, .36, 1)`）。
+  static const opticalLensCurve = Cubic(0.22, 1.48, 0.36, 1.0);
 
-  /// 迷你播放器横滑切歌回弹曲线（原型 `cubic-bezier(.2, 1.1, .3, 1)`）。
-  static const miniSwipeCurve = Cubic(0.20, 1.10, 0.30, 1.0);
+  /// 光学底栏整体抬升缩放（样例 `cubic-bezier(.2, .9, .3, 1)`）。
+  static const opticalDockLiftCurve = Cubic(0.20, 0.90, 0.30, 1.0);
+
+  /// 光学图标选中/回弹形变（样例 `cubic-bezier(.34, 1.56, .64, 1)`）。
+  static const opticalIconPopCurve = Cubic(0.34, 1.56, 0.64, 1.0);
+
+  /// 光学底栏标签选中形变（样例 `cubic-bezier(.34, 1.45, .64, 1)`）。
+  static const opticalTabLabelCurve = Cubic(0.34, 1.45, 0.64, 1.0);
+
+  /// 水滴滑移关键帧与焦散扫光的分段缓动（样例 `cubic-bezier(.22, 1, .36, 1)`）。
+  static const opticalGlideCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+
+  /// 新选中舱位图标进入（样例 `tab-icon-enter` `cubic-bezier(.22, 1.45, .36, 1)`）。
+  static const opticalTabEnterIconCurve = Cubic(0.22, 1.45, 0.36, 1.0);
+
+  /// 新选中舱位标签进入（样例 `tab-label-enter` `cubic-bezier(.22, 1.35, .36, 1)`）。
+  static const opticalTabEnterLabelCurve = Cubic(0.22, 1.35, 0.36, 1.0);
+
+  /// 播放态封面抬升（样例 `.is-playing` `cubic-bezier(.22, 1.08, .36, 1)`）。
+  static const opticalCoverLiftCurve = Cubic(0.22, 1.08, 0.36, 1.0);
+
+  /// 播放态封面回落（样例 `#mini-track-cover` `cubic-bezier(.25, .8, .25, 1)`）。
+  static const opticalCoverRestCurve = Cubic(0.25, 0.80, 0.25, 1.0);
+
+  /// 迷你播放器按压倾斜（样例 `cubic-bezier(.22, 1.35, .36, 1)`）。
+  static const opticalMiniPressCurve = Cubic(0.22, 1.35, 0.36, 1.0);
+
+  /// 迷你播放器横滑对侧涌入（样例 `cubic-bezier(.22, 1.15, .36, 1)`）。
+  static const opticalSwipeCurve = Cubic(0.22, 1.15, 0.36, 1.0);
+
+  /// 播控光晕释放扩散（样例 `cubic-bezier(.16, 1, .3, 1)`）。
+  static const opticalBloomCurve = Cubic(0.16, 1.0, 0.30, 1.0);
+
+  /// 平板侧轨弹簧滑块曲线（`tablet.css:288` `cubic-bezier(.22, 1.12, .36, 1)`）。
+  static const tabletRailCurve = Cubic(0.22, 1.12, 0.36, 1.0);
+
+  /// 平板居中弹窗退场曲线（`tablet.css:126` `cubic-bezier(.4, 0, .9, .4)`）。
+  static const tabletDialogExitCurve = Cubic(0.4, 0.0, 0.9, 0.4);
 
   // ── 位移 ─────────────────────────────────────────────────────────
 

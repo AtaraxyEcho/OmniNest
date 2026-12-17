@@ -268,15 +268,21 @@ class OmniNestTheme {
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
-        // 桌面/Web 采用密集装饰，避免输入框高于相邻按钮。
-        isDense: isDesktopDensity,
+        // 与 AppDropdown 闭合态（isDense + fieldHeight 令牌）保持一致，
+        // 底部收 2px 补偿 EditableText 与 InputDecorator 的基线差，
+        // 确保非工位表单/抽屉/移动弹层内 TextField 与 AppDropdown 严格等高。
+        isDense: true,
+        visualDensity: VisualDensity.standard,
         filled: true,
         // 浅色模式用 surfaceContainerLow，避免纯白输入框/搜索框。
         fillColor: colors.surfaceContainerLow,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: inputHorizontalPadding,
-          vertical: inputVerticalPadding,
+        contentPadding: EdgeInsets.fromLTRB(
+          inputHorizontalPadding,
+          inputVerticalPadding,
+          inputHorizontalPadding,
+          inputVerticalPadding - 2,
         ),
+        constraints: BoxConstraints(minHeight: AppControlTokens.fieldHeight),
         // 前后缀图标不撑满 Material 默认 48 宽，避免搜索框被图标挤扁。
         prefixIconConstraints: BoxConstraints(
           minWidth: AppControlTokens.fieldPrefixIconWidth,

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:omninest/app/desktop/desktop_backdrop_contrast.dart';
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
@@ -8,16 +7,19 @@ import 'package:omninest/app/theme/backdrop_scrim_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_scene_controller.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_tone_sampler.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop_policy.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_surface.dart';
 
 /// 判定当前场景是否在用户配置的壁纸作用域内。
 ///
-/// 默认 [DesktopBackdropScope.everywhere] 全站放行；切换为
-/// [DesktopBackdropScope.homeMusic] 时仅在门户（`/portal`）与音乐场景展示壁纸，
+/// - [DesktopBackdropScope.everywhere]：全站放行；
+/// - [DesktopBackdropScope.homeMusic]：仅在门户（`/portal`）与音乐场景展示；
+/// - [DesktopBackdropScope.homeOnly]：仅在门户首页（`/portal`）展示；
 /// 其余路由平滑退场至纯色/画布背景。
 bool _backdropAllowedByScope(
   DesktopBackdropScope scope,
@@ -27,6 +29,18 @@ bool _backdropAllowedByScope(
     return true;
   }
   final scene = sceneState.policy.scene;
+  if (scope == DesktopBackdropScope.homeOnly) {
+    if (scene == AppBackdropScene.portal) {
+      return true;
+    }
+    final owner = sceneState.owner;
+    if (owner == null || owner.isEmpty) {
+      return false;
+    }
+    final normalized =
+        owner.startsWith('route:') ? owner.substring('route:'.length) : owner;
+    return normalized == '/portal' || normalized.startsWith('/portal/');
+  }
   if (scene == AppBackdropScene.portal ||
       scene == AppBackdropScene.musicDeck ||
       scene == AppBackdropScene.musicImmersive) {
@@ -58,7 +72,6 @@ class AppBackdropHost extends ConsumerWidget {
     final sceneState = ref.watch(appBackdropSceneControllerProvider);
     final policy = sceneState.policy;
     final scope = ref.watch(desktopBackdropScopeProvider);
-    final adaptiveContrast = ref.watch(desktopBackdropAdaptiveContrastProvider);
     final inScope = _backdropAllowedByScope(scope, sceneState);
     final asset = backdropState.selectedBackdrop;
     final enabled =
@@ -89,10 +102,13 @@ class AppBackdropHost extends ConsumerWidget {
         mobileShell
             ? AppEnvironmentPresentation.of(policy.environmentMode)
             : null;
+    final tone =
+        enabled && mobileShell
+            ? (ref.watch(appBackdropToneProvider).asData?.value ??
+                BackdropVisualTone.darkDefault)
+            : BackdropVisualTone.darkDefault;
     final surfaceOpacity =
         enabled ? (presentation?.opacityFor(light: lightPolarity) ?? 1.0) : 0.0;
-    final showAdaptiveContrast =
-        enabled && adaptiveContrast && surfaceOpacity > 0;
     final transitionDuration = MotionToken.reduced(
       context,
       MotionToken.pageSwitch,
@@ -107,6 +123,8 @@ class AppBackdropHost extends ConsumerWidget {
           presentation?.blurSigmaFor(light: lightPolarity) ?? 0.0,
       active:
           enabled && policy.playbackMode == AppBackdropPlaybackMode.continuous,
+      // 暗化滑块统一使用纯黑压暗，避免浅色模式越调越叠一层发灰白雾。
+      darkDimOnly: true,
     );
     // 浅态摄影/媒体档对照片本身做 saturate/contrast/brightness；暗态工作/媒体/阅读档按档位降饱和度。
     if (presentation != null &&
@@ -150,6 +168,7 @@ class AppBackdropHost extends ConsumerWidget {
             key: const ValueKey<String>('omninest.backdrop.environment-scrim'),
             mode: policy.environmentMode,
             palette: envPalette,
+            tone: tone,
           ),
         if (enabled &&
             presentation == null &&
@@ -159,59 +178,16 @@ class AppBackdropHost extends ConsumerWidget {
             mode: policy.readabilityMode,
           ),
         Positioned.fill(
-          key: const ValueKey<String>('omninest.backdrop.adaptive-contrast'),
-          child: AnimatedOpacity(
-            opacity: showAdaptiveContrast ? 1 : 0,
-            duration: transitionDuration,
-            curve: MotionToken.curve,
-            alwaysIncludeSemantics: true,
-            child: _AdaptiveContrastScrim(
-              lightSurface:
-                  lightPolarity ||
-                  Theme.of(context).brightness == Brightness.light,
-            ),
-          ),
-        ),
-        Positioned.fill(
           key: const ValueKey<String>('omninest.backdrop.content'),
-          child: RepaintBoundary(child: child),
+          child: BackdropVisualScope(
+            data: BackdropVisualData(
+              active: enabled && mobileShell,
+              tone: tone,
+            ),
+            child: RepaintBoundary(child: child),
+          ),
         ),
       ],
-    );
-  }
-}
-
-class _AdaptiveContrastScrim extends StatelessWidget {
-  const _AdaptiveContrastScrim({required this.lightSurface});
-
-  /// 桌面浅色界面使用轻白幕托底深字；其余暗极性及移动摄影面使用轻墨幕托底浅字。
-  final bool lightSurface;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors =
-        lightSurface
-            ? <Color>[
-              Colors.white.withValues(alpha: 0.14),
-              Colors.white.withValues(alpha: 0.04),
-              Colors.white.withValues(alpha: 0.18),
-            ]
-            : const <Color>[
-              BackdropScrimColors.minimalTop,
-              BackdropScrimColors.minimalMid,
-              BackdropScrimColors.minimalBottom,
-            ];
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: colors,
-            stops: const <double>[0, 0.48, 1],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -246,64 +222,73 @@ class _DefaultAppBackdrop extends StatelessWidget {
 /// （墨色压暗渐变，照片满显），ambient/focus/utility 照片 `opacity: 0`、
 /// 环境层平涂 `#e9eee7` 当真实画布。桌面端不注册极性，走暗态分支。
 class _EnvironmentModeScrim extends StatelessWidget {
-  const _EnvironmentModeScrim({required this.mode, this.palette, super.key});
+  const _EnvironmentModeScrim({
+    required this.mode,
+    this.palette,
+    this.tone = BackdropVisualTone.darkDefault,
+    super.key,
+  });
 
   final AppEnvironmentMode mode;
 
-  /// 壳层解析出的环境极性；浅态走画布/摄影分档，暗态与桌面端走压暗分支。
+  /// 壳层解析出的环境极性；浅态按壁纸明暗采样决定走轻白纱或极轻暗边，暗态按壁纸明暗自适应护底。
   final MobileEnvPalette? palette;
+
+  /// 壁纸缩略图一次性明暗采样结果。
+  final BackdropVisualTone tone;
 
   @override
   Widget build(BuildContext context) {
     final env = palette;
     if (env != null && env.brightness == Brightness.light) {
-      return IgnorePointer(child: _LightEnvironmentWash(mode: mode));
-    }
-    // 余下分支只服务暗态：使用原型 `--shade`（env.stage）压暗，避免纯黑偏冷硬。
-    final shade = env?.stage ?? Colors.black;
-    Widget scrim;
-    switch (mode) {
-      case AppEnvironmentMode.immersive:
-        // 对齐原型 index.css:15 `.environment-color`：暗态沉浸保留 12% -> 30% -> 82% 底部暗渐变托底文字与底栏。
-        scrim = DecoratedBox(
+      // 浅色 + 亮顶壁纸（雪景/晴空/云雾山林）：仅叠极轻纸白边缘过渡（8%->4%->16%），不压白雾；
+      // 浅色 + 暗顶壁纸（Reze/夜景/默认暗图）：走极轻暗边缘护底（18%->6%->22%），壁纸完整清透。
+      if (!tone.isTopDark) {
+        return IgnorePointer(child: _LightEnvironmentWash(mode: mode));
+      }
+      final darkEdge = MobileEnvPalette.dark.stage;
+      return IgnorePointer(
+        child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: <Color>[
-                shade.withValues(alpha: 0.12),
-                shade.withValues(alpha: 0.30),
-                shade.withValues(alpha: 0.82),
+                darkEdge.withValues(alpha: 0.18),
+                darkEdge.withValues(alpha: 0.06),
+                darkEdge.withValues(alpha: 0.22),
               ],
               stops: const <double>[0.0, 0.45, 1.0],
             ),
           ),
-        );
-      case AppEnvironmentMode.ambient:
-        // 两段式：顶部轻压 28%，32% 处即入深底，内容区快速可读。
-        scrim = DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[
-                shade.withValues(alpha: 0.28),
-                shade.withValues(alpha: 0.89),
-              ],
-              stops: const <double>[0, 0.32],
-            ),
-          ),
-        );
-      case AppEnvironmentMode.focus:
-        scrim = ColoredBox(color: shade.withValues(alpha: 0.78));
-      case AppEnvironmentMode.utility:
-        scrim = ColoredBox(color: shade.withValues(alpha: 0.91));
+        ),
+      );
     }
+    // 深色模式：常规/暗壁纸仅留极轻边缘护底（14%->6%->22%）；
+    // 遇到纯白/雪景等高亮壁纸时温和补强压暗（34%->22%->38%），防止白字在亮图上丢失对比度。
+    final shade = env?.stage ?? Colors.black;
+    final topAlpha = tone.isOverallBright ? 0.34 : 0.14;
+    final midAlpha = tone.isOverallBright ? 0.22 : 0.06;
+    final bottomAlpha = tone.isOverallBright ? 0.38 : 0.22;
+    final scrim = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            shade.withValues(alpha: topAlpha),
+            shade.withValues(alpha: midAlpha),
+            shade.withValues(alpha: bottomAlpha),
+          ],
+          stops: const <double>[0.0, 0.45, 1.0],
+        ),
+      ),
+    );
     return IgnorePointer(child: scrim);
   }
 }
 
-/// 浅态纸色洗色：按环境模式取原型 `light.css` 的 `.environment-color` 配方。
+/// 浅态极轻边缘护底：四空间统一保持壁纸完整清晰，仅在顶/底缘叠极淡纸色过渡。
 class _LightEnvironmentWash extends StatelessWidget {
   const _LightEnvironmentWash({required this.mode});
 
@@ -311,25 +296,20 @@ class _LightEnvironmentWash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return switch (mode) {
-      AppEnvironmentMode.immersive => const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              BackdropStageColors.lightImmersiveStart,
-              BackdropStageColors.lightImmersiveMid,
-              BackdropStageColors.lightImmersiveEnd,
-            ],
-            stops: <double>[0.0, 0.55, 1.0],
-          ),
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            BackdropStageColors.lightImmersiveStart,
+            BackdropStageColors.lightImmersiveMid,
+            BackdropStageColors.lightImmersiveEnd,
+          ],
+          stops: <double>[0.0, 0.45, 1.0],
         ),
       ),
-      AppEnvironmentMode.ambient ||
-      AppEnvironmentMode.focus ||
-      AppEnvironmentMode.utility => const SizedBox.shrink(),
-    };
+    );
   }
 }
 

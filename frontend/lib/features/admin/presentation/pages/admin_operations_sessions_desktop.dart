@@ -94,6 +94,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
                   DesktopSelect<String>(
                     value: platform,
                     variant: DesktopSelectVariant.small,
+                    height: 34,
                     options: [
                       for (final value in platforms)
                         DesktopSelectOption(
@@ -106,6 +107,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
                   DesktopSelect<int>(
                     value: retentionDays,
                     variant: DesktopSelectVariant.small,
+                    height: 34,
                     options: [
                       for (final days in const [7, 30, 90, 365])
                         DesktopSelectOption(

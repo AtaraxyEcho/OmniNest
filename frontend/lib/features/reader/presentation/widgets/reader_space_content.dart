@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -226,6 +227,10 @@ class _SpaceSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final shadows = backdropVisual.floatingShadows(env);
+    final actionInk = backdropVisual.floatingWhite70(env);
     return Padding(
       padding: const EdgeInsets.only(
         bottom: ReaderSpaceMetrics.sectionHeaderBottom,
@@ -238,10 +243,11 @@ class _SpaceSectionHeader extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: context.env.eyebrowInk,
+              color: backdropVisual.floatingEyebrowInk(env),
               fontSize: AppTypography.labelSmall,
               letterSpacing: 1.5,
               fontWeight: FontWeight.w700,
+              shadows: shadows,
             ),
           ),
           const SizedBox(height: ReaderSpaceMetrics.sectionTitleGap),
@@ -253,13 +259,14 @@ class _SpaceSectionHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: context.env.ink,
+                    color: backdropVisual.floatingInk(env),
                     fontFamily: AppTypography.serifFamily,
                     fontFamilyFallback: AppTypography.serifFamilyFallback,
                     fontSize: AppTypography.headlineSection,
                     fontWeight: FontWeight.w400,
                     letterSpacing: -0.5,
                     height: 1.2,
+                    shadows: shadows,
                   ),
                 ),
               ),
@@ -267,11 +274,12 @@ class _SpaceSectionHeader extends StatelessWidget {
                 TextButton(
                   onPressed: onAction,
                   style: TextButton.styleFrom(
-                    foregroundColor: context.env.white70,
+                    foregroundColor: actionInk,
                     minimumSize: const Size(48, 38),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    textStyle: const TextStyle(
+                    textStyle: TextStyle(
                       fontSize: AppTypography.labelSmall,
+                      shadows: shadows,
                     ),
                   ),
                   child: Row(
@@ -286,7 +294,7 @@ class _SpaceSectionHeader extends StatelessWidget {
                       OmniIcon(
                         icon: OmniIcons.chevron,
                         size: 16,
-                        color: context.env.white70,
+                        color: actionInk,
                       ),
                     ],
                   ),
@@ -826,10 +834,15 @@ class _BookRail extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: context.env.ink,
+                          color: BackdropVisualScope.of(
+                            context,
+                          ).floatingInk(context.env),
                           fontSize: AppTypography.bodySmall,
                           height: 1.2,
                           fontWeight: FontWeight.w600,
+                          shadows: BackdropVisualScope.of(
+                            context,
+                          ).floatingShadows(context.env),
                         ),
                       ),
                       if (item.authorName?.isNotEmpty == true)
@@ -842,9 +855,14 @@ class _BookRail extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: context.env.inkMuted,
+                              color: BackdropVisualScope.of(
+                                context,
+                              ).floatingMutedInk(context.env),
                               fontSize: AppTypography.labelSmall,
                               height: 1.2,
+                              shadows: BackdropVisualScope.of(
+                                context,
+                              ).floatingShadows(context.env),
                             ),
                           ),
                         ),
@@ -964,10 +982,15 @@ class _RecentGrid extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: context.env.ink,
+                      color: BackdropVisualScope.of(
+                        context,
+                      ).floatingInk(context.env),
                       fontSize: AppTypography.bodySmall,
                       height: 1.2,
                       fontWeight: FontWeight.w700,
+                      shadows: BackdropVisualScope.of(
+                        context,
+                      ).floatingShadows(context.env),
                     ),
                   ),
                   Padding(
@@ -979,9 +1002,14 @@ class _RecentGrid extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.env.inkMuted,
+                        color: BackdropVisualScope.of(
+                          context,
+                        ).floatingMutedInk(context.env),
                         fontSize: AppTypography.labelSmall,
                         height: 1.2,
+                        shadows: BackdropVisualScope.of(
+                          context,
+                        ).floatingShadows(context.env),
                       ),
                     ),
                   ),

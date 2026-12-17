@@ -617,6 +617,10 @@ class _SpatialEyebrowHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final shadows = backdropVisual.floatingShadows(env);
+    final actionInk = backdropVisual.floatingWhite70(env);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -627,11 +631,12 @@ class _SpatialEyebrowHeading extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: context.env.eyebrowInk,
+                color: backdropVisual.floatingEyebrowInk(env),
                 fontSize: AppTypography.labelSmall,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.65,
                 height: 1.45,
+                shadows: shadows,
               ),
             ),
           ),
@@ -639,21 +644,20 @@ class _SpatialEyebrowHeading extends StatelessWidget {
             TextButton(
               onPressed: onAction,
               style: TextButton.styleFrom(
-                foregroundColor: context.env.white70,
+                foregroundColor: actionInk,
                 minimumSize: const Size(48, 40),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                textStyle: const TextStyle(fontSize: AppTypography.labelSmall),
+                textStyle: TextStyle(
+                  fontSize: AppTypography.labelSmall,
+                  shadows: shadows,
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(actionLabel!),
                   const SizedBox(width: 1),
-                  OmniIcon(
-                    icon: OmniIcons.chevron,
-                    size: 16,
-                    color: context.env.white70,
-                  ),
+                  OmniIcon(icon: OmniIcons.chevron, size: 16, color: actionInk),
                 ],
               ),
             ),
@@ -684,13 +688,25 @@ class _HomeListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final ink = backdropVisual.floatingInk(env);
+    final muted = backdropVisual.floatingMutedInk(env);
+    final shadows = backdropVisual.floatingShadows(env);
+    final iconBg =
+        backdropVisual.active && backdropVisual.shouldUseLightInkOnBody(env)
+            ? MobileEnvPalette.dark.line12
+            : env.line09;
+    final divider =
+        backdropVisual.active && backdropVisual.shouldUseLightInkOnBody(env)
+            ? MobileEnvPalette.dark.line09
+            : env.line07;
     return MobilePressable(
       semanticLabel: title,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: env.line07)),
+          border: Border(bottom: BorderSide(color: divider)),
         ),
         child: Row(
           children: [
@@ -699,10 +715,10 @@ class _HomeListRow extends StatelessWidget {
               height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: env.line09,
+                color: iconBg,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: OmniIcon(icon: icon, size: iconSize, color: env.ink),
+              child: OmniIcon(icon: icon, size: iconSize, color: ink),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -715,9 +731,10 @@ class _HomeListRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: env.ink,
+                      color: ink,
                       fontSize: AppTypography.bodyMedium,
                       fontWeight: FontWeight.w500,
+                      shadows: shadows,
                     ),
                   ),
                   if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -727,8 +744,9 @@ class _HomeListRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: env.inkMuted,
+                        color: muted,
                         fontSize: AppTypography.labelSmall,
+                        shadows: shadows,
                       ),
                     ),
                   ],
@@ -741,8 +759,9 @@ class _HomeListRow extends StatelessWidget {
                 trailing!,
                 maxLines: 1,
                 style: TextStyle(
-                  color: env.inkMuted,
+                  color: muted,
                   fontSize: AppTypography.labelSmall,
+                  shadows: shadows,
                 ),
               ),
             ],
@@ -769,6 +788,10 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final shadows = backdropVisual.floatingShadows(env);
+    final pillInk = backdropVisual.actionPillInk(env);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -783,11 +806,12 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: context.env.groupLabelInk,
+                    color: backdropVisual.floatingGroupLabelInk(env),
                     fontSize: AppTypography.labelMicro,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1.4,
                     height: 1.45,
+                    shadows: shadows,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -797,12 +821,13 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: context.env.ink,
+                  color: backdropVisual.floatingInk(env),
                   fontFamily: AppTypography.serifFamily,
                   fontFamilyFallback: AppTypography.serifFamilyFallback,
                   // 原型 `.mx-sect-head h2` 是 24px 衬线。
                   fontSize: AppTypography.headlineSmall,
                   height: 1.0,
+                  shadows: shadows,
                 ),
               ),
             ],
@@ -816,8 +841,8 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
                 onPressed: onAction,
                 style: TextButton.styleFrom(
                   // 对齐原型 Home / Library `.mx-sect-head > button`：浅底玻璃胶囊 + 柔和墨色。
-                  backgroundColor: context.env.surfaceTint,
-                  foregroundColor: context.env.inkMuted,
+                  backgroundColor: backdropVisual.actionPillFill(env),
+                  foregroundColor: pillInk,
                   minimumSize: Size(48, isTablet ? 36 : 32),
                   padding: EdgeInsets.symmetric(horizontal: isTablet ? 14 : 11),
                   shape: const StadiumBorder(),
@@ -834,11 +859,7 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
                   children: [
                     Text(actionLabel!),
                     const SizedBox(width: 2),
-                    OmniIcon(
-                      icon: OmniIcons.chevron,
-                      size: 14,
-                      color: context.env.inkMuted,
-                    ),
+                    OmniIcon(icon: OmniIcons.chevron, size: 14, color: pillInk),
                   ],
                 ),
               );

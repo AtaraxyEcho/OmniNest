@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
 /// 桌面壳层与桌面页面消费的材质令牌。
 ///
@@ -34,18 +35,14 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
     required this.shadow,
   });
 
-  /// 桌面端强调色解析：消费 `quiet.css` 柔化终值，与移动端酸橙绿色板隔离。
+  /// 桌面端强调色解析：消费 `quiet.css:135-138` 跨端统一四强调色板。
   static Color resolveAccent(DesktopAccent accent, {required bool isDark}) {
-    return switch (accent) {
-      DesktopAccent.sage =>
-        isDark ? DesktopPalette.sageDark : DesktopPalette.sageLight,
-      DesktopAccent.mist =>
-        isDark ? DesktopPalette.mistDark : DesktopPalette.mistLight,
-      DesktopAccent.copper =>
-        isDark ? DesktopPalette.copperDark : DesktopPalette.copperLight,
-      DesktopAccent.iris =>
-        isDark ? DesktopPalette.irisDark : DesktopPalette.irisLight,
-    };
+    return accent.resolve(isDark: isDark);
+  }
+
+  /// 桌面端强调色前景色解析（暗色每档专属深墨，亮色统一纯白）。
+  static Color resolveAccentInk(DesktopAccent accent, {required bool isDark}) {
+    return accent.resolveInk(isDark: isDark);
   }
 
   factory DesktopSkin.resolve({
@@ -83,14 +80,13 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
           isDark
               ? Colors.white.withValues(alpha: 0.120)
               : raiseBase.withValues(alpha: 0.130),
-      line: lineBase.withValues(alpha: isDark ? 0.075 : 0.130),
-      line2: lineBase.withValues(alpha: isDark ? 0.160 : 0.240),
+      line: lineBase.withValues(alpha: isDark ? 0.085 : 0.180),
+      line2: lineBase.withValues(alpha: isDark ? 0.170 : 0.320),
       text: isDark ? DesktopPalette.textDark : DesktopPalette.textLight,
       text2: isDark ? DesktopPalette.text2Dark : DesktopPalette.text2Light,
       text3: isDark ? DesktopPalette.text3Dark : DesktopPalette.text3Light,
       accent: tint,
-      accentInk:
-          isDark ? DesktopPalette.accentInkDark : DesktopPalette.accentInkLight,
+      accentInk: resolveAccentInk(accent, isDark: isDark),
       warm: isDark ? DesktopPalette.warmDark : DesktopPalette.warmLight,
       veil: (isDark ? DesktopPalette.veilDark : DesktopPalette.veilLight)
           .withValues(alpha: isDark ? 0.72 : 0.80),
@@ -153,9 +149,9 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
 
   /// 按玻璃 / 实底表面模式与壁纸开关返回标题栏与侧边栏底色。
   ///
-  /// 对齐原型 `polish.css:657`、`motion.css:95`、`surface.css:15` 与 `glassbar.css:53-55`：
-  /// 实底时深浅均不透明 `bg`；玻璃模式下深色恒为 `bg @ 38%`，浅色无壁纸保持不透明 `bg`、
-  /// 开壁纸时退让为 `bg @ 38%`。
+  /// 实底时深浅均不透明 `bg`；玻璃模式下深色为 `bg @ 38%`，浅色无壁纸保持不透明 `bg`、
+  /// 开壁纸时使用 `bg @ 68%` 柔雾透底——因为桌面端已取消白纱遮罩，纯暗或上亮下暗
+  /// 动态壁纸下 38% 浅灰会透黑导致深色导航字消失，68% 既保留壁纸流光又保证全栏可读。
   Color shellChromeSurfaceFor({
     required bool solid,
     bool backdropActive = true,
@@ -164,7 +160,7 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
       return chrome;
     }
     final darkGlass = bg.withValues(alpha: 0.38);
-    final lightSurface = backdropActive ? bg.withValues(alpha: 0.38) : chrome;
+    final lightSurface = backdropActive ? bg.withValues(alpha: 0.68) : chrome;
     final t = lightProgress;
     if (t == 0.0) {
       return darkGlass;
@@ -173,6 +169,23 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
       return lightSurface;
     }
     return Color.lerp(darkGlass, lightSurface, t)!;
+  }
+
+  /// 当前强调色在暗底上的高明度对应色（保留用户所选色相，仅提升在暗动态壁纸上的可读性）。
+  Color get brightAccent {
+    if (isDark) {
+      return accent;
+    }
+    if (accent == DesktopPalette.mistLight) {
+      return DesktopPalette.mistDark;
+    }
+    if (accent == DesktopPalette.copperLight) {
+      return DesktopPalette.copperDark;
+    }
+    if (accent == DesktopPalette.irisLight) {
+      return DesktopPalette.irisDark;
+    }
+    return DesktopPalette.sageDark;
   }
 
   /// 主区卡片底色：实底模式（`surface.css:20-21`）或浅色模式（`motion.css:98`）均用不透明 `panelSolid`。
@@ -326,48 +339,124 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
 
 /// 桌面几何令牌，逐值取自样例终值（`quiet.css` + `polish.css` + `motion.css`）。
 abstract final class DesktopMetrics {
-  /// `.titlebar` 高度（`quiet.css:18`，窄屏 `<=700px` 降至 55）。
+  /// 2K（>=2200px）与 4K（>=2800px）向上缩放断点（`quiet.css:265, 282` / `playerctl.css:671, 681`）。
+  static const double tier2kBreakpoint = 2200;
+  static const double tier4kBreakpoint = 2800;
+
+  /// `.titlebar` 高度（`quiet.css:18, 266, 284`：常规 62，2K 66，4K 70，窄屏 <=700 为 55）。
   static const double titleBarHeight = 62;
+  static const double titleBar2kHeight = 66;
+  static const double titleBar4kHeight = 70;
   static const double titleBarNarrowHeight = 55;
+
+  /// 按当前窗口宽度解析标题栏高度。
+  static double titleBarHeightFor(double width) {
+    if (width <= 700) {
+      return titleBarNarrowHeight;
+    }
+    if (width >= tier4kBreakpoint) {
+      return titleBar4kHeight;
+    }
+    if (width >= tier2kBreakpoint) {
+      return titleBar2kHeight;
+    }
+    return titleBarHeight;
+  }
 
   /// `quiet.css:97`：窗口低于该宽度时标题栏改为 auto / 1fr / auto。
   static const double titleBarCompactBreakpoint = 1180;
 
-  /// `.sidebar` 展开宽度 / 中档宽度 / 折叠宽度（`quiet.css:223-224, 242`）。
+  /// `.sidebar` 展开宽度 / 2K / 4K / 中档宽度 / 折叠宽度（`quiet.css:228-229, 247, 268, 286`）。
   static const double sidebarWidth = 204;
+  static const double sidebar2kWidth = 228;
+  static const double sidebar4kWidth = 248;
   static const double sidebarMediumWidth = 184;
   static const double sidebarSlimWidth = 68;
   static const double sidebarNarrowWidth = 62;
 
-  /// `.dock.open` 宽度。
-  static const double dockWidth = 348;
+  /// 按当前窗口宽度解析展开态侧栏宽度。
+  static double sidebarExpandedWidthFor(double width) {
+    if (width >= tier4kBreakpoint) {
+      return sidebar4kWidth;
+    }
+    if (width >= tier2kBreakpoint) {
+      return sidebar2kWidth;
+    }
+    if (width <= titleBarCompactBreakpoint) {
+      return sidebarMediumWidth;
+    }
+    return sidebarWidth;
+  }
 
-  /// `.playerbar`（`motion.css:55` + `quiet.css:89` 终值）高度、圆角与最大宽度。
-  static const double playerBarHeight = 72;
-  static const double playerBarMaxWidth = 1080;
+  /// `.dock.open` 宽度（常规 348，2K 344，4K 372）。
+  static const double dockWidth = 348;
+  static const double dock4kWidth = 372;
+
+  static double dockWidthFor(double width) =>
+      width >= tier4kBreakpoint ? dock4kWidth : dockWidth;
+
+  /// `.playerbar`（`playerctl.css:41-59, 671-711`）雕塑感 900×84 悬浮岛几何令牌。
+  static const double playerBarHeight = 84;
+  static const double playerBar2kHeight = 88;
+  static const double playerBar4kHeight = 92;
+  static const double playerBarNarrowHeight = 74;
+  static const double playerBarMaxWidth = 900;
+  static const double playerBar2kMaxWidth = 1020;
+  static const double playerBar4kMaxWidth = 1100;
   static const double playerBarCompactMaxWidth = 860;
   static const double playerBarWideMargin = 20;
   static const double playerBarCompactMargin = 14;
-  static const double playerBarCompactBreakpoint = 1180;
-  static const double playerBarNarrowBreakpoint = 860;
+  static const double playerBarCompactBreakpoint = 1020;
+  static const double playerBarNarrowBreakpoint = 720;
   static const double playerBarVisualizerBreakpoint = 1360;
   static const double playerBarWideTrackWidth = 270;
   static const double playerBarCompactTrackWidth = 200;
   static const double playerBarNarrowTrackWidth = 150;
-  static const double playerBarWideCenterMinWidth = 280;
-  static const double playerBarCompactCenterMinWidth = 200;
-  static const double playerBarNarrowCenterMinWidth = 120;
-  static const double playerBarCenterMaxWidth = 600;
-  static const double playerBarWideSectionGap = 12;
-  static const double playerBarNarrowSectionGap = 8;
+  static const double playerBarWideCenterMinWidth = 260;
+  static const double playerBarCompactCenterMinWidth = 230;
+  static const double playerBarNarrowCenterMinWidth = 180;
+  static const double playerBarCenterMaxWidth = 400;
+  static const double playerBar2kCenterMaxWidth = 460;
+  static const double playerBar4kCenterMaxWidth = 500;
+  static const double playerBarWideSectionGap = 16;
+  static const double playerBarNarrowSectionGap = 10;
   static const double playerBarControlGap = 6;
-  static const double playerBarSeekTimeWidth = 36;
-  static const double playerBarSeekGap = 8;
-  static const double playerBarSeekHeight = 14;
-  static const double playerBarBottom = 15;
+  static const double playerBarSeekTimeWidth = 34;
+  static const double playerBarSeekGap = 10;
+  static const double playerBarSeekHeight = 16;
+  static const double playerBarBottom = 16;
+  static const double playerBar2kBottom = 20;
+  static const double playerBar4kBottom = 24;
 
-  /// `.root --pb-space`：所有页面为浮动播放条预留的底部空间（116px）。
+  /// `.root --pb-space`：所有页面为浮动播放条预留的底部空间（常规 116 / 2K 122 / 4K 130）。
   static const double playerBarClearance = 116;
+  static const double playerBar2kClearance = 122;
+  static const double playerBar4kClearance = 130;
+
+  /// 按窗口宽度返回底部播放条留空高度（`quiet.css` / `playerctl.css:673,683`）。
+  static double playerBarClearanceFor(double width) {
+    if (width >= tier4kBreakpoint) {
+      return playerBar4kClearance;
+    }
+    if (width >= tier2kBreakpoint) {
+      return playerBar2kClearance;
+    }
+    return playerBarClearance;
+  }
+
+  /// 按窗口宽度返回底部播放条距窗口底边偏移。
+  static double playerBarBottomFor(double width) {
+    if (width <= 700) {
+      return 12;
+    }
+    if (width >= tier4kBreakpoint) {
+      return playerBar4kBottom;
+    }
+    if (width >= tier2kBreakpoint) {
+      return playerBar2kBottom;
+    }
+    return playerBarBottom;
+  }
 
   /// `.page` 最大宽度与上下内边距（`quiet.css:38, 141` & `motion.css:136-138`）。
   static const double pageMaxWidth = 1570;
@@ -415,7 +504,8 @@ abstract final class DesktopMetrics {
   static const double radiusDialog = 20;
   static const double radiusPop = 14;
   static const double radiusContextMenu = 12;
-  static const double radiusPlayerBar = 18;
+  static const double radiusPlayerBar = 22;
+  static const double radiusPlayerBarNarrow = 20;
 
   /// 胶囊圆角：样例 `.chip-btn` / `.tag` / `.dotc` 一律 `99px`。
   static const double radiusPill = 99;
@@ -440,4 +530,319 @@ abstract final class DesktopMetrics {
   static const double sectionGap = 40;
   static const double sectionGapCompact = 28;
   static const double sectionGapQuiet = 32;
+}
+
+/// 桌面壳层（标题栏 / 侧边栏 / 详情坞）在壁纸通透玻璃态的统一视觉规范。
+///
+/// 逐条对应 `legible.css:276-420`：
+/// - 玻璃开壁纸时采用 145° 水晶渐变（blur 12 / Dock 14），取消外侧未模糊 1px 接缝，
+///   改用精致 `1px` 内嵌镜面高光边；
+/// - 浅色模式自动根据壁纸明暗（`bd-ink="dark" | "light"`）切换深炭墨或纯白墨 + 柔影；
+/// - 实底模式或无壁纸模式回退至 [DesktopSkin.chrome] + `skin.line`。
+@immutable
+class DesktopChromeGlassStyle {
+  const DesktopChromeGlassStyle({
+    required this.useGlass,
+    required this.lightInkOnDarkBackdrop,
+    required this.blur,
+    required this.saturation,
+    required this.gradient,
+    required this.solidColor,
+    required this.edgeLine,
+    required this.text,
+    required this.text2,
+    required this.text3,
+    required this.raise,
+    required this.raise2,
+    required this.line,
+    required this.line2,
+    required this.accent,
+    required this.activeItemGradient,
+    required this.activeItemBorder,
+    required this.activeItemForeground,
+    required this.searchBg,
+    required this.searchBorder,
+    required this.searchText,
+  });
+
+  final bool useGlass;
+  final bool lightInkOnDarkBackdrop;
+  final double blur;
+  final double saturation;
+  final LinearGradient? gradient;
+  final Color? solidColor;
+  final Color edgeLine;
+  final Color text;
+  final Color text2;
+  final Color text3;
+  final Color raise;
+  final Color raise2;
+  final Color line;
+  final Color line2;
+  final Color accent;
+  final LinearGradient? activeItemGradient;
+  final Color? activeItemBorder;
+  final Color activeItemForeground;
+  final Color searchBg;
+  final Color searchBorder;
+  final Color searchText;
+
+  factory DesktopChromeGlassStyle.resolve(
+    BuildContext context, {
+    required bool solidSurface,
+    required bool backdropActive,
+    bool isDock = false,
+  }) {
+    final skin = DesktopSkin.of(context);
+    if (solidSurface) {
+      return DesktopChromeGlassStyle(
+        useGlass: false,
+        lightInkOnDarkBackdrop: false,
+        blur: 0,
+        saturation: 1,
+        gradient: null,
+        solidColor: skin.chrome,
+        edgeLine: skin.line,
+        text: skin.text,
+        text2: skin.text2,
+        text3: skin.text3,
+        raise: skin.raise,
+        raise2: skin.raise2,
+        line: skin.line,
+        line2: skin.line2,
+        accent: skin.accent,
+        activeItemGradient: null,
+        activeItemBorder: null,
+        activeItemForeground: skin.accent,
+        searchBg: skin.raise,
+        searchBorder: skin.line,
+        searchText: skin.text3,
+      );
+    }
+
+    final blur = isDock ? 14.0 : 12.0;
+    if (!backdropActive) {
+      // 无壁纸时沿用 `quiet.css` 原生 var(--glass) 磨砂色，避免叠加壁纸水晶渐变。
+      return DesktopChromeGlassStyle(
+        useGlass: true,
+        lightInkOnDarkBackdrop: false,
+        blur: blur,
+        saturation: 1.2,
+        gradient: null,
+        solidColor: skin.shellChromeSurfaceFor(solid: false),
+        edgeLine: skin.line,
+        text: skin.text,
+        text2: skin.text2,
+        text3: skin.text3,
+        raise: skin.raise,
+        raise2: skin.raise2,
+        line: skin.line,
+        line2: skin.line2,
+        accent: skin.accent,
+        activeItemGradient: null,
+        activeItemBorder: null,
+        activeItemForeground: skin.accent,
+        searchBg: skin.raise,
+        searchBorder: skin.line,
+        searchText: skin.text3,
+      );
+    }
+    if (skin.isDark) {
+      // Dark Glass over ANY wallpaper (`legible.css:376-413`)
+      return DesktopChromeGlassStyle(
+        useGlass: true,
+        lightInkOnDarkBackdrop: true,
+        blur: blur,
+        saturation: 1.22,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors:
+              isDock
+                  ? const [Color(0x5C10141A), Color(0x70080B10)]
+                  : const [Color(0x570E1218), Color(0x6B080B10)],
+        ),
+        solidColor: null,
+        edgeLine: Colors.white.withValues(alpha: isDock ? 0.12 : 0.14),
+        text: const Color(0xFFF3F5F2),
+        text2: const Color(0xDBF3F5F2),
+        text3: const Color(0xA3F3F5F2),
+        raise: Colors.white.withValues(alpha: 0.07),
+        raise2: Colors.white.withValues(alpha: 0.12),
+        line: Colors.white.withValues(alpha: 0.10),
+        line2: Colors.white.withValues(alpha: 0.16),
+        accent: skin.accent,
+        activeItemGradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: [0.0, 0.55, 1.0],
+          colors: [Color(0x26FFFFFF), Color(0x0AFFFFFF), Color(0x17FFFFFF)],
+        ),
+        activeItemBorder: Colors.white.withValues(alpha: 0.13),
+        activeItemForeground: Colors.white,
+        searchBg: Colors.white.withValues(alpha: 0.08),
+        searchBorder: Colors.white.withValues(alpha: 0.14),
+        searchText: const Color(0xDBF3F5F2),
+      );
+    }
+
+    final darkWallpaper = DesktopShellScope.isLightOnDarkBackdrop(
+      context,
+      isDarkTheme: false,
+      topZone: !isDock,
+    );
+    if (darkWallpaper) {
+      // Light Glass over DARK / MID wallpaper (`legible.css:324-374`)
+      return DesktopChromeGlassStyle(
+        useGlass: true,
+        lightInkOnDarkBackdrop: true,
+        blur: blur,
+        saturation: 1.24,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: const [0.0, 0.55, 1.0],
+          colors:
+              isDock
+                  ? const [
+                    Color(0x26FFFFFF),
+                    Color(0x0FFFFFFF),
+                    Color(0x1CFFFFFF),
+                  ]
+                  : const [
+                    Color(0x21FFFFFF),
+                    Color(0x0AFFFFFF),
+                    Color(0x17FFFFFF),
+                  ],
+        ),
+        solidColor: null,
+        edgeLine: Colors.white.withValues(alpha: 0.14),
+        text: Colors.white,
+        text2: Colors.white.withValues(alpha: 0.90),
+        text3: Colors.white.withValues(alpha: 0.74),
+        raise: Colors.white.withValues(alpha: 0.10),
+        raise2: Colors.white.withValues(alpha: 0.16),
+        line: Colors.white.withValues(alpha: 0.15),
+        line2: Colors.white.withValues(alpha: 0.24),
+        accent: skin.brightAccent,
+        activeItemGradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: [0.0, 0.55, 1.0],
+          colors: [Color(0x33FFFFFF), Color(0x0DFFFFFF), Color(0x1FFFFFFF)],
+        ),
+        activeItemBorder: Colors.white.withValues(alpha: 0.20),
+        activeItemForeground: Colors.white,
+        searchBg: Colors.white.withValues(alpha: 0.10),
+        searchBorder: Colors.white.withValues(alpha: 0.20),
+        searchText: Colors.white.withValues(alpha: 0.92),
+      );
+    }
+
+    // Light Glass over BRIGHT wallpaper (`legible.css:278-321, 415-417`)
+    return DesktopChromeGlassStyle(
+      useGlass: true,
+      lightInkOnDarkBackdrop: false,
+      blur: blur,
+      saturation: 1.20,
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        stops: const [0.0, 0.58, 1.0],
+        colors:
+            isDock
+                ? const [
+                  Color(0x47FFFFFF),
+                  Color(0x29FCFDFC),
+                  Color(0x38FFFFFF),
+                ]
+                : const [
+                  Color(0x38FFFFFF),
+                  Color(0x1CFCFDFC),
+                  Color(0x29FFFFFF),
+                ],
+      ),
+      solidColor: null,
+      edgeLine: Colors.white.withValues(alpha: isDock ? 0.26 : 0.28),
+      text: const Color(0xFF0D1411),
+      text2: const Color(0xFF1C2822),
+      text3: const Color(0xFF34423B),
+      raise: const Color(0x0F14201A),
+      raise2: const Color(0x1C14201A),
+      line: const Color(0x1C14201A),
+      line2: const Color(0x3014201A),
+      accent: skin.accent,
+      activeItemGradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0x9EFFFFFF), Color(0x61FFFFFF)],
+      ),
+      activeItemBorder: Colors.white.withValues(alpha: 0.44),
+      activeItemForeground: const Color(0xFF111614),
+      searchBg: Colors.white.withValues(alpha: 0.34),
+      searchBorder: const Color(0x1F14201A),
+      searchText: const Color(0xFF222E28),
+    );
+  }
+}
+
+/// 直接浮在桌面壁纸上的裸文字极性解析器。
+///
+/// 仅在「浅色模式 + 暗色壁纸（已取消白纱遮罩）」且不处于浅色不透明/吸顶玻璃表面内时，
+/// 将直接落在壁纸上的裸文字翻为柔白高对比前景；深色模式、无壁纸模式与亮壁纸模式
+/// 100% 退回原版 [DesktopSkin]，且绝不触碰任何按钮、选项卡、卡片或主题强调色。
+@immutable
+class DesktopCanvasTextTone {
+  const DesktopCanvasTextTone({
+    required this.onDarkBackdrop,
+    required this.text,
+    required this.text2,
+    required this.text3,
+    required this.accent,
+    required this.hoverFill,
+    required this.hairline,
+  });
+
+  final bool onDarkBackdrop;
+  final Color text;
+  final Color text2;
+  final Color text3;
+  final Color accent;
+  final Color hoverFill;
+  final Color hairline;
+
+  factory DesktopCanvasTextTone.of(
+    BuildContext context, {
+    bool topZone = false,
+    bool onLightSurface = false,
+  }) {
+    final skin = DesktopSkin.of(context);
+    final flipped =
+        !onLightSurface &&
+        DesktopShellScope.isLightOnDarkBackdrop(
+          context,
+          isDarkTheme: skin.isDark,
+          topZone: topZone,
+        );
+    if (!flipped) {
+      return DesktopCanvasTextTone(
+        onDarkBackdrop: false,
+        text: skin.text,
+        text2: skin.text2,
+        text3: skin.text3,
+        accent: skin.accent,
+        hoverFill: skin.raise2,
+        hairline: skin.line,
+      );
+    }
+    return DesktopCanvasTextTone(
+      onDarkBackdrop: true,
+      text: DesktopPalette.quietWindowInk,
+      text2: DesktopPalette.quietWindowInk.withValues(alpha: 0.80),
+      text3: DesktopPalette.quietWindowInk.withValues(alpha: 0.64),
+      accent: skin.brightAccent,
+      hoverFill: Colors.white.withValues(alpha: 0.10),
+      hairline: Colors.white.withValues(alpha: 0.16),
+    );
+  }
 }

@@ -108,6 +108,7 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
                 keyName: 'admin-users-sort',
                 variant: DesktopSelectVariant.small,
                 width: 148,
+                height: DesktopMetrics.searchBoxHeight,
                 value: state.sortField,
                 options: [
                   DesktopSelectOption(

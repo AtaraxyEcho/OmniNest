@@ -112,6 +112,7 @@ class _PlaylistCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final musicState = ref.watch(musicCenterControllerProvider).asData?.value;
     final covers = _resolveCollageUrls(musicState);
     final useCollage = covers.length >= 2;
@@ -251,12 +252,12 @@ class _PlaylistCard extends ConsumerWidget {
                     playlist.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.bodyStrong(skin.text),
+                    style: DesktopType.bodyStrong(tone.text),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     l10n.musicDeckTrackCount(playlist.trackCount),
-                    style: DesktopType.caption(skin.text3),
+                    style: DesktopType.caption(tone.text3),
                   ),
                 ],
               ),

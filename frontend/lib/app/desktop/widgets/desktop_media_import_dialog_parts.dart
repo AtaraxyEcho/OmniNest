@@ -261,7 +261,7 @@ extension _DesktopMediaImportDialogUI on _DesktopMediaImportDialogState {
                         color:
                             selected && enabled
                                 ? skin.accent
-                                : Colors.transparent,
+                                : skin.accent.withValues(alpha: 0),
                         border: Border.all(
                           color: selected && enabled ? skin.accent : skin.line2,
                         ),

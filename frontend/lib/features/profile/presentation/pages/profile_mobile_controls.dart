@@ -48,12 +48,14 @@ class _PmTextField extends StatelessWidget {
           maxLength: maxLength,
           validator: validator,
           onChanged: onChanged,
+          textAlignVertical: TextAlignVertical.center,
           style: TextStyle(
             fontSize: AppTypography.bodyMedium,
             color: context.env.ink,
           ),
           decoration: InputDecoration(
             isCollapsed: true,
+            constraints: const BoxConstraints(),
             counterText: '',
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 13,

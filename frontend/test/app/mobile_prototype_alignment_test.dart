@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,7 @@ import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/mobile_shell/mobile_tablet_rail.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
+import 'package:omninest/app/theme/mobile_optical_glass_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_offline_pill.dart';
 import 'package:omninest/core/widgets/mobile_state_view.dart';
@@ -80,6 +83,45 @@ void main() {
     expect(find.byType(BackdropFilter), findsNothing);
     await tester.tap(find.text('文件'));
     expect(selected, 3);
+  });
+
+  testWidgets('MobileBottomDock 切页时水滴滑移、舱位进入且不抛异常', (tester) async {
+    var selected = 0;
+    await tester.pumpWidget(
+      _wrapApp(
+        StatefulBuilder(
+          builder: (context, setState) {
+            return MobileBottomDock(
+              selectedIndex: selected,
+              onSelected: (index) => setState(() => selected = index),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // 跨 3 格：药丸按 500ms 档滑移，水滴走远距离关键帧，中间舱位被扫过。
+    await tester.tap(find.text('文件'));
+    await tester.pump();
+    expect(selected, 3);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    expect(tester.takeException(), isNull);
+
+    // 长按拖拽：磁吸预览 + 镜片倾斜，松手回落到选中舱位。
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('文件')),
+    );
+    await tester.pump(const Duration(milliseconds: 260));
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(-40, 4));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('MobileTabletRail 矮横屏使用 60dp 窄轨，平板使用 96dp 宽轨', (tester) async {
@@ -280,5 +322,31 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  test('光学折射参数与着色器剖面对齐最新版样例 buildRoundedRectRefractionMap', () {
+    // 样例 bezel = Math.min(10, Math.min(w, h) * 0.30)：坞高 60 / 迷你条 56 → 10.0。
+    expect(MobileOpticalRefraction.bezelFor(const Size(358, 60)), 10.0);
+    expect(MobileOpticalRefraction.bezelFor(const Size(358, 56)), 10.0);
+    // 矮玻璃按短边 30% 收窄。
+    expect(
+      MobileOpticalRefraction.bezelFor(const Size(358, 24)),
+      closeTo(7.2, 0.01),
+    );
+    // 样例位移幅度上限：坞体 116/255 × 16 ≈ 7.28，迷你条 116/255 × 14 ≈ 6.37。
+    expect(
+      MobileOpticalRefraction.dockMaxDisplacement,
+      closeTo(16 * 116 / 255, 0.05),
+    );
+    expect(
+      MobileOpticalRefraction.miniPlayerMaxDisplacement,
+      closeTo(14 * 116 / 255, 0.05),
+    );
+    // 着色器必须保持最新版样例正弦剖面与 1.5dp 边缘淡出，且不带旧原型 RGB 色散。
+    final shader = File('assets/shaders/lg_refract.frag').readAsStringSync();
+    expect(shader, contains('sin(t * 1.5707963)'));
+    expect(shader, contains('1.45'));
+    expect(shader, contains('edgeFade'));
+    expect(shader, isNot(contains('1.022')));
   });
 }

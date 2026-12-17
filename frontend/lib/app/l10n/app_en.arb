@@ -7681,6 +7681,7 @@
   "desktopBackdropApplyDesc": "Where the wallpaper is allowed to show, this device only",
   "desktopBackdropEverywhere": "Everywhere",
   "desktopBackdropHomeMusic": "Home & Music",
+  "desktopBackdropHomeOnly": "Home only",
   "desktopBackdropKindImage": "Image",
   "desktopBackdropKindVideo": "Video",
   "desktopBackdropKindGif": "GIF",
@@ -7875,8 +7876,6 @@
       }
     }
   },
-  "desktopSettingsAdaptiveContrast": "Adaptive text contrast",
-  "desktopSettingsAdaptiveContrastDesc": "Automatically adjust dim veil over bright wallpapers to keep text crisp.",
   "desktopSettingsUnits": "Temperature units",
   "desktopSettingsAboutDesktopTitle": "OmniNest Desktop",
   "desktopMusicAddToPlaylist": "Add to playlist…",

@@ -2,12 +2,31 @@ part of 'profile_page.dart';
 
 enum _BackdropCategoryFilter { all, staticImage, motion, mine }
 
-/// 背景：使用 `.select` 隔离素材列表与滑杆 `settings`，避免拖滑杆每帧重建缩略图。
-class _PmBackdropSection extends ConsumerWidget {
+/// 背景：使用 `.select` 隔离素材列表与滑杆 `settings`，避免拖滑杆每帧重建缩略图；
+/// 进入页面时主动同步一次服务端素材列表，避免跨端新上传壁纸需重启才可见。
+class _PmBackdropSection extends ConsumerStatefulWidget {
   const _PmBackdropSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PmBackdropSection> createState() => _PmBackdropSectionState();
+}
+
+class _PmBackdropSectionState extends ConsumerState<_PmBackdropSection> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      unawaited(
+        ref.read(appBackdropControllerProvider.notifier).syncFromServer(),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final isLoading = ref.watch(
       appBackdropControllerProvider.select(
@@ -94,6 +113,20 @@ class _PmBackdropPreviewCard extends ConsumerWidget {
         settings.enabled
             ? '${selected?.title ?? l10n.desktopBackdropUseOn} · ${l10n.portalLocalBackdropDim} $dimPct% · ${l10n.portalLocalBackdropBlur} ${blurPx}px'
             : l10n.desktopBackdropUseOff;
+    final boxFit = switch (settings.fit) {
+      AppBackdropFit.cover => BoxFit.cover,
+      AppBackdropFit.contain => BoxFit.contain,
+      AppBackdropFit.fill => BoxFit.fill,
+    };
+    final boxAlignment = switch (settings.alignment) {
+      AppBackdropAlignment.top => Alignment.topCenter,
+      AppBackdropAlignment.center => Alignment.center,
+      AppBackdropAlignment.bottom => Alignment.bottomCenter,
+    };
+    final previewBlur =
+        settings.enabled && selected?.isVideo != true
+            ? settings.blurAmount
+            : 0.0;
     return MobileSettingsGroupCard(
       showDividers: false,
       children: [
@@ -123,27 +156,27 @@ class _PmBackdropPreviewCard extends ConsumerWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
+                      ColoredBox(color: env.stageSolid),
                       Opacity(
                         opacity: settings.enabled ? 1.0 : 0.28,
                         alwaysIncludeSemantics: true,
                         child:
-                            selected == null ||
-                                    selected.sourceType ==
-                                        AppBackdropSourceType.bundled
-                                ? const BundledWallpaperPoster()
-                                : AppBackdropImage(
-                                  url:
-                                      selected.thumbnailPath?.isNotEmpty == true
-                                          ? selected.thumbnailPath!
-                                          : selected.path,
-                                  cacheKey: 'profile-preview:${selected.id}',
-                                  fit: BoxFit.cover,
+                            selected == null
+                                ? BundledWallpaperPoster(
+                                  fit: boxFit,
+                                  alignment: boxAlignment,
+                                )
+                                : BackdropTilePreview(
+                                  backdrop: selected,
+                                  blurSigma: previewBlur,
+                                  fit: boxFit,
+                                  alignment: boxAlignment,
                                   maxDecodeWidth: 720,
                                 ),
                       ),
-                      if (settings.enabled)
+                      if (settings.enabled && settings.dimAmount > 0.01)
                         ColoredBox(
-                          color: Theme.of(context).colorScheme.scrim.withValues(
+                          color: Colors.black.withValues(
                             alpha: settings.dimAmount.clamp(0.0, 0.9),
                           ),
                         ),
@@ -867,18 +900,7 @@ class _PmBackdropThumbCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (asset.sourceType == AppBackdropSourceType.bundled)
-                  const BundledWallpaperPoster()
-                else
-                  AppBackdropImage(
-                    url:
-                        asset.thumbnailPath?.isNotEmpty == true
-                            ? asset.thumbnailPath!
-                            : asset.path,
-                    cacheKey: 'profile-backdrop:${asset.id}',
-                    fit: BoxFit.cover,
-                    maxDecodeWidth: 480,
-                  ),
+                BackdropTilePreview(backdrop: asset, maxDecodeWidth: 480),
                 // 原型仅在动图/视频/实况上盖角标，静态图不盖 "IMG"。
                 if (asset.mediaType != AppBackdropMediaType.image)
                   Positioned(
@@ -1033,9 +1055,7 @@ Future<void> _showBackdropPreviewSheet(
                 border:
                     isMobileTabletModal(sheetContext)
                         ? Border.all(color: env.line13)
-                        : Border(
-                          top: BorderSide(color: env.line13),
-                        ),
+                        : Border(top: BorderSide(color: env.line13)),
               ),
               child: SafeArea(
                 top: false,
@@ -1053,13 +1073,24 @@ Future<void> _showBackdropPreviewSheet(
                         borderRadius: BorderRadius.circular(20),
                         child: AspectRatio(
                           aspectRatio: 16 / 10,
+                          // 统一走 BackdropTilePreview：视频展示高清海报避免 mp4 进图片解码黑屏，
+                          // 内置壁纸展示真实随包海报，静态图优先清晰原图并带缩略图兜底。
                           child:
-                              asset.sourceType == AppBackdropSourceType.bundled
-                                  ? const LiveAuroraBackdrop()
-                                  : AppBackdropImage(
+                              asset.sourceType ==
+                                          AppBackdropSourceType.server &&
+                                      !asset.isVideo
+                                  ? AppBackdropImage(
                                     url: asset.path,
                                     cacheKey: 'preview-backdrop:${asset.id}',
                                     fit: BoxFit.cover,
+                                    maxDecodeWidth: 1080,
+                                    previewUrl: asset.thumbnailPath,
+                                    previewCacheKey:
+                                        'backdrop-preview:${asset.id}',
+                                    fallbackUrl: asset.thumbnailPath,
+                                  )
+                                  : BackdropTilePreview(
+                                    backdrop: asset,
                                     maxDecodeWidth: 1080,
                                   ),
                         ),

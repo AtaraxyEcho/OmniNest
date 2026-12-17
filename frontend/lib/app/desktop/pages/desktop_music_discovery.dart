@@ -1,51 +1,5 @@
 part of 'desktop_music_page.dart';
 
-class _MusicQualitySelector extends ConsumerWidget {
-  const _MusicQualitySelector();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final current =
-        ref.watch(musicLocalPreferencesControllerProvider).asData?.value ??
-        'exhigh';
-    final platform = ref.watch(musicPlatformLibraryProvider).asData?.value;
-    final available = <String>{
-      for (final status
-          in platform?.connectedStatuses ?? const <MusicPlatformStatus>[])
-        ...status.capabilities.qualityLevels,
-    };
-    final levels =
-        (available.isEmpty ? _desktopMusicQualityLevels : available).toList()
-          ..sort((a, b) {
-            final left = _desktopMusicQualityOrder[a] ?? 99;
-            final right = _desktopMusicQualityOrder[b] ?? 99;
-            return left.compareTo(right);
-          });
-    if (!levels.contains(current)) levels.add(current);
-    return DesktopSelect<String>(
-      keyName: 'music-quality',
-      value: current,
-      variant: DesktopSelectVariant.small,
-      width: 236,
-      align: DesktopSelectAlign.end,
-      icon: DesktopIcons.bolt,
-      options: [
-        for (final level in levels)
-          DesktopSelectOption(
-            value: level,
-            label:
-                '${l10n.musicQualityTitle}: ${musicQualityLabel(l10n, level)}',
-          ),
-      ],
-      onChanged: (value) {
-        if (value == current) return;
-        unawaited(_saveMusicQuality(context, value));
-      },
-    );
-  }
-}
-
 class _MusicNavigation extends StatelessWidget {
   const _MusicNavigation({
     required this.value,

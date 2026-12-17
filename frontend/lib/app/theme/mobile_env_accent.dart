@@ -91,39 +91,39 @@ const Map<DesktopAccent, _AccentSpec> _specs = {
   DesktopAccent.mist: (
     dark: _DarkAccentColors(
       accent: Color(0xFF8FB2D6),
-      onAccent: Color(0xFF101924),
+      onAccent: Color(0xFF0E1722),
       selectionBar: Color(0xFF8FB2D6),
     ),
     light: _LightAccentColors(
       fill: Color(0xFF8FB2D6),
-      onFill: Color(0xFF101924),
-      ink: Color(0xFF265380),
+      onFill: Color(0xFF0E1722),
+      ink: Color(0xFF3A6694),
       switchOn: Color(0xFF8FB2D6),
     ),
   ),
   DesktopAccent.copper: (
     dark: _DarkAccentColors(
       accent: Color(0xFFD6A67A),
-      onAccent: Color(0xFF24160B),
+      onAccent: Color(0xFF1F140A),
       selectionBar: Color(0xFFD6A67A),
     ),
     light: _LightAccentColors(
       fill: Color(0xFFD6A67A),
-      onFill: Color(0xFF24160B),
-      ink: Color(0xFF7D4514),
+      onFill: Color(0xFF1F140A),
+      ink: Color(0xFF945724),
       switchOn: Color(0xFFD6A67A),
     ),
   ),
   DesktopAccent.iris: (
     dark: _DarkAccentColors(
       accent: Color(0xFFA99BD8),
-      onAccent: Color(0xFF151026),
+      onAccent: Color(0xFF161224),
       selectionBar: Color(0xFFA99BD8),
     ),
     light: _LightAccentColors(
       fill: Color(0xFFA99BD8),
-      onFill: Color(0xFF151026),
-      ink: Color(0xFF523FA0),
+      onFill: Color(0xFF161224),
+      ink: Color(0xFF6552A8),
       switchOn: Color(0xFFA99BD8),
     ),
   ),

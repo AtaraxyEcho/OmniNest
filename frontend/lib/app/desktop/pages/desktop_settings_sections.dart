@@ -343,7 +343,11 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
             width: 420,
             eyebrow: l10n.desktopAccount,
             title: l10n.profileRemoveAvatar,
-            lead: Icon(DesktopIcons.trash, size: 20, color: DesktopPalette.bad),
+            lead: Icon(
+              DesktopIcons.trash,
+              size: 20,
+              color: DesktopSkin.of(context).bad,
+            ),
             content: Text(
               l10n.profileAccountSubtitle,
               style: DesktopType.dense(DesktopSkin.of(context).text2),

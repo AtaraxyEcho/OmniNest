@@ -4,7 +4,6 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/desktop/desktop_color_field.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_np_style.dart';
@@ -15,6 +14,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 
 part 'desktop_np_style_panel_background.dart';
@@ -92,9 +92,7 @@ class _DesktopNpStylePanelState extends ConsumerState<DesktopNpStylePanel> {
     final controller = ref.read(desktopNpStyleProvider.notifier);
     final hue = widget.hueColor ?? skin.accent;
 
-    final solidSurface = ref.watch(
-      desktopAppearanceProvider.select((v) => v.mobileChromeSolid),
-    );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final drawerWidth =
         screenWidth <= 440

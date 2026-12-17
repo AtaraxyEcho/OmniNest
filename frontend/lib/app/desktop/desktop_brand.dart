@@ -50,6 +50,7 @@ class DesktopBrandLockup extends StatelessWidget {
   const DesktopBrandLockup({
     this.markHeight = 18,
     this.color,
+    this.markColor,
     this.showLabel = true,
     this.compact = false,
     super.key,
@@ -57,6 +58,7 @@ class DesktopBrandLockup extends StatelessWidget {
 
   final double markHeight;
   final Color? color;
+  final Color? markColor;
   final bool showLabel;
   final bool compact;
 
@@ -66,7 +68,7 @@ class DesktopBrandLockup extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        DesktopBrandMark(height: markHeight, color: color),
+        DesktopBrandMark(height: markHeight, color: markColor ?? color),
         if (showLabel) ...[
           const SizedBox(width: 11),
           Text(

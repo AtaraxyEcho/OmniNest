@@ -79,35 +79,27 @@ class AppEnvironmentPresentation {
         wallpaperOpacity: 1,
         lightWallpaperOpacity: 1,
         blurSigma: 0,
-        lightPhotoSaturate: 0.9,
       );
+  // 全站生效下四空间统一保持壁纸 100% 清晰可见，不再叠加硬编码降不透明度、
+  // 降饱和或强模糊；暗化与模糊由用户滑杆直接控制，可读性交由局部半透明卡片承担。
   static const AppEnvironmentPresentation _ambient = AppEnvironmentPresentation(
-    wallpaperOpacity: 0.48,
-    lightWallpaperOpacity: 0.22,
-    blurSigma: 12,
-    darkPhotoSaturate: 0.65,
-    lightPhotoSaturate: 1.1,
+    wallpaperOpacity: 1,
+    lightWallpaperOpacity: 1,
+    blurSigma: 0,
   );
   static const AppEnvironmentPresentation _focus = AppEnvironmentPresentation(
-    wallpaperOpacity: 0.28,
-    lightWallpaperOpacity: 0.08,
-    blurSigma: 28,
-    darkPhotoSaturate: 0.32,
+    wallpaperOpacity: 1,
+    lightWallpaperOpacity: 1,
+    blurSigma: 0,
   );
   static const AppEnvironmentPresentation _utility = AppEnvironmentPresentation(
-    wallpaperOpacity: 0.14,
-    lightWallpaperOpacity: 0.08,
-    blurSigma: 34,
-    darkPhotoSaturate: 0.20,
+    wallpaperOpacity: 1,
+    lightWallpaperOpacity: 1,
+    blurSigma: 0,
   );
 
-  /// 浅极性沉浸档对齐原型 `light.css:39` 与 `liquid.css:149-150`（0px 无模糊，仅降饱和 + 纸面渐层）；
-  /// 其余非沉浸档使用柔和模糊，让背景仅剩色彩呼吸感。
-  double blurSigmaFor({required bool light}) {
-    if (!light) return blurSigma;
-    if (blurSigma == 0) return 0;
-    return blurSigma <= 12 ? 20 : 30;
-  }
+  /// 移动壳层不再强加环境模糊，模糊强度完全交由用户的「模糊」滑杆决定。
+  double blurSigmaFor({required bool light}) => blurSigma;
 
   static AppEnvironmentPresentation of(AppEnvironmentMode mode) {
     return switch (mode) {
@@ -212,33 +204,33 @@ class AppBackdropPolicy {
     motionAllowed: true,
   );
 
-  /// 移动端媒体空间（Library/照片/影视）环境档：静态化、降存在感。
+  /// 移动端媒体空间（Library/照片/影视）环境档：全站作用域下保持壁纸连续呈现。
   static const ambientMedia = AppBackdropPolicy(
     scene: AppBackdropScene.content,
     visible: true,
-    playbackMode: AppBackdropPlaybackMode.paused,
+    playbackMode: AppBackdropPlaybackMode.continuous,
     readabilityMode: AppBackdropReadabilityMode.content,
-    motionAllowed: false,
+    motionAllowed: true,
     environmentMode: AppEnvironmentMode.ambient,
   );
 
-  /// 移动端阅读空间环境档：极弱静态壁纸 + 高可读表面。
+  /// 移动端阅读空间环境档：全站作用域下保持壁纸连续呈现（正文阅读器自有独立不透明纸面）。
   static const focusReading = AppBackdropPolicy(
     scene: AppBackdropScene.content,
     visible: true,
-    playbackMode: AppBackdropPlaybackMode.paused,
+    playbackMode: AppBackdropPlaybackMode.continuous,
     readabilityMode: AppBackdropReadabilityMode.content,
-    motionAllowed: false,
+    motionAllowed: true,
     environmentMode: AppEnvironmentMode.focus,
   );
 
-  /// 移动端工具空间（Files/系统页）环境档：接近实底、保留环境身份。
+  /// 移动端工具空间（Files/系统页）环境档：全站作用域下保持壁纸连续呈现。
   static const utilitySurface = AppBackdropPolicy(
     scene: AppBackdropScene.work,
     visible: true,
-    playbackMode: AppBackdropPlaybackMode.paused,
+    playbackMode: AppBackdropPlaybackMode.continuous,
     readabilityMode: AppBackdropReadabilityMode.work,
-    motionAllowed: false,
+    motionAllowed: true,
     environmentMode: AppEnvironmentMode.utility,
   );
 }

@@ -174,7 +174,9 @@ class NotificationsPanelState extends ConsumerState<NotificationsPanel> {
                                         color:
                                             hovered
                                                 ? skin.raise
-                                                : Colors.transparent,
+                                                : skin.raise.withValues(
+                                                  alpha: 0,
+                                                ),
                                         borderRadius: BorderRadius.circular(
                                           DesktopMetrics.radius,
                                         ),

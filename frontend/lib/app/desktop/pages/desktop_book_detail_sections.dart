@@ -9,6 +9,7 @@ import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
+import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tab_transition.dart';
@@ -18,7 +19,6 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/route_exit.dart';
-import 'package:omninest/core/widgets/workstation_dialog.dart';
 
 import 'desktop_book_metadata_dialog.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
@@ -515,13 +515,21 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
 
   Future<void> _remove() async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showWorkstationDestructiveConfirm(
-      context,
-      title: l10n.desktopBookRemove,
-      message: l10n.desktopBookRemoveMessage,
-      confirmPhrase: widget.item.title,
-      confirmLabel: l10n.desktopBookRemove,
-    );
+    final phrase = widget.item.title;
+    final confirmed =
+        await showDesktopDialog<bool>(
+          context,
+          builder: (dialogContext) {
+            return _DesktopPhraseConfirmDialog(
+              title: l10n.desktopBookRemove,
+              message: l10n.desktopBookRemoveMessage,
+              confirmPhrase: phrase,
+              confirmLabel: l10n.desktopBookRemove,
+              cancelLabel: l10n.desktopCancel,
+            );
+          },
+        ) ??
+        false;
     if (!confirmed || !mounted) {
       return;
     }
@@ -702,4 +710,73 @@ String _weekday(BuildContext context, DateTime value) {
   const zhNames = ['一', '二', '三', '四', '五', '六', '日'];
   const enNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   return (isZh ? zhNames : enNames)[(value.weekday - 1).clamp(0, 6)];
+}
+
+class _DesktopPhraseConfirmDialog extends StatefulWidget {
+  const _DesktopPhraseConfirmDialog({
+    required this.title,
+    required this.message,
+    required this.confirmPhrase,
+    required this.confirmLabel,
+    required this.cancelLabel,
+  });
+
+  final String title;
+  final String message;
+  final String confirmPhrase;
+  final String confirmLabel;
+  final String cancelLabel;
+
+  @override
+  State<_DesktopPhraseConfirmDialog> createState() =>
+      _DesktopPhraseConfirmDialogState();
+}
+
+class _DesktopPhraseConfirmDialogState
+    extends State<_DesktopPhraseConfirmDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final matched = _controller.text.trim() == widget.confirmPhrase.trim();
+    return DesktopDialog(
+      title: widget.title,
+      width: 440,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.message,
+            style: DesktopType.body(skin.text2).copyWith(height: 1.55),
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _controller,
+            hint: widget.confirmPhrase,
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        DesktopButton(
+          label: widget.cancelLabel,
+          variant: DesktopButtonVariant.ghost,
+          onPressed: () => closeDesktopModal(context, false),
+        ),
+        DesktopButton(
+          label: widget.confirmLabel,
+          variant: DesktopButtonVariant.danger,
+          onPressed: matched ? () => closeDesktopModal(context, true) : null,
+        ),
+      ],
+    );
+  }
 }

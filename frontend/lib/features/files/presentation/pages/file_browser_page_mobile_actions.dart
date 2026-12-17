@@ -43,7 +43,8 @@ Future<void> _showFileCreateActions(
         icon: Icons.create_new_folder_outlined,
         enabled: canWrite,
         onTap:
-            () => unawaited(showNewFolderNameDialog(context, controller, state)),
+            () =>
+                unawaited(showNewFolderNameDialog(context, controller, state)),
       ),
       MobileActionItem(
         label: l10n.filesRefresh,
@@ -132,6 +133,7 @@ class _FilesToolSquareButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final backdropVisual = BackdropVisualScope.of(context);
     return Tooltip(
       message: tooltip,
       child: MobilePressable(
@@ -141,9 +143,14 @@ class _FilesToolSquareButton extends StatelessWidget {
           height: 40,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: accent ? env.accent : env.surfaceTint,
+            color: accent ? env.accent : backdropVisual.toolControlFill(env),
             borderRadius: BorderRadius.circular(12),
-            border: accent ? null : Border.all(color: env.line09),
+            border:
+                accent
+                    ? null
+                    : Border.all(
+                      color: backdropVisual.active ? env.line10 : env.line09,
+                    ),
           ),
           child: child,
         ),

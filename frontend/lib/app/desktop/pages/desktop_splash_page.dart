@@ -37,27 +37,35 @@ class _DesktopSplashPageState extends State<DesktopSplashPage>
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bgBase = skin.isDark ? DesktopPalette.playerBlack : skin.bg;
+    final glowColor =
+        skin.isDark
+            ? DesktopPalette.authGlowDark
+            : skin.accent.withValues(alpha: 0.14);
+    final titleColor = skin.isDark ? DesktopPalette.onStage : skin.text;
+    final trackColor =
+        skin.isDark ? Colors.white.withValues(alpha: 0.12) : skin.line;
     return Scaffold(
-      backgroundColor: DesktopPalette.playerBlack,
+      backgroundColor: bgBase,
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0, -0.2),
+            center: const Alignment(0, -0.2),
             radius: 0.9,
-            colors: [DesktopPalette.authGlowDark, DesktopPalette.playerBlack],
+            colors: [glowColor, bgBase],
           ),
         ),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              BrandLogo(size: 72, radius: 20),
+              const BrandLogo(size: 72, radius: 20),
               const SizedBox(height: 22),
               DesktopRise(
                 child: Text(
                   AppLocalizations.of(context).appName,
                   // 样例 `.sp-mark h1 { font-size: 44px }`：固定值，不随窗口缩放。
-                  style: DesktopType.splashTitle(DesktopPalette.onStage),
+                  style: DesktopType.splashTitle(titleColor),
                 ),
               ),
               const SizedBox(height: 18),
@@ -69,17 +77,17 @@ class _DesktopSplashPageState extends State<DesktopSplashPage>
                   child:
                       reduceMotion
                           ? ColoredBox(color: skin.accent)
-                          : AnimatedBuilder(
-                            animation: _line,
-                            builder:
-                                (context, _) => LinearProgressIndicator(
-                                  value: 0.15 + _line.value * 0.7,
-                                  backgroundColor: Colors.white.withValues(
-                                    alpha: 0.12,
+                          : RepaintBoundary(
+                            child: AnimatedBuilder(
+                              animation: _line,
+                              builder:
+                                  (context, _) => LinearProgressIndicator(
+                                    value: 0.15 + _line.value * 0.7,
+                                    backgroundColor: trackColor,
+                                    color: skin.accent,
+                                    minHeight: 2,
                                   ),
-                                  color: skin.accent,
-                                  minHeight: 2,
-                                ),
+                            ),
                           ),
                 ),
               ),

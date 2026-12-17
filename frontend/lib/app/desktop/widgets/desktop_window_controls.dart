@@ -16,16 +16,25 @@ enum _WindowControlGlyph { minimize, maximize, restore, close }
 ///
 /// 标题栏与登录/首启/启动页共用同一份，避免前置页另写一套尺寸与配色。
 class DesktopWindowControls extends ConsumerWidget {
-  const DesktopWindowControls({this.height, super.key});
+  const DesktopWindowControls({
+    this.height,
+    this.iconColor,
+    this.hoverColor,
+    super.key,
+  });
 
   /// 可选高度覆盖（例如窄窗标题栏 55px），未传时沿用默认标题栏高度。
   final double? height;
+  final Color? iconColor;
+  final Color? hoverColor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final chrome = ref.read(windowChromeControllerProvider.notifier);
+    final resolvedIconColor = iconColor ?? skin.text2;
+    final resolvedHoverColor = hoverColor ?? skin.raise2;
     // 样例 `.win-ctl` 中键按 `win === "max"` 在 maximize / restore 之间换字形。
     final maximized = ref.watch(
       windowChromeControllerProvider.select((state) => state.isMaximized),
@@ -51,8 +60,13 @@ class DesktopWindowControls extends ConsumerWidget {
                   height: height ?? DesktopMetrics.titleBarHeight,
                   color:
                       hovered
-                          ? (danger ? const Color(0xFFC4423B) : skin.raise2)
-                          : Colors.transparent,
+                          ? (danger
+                              ? const Color(0xFFC4423B)
+                              : resolvedHoverColor)
+                          : (danger
+                                  ? const Color(0xFFC4423B)
+                                  : resolvedHoverColor)
+                              .withValues(alpha: 0),
                   child: Center(
                     child: _WindowControlIcon(
                       glyph: glyph,
@@ -61,7 +75,8 @@ class DesktopWindowControls extends ConsumerWidget {
                                   glyph == _WindowControlGlyph.restore
                               ? 14
                               : 15,
-                      color: hovered && danger ? skin.onStage : skin.text2,
+                      color:
+                          hovered && danger ? skin.onStage : resolvedIconColor,
                     ),
                   ),
                 ),

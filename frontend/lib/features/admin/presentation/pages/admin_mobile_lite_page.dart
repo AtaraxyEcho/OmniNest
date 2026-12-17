@@ -97,87 +97,93 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
     return MobilePageSurface(
       backdropOpacity: 0.92,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: MobileConstrainedContent(
-          child: MobileOverlayScaffold(
-            title: l10n.desktopNavAdmin,
-            subtitle: l10n.profileRoleAdmin,
-            onBack: () {
-              if (Navigator.of(context).canPop()) {
-                Navigator.of(context).pop();
-              } else {
-                context.go('/portal');
-              }
-            },
-            scrollResetKey: _tab,
-            actions: [
-              MobileGlassIconButton(
-                tooltip: l10n.videoRefreshTooltip,
-                icon: Icons.refresh_rounded,
-                onPressed: _refreshActive,
-              ),
-            ],
-            bodyBuilder:
-                (context, topInset) => NestedScrollView(
-                  headerSliverBuilder:
-                      (context, _) => [
-                        SliverToBoxAdapter(child: SizedBox(height: topInset)),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-                            child: _AdminNeutralSeg<_AdminLiteTab>(
-                              values: _AdminLiteTab.values,
-                              selected: _tab,
-                              labelBuilder:
-                                  (tab) => switch (tab) {
-                                    _AdminLiteTab.overview =>
-                                      l10n.filesInspectorTabOverview,
-                                    _AdminLiteTab.tasks => l10n.adminModuleTask,
-                                    _AdminLiteTab.security =>
-                                      l10n.profileGroupSecurity,
-                                    _AdminLiteTab.config =>
-                                      l10n.adminConfigCenter,
-                                  },
-                              onSelected: (next) {
-                                OmniHaptic.tap();
-                                setState(() => _tab = next);
-                              },
+        body: MobileOverlayScaffold(
+          title: l10n.desktopNavAdmin,
+          subtitle: l10n.profileRoleAdmin,
+          onBack: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              context.go('/portal');
+            }
+          },
+          scrollResetKey: _tab,
+          actions: [
+            MobileGlassIconButton(
+              tooltip: l10n.videoRefreshTooltip,
+              icon: Icons.refresh_rounded,
+              onPressed: _refreshActive,
+            ),
+          ],
+          bodyBuilder:
+              (context, topInset) => Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: isTablet ? 1120 : 650),
+                  child: NestedScrollView(
+                    headerSliverBuilder:
+                        (context, _) => [
+                          SliverToBoxAdapter(child: SizedBox(height: topInset)),
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                              child: _AdminNeutralSeg<_AdminLiteTab>(
+                                values: _AdminLiteTab.values,
+                                selected: _tab,
+                                labelBuilder:
+                                    (tab) => switch (tab) {
+                                      _AdminLiteTab.overview =>
+                                        l10n.filesInspectorTabOverview,
+                                      _AdminLiteTab.tasks =>
+                                        l10n.adminModuleTask,
+                                      _AdminLiteTab.security =>
+                                        l10n.profileGroupSecurity,
+                                      _AdminLiteTab.config =>
+                                        l10n.adminConfigCenter,
+                                    },
+                                onSelected: (next) {
+                                  OmniHaptic.tap();
+                                  setState(() => _tab = next);
+                                },
+                              ),
                             ),
                           ),
-                        ),
-                        if (_tab != _AdminLiteTab.tasks)
-                          SliverToBoxAdapter(
-                            child: _AdminFailedTasksBanner(
+                          if (_tab != _AdminLiteTab.tasks)
+                            SliverToBoxAdapter(
+                              child: _AdminFailedTasksBanner(
+                                onOpenFailedTasks: _openFailedTasks,
+                              ),
+                            ),
+                        ],
+                    body: MobileSegmentPager<_AdminLiteTab>(
+                      sections: _AdminLiteTab.values,
+                      current: _tab,
+                      onChanged: (next) => setState(() => _tab = next),
+                      pageBuilder:
+                          (context, tab) => switch (tab) {
+                            _AdminLiteTab.overview => _AdminLiteOverviewTab(
+                              recalculating: _recalculating,
+                              onRecalculate: _recalculateStorage,
                               onOpenFailedTasks: _openFailedTasks,
                             ),
-                          ),
-                      ],
-                  body: MobileSegmentPager<_AdminLiteTab>(
-                    sections: _AdminLiteTab.values,
-                    current: _tab,
-                    onChanged: (next) => setState(() => _tab = next),
-                    pageBuilder:
-                        (context, tab) => switch (tab) {
-                          _AdminLiteTab.overview => _AdminLiteOverviewTab(
-                            recalculating: _recalculating,
-                            onRecalculate: _recalculateStorage,
-                            onOpenFailedTasks: _openFailedTasks,
-                          ),
-                          _AdminLiteTab.tasks => _AdminLiteTasksTab(
-                            filter: _taskFilter,
-                            onFilterChanged:
-                                (next) => setState(() => _taskFilter = next),
-                          ),
-                          _AdminLiteTab.security =>
-                            const _AdminLiteSecurityTab(),
-                          _AdminLiteTab.config => const _AdminLiteConfigTab(),
-                        },
+                            _AdminLiteTab.tasks => _AdminLiteTasksTab(
+                              filter: _taskFilter,
+                              onFilterChanged:
+                                  (next) => setState(() => _taskFilter = next),
+                            ),
+                            _AdminLiteTab.security =>
+                              const _AdminLiteSecurityTab(),
+                            _AdminLiteTab.config => const _AdminLiteConfigTab(),
+                          },
+                    ),
                   ),
                 ),
-          ),
+              ),
         ),
       ),
     );

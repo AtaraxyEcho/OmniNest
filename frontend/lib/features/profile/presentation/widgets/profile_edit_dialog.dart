@@ -152,6 +152,7 @@ class _ProfileEditDialogState extends State<ProfileEditDialog> {
             child: TextField(
               controller: _displayNameController,
               autofocus: true,
+              textAlignVertical: TextAlignVertical.center,
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.next,
               maxLength: ProfileEditDialog.displayNameMaxLength,
@@ -159,6 +160,7 @@ class _ProfileEditDialogState extends State<ProfileEditDialog> {
               decoration: workstationInputDecoration(
                 context,
                 prefixIcon: Icons.person_outline_rounded,
+                height: 36,
               ).copyWith(
                 // 长度由 maxLength 拦截，不额外占用弹窗纵向空间。
                 counterText: '',
@@ -173,6 +175,7 @@ class _ProfileEditDialogState extends State<ProfileEditDialog> {
             height: 36,
             child: TextField(
               controller: _emailController,
+              textAlignVertical: TextAlignVertical.center,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.done,
               maxLength: ProfileEditDialog.emailMaxLength,
@@ -185,6 +188,7 @@ class _ProfileEditDialogState extends State<ProfileEditDialog> {
               decoration: workstationInputDecoration(
                 context,
                 prefixIcon: Icons.mail_outline_rounded,
+                height: 36,
               ).copyWith(counterText: ''),
               onSubmitted: (_) => _submit(),
             ),

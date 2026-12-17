@@ -225,6 +225,8 @@ class _Transport extends StatelessWidget {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const DesktopMusicQualityBadge(onStage: true),
+            const SizedBox(width: 10),
             DesktopIconButton(
               key: const ValueKey('desktop-np-mute'),
               icon: muted ? DesktopIcons.mute : DesktopIcons.volume,

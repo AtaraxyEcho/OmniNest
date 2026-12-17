@@ -195,12 +195,25 @@ class _FilesRailState extends State<_FilesRail> {
     }
 
     final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final panel = Container(
       padding: _FilesRailGeometry.padding,
       decoration: BoxDecoration(
-        color: backdropActive ? skin.panel.withValues(alpha: 0.80) : skin.panel,
+        color:
+            solidSurface
+                ? skin.panelSolid
+                : backdropActive
+                ? (skin.isDark
+                    ? skin.panel.withValues(alpha: 0.72)
+                    : Colors.white.withValues(alpha: 0.60))
+                : skin.panel,
         borderRadius: BorderRadius.circular(_FilesRailGeometry.radius),
-        border: Border.all(color: skin.line),
+        border: Border.all(
+          color:
+              !solidSurface && backdropActive && !skin.isDark
+                  ? Colors.white.withValues(alpha: 0.46)
+                  : skin.line,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

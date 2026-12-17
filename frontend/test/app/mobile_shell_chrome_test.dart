@@ -12,8 +12,9 @@ import 'package:omninest/app/mobile_shell/mobile_navigation_config.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_feature_bindings.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/app/theme/mobile_glass_tokens.dart';
+import 'package:omninest/app/theme/mobile_optical_glass_tokens.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
+import 'package:omninest/core/widgets/mobile_floating_glass_chrome.dart';
 import 'package:omninest/core/widgets/mobile_glass_painters.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
@@ -163,25 +164,12 @@ void main() {
     return bands.single;
   }
 
-  /// 底栏的选中水滴滑块层（单层胶囊，在四个舱位间以弹簧滑过）。
-  /// 键在承载位移的 AnimatedPositioned 上；胶囊底色本体是里面的第一个 DecoratedBox。
+  /// 底栏的选中水滴滑块层（在四个舱位间以弹簧滑过）。
   Finder bottomNavPill() {
-    return find
-        .descendant(
-          of: find.descendant(
-            of: find.byKey(const ValueKey('omninest.mobile.bottom-nav')),
-            matching: find.byKey(
-              const ValueKey('omninest.mobile.bottom-nav-pill'),
-            ),
-          ),
-          matching: find.byType(DecoratedBox),
-        )
-        .first;
-  }
-
-  Color? bottomNavPillColor(WidgetTester tester) {
-    final box = tester.widget<DecoratedBox>(bottomNavPill());
-    return (box.decoration as BoxDecoration).color;
+    return find.descendant(
+      of: find.byKey(const ValueKey('omninest.mobile.bottom-nav')),
+      matching: find.byKey(const ValueKey('omninest.mobile.bottom-nav-pill')),
+    );
   }
 
   OmniIcon navIconOfType(WidgetTester tester, OmniIconsData icon) {
@@ -278,28 +266,83 @@ void main() {
     expect(tester.takeException(), isNull, reason: '大字号下顶栏不得溢出');
   });
 
-  testWidgets('手机宽度浮动胶囊底栏：外侧挖空投影与 liquid.css 液态玻璃配方一致', (tester) async {
+  testWidgets('手机宽度浮动胶囊底栏：光学液态玻璃配方 + 外侧挖空投影', (tester) async {
     await pumpShell(tester, initialLocation: '/portal');
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
     final size = tester.getSize(nav);
-    expect(size.width, 336);
-    expect(size.height, 58);
+    expect(size.width, 328, reason: '360 视口两侧各留 16dp');
+    expect(size.height, 60, reason: '坞高 = 内边距 6×2 + 舱位 48');
     final rect = tester.getRect(nav);
-    expect(rect.left, 12);
-    expect(rect.bottom, 848, reason: '底边距 max(12, safe inset) = 12');
-    // 原型 v5 liquid.css：全圆角胶囊（999）+ 深色 16% 本体 + 单层 BackdropFilter + 4 层内倒角。
+    expect(rect.left, 16);
+    expect(rect.bottom, 844, reason: '底边距 max(16, safe inset) = 16');
+    // 样例 `.optical-glass`：全圆角胶囊（999）+ 极淡本体 + 单层 BackdropFilter + 一组内倒角。
     final clip = tester.widget<ClipRRect>(
       find.descendant(of: nav, matching: find.byType(ClipRRect)).first,
     );
     expect(clip.borderRadius, BorderRadius.circular(999));
     final chrome = bottomChromeOf(tester);
     final decoration = chrome.decoration as BoxDecoration;
-    expect(decoration.color, MobileGlassTokens.dark.navBody);
-    expect(decoration.gradient, isNull, reason: '本体底色与 135° 反光分层绘制');
+    expect(decoration.color, MobileOpticalGlassTokens.dark.dockBody);
+    expect(decoration.gradient, isNull, reason: '本体只有一层极淡底色');
     expect(
       find.descendant(of: nav, matching: find.byType(BackdropFilter)),
       findsOneWidget,
-      reason: '底栏保持单一 BackdropFilter（预算内），不能在滑块上叠加第二层',
+      reason:
+          '仅坞体挂单层 BackdropFilter，水滴复用水滴下方的单层滤镜（对齐浏览器 Backdrop Root，避免二次模糊与暗态爆色）',
+    );
+    expect(
+      tester.getSize(
+        find.descendant(of: nav, matching: find.byType(BackdropFilter)).first,
+      ),
+      size,
+      reason: '坞体 BackdropFilter 与内倒角/内壁环须完整铺满坞体，不得因 SizedBox.shrink 塌陷为 0×0',
+    );
+    final dockChrome = tester.widget<MobileFloatingGlassChrome>(
+      find.descendant(
+        of: nav,
+        matching: find.byType(MobileFloatingGlassChrome),
+      ),
+    );
+    expect(
+      dockChrome.refract,
+      isTrue,
+      reason: '最新版样例明暗两态 `.optical-glass` 统一启用 10dp 窄边缘 SDF 折射',
+    );
+    // 禁止绘制 3dp 内壁描边形成双层边框（最新版样例已移除 `.optical-glass::after`）。
+    final innerBorderBoxes = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(MobileFloatingGlassChrome),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .where(
+          (w) =>
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).border != null,
+        );
+    expect(
+      innerBorderBoxes,
+      isEmpty,
+      reason: '最新版样例已删除 `.optical-glass::after` 内壁描边，玻璃壳不得出现双层边框',
+    );
+    // 水滴内不得嵌套第二层 BackdropFilter，且外投影须落在水滴主圆角裁切之外。
+    expect(
+      find.descendant(
+        of: bottomNavPill(),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+      reason: '水滴禁止嵌套第二层 BackdropFilter，避免在 Flutter 中二次模糊与过饱和爆色',
+    );
+    expect(
+      find.descendant(
+        of: bottomNavPill(),
+        matching: find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is MobileGlassOuterShadowPainter,
+        ),
+      ),
+      findsOneWidget,
     );
     expect(
       find.descendant(
@@ -309,17 +352,7 @@ void main() {
         ),
       ),
       findsAtLeastNWidgets(1),
-      reason: '底栏须绘制 v5 单一边缘 4 层内倒角（无多余描边环）',
-    );
-    expect(
-      find.descendant(
-        of: nav,
-        matching: find.byWidgetPredicate(
-          (w) => w is CustomPaint && w.painter is MobileGlassCausticPainter,
-        ),
-      ),
-      findsOneWidget,
-      reason: '底栏须绘制焦散光晕层',
+      reason: '底栏须绘制一组内倒角（坞体与水滴各一组）',
     );
     // 禁止 DecoratedBox.boxShadow 实心内填污染 BackdropFilter。
     final pollutedShadows = tester
@@ -338,25 +371,19 @@ void main() {
     );
   });
 
-  testWidgets('选中水滴滑块为 liquid.css 半透酸绿玻璃珠，未选中保持高可读亮白前景', (tester) async {
+  testWidgets('选中水滴为清透光学水珠，选中只换墨色不使用强调色', (tester) async {
     await pumpShell(tester, initialLocation: '/portal');
     expect(bottomNavPill(), findsOneWidget);
     expect(
-      bottomNavPillColor(tester),
-      MobileEnvPalette.dark.accent.withValues(
-        alpha: MobileGlassTokens.dark.beadAccentAlpha,
-      ),
-    );
-    expect(
       navIconOfType(tester, OmniIcons.home).color,
-      MobileEnvPalette.dark.accent,
+      MobileOpticalGlassTokens.dark.ink,
     );
     expect(
       navIconOfType(tester, OmniIcons.folder).color,
-      MobileGlassTokens.dark.ink,
+      MobileOpticalGlassTokens.dark.inkVariant,
     );
 
-    // 切换空间：水滴滑块以 620ms 弹簧滑过去，而不是瞬移到新舱位。
+    // 切换空间：水滴以分档时长的过冲弹簧滑过去，而不是瞬移到新舱位。
     final startCenter = tester.getCenter(bottomNavPill()).dx;
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
     await tester.tap(find.descendant(of: nav, matching: find.text('媒体库')));
@@ -366,15 +393,22 @@ void main() {
     expect(midwayCenter, greaterThan(startCenter + 1));
 
     await tester.pumpAndSettle();
-    expect(bottomNavPill(), findsOneWidget, reason: '高亮水滴滑块唯一');
+    expect(bottomNavPill(), findsOneWidget, reason: '选中水滴唯一');
     expect(
       navIconOfType(tester, OmniIcons.library).color,
-      MobileEnvPalette.dark.accent,
+      MobileOpticalGlassTokens.dark.ink,
     );
     expect(
       navIconOfType(tester, OmniIcons.home).color,
-      MobileGlassTokens.dark.ink,
+      MobileOpticalGlassTokens.dark.inkVariant,
     );
+
+    // 点按已选中的舱位：水滴应触发原地落位回弹（is-settling）且不抛异常。
+    await tester.tap(find.descendant(of: nav, matching: find.text('媒体库')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('壳层极性随根主题，无壁纸时壳底取对应舞台色', (tester) async {
@@ -420,34 +454,33 @@ void main() {
     final decoration = chrome.decoration as BoxDecoration;
     expect(
       decoration.color,
-      MobileGlassTokens.light.body,
-      reason: '浅外观液态玻璃采用零雾白本体，靠滤镜与冷灰外影建立层次（liquid.css:134）',
-    );
-    // 浅色玻璃由 MobileGlassSheenPainter 绘制顶底透光反光层（水滴滑块已去高亮贴片）。
-    expect(
-      find.descendant(
-        of: nav,
-        matching: find.byWidgetPredicate(
-          (w) => w is CustomPaint && w.painter is MobileGlassSheenPainter,
-        ),
-      ),
-      findsOneWidget,
-      reason: '浅色玻璃须绘制顶底反光层',
+      MobileOpticalGlassTokens.light.dockBody,
+      reason: '浅外观光学玻璃采用极淡本体，靠滤镜与冷灰外影建立层次',
     );
     expect(
       find.descendant(of: nav, matching: find.byType(BackdropFilter)),
       findsOneWidget,
+      reason: '浅态同样仅坞体挂单层 BackdropFilter，水滴不叠加二次模糊以保持清透锐利',
+    );
+    final lightDockChrome = tester.widget<MobileFloatingGlassChrome>(
+      find.descendant(
+        of: nav,
+        matching: find.byType(MobileFloatingGlassChrome),
+      ),
     );
     expect(
-      bottomNavPillColor(tester),
-      MobileEnvPalette.light.accent.withValues(
-        alpha: MobileGlassTokens.light.beadAccentAlpha,
-      ),
-      reason: '浅态水滴滑块为 22% 强调色洗底（liquid.css:835）',
+      lightDockChrome.refract,
+      isTrue,
+      reason: '最新版样例浅态 `.optical-glass` 启用 10dp 窄边缘 SDF 折射',
+    );
+    expect(
+      navIconOfType(tester, OmniIcons.library).color,
+      MobileOpticalGlassTokens.light.ink,
+      reason: '选中舱位只换墨色，不使用强调色',
     );
     expect(
       navIconOfType(tester, OmniIcons.home).color,
-      MobileGlassTokens.light.ink,
+      MobileOpticalGlassTokens.light.inkVariant,
     );
   });
 
@@ -547,14 +580,14 @@ void main() {
     expect(find.byKey(const Key('branch-library')), findsNothing);
   });
 
-  testWidgets('竖屏小平板（600–699dp）：底栏收成 460×64 居中胶囊，不切左侧轨', (tester) async {
+  testWidgets('竖屏小平板（600–699dp）：底栏收成 460×60 居中胶囊，不切左侧轨', (tester) async {
     await pumpShell(
       tester,
       initialLocation: '/portal',
       surface: const Size(640, 960),
     );
     final nav = find.byKey(const ValueKey('omninest.mobile.bottom-nav'));
-    expect(tester.getSize(nav), const Size(460.0, 64));
+    expect(tester.getSize(nav), const Size(460.0, 60));
     expect(tester.getRect(nav).left, closeTo((640 - 460.0) / 2, 0.5));
     expect(
       find.byKey(const ValueKey('omninest.mobile.tablet-rail')),

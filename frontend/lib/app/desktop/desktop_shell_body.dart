@@ -101,6 +101,11 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
     final backdropActive =
         backdropConfigured &&
         desktopBackdropAppliesToRoute(backdropScope, routePath);
+    final backdropTone =
+        backdropActive
+            ? (ref.watch(appBackdropToneProvider).asData?.value ??
+                BackdropVisualTone.darkDefault)
+            : BackdropVisualTone.darkDefault;
 
     final skin = DesktopSkin.of(context);
     final hostedOrImmersive =
@@ -113,6 +118,7 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
       // 推入沉浸页时不会翻转底层工作区的 hosted 标记。
       hosted: !routerManaged && mode == DesktopShellMode.chrome,
       backdropActive: backdropActive,
+      backdropTone: backdropTone,
       // 壳层与沉浸页都是自绘表面，没有 Scaffold/Card：Material 控件
       // （TextField、Chip、Checkbox…）要求最近的 Material 祖先，缺了
       // 会抛 “No Material widget found.”。这里补一层透明 Material，
@@ -291,10 +297,16 @@ class _DesktopWorkspaceContentState
     final backdropActive =
         backdropConfigured &&
         desktopBackdropAppliesToRoute(backdropScope, routePath);
+    final backdropTone =
+        backdropActive
+            ? (ref.watch(appBackdropToneProvider).asData?.value ??
+                BackdropVisualTone.darkDefault)
+            : BackdropVisualTone.darkDefault;
 
     return DesktopShellScope(
       hosted: true,
       backdropActive: backdropActive,
+      backdropTone: backdropTone,
       child: PageStorage(
         bucket: _storageBucket,
         child: _Workspace(path: widget.path, child: widget.child),
@@ -368,13 +380,29 @@ class _Workspace extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DesktopSidebar(path: path),
+                  // 对齐原型 DesktopApp.tsx:145-148 & playerctl.css:7-32：
+                  // `.playerbar` 归属 `.main-stage`，始终相对主内容区居中对齐，
+                  // 且窄窗或开启右侧详情坞时自动感知主区容器宽度紧凑收拢。
                   Expanded(
-                    child: _DesktopPageWidthBridge(
-                      child: _RouteEnter(
-                        path: path,
-                        suppressEnter: suppressRouteEnter,
-                        child: child,
-                      ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _DesktopPageWidthBridge(
+                          child: _RouteEnter(
+                            path: path,
+                            suppressEnter: suppressRouteEnter,
+                            child: child,
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: DesktopMetrics.playerBarBottomFor(
+                            MediaQuery.sizeOf(context).width,
+                          ),
+                          child: const DesktopPlayerBar(),
+                        ),
+                      ],
                     ),
                   ),
                   const DesktopDock(),
@@ -382,15 +410,6 @@ class _Workspace extends ConsumerWidget {
               ),
             ),
           ],
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom:
-              MediaQuery.sizeOf(context).width <= 700
-                  ? 9
-                  : DesktopMetrics.playerBarBottom,
-          child: const DesktopPlayerBar(),
         ),
         const DesktopPanelLayer(),
         const DesktopContextMenu(),
@@ -427,7 +446,14 @@ class _DesktopPageWidthBridge extends ConsumerWidget {
     final sidebarSlim = ref.watch(
       desktopShellProvider.select((s) => !s.sidebarExpanded),
     );
-    return DesktopPageWidthScope(sidebarSlim: sidebarSlim, child: child);
+    final compactDensity = ref.watch(
+      desktopAppearanceProvider.select((a) => a.compact),
+    );
+    return DesktopPageWidthScope(
+      sidebarSlim: sidebarSlim,
+      compactDensity: compactDensity,
+      child: child,
+    );
   }
 }
 

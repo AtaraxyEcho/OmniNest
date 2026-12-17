@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/features/admin/presentation/theme/admin_workstation_theme.dart';
 
 import 'desktop_test_harness.dart';
 
@@ -335,5 +338,134 @@ void main() {
     expect(textFieldHeight, 40);
     expect(defaultSelectHeight, textFieldHeight);
     expect(compactSelectHeight, 36);
+  });
+
+  testWidgets('DesktopTextField 在工位作用域与桌面主题下文本均严格垂直居中且与下拉等高', (tester) async {
+    final ctrl40 = TextEditingController(text: '家庭媒体');
+    final ctrl36 = TextEditingController(text: '紧凑输入');
+    final ctrl32 = TextEditingController(text: '工具栏');
+    addTearDown(() {
+      ctrl40.dispose();
+      ctrl36.dispose();
+      ctrl32.dispose();
+    });
+
+    await tester.pumpWidget(
+      wrapDesktop(
+        AdminWorkstationScope(
+          child: Center(
+            child: SizedBox(
+              width: 320,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DesktopTextField(
+                    key: const ValueKey('field-40'),
+                    controller: ctrl40,
+                    hint: '例如：家庭媒体',
+                  ),
+                  const SizedBox(height: 8),
+                  DesktopSelect<String>(
+                    key: const ValueKey('select-40'),
+                    value: 'library',
+                    options: const [
+                      DesktopSelectOption(value: 'library', label: 'library'),
+                    ],
+                    onChanged: (_) {},
+                  ),
+                  const SizedBox(height: 8),
+                  DesktopTextField(
+                    key: const ValueKey('field-36'),
+                    controller: ctrl36,
+                    height: 36,
+                  ),
+                  const SizedBox(height: 8),
+                  DesktopSelect<String>(
+                    key: const ValueKey('select-36'),
+                    value: 'a',
+                    height: 36,
+                    options: const [
+                      DesktopSelectOption(value: 'a', label: 'Alpha'),
+                    ],
+                    onChanged: (_) {},
+                  ),
+                  const SizedBox(height: 8),
+                  DesktopTextField(
+                    key: const ValueKey('field-32'),
+                    controller: ctrl32,
+                    height: 32,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    void expectCentered(String key, double expectedHeight) {
+      final box = find.byKey(ValueKey(key));
+      final editable = find.descendant(
+        of: box,
+        matching: find.byType(EditableText),
+      );
+      final boxRect = tester.getRect(box);
+      final editableRect = tester.getRect(editable);
+      expect(
+        boxRect.height,
+        expectedHeight,
+        reason: '$key 外框高度应为 $expectedHeight',
+      );
+      expect(
+        (editableRect.center.dy - boxRect.center.dy).abs(),
+        lessThanOrEqualTo(1.0),
+        reason:
+            '$key 内部 EditableText 未垂直居中：box=$boxRect, editable=$editableRect',
+      );
+    }
+
+    expectCentered('field-40', 40);
+    expectCentered('field-36', 36);
+    expectCentered('field-32', 32);
+
+    final select40Rect = tester.getRect(
+      find.byKey(const ValueKey('select-40')),
+    );
+    final select40TextRect = tester.getRect(find.text('library'));
+    expect(select40Rect.height, 40);
+    expect(
+      (select40TextRect.center.dy - select40Rect.center.dy).abs(),
+      lessThanOrEqualTo(1.0),
+      reason: 'DesktopSelect 文案应垂直居中',
+    );
+    expect(tester.getRect(find.byKey(const ValueKey('select-36'))).height, 36);
+  });
+
+  test('所有 isCollapsed: true 的 InputDecoration 都必须显式重置 constraints', () {
+    final libDir = Directory('lib');
+    final violations = <String>[];
+    final pattern = RegExp(r'InputDecoration\s*\(([\s\S]*?)\)');
+    for (final entity in libDir.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final content = entity.readAsStringSync();
+      if (!content.contains('isCollapsed: true')) continue;
+      for (final match in pattern.allMatches(content)) {
+        final body = match.group(1) ?? '';
+        if (body.contains('isCollapsed: true') &&
+            !body.contains('constraints:')) {
+          final line =
+              '\n'.allMatches(content.substring(0, match.start)).length + 1;
+          violations.add('${entity.path}:$line');
+        }
+      }
+    }
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'isCollapsed: true 的 InputDecoration 必须显式传 constraints: const BoxConstraints()，'
+          '否则会继承主题 InputDecorationTheme.constraints 导致文本贴顶。违规：$violations',
+    );
   });
 }

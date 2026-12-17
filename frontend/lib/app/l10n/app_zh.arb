@@ -6999,6 +6999,7 @@
   "desktopBackdropApplyDesc": "仅本机生效：壁纸允许出现的页面",
   "desktopBackdropEverywhere": "全站",
   "desktopBackdropHomeMusic": "首页与音乐",
+  "desktopBackdropHomeOnly": "仅首页",
   "desktopBackdropKindImage": "图片",
   "desktopBackdropKindVideo": "视频",
   "desktopBackdropKindGif": "GIF",
@@ -7186,8 +7187,6 @@
       }
     }
   },
-  "desktopSettingsAdaptiveContrast": "自适应文字对比度",
-  "desktopSettingsAdaptiveContrastDesc": "根据壁纸亮度自动调节压暗遮罩，确保文字清晰可读。",
   "desktopSettingsUnits": "温度单位",
   "desktopSettingsAboutDesktopTitle": "OmniNest 桌面端",
   "desktopMusicAddToPlaylist": "添加到歌单…",
