@@ -20,7 +20,9 @@ import com.omninest.modules.music.dto.MusicDtos.UpdatePlaylistRequest;
 import com.omninest.modules.music.repository.MusicPlaylistItemRepository;
 import com.omninest.modules.music.repository.MusicPlaylistRepository;
 import com.omninest.modules.music.repository.MusicTrackRepository;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -240,6 +242,54 @@ public class MusicPlaylistService {
         return toDto(
                 playlist,
                 playlistItemRepository.countByOwnerUserIdAndPlaylistId(ownerUserId, playlistId),
+                firstTrackCover(ownerUserId, playlistId)
+        );
+    }
+
+    /**
+     * 按请求顺序重排用户自建歌单内的曲目顺序。
+     *
+     * <p>若请求只包含部分曲目（如分页加载场景或并发新增），未列出的既有条目将按原相对顺序追加在末尾，
+     * 避免截断或丢失曲目。</p>
+     *
+     * @param ownerUserId 当前用户 ID
+     * @param playlistId 歌单 ID
+     * @param request 目标曲目顺序
+     * @return 更新后的歌单摘要
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public MusicPlaylistDto reorderItems(UUID ownerUserId, UUID playlistId, PlaylistItemsRequest request) {
+        log.info("调整播放列表曲目顺序: playlistId={}, count={}", playlistId, request.trackIds().size());
+        MusicPlaylist playlist = requireCustomPlaylist(ownerUserId, playlistId);
+        List<MusicPlaylistItem> existing = playlistItemRepository
+                .findByOwnerUserIdAndPlaylistIdOrderBySortOrderAscCreatedAtAsc(ownerUserId, playlistId);
+        if (existing.isEmpty()) {
+            return toDto(playlist, 0L, null);
+        }
+        Map<UUID, Deque<MusicPlaylistItem>> buckets = new LinkedHashMap<>();
+        for (MusicPlaylistItem item : existing) {
+            buckets.computeIfAbsent(item.getTrackId(), ignored -> new ArrayDeque<>()).addLast(item);
+        }
+        List<MusicPlaylistItem> reordered = new ArrayList<>(existing.size());
+        for (UUID trackId : request.trackIds()) {
+            Deque<MusicPlaylistItem> queue = buckets.get(trackId);
+            if (queue != null && !queue.isEmpty()) {
+                reordered.add(queue.removeFirst());
+            }
+        }
+        for (Deque<MusicPlaylistItem> remaining : buckets.values()) {
+            while (!remaining.isEmpty()) {
+                reordered.add(remaining.removeFirst());
+            }
+        }
+        for (int i = 0; i < reordered.size(); i++) {
+            reordered.get(i).setSortOrder(i);
+        }
+        playlistItemRepository.saveAll(reordered);
+        recordPlaylistEvent(ownerUserId, playlist, SyncAction.UPDATED);
+        return toDto(
+                playlist,
+                existing.size(),
                 firstTrackCover(ownerUserId, playlistId)
         );
     }

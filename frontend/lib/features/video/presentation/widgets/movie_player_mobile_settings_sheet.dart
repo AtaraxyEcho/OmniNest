@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
+import 'package:omninest/app/theme/mobile_env_accent.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -75,7 +79,7 @@ void showMergedMobileSettingsSheet({
   );
 }
 
-class _MergedMobileSettingsSheet extends StatefulWidget {
+class _MergedMobileSettingsSheet extends ConsumerStatefulWidget {
   const _MergedMobileSettingsSheet({
     required this.plan,
     required this.l10n,
@@ -117,12 +121,12 @@ class _MergedMobileSettingsSheet extends StatefulWidget {
   final VoidCallback onInfoTap;
 
   @override
-  State<_MergedMobileSettingsSheet> createState() =>
+  ConsumerState<_MergedMobileSettingsSheet> createState() =>
       _MergedMobileSettingsSheetState();
 }
 
 class _MergedMobileSettingsSheetState
-    extends State<_MergedMobileSettingsSheet> {
+    extends ConsumerState<_MergedMobileSettingsSheet> {
   static const List<({String label, double scale})> _sizePresets = [
     (label: 'S', scale: 0.85),
     (label: 'M', scale: 1.0),
@@ -153,9 +157,15 @@ class _MergedMobileSettingsSheetState
   @override
   Widget build(BuildContext context) {
     final colors = context.videoColors;
-    final env = context.env;
-    final sheetPalette = MobileEnvPalette.dark;
-    final accent = env.accent;
+    final appearanceAccent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final sheetPalette = applyMobileEnvAccent(
+      solidSurface ? MobileEnvPalette.darkSolid : MobileEnvPalette.dark,
+      appearanceAccent,
+    );
+    final accent = sheetPalette.accent;
     final l10n = widget.l10n;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
 
@@ -232,13 +242,31 @@ class _MergedMobileSettingsSheetState
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      l10n.videoPlaybackSettings,
-                      style: TextStyle(
-                        color: sheetPalette.ink,
-                        fontSize: AppTypography.titleMedium,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.videoPlaybackSettings.toUpperCase(),
+                          style: TextStyle(
+                            color: sheetPalette.inkMuted,
+                            fontSize: AppTypography.labelNano,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.videoPlaybackSettings,
+                          style: TextStyle(
+                            color: sheetPalette.ink,
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
+                            fontSize: AppTypography.headlineSmall,
+                            height: 1.15,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   IconButton(
@@ -260,45 +288,54 @@ class _MergedMobileSettingsSheetState
                   18,
                   16 + MediaQuery.paddingOf(context).bottom,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    sectionTitle(l10n.videoPlaybackSpeed),
-                    GridView.count(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 2.3,
+                child: Builder(
+                  builder: (innerContext) {
+                    final isTabletSheet = isMobileTabletModal(innerContext);
+                    final speedSection = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final speed in widget.speedOptions)
-                          gridButton(
-                            label: '${_formatSpeed(speed)}x',
-                            selected: (_speed - speed).abs() < 0.01,
-                            onTap: () {
-                              setState(() => _speed = speed);
-                              widget.onSelectSpeed(speed);
-                            },
-                          ),
+                        sectionTitle(l10n.videoPlaybackSpeed),
+                        GridView.count(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          childAspectRatio: 2.3,
+                          children: [
+                            for (final speed in widget.speedOptions)
+                              gridButton(
+                                label: '${_formatSpeed(speed)}x',
+                                selected: (_speed - speed).abs() < 0.01,
+                                onTap: () {
+                                  setState(() => _speed = speed);
+                                  widget.onSelectSpeed(speed);
+                                },
+                              ),
+                          ],
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 18),
-                    sectionTitle(l10n.videoAspectRatio),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                    );
+                    final aspectSection = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final option in widget.aspectOptions)
-                          SizedBox(
-                            height: 40,
-                            child: IntrinsicWidth(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(minWidth: 74),
+                        sectionTitle(l10n.videoAspectRatio),
+                        Row(
+                          children: [
+                            for (
+                              var i = 0;
+                              i < widget.aspectOptions.length;
+                              i++
+                            ) ...[
+                              if (i > 0) const SizedBox(width: 8),
+                              Expanded(
                                 child: gridButton(
-                                  label: option.label,
-                                  selected: _isAspectSelected(option),
+                                  label: widget.aspectOptions[i].label,
+                                  selected: _isAspectSelected(
+                                    widget.aspectOptions[i],
+                                  ),
                                   onTap: () {
+                                    final option = widget.aspectOptions[i];
                                     setState(() {
                                       _ratio = option.ratio;
                                       _fill = option.isFill;
@@ -307,135 +344,159 @@ class _MergedMobileSettingsSheetState
                                   },
                                 ),
                               ),
-                            ),
-                          ),
+                            ],
+                          ],
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 18),
-                    sectionTitle(l10n.videoSubtitle),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        Icons.subtitles_rounded,
-                        color: sheetPalette.inkMuted,
-                      ),
-                      title: Text(
-                        l10n.videoSubtitleTrack,
-                        style: TextStyle(color: sheetPalette.ink),
-                      ),
-                      trailing: Text(
-                        widget.activeSubtitleId == null
-                            ? l10n.videoSubtitlesOff
-                            : l10n.videoSubtitlesOn,
-                        style: TextStyle(
-                          color:
-                              widget.activeSubtitleId == null
-                                  ? sheetPalette.inkMuted
-                                  : accent,
-                        ),
-                      ),
-                      onTap: () => _closeThen(context, widget.onSubtitleTap),
-                    ),
-                    Row(
+                    );
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          Localizations.localeOf(context).languageCode == 'zh'
-                              ? '字幕大小'
-                              : 'Subtitle size',
-                          style: TextStyle(
+                        if (isTabletSheet)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: speedSection),
+                              const SizedBox(width: 20),
+                              Expanded(child: aspectSection),
+                            ],
+                          )
+                        else ...[
+                          speedSection,
+                          const SizedBox(height: 18),
+                          aspectSection,
+                        ],
+                        const SizedBox(height: 18),
+                        sectionTitle(l10n.videoSubtitle),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            Icons.subtitles_rounded,
                             color: sheetPalette.inkMuted,
-                            fontSize: AppTypography.bodySmall,
                           ),
-                        ),
-                        const Spacer(),
-                        for (final preset in _sizePresets) ...[
-                          if (preset != _sizePresets.first)
-                            const SizedBox(width: 6),
-                          SizedBox(
-                            width: 44,
-                            height: 36,
-                            child: gridButton(
-                              label: preset.label,
-                              selected: (_subScale - preset.scale).abs() < 0.05,
-                              onTap: () {
-                                setState(() => _subScale = preset.scale);
-                                widget.onSubtitleScaleChanged(preset.scale);
-                              },
+                          title: Text(
+                            l10n.videoSubtitleTrack,
+                            style: TextStyle(color: sheetPalette.ink),
+                          ),
+                          trailing: Text(
+                            widget.activeSubtitleId == null
+                                ? l10n.videoSubtitlesOff
+                                : l10n.videoSubtitlesOn,
+                            style: TextStyle(
+                              color:
+                                  widget.activeSubtitleId == null
+                                      ? sheetPalette.inkMuted
+                                      : accent,
                             ),
+                          ),
+                          onTap:
+                              () => _closeThen(context, widget.onSubtitleTap),
+                        ),
+                        Row(
+                          children: [
+                            Text(
+                              Localizations.localeOf(context).languageCode ==
+                                      'zh'
+                                  ? '字幕大小'
+                                  : 'Subtitle size',
+                              style: TextStyle(
+                                color: sheetPalette.inkMuted,
+                                fontSize: AppTypography.bodySmall,
+                              ),
+                            ),
+                            const Spacer(),
+                            for (final preset in _sizePresets) ...[
+                              if (preset != _sizePresets.first)
+                                const SizedBox(width: 6),
+                              SizedBox(
+                                width: 44,
+                                height: 36,
+                                child: gridButton(
+                                  label: preset.label,
+                                  selected:
+                                      (_subScale - preset.scale).abs() < 0.05,
+                                  onTap: () {
+                                    setState(() => _subScale = preset.scale);
+                                    widget.onSubtitleScaleChanged(preset.scale);
+                                  },
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (widget.onAudioTap != null) ...[
+                          const SizedBox(height: 16),
+                          sectionTitle(l10n.coreLanguage),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: OmniIcon(
+                              icon: OmniIcons.audio,
+                              size: 20,
+                              color: sheetPalette.inkMuted,
+                            ),
+                            title: Text(
+                              l10n.coreLanguage,
+                              style: TextStyle(color: sheetPalette.ink),
+                            ),
+                            trailing: Text(
+                              isWebPlatform && widget.plan.hasAudioCache
+                                  ? (widget.audioMode == 'cached'
+                                      ? l10n.videoCompatible
+                                      : l10n.videoOriginalAudio)
+                                  : l10n.videoSelectLanguage,
+                              style: TextStyle(color: sheetPalette.inkMuted),
+                            ),
+                            onTap:
+                                () => _closeThen(context, widget.onAudioTap!),
                           ),
                         ],
+                        const SizedBox(height: 12),
+                        sectionTitle(l10n.videoAudio),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            _muted
+                                ? Icons.volume_off_rounded
+                                : Icons.volume_up_rounded,
+                            color: _muted ? accent : sheetPalette.inkMuted,
+                          ),
+                          title: Text(
+                            l10n.videoMuteToggle,
+                            style: TextStyle(color: sheetPalette.ink),
+                          ),
+                          trailing: MobilePillSwitch(
+                            value: _muted,
+                            onChanged: (_) {
+                              setState(() => _muted = !_muted);
+                              widget.onToggleMute();
+                            },
+                            trackOn: accent,
+                            trackOff: sheetPalette.line15,
+                            knobOn: sheetPalette.onButtonInk,
+                            knobOff: sheetPalette.ink,
+                          ),
+                        ),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: OmniIcon(
+                            icon: OmniIcons.info,
+                            size: 20,
+                            color: sheetPalette.inkMuted,
+                          ),
+                          title: Text(
+                            l10n.videoPlaybackInfo,
+                            style: TextStyle(color: sheetPalette.ink),
+                          ),
+                          trailing: OmniIcon(
+                            icon: OmniIcons.chevron,
+                            size: 16,
+                            color: colors.playerControlMuted,
+                          ),
+                          onTap: () => _closeThen(context, widget.onInfoTap),
+                        ),
                       ],
-                    ),
-                    if (widget.onAudioTap != null) ...[
-                      const SizedBox(height: 16),
-                      sectionTitle(l10n.coreLanguage),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: OmniIcon(
-                          icon: OmniIcons.audio,
-                          size: 20,
-                          color: sheetPalette.inkMuted,
-                        ),
-                        title: Text(
-                          l10n.coreLanguage,
-                          style: TextStyle(color: sheetPalette.ink),
-                        ),
-                        trailing: Text(
-                          isWebPlatform && widget.plan.hasAudioCache
-                              ? (widget.audioMode == 'cached'
-                                  ? l10n.videoCompatible
-                                  : l10n.videoOriginalAudio)
-                              : l10n.videoSelectLanguage,
-                          style: TextStyle(color: sheetPalette.inkMuted),
-                        ),
-                        onTap: () => _closeThen(context, widget.onAudioTap!),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    sectionTitle(l10n.videoAudio),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        _muted
-                            ? Icons.volume_off_rounded
-                            : Icons.volume_up_rounded,
-                        color: _muted ? accent : sheetPalette.inkMuted,
-                      ),
-                      title: Text(
-                        l10n.videoMuteToggle,
-                        style: TextStyle(color: sheetPalette.ink),
-                      ),
-                      trailing: MobilePillSwitch(
-                        value: _muted,
-                        onChanged: (_) {
-                          setState(() => _muted = !_muted);
-                          widget.onToggleMute();
-                        },
-                        trackOn: accent,
-                        trackOff: sheetPalette.line15,
-                        knobOn: sheetPalette.onButtonInk,
-                        knobOff: sheetPalette.ink,
-                      ),
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: OmniIcon(
-                        icon: OmniIcons.info,
-                        size: 20,
-                        color: sheetPalette.inkMuted,
-                      ),
-                      title: Text(
-                        l10n.videoPlaybackInfo,
-                        style: TextStyle(color: sheetPalette.ink),
-                      ),
-                      trailing: OmniIcon(
-                        icon: OmniIcons.chevron,
-                        size: 16,
-                        color: colors.playerControlMuted,
-                      ),
-                      onTap: () => _closeThen(context, widget.onInfoTap),
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
             ),

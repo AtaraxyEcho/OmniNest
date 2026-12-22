@@ -526,29 +526,40 @@ Future<void> _confirmDeletePlaylist(
   MusicPlaylist playlist,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final confirmed = await showWorkstationDialog<bool>(
-    context: context,
-    builder:
-        (dialogContext) => AlertDialog(
-          title: Text(l10n.musicDeletePlaylistTitle),
-          content: Text(l10n.musicDeletePlaylistMessage(playlist.name)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.musicCancel),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: MusicChromeColors.brandRed,
-                foregroundColor: context.musicColors.onSurface,
+  final bool? confirmed;
+  if (MobileShellScope.isHosted(context)) {
+    confirmed = await showMobileConfirmSheet(
+      context,
+      title: l10n.musicDeletePlaylistTitle,
+      message: l10n.musicDeletePlaylistMessage(playlist.name),
+      confirmLabel: l10n.musicDeletePlaylist,
+      destructive: true,
+    );
+  } else {
+    confirmed = await showWorkstationDialog<bool>(
+      context: context,
+      builder:
+          (dialogContext) => AlertDialog(
+            title: Text(l10n.musicDeletePlaylistTitle),
+            content: Text(l10n.musicDeletePlaylistMessage(playlist.name)),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(l10n.musicCancel),
               ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              icon: const Icon(Icons.delete_outline_rounded, size: 18),
-              label: Text(l10n.musicDeletePlaylist),
-            ),
-          ],
-        ),
-  );
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: MusicChromeColors.brandRed,
+                  foregroundColor: context.musicColors.onSurface,
+                ),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: Text(l10n.musicDeletePlaylist),
+              ),
+            ],
+          ),
+    );
+  }
   if (confirmed != true || !context.mounted) {
     return;
   }
@@ -799,8 +810,7 @@ Future<String?> _showMobilePlaylistNameSheet(
             builder: (context, setState) {
               final name = controller.text.trim();
               final duplicate = taken.any(
-                (existing) =>
-                    existing.toLowerCase() == name.toLowerCase(),
+                (existing) => existing.toLowerCase() == name.toLowerCase(),
               );
               final error =
                   duplicate
@@ -818,10 +828,7 @@ Future<String?> _showMobilePlaylistNameSheet(
               final outline = OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide(
-                  color:
-                      error.isNotEmpty
-                          ? Colors.red.shade300
-                          : env.line12,
+                  color: error.isNotEmpty ? Colors.red.shade300 : env.line12,
                   width: 1.5,
                 ),
               );
@@ -838,7 +845,8 @@ Future<String?> _showMobilePlaylistNameSheet(
                         top: false,
                         child: Padding(
                           padding: EdgeInsets.only(
-                            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+                            bottom:
+                                MediaQuery.viewInsetsOf(sheetContext).bottom,
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -895,9 +903,10 @@ Future<String?> _showMobilePlaylistNameSheet(
                                       child: IconButton(
                                         tooltip: l10n.musicClose,
                                         onPressed:
-                                            () => Navigator.of(
-                                              sheetContext,
-                                            ).pop(),
+                                            () =>
+                                                Navigator.of(
+                                                  sheetContext,
+                                                ).pop(),
                                         icon: OmniIcon(
                                           icon: OmniIcons.close,
                                           size: 20,
@@ -934,8 +943,7 @@ Future<String?> _showMobilePlaylistNameSheet(
                                       maxLength: 60,
                                       textInputAction: TextInputAction.done,
                                       onChanged:
-                                          (_) =>
-                                              setState(() => touched = true),
+                                          (_) => setState(() => touched = true),
                                       onSubmitted: (_) => submit(),
                                       style: TextStyle(
                                         color: env.ink,
@@ -956,8 +964,9 @@ Future<String?> _showMobilePlaylistNameSheet(
                                             ),
                                         enabledBorder: outline,
                                         focusedBorder: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(16),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
                                           borderSide: BorderSide(
                                             color: env.accent,
                                             width: 1.5,
@@ -1001,8 +1010,7 @@ Future<String?> _showMobilePlaylistNameSheet(
                                           '${controller.text.length}/60',
                                           style: TextStyle(
                                             color: env.inkMuted,
-                                            fontSize:
-                                                AppTypography.labelSmall,
+                                            fontSize: AppTypography.labelSmall,
                                             fontFeatures: const <FontFeature>[
                                               FontFeature.tabularFigures(),
                                             ],
@@ -1018,9 +1026,10 @@ Future<String?> _showMobilePlaylistNameSheet(
                                             height: 46,
                                             child: OutlinedButton(
                                               onPressed:
-                                                  () => Navigator.of(
-                                                    sheetContext,
-                                                  ).pop(),
+                                                  () =>
+                                                      Navigator.of(
+                                                        sheetContext,
+                                                      ).pop(),
                                               child: Text(l10n.musicCancel),
                                             ),
                                           ),

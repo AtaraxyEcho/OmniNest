@@ -360,10 +360,13 @@ class _ReaderSampleTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final viewport = MediaQuery.sizeOf(context);
-    final shortLandscape = viewport.height <= 480 && viewport.width > viewport.height;
+    final shortLandscape =
+        viewport.height <= 480 && viewport.width > viewport.height;
     final deskMode = bar.settings.usesBookDesk;
     final barBg =
-        deskMode ? Colors.black.withValues(alpha: 0.48) : bar.settings.surfaceColor;
+        deskMode
+            ? Colors.black.withValues(alpha: 0.48)
+            : bar.settings.surfaceColor;
     return SafeArea(
       bottom: false,
       child: DecoratedBox(

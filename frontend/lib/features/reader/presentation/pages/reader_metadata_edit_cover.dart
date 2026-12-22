@@ -41,10 +41,7 @@ extension _ReaderMetadataCover on _ReaderMetadataEditPageState {
                       ),
                     )
                   else
-                    ReaderBookCover(
-                      item: item,
-                      size: ReaderCoverSize.grid,
-                    ),
+                    ReaderBookCover(item: item, size: ReaderCoverSize.grid),
                   Positioned(
                     right: 5,
                     bottom: 5,

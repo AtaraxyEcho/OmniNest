@@ -17,7 +17,7 @@ import 'package:omninest/features/music/presentation/deck/music_deck_track_list.
 
 enum _TrackSourceFilter { all, favorites, local, netease }
 
-enum _TrackSortOrder { defaultOrder, title, artist, duration }
+enum _TrackSortOrder { defaultOrder, title, artist, album, duration }
 
 /// 托管移动端曲库 → 歌曲视图（对齐原型 `Music.tsx:135-144, 165`）：
 /// 顶部原位搜索输入 + 4 枚带计数来源/筛选芯片 + 结果数与排序菜单。
@@ -96,10 +96,16 @@ class _MusicHostedLibraryTracksViewState
             b.track.artistName.toLowerCase(),
           ),
         );
+      case _TrackSortOrder.album:
+        filtered.sort(
+          (a, b) => a.track.albumTitle.toLowerCase().compareTo(
+            b.track.albumTitle.toLowerCase(),
+          ),
+        );
       case _TrackSortOrder.duration:
         filtered.sort(
-          (a, b) => (b.track.durationSeconds ?? 0).compareTo(
-            a.track.durationSeconds ?? 0,
+          (a, b) => (a.track.durationSeconds ?? 0).compareTo(
+            b.track.durationSeconds ?? 0,
           ),
         );
     }
@@ -110,6 +116,7 @@ class _MusicHostedLibraryTracksViewState
     _TrackSortOrder.defaultOrder => isZh ? '默认排序' : 'Default',
     _TrackSortOrder.title => isZh ? '按标题' : 'Title',
     _TrackSortOrder.artist => isZh ? '按艺术家' : 'Artist',
+    _TrackSortOrder.album => isZh ? '按专辑' : 'Album',
     _TrackSortOrder.duration => isZh ? '按时长' : 'Duration',
   };
 
@@ -125,7 +132,8 @@ class _MusicHostedLibraryTracksViewState
               _TrackSortOrder.defaultOrder => isZh ? '默认排序' : 'Default',
               _TrackSortOrder.title => isZh ? '标题 A–Z' : 'Title A–Z',
               _TrackSortOrder.artist => isZh ? '艺术家' : 'Artist',
-              _TrackSortOrder.duration => isZh ? '时长最长' : 'Duration',
+              _TrackSortOrder.album => isZh ? '专辑' : 'Album',
+              _TrackSortOrder.duration => isZh ? '时长最短' : 'Duration',
             },
             active: _sort == order,
             onTap: () => setState(() => _sort = order),
@@ -157,68 +165,64 @@ class _MusicHostedLibraryTracksViewState
       children: [
         widget.header,
         const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color:
-                  env.brightness == Brightness.light
-                      ? Colors.white.withValues(alpha: 0.90)
-                      : env.surfaceTint,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: env.line10),
-            ),
-            child: Row(
-              children: [
-                OmniIcon(icon: OmniIcons.search, size: 17, color: env.inkMuted),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _queryController,
-                    onChanged: (v) => setState(() => _query = v),
-                    textAlignVertical: TextAlignVertical.center,
-                    style: TextStyle(
-                      color: env.ink,
-                      fontSize: AppTypography.bodyMedium,
-                    ),
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      isDense: true,
-                      constraints: const BoxConstraints(),
-                      filled: false,
-                      fillColor: Colors.transparent,
-                      contentPadding: EdgeInsets.zero,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      hintText:
-                          isZh ? '筛选歌曲、艺术家或专辑…' : 'Filter tracks, artists…',
-                      hintStyle: TextStyle(
-                        color: env.inkMuted,
-                        fontSize: AppTypography.bodySmall,
-                      ),
+        Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color:
+                env.brightness == Brightness.light
+                    ? env.sheetSolid
+                    : env.surfaceTint,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: env.line10),
+          ),
+          child: Row(
+            children: [
+              OmniIcon(icon: OmniIcons.search, size: 17, color: env.inkMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _queryController,
+                  onChanged: (v) => setState(() => _query = v),
+                  textAlignVertical: TextAlignVertical.center,
+                  style: TextStyle(
+                    color: env.ink,
+                    fontSize: AppTypography.bodyMedium,
+                  ),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    isDense: true,
+                    constraints: const BoxConstraints(),
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    hintText: isZh ? '筛选歌曲、艺术家或专辑…' : 'Filter tracks, artists…',
+                    hintStyle: TextStyle(
+                      color: env.inkMuted,
+                      fontSize: AppTypography.bodySmall,
                     ),
                   ),
                 ),
-                if (_query.isNotEmpty)
-                  GestureDetector(
-                    onTap: () {
-                      _queryController.clear();
-                      setState(() => _query = '');
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: OmniIcon(
-                        icon: OmniIcons.close,
-                        size: 14,
-                        color: env.inkMuted,
-                      ),
+              ),
+              if (_query.isNotEmpty)
+                GestureDetector(
+                  onTap: () {
+                    _queryController.clear();
+                    setState(() => _query = '');
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: OmniIcon(
+                      icon: OmniIcons.close,
+                      size: 14,
+                      color: env.inkMuted,
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 10),
@@ -226,12 +230,13 @@ class _MusicHostedLibraryTracksViewState
           height: 36,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: EdgeInsets.zero,
             itemCount: chips.length,
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               final (filter, label, count) = chips[index];
               final active = _filter == filter;
+              final chipFg = active ? env.stageSolid : env.inkMuted;
               return MobilePressable(
                 semanticLabel: '$label $count',
                 onTap: () => setState(() => _filter = filter),
@@ -239,17 +244,33 @@ class _MusicHostedLibraryTracksViewState
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: active ? env.accent : env.surfaceTint,
+                    color: active ? env.ink : env.surfaceTint,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: active ? env.accent : env.line09),
+                    border: Border.all(color: active ? env.ink : env.line09),
                   ),
-                  child: Text(
-                    '$label · $count',
-                    style: TextStyle(
-                      color: active ? env.onAccent : env.inkMuted,
-                      fontSize: AppTypography.labelSmall,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: chipFg,
+                          fontSize: AppTypography.labelSmall,
+                          fontWeight:
+                              active ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '$count',
+                        style: TextStyle(
+                          color: chipFg.withValues(alpha: 0.62),
+                          fontSize: AppTypography.labelSmall,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -257,55 +278,40 @@ class _MusicHostedLibraryTracksViewState
           ),
         ),
         const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            children: [
-              Text(
-                l10n.musicDeckTrackCount(visible.length),
-                style: TextStyle(
-                  color: env.inkMuted,
-                  fontSize: AppTypography.labelSmall,
-                  fontWeight: FontWeight.w600,
+        Row(
+          children: [
+            Text(
+              l10n.musicDeckTrackCount(visible.length),
+              style: TextStyle(
+                color: env.inkMuted,
+                fontSize: AppTypography.labelSmall,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const Spacer(),
+            MobilePressable(
+              semanticLabel: _sortLabel(isZh),
+              onTap: () => unawaited(_openSortSheet(context, isZh)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OmniIcon(icon: OmniIcons.list, size: 14, color: env.ink),
+                    const SizedBox(width: 5),
+                    Text(
+                      _sortLabel(isZh),
+                      style: TextStyle(
+                        color: env.ink,
+                        fontSize: AppTypography.labelSmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Spacer(),
-              MobilePressable(
-                semanticLabel: _sortLabel(isZh),
-                onTap: () => unawaited(_openSortSheet(context, isZh)),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: env.surfaceTint,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: env.line09),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _sortLabel(isZh),
-                        style: TextStyle(
-                          color: env.inkMuted,
-                          fontSize: AppTypography.labelSmall,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      OmniIcon(
-                        icon: OmniIcons.chevron,
-                        size: 13,
-                        color: env.inkMuted,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         MusicDeckTrackList(

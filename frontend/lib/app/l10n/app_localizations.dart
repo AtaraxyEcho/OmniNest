@@ -32105,6 +32105,378 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'External reference media streams directly without server transcoding. Copy to OmniNest first if transcoding is needed.'**
   String get videoExternalTranscodeHint;
+
+  /// No description provided for @desktopBackdropTextOnWallpaper.
+  ///
+  /// In en, this message translates to:
+  /// **'Text on wallpaper'**
+  String get desktopBackdropTextOnWallpaper;
+
+  /// No description provided for @desktopBackdropTextOnWallpaperDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick one ink tone across the page to match bright or dark wallpapers'**
+  String get desktopBackdropTextOnWallpaperDesc;
+
+  /// No description provided for @desktopBackdropInkAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get desktopBackdropInkAuto;
+
+  /// No description provided for @desktopBackdropInkLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get desktopBackdropInkLight;
+
+  /// No description provided for @desktopBackdropInkDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get desktopBackdropInkDark;
+
+  /// No description provided for @adminRoleColorLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Role color'**
+  String get adminRoleColorLabel;
+
+  /// No description provided for @videoMetadataStatusManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get videoMetadataStatusManual;
+
+  /// No description provided for @videoMetadataStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get videoMetadataStatusFailed;
+
+  /// No description provided for @taskTypePhotoAiAnalysis.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo AI Analysis'**
+  String get taskTypePhotoAiAnalysis;
+
+  /// No description provided for @taskTypeThumbnail.
+  ///
+  /// In en, this message translates to:
+  /// **'Thumbnail Generation'**
+  String get taskTypeThumbnail;
+
+  /// No description provided for @taskTypeMediaAutoImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Media Auto Import'**
+  String get taskTypeMediaAutoImport;
+
+  /// No description provided for @taskTypeFileSecurityScan.
+  ///
+  /// In en, this message translates to:
+  /// **'File Security Scan'**
+  String get taskTypeFileSecurityScan;
+
+  /// No description provided for @taskTypeComicParse.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic Parse'**
+  String get taskTypeComicParse;
+
+  /// No description provided for @taskTypeMusicScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Music Library Scan'**
+  String get taskTypeMusicScan;
+
+  /// No description provided for @taskTypeVideoScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Video Library Scan'**
+  String get taskTypeVideoScan;
+
+  /// No description provided for @taskTypeVideoTranscode.
+  ///
+  /// In en, this message translates to:
+  /// **'Video Transcode'**
+  String get taskTypeVideoTranscode;
+
+  /// No description provided for @taskTypeBookParse.
+  ///
+  /// In en, this message translates to:
+  /// **'Book Parse'**
+  String get taskTypeBookParse;
+
+  /// No description provided for @taskTypeStorageRecalculate.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage Recalculation'**
+  String get taskTypeStorageRecalculate;
+
+  /// No description provided for @taskTypeBackgroundDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Background Task'**
+  String get taskTypeBackgroundDefault;
+
+  /// No description provided for @weekdayShortMon.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon'**
+  String get weekdayShortMon;
+
+  /// No description provided for @weekdayShortTue.
+  ///
+  /// In en, this message translates to:
+  /// **'Tue'**
+  String get weekdayShortTue;
+
+  /// No description provided for @weekdayShortWed.
+  ///
+  /// In en, this message translates to:
+  /// **'Wed'**
+  String get weekdayShortWed;
+
+  /// No description provided for @weekdayShortThu.
+  ///
+  /// In en, this message translates to:
+  /// **'Thu'**
+  String get weekdayShortThu;
+
+  /// No description provided for @weekdayShortFri.
+  ///
+  /// In en, this message translates to:
+  /// **'Fri'**
+  String get weekdayShortFri;
+
+  /// No description provided for @weekdayShortSat.
+  ///
+  /// In en, this message translates to:
+  /// **'Sat'**
+  String get weekdayShortSat;
+
+  /// No description provided for @weekdayShortSun.
+  ///
+  /// In en, this message translates to:
+  /// **'Sun'**
+  String get weekdayShortSun;
+
+  /// No description provided for @desktopPhraseConfirmPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Type \"{phrase}\" to confirm'**
+  String desktopPhraseConfirmPrompt(String phrase);
+
+  /// No description provided for @videoClearHistoryConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear your watch history? You can still undo immediately afterward.'**
+  String get videoClearHistoryConfirm;
+
+  /// No description provided for @adminRolePermissionAutoReadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Write, admin and manage permissions automatically include read access to the same area.'**
+  String get adminRolePermissionAutoReadHint;
+
+  /// No description provided for @adminRoleBuiltinEditHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in roles keep their name. You can fine-tune their module permissions and shared space capabilities here.'**
+  String get adminRoleBuiltinEditHint;
+
+  /// No description provided for @adminMatrixUnsavedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unsaved'**
+  String adminMatrixUnsavedCount(int count);
+
+  /// No description provided for @adminMatrixRevert.
+  ///
+  /// In en, this message translates to:
+  /// **'Revert'**
+  String get adminMatrixRevert;
+
+  /// No description provided for @adminOtherLibraryMusicSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{tracks} tracks · {albums} albums · {artists} artists'**
+  String adminOtherLibraryMusicSummary(int tracks, int albums, int artists);
+
+  /// No description provided for @adminOtherLibraryPhotoSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{photos} photos · {videos} videos · {albums} albums'**
+  String adminOtherLibraryPhotoSummary(int photos, int videos, int albums);
+
+  /// No description provided for @adminOtherLibraryReaderSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{total} indexed · {reading} reading'**
+  String adminOtherLibraryReaderSummary(int total, int reading);
+
+  /// No description provided for @desktopBackdropPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get desktopBackdropPreview;
+
+  /// No description provided for @desktopBackdropUseAsBackdrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Use as backdrop'**
+  String get desktopBackdropUseAsBackdrop;
+
+  /// No description provided for @desktopBackdropQuotaUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} / {limit} used'**
+  String desktopBackdropQuotaUsed(String used, String limit);
+
+  /// No description provided for @desktopBackdropPlayVideoSound.
+  ///
+  /// In en, this message translates to:
+  /// **'Play video sound'**
+  String get desktopBackdropPlayVideoSound;
+
+  /// No description provided for @desktopBackdropPlayVideoSoundDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute ambient audio for motion video backdrops'**
+  String get desktopBackdropPlayVideoSoundDesc;
+
+  /// No description provided for @desktopBackdropFitDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill crops to cover the frame; Contain keeps the whole image visible'**
+  String get desktopBackdropFitDesc;
+
+  /// No description provided for @desktopBackdropAlignDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Focal anchor used when the backdrop is cropped'**
+  String get desktopBackdropAlignDesc;
+
+  /// No description provided for @desktopBackdropDimDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjusts scrim opacity so foreground text stays readable'**
+  String get desktopBackdropDimDesc;
+
+  /// No description provided for @desktopBackdropBlurDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Softens wallpaper detail behind cards and chrome'**
+  String get desktopBackdropBlurDesc;
+
+  /// No description provided for @weatherSettingsStopDeviceLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get weatherSettingsStopDeviceLocation;
+
+  /// No description provided for @profileRemoveAvatarConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your custom avatar will be removed and replaced with your initials.'**
+  String get profileRemoveAvatarConfirmMessage;
+
+  /// No description provided for @profileSessionRevokeConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out \"{device}\"? That device will need to sign in again.'**
+  String profileSessionRevokeConfirmMessage(String device);
+
+  /// No description provided for @adminConfigInvalidBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix invalid numeric or size values before saving.'**
+  String get adminConfigInvalidBanner;
+
+  /// No description provided for @adminConfigDependsOnParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive while its parent setting is disabled.'**
+  String get adminConfigDependsOnParent;
+
+  /// No description provided for @adminRoleCreateCustomCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Create custom role'**
+  String get adminRoleCreateCustomCard;
+
+  /// No description provided for @adminRoleRestoreDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore defaults'**
+  String get adminRoleRestoreDefaults;
+
+  /// No description provided for @adminLibraryViewLastScan.
+  ///
+  /// In en, this message translates to:
+  /// **'View last scan'**
+  String get adminLibraryViewLastScan;
+
+  /// No description provided for @adminLibraryDisableSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable source'**
+  String get adminLibraryDisableSource;
+
+  /// No description provided for @adminLibraryEnableSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable source'**
+  String get adminLibraryEnableSource;
+
+  /// No description provided for @adminStorageProbeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Probe'**
+  String get adminStorageProbeAction;
+
+  /// No description provided for @adminStorageProbeDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage health refreshed'**
+  String get adminStorageProbeDone;
+
+  /// No description provided for @adminStorageProbeReachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Reachable ({latencyMs} ms)'**
+  String adminStorageProbeReachable(int latencyMs);
+
+  /// No description provided for @adminStorageProbeUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unreachable: {reason}'**
+  String adminStorageProbeUnreachable(String reason);
+
+  /// No description provided for @adminOAuthDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {provider} OAuth app?'**
+  String adminOAuthDeleteTitle(String provider);
+
+  /// No description provided for @adminOAuthDeleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes stored client credentials for {provider}. New OAuth authorizations will be unavailable until configured again.'**
+  String adminOAuthDeleteMessage(String provider);
+
+  /// No description provided for @adminOAuthDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider} OAuth app removed'**
+  String adminOAuthDeleted(String provider);
+
+  /// No description provided for @desktopSetupDoneBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup complete. Sign in with your new administrator account.'**
+  String get desktopSetupDoneBanner;
 }
 
 class _AppLocalizationsDelegate

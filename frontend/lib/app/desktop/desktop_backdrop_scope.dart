@@ -19,12 +19,77 @@ enum DesktopBackdropScope {
   homeOnly,
 }
 
+/// 桌面壁纸上的文字极性（样例 `BackdropView.tsx:100` 的 "Text on wallpaper"）。
+enum DesktopBackdropInk {
+  /// 自动按壁纸明暗采样切换。
+  auto,
+
+  /// 强制浅色文字（适配暗色壁纸，Dim 层同步压暗）。
+  light,
+
+  /// 强制深色文字（适配亮色壁纸，Dim 层同步提亮）。
+  dark,
+}
+
 const _scopeKey = 'desktop.backdrop.scope';
+const _inkKey = 'desktop.backdrop.ink';
 
 final desktopBackdropScopeProvider =
     NotifierProvider<DesktopBackdropScopeController, DesktopBackdropScope>(
       DesktopBackdropScopeController.new,
     );
+
+final desktopBackdropInkProvider =
+    NotifierProvider<DesktopBackdropInkController, DesktopBackdropInk>(
+      DesktopBackdropInkController.new,
+    );
+
+class DesktopBackdropInkController extends Notifier<DesktopBackdropInk> {
+  bool _disposed = false;
+  bool _userSelected = false;
+
+  @override
+  DesktopBackdropInk build() {
+    _disposed = false;
+    _userSelected = false;
+    ref.onDispose(() => _disposed = true);
+    unawaited(_restore());
+    return DesktopBackdropInk.auto;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed || _userSelected) {
+        return;
+      }
+      final saved = prefs.getString(_inkKey);
+      if (saved == DesktopBackdropInk.light.name) {
+        state = DesktopBackdropInk.light;
+      } else if (saved == DesktopBackdropInk.dark.name) {
+        state = DesktopBackdropInk.dark;
+      } else if (saved == DesktopBackdropInk.auto.name) {
+        state = DesktopBackdropInk.auto;
+      }
+    } on Object {
+      // 测试环境或偏好插件未就绪时保持默认自动极性。
+    }
+  }
+
+  Future<void> select(DesktopBackdropInk ink) async {
+    _userSelected = true;
+    if (state == ink) {
+      return;
+    }
+    state = ink;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_inkKey, ink.name);
+    } on Object {
+      // 写失败不影响当前会话生效。
+    }
+  }
+}
 
 class DesktopBackdropScopeController extends Notifier<DesktopBackdropScope> {
   bool _disposed = false;
@@ -36,7 +101,7 @@ class DesktopBackdropScopeController extends Notifier<DesktopBackdropScope> {
     _userSelected = false;
     ref.onDispose(() => _disposed = true);
     unawaited(_restore());
-    return DesktopBackdropScope.everywhere;
+    return DesktopBackdropScope.homeMusic;
   }
 
   Future<void> _restore() async {

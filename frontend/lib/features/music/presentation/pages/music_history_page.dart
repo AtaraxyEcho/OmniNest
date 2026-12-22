@@ -86,89 +86,88 @@ class _MusicHistoryPageState extends ConsumerState<MusicHistoryPage> {
         backdropOpacity: 0.92,
         child: Material(
           type: MaterialType.transparency,
-          child: MobileConstrainedContent(
-            child: history.when(
-              loading: () => const AppLoading(),
-              error:
-                  (error, stackTrace) => _hostedHistoryFailure(
-                    context,
-                    userFacingErrorText(error, l10n: l10n),
-                    l10n,
-                  ),
-              data: (state) {
-                if (state.errorMessage != null) {
-                  return _hostedHistoryFailure(
-                    context,
-                    l10n.localizeStoredError(state.errorMessage!),
-                    l10n,
-                  );
-                }
-                return MobileOverlayScaffold(
-                  title: l10n.musicHistoryTitle,
-                  subtitle: l10n.musicDeckTrackCount(
-                    _historyEntryCount(state),
-                  ),
-                  onBack: () => Navigator.of(context).maybePop(),
-                  actions: [
-                    MobileGlassIconButton(
-                      tooltip: l10n.desktopNavSettings,
-                      vector: OmniIcons.settings,
-                      onPressed:
-                          () => unawaited(
-                            showMobileActionSheet(
-                              context,
-                              title: l10n.musicHistoryTitle,
-                              actions: [
+          child: history.when(
+            loading: () => const AppLoading(),
+            error:
+                (error, stackTrace) => _hostedHistoryFailure(
+                  context,
+                  userFacingErrorText(error, l10n: l10n),
+                  l10n,
+                ),
+            data: (state) {
+              if (state.errorMessage != null) {
+                return _hostedHistoryFailure(
+                  context,
+                  l10n.localizeStoredError(state.errorMessage!),
+                  l10n,
+                );
+              }
+              return MobileOverlayScaffold(
+                title: l10n.musicHistoryTitle,
+                subtitle: l10n.musicDeckTrackCount(_historyEntryCount(state)),
+                onBack: () => Navigator.of(context).maybePop(),
+                actions: [
+                  MobileGlassIconButton(
+                    tooltip: l10n.desktopNavSettings,
+                    vector: OmniIcons.settings,
+                    onPressed:
+                        () => unawaited(
+                          showMobileActionSheet(
+                            context,
+                            title: l10n.musicHistoryTitle,
+                            actions: [
+                              MobileActionItem(
+                                vector: OmniIcons.refresh,
+                                label: l10n.coreRetry,
+                                onTap:
+                                    () => unawaited(
+                                      ref
+                                          .read(
+                                            musicHistoryControllerProvider
+                                                .notifier,
+                                          )
+                                          .refresh(),
+                                    ),
+                              ),
+                              if (state.groups.isNotEmpty)
                                 MobileActionItem(
-                                  vector: OmniIcons.refresh,
-                                  label: l10n.coreRetry,
+                                  vector: OmniIcons.trash,
+                                  label:
+                                      isZh
+                                          ? '清空听歌历史'
+                                          : 'Clear listening history',
+                                  destructive: true,
                                   onTap:
                                       () => unawaited(
-                                        ref
-                                            .read(
-                                              musicHistoryControllerProvider
-                                                  .notifier,
-                                            )
-                                            .refresh(),
+                                        _confirmClearHistory(context),
                                       ),
                                 ),
-                                if (state.groups.isNotEmpty)
-                                  MobileActionItem(
-                                    vector: OmniIcons.trash,
-                                    label:
-                                        isZh
-                                            ? '清空听歌历史'
-                                            : 'Clear listening history',
-                                    destructive: true,
-                                    onTap:
-                                        () => unawaited(
-                                          _confirmClearHistory(context),
-                                        ),
-                                  ),
-                              ],
-                            ),
+                            ],
                           ),
+                        ),
+                  ),
+                ],
+                bodyBuilder:
+                    (context, topInset) => MobileConstrainedContent(
+                      maxWidth: 1120,
+                      child:
+                          state.groups.isEmpty
+                              ? ListView(
+                                padding: EdgeInsets.only(top: topInset),
+                                children: [
+                                  EnvEmptyState(
+                                    icon: OmniIcons.clock,
+                                    title: l10n.musicHistoryEmpty,
+                                  ),
+                                ],
+                              )
+                              : _HistoryList(
+                                state: state,
+                                topPadding: topInset,
+                              ),
                     ),
-                  ],
-                  bodyBuilder:
-                      (context, topInset) => Padding(
-                        padding: EdgeInsets.only(top: topInset),
-                        child:
-                            state.groups.isEmpty
-                                ? ListView(
-                                  padding: EdgeInsets.zero,
-                                  children: [
-                                    EnvEmptyState(
-                                      icon: OmniIcons.clock,
-                                      title: l10n.musicHistoryEmpty,
-                                    ),
-                                  ],
-                                )
-                                : _HistoryList(state: state),
-                      ),
-                );
-              },
-            ),
+              );
+            },
           ),
         ),
       );
@@ -248,9 +247,10 @@ class _MusicHistoryPageState extends ConsumerState<MusicHistoryPage> {
 }
 
 class _HistoryList extends ConsumerStatefulWidget {
-  const _HistoryList({required this.state});
+  const _HistoryList({required this.state, this.topPadding = 0});
 
   final MusicHistoryState state;
+  final double topPadding;
 
   @override
   ConsumerState<_HistoryList> createState() => _HistoryListState();
@@ -414,7 +414,10 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
     }
     return ListView(
       controller: _scrollController,
-      padding: EdgeInsets.only(bottom: hosted ? 96 : 48),
+      padding: EdgeInsets.only(
+        top: widget.topPadding,
+        bottom: hosted ? 96 : 48,
+      ),
       children: rows,
     );
   }

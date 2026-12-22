@@ -4,6 +4,8 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/files/application/file_node_providers.dart';
 import 'package:omninest/features/files/presentation/pages/file_preview_page.dart';
 
@@ -16,14 +18,19 @@ class FilePreviewRoutePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
+    Widget wrap(Widget child) =>
+        hosted
+            ? MobilePageSurface(child: SafeArea(child: child))
+            : Scaffold(body: child);
     return ref
         .watch(fileNodeByIdProvider(fileId))
         .when(
           data: (file) => FilePreviewPage(file: file),
-          loading: () => const Scaffold(body: AppLoading()),
+          loading: () => wrap(const Center(child: AppLoading())),
           error:
-              (error, _) => Scaffold(
-                body: AppErrorView(
+              (error, _) => wrap(
+                AppErrorView(
                   message: userFacingErrorText(error, l10n: l10n),
                   onRetry: () => ref.invalidate(fileNodeByIdProvider(fileId)),
                   onBack: () => Navigator.of(context).maybePop(),

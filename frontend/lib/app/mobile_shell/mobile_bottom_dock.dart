@@ -332,9 +332,6 @@ class _MobileBottomDockState extends State<MobileBottomDock>
       _scrubDy = 0.0;
       _hotIndex = index;
     });
-    if (index != widget.selectedIndex) {
-      widget.onSelected(index);
-    }
   }
 
   void _onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
@@ -381,7 +378,6 @@ class _MobileBottomDockState extends State<MobileBottomDock>
       if (hover != _hotIndex) {
         _hotIndex = hover;
         OmniHaptic.tap();
-        widget.onSelected(hover);
       }
     });
   }
@@ -391,6 +387,7 @@ class _MobileBottomDockState extends State<MobileBottomDock>
       return;
     }
     _velocityTimer?.cancel();
+    final targetIndex = cancelled ? null : _hotIndex;
     setState(() {
       _longPressing = false;
       _lifted = false;
@@ -401,6 +398,9 @@ class _MobileBottomDockState extends State<MobileBottomDock>
       // 样例松手后把药丸过渡时长压回 370ms 再滑回选中舱位。
       _pillDuration = MotionToken.opticalPillGlideNear;
     });
+    if (targetIndex != null && targetIndex != widget.selectedIndex) {
+      widget.onSelected(targetIndex);
+    }
     _triggerSettle();
   }
 
@@ -430,19 +430,22 @@ class _MobileBottomDockState extends State<MobileBottomDock>
     if (hover == _hotIndex) {
       return;
     }
-    _hotIndex = hover;
+    setState(() => _hotIndex = hover);
     OmniHaptic.tap();
-    widget.onSelected(hover);
   }
 
-  void _onDragEnd() {
+  void _onDragEnd({required bool cancelled}) {
     if (!_dragging) {
       return;
     }
+    final targetIndex = cancelled ? null : _hotIndex;
     setState(() {
       _dragging = false;
       _hotIndex = null;
     });
+    if (targetIndex != null && targetIndex != widget.selectedIndex) {
+      widget.onSelected(targetIndex);
+    }
     _liftTimer?.cancel();
     _liftTimer = Timer(MotionToken.opticalDragRelease, () {
       if (mounted && !_longPressing) {
@@ -552,10 +555,9 @@ class _MobileBottomDockState extends State<MobileBottomDock>
       (icon: OmniIcons.folder, label: l10n.mobileNavFiles),
     ];
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final bottomPadding = math.max(
-      bottomInset,
-      MobileLayoutTokens.bottomStackPadding,
-    );
+    // 对齐原型 refglass.css:19：`bottom: calc(max(12px, env(safe-area-inset-bottom)) + 16px)`。
+    final bottomPadding =
+        math.max(12.0, bottomInset) + MobileLayoutTokens.bottomStackPadding;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -609,12 +611,15 @@ class _MobileBottomDockState extends State<MobileBottomDock>
         _bandWidth = bandWidth;
         _slotCount = destinations.length;
         final colWidth = bandWidth / destinations.length;
+        final activeIndex =
+            (_dragging || _longPressing) && _hotIndex != null
+                ? _hotIndex!
+                : widget.selectedIndex;
         final pillLeft =
-            (_longPressing ? _scrubPos : widget.selectedIndex.toDouble()) *
-            colWidth;
+            (_longPressing ? _scrubPos : activeIndex.toDouble()) * colWidth;
         final dropletWidth = math.min(
           MobileLayoutTokens.bottomDockDropletWidth,
-          colWidth - 8,
+          colWidth,
         );
         final look = _resolveLook(tokens);
         if (!identical(_dropletLook, look)) {
@@ -649,8 +654,8 @@ class _MobileBottomDockState extends State<MobileBottomDock>
                 ) {
                   instance.onStart = _onDragStart;
                   instance.onUpdate = _onDragUpdate;
-                  instance.onEnd = (_) => _onDragEnd();
-                  instance.onCancel = _onDragEnd;
+                  instance.onEnd = (_) => _onDragEnd(cancelled: false);
+                  instance.onCancel = () => _onDragEnd(cancelled: true);
                 }),
           },
           child: Listener(
@@ -792,10 +797,7 @@ class _MobileBottomDockState extends State<MobileBottomDock>
                                       icon: destinations[index].icon,
                                       label: destinations[index].label,
                                       tokens: tokens,
-                                      selected:
-                                          _longPressing
-                                              ? _hotIndex == index
-                                              : widget.selectedIndex == index,
+                                      selected: activeIndex == index,
                                       pressed:
                                           _pressing && _pressedIndex == index,
                                       longPressing: _longPressing,

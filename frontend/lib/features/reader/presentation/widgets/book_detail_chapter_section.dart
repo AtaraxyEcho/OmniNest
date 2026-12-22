@@ -349,9 +349,7 @@ class _ChapterRow extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: _kRowHeight),
           decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: env.line07),
-            ),
+            border: Border(bottom: BorderSide(color: env.line07)),
           ),
           child: Row(
             children: [

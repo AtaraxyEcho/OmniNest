@@ -420,7 +420,7 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
             const _MusicImportGlassButton(),
             MobileGlassIconButton(
               tooltip: l10n.musicPlaybackSettings,
-              icon: Icons.tune_rounded,
+              vector: OmniIcons.sliders,
               onPressed: () {
                 unawaited(
                   showMusicPlaybackSettingsDialog(
@@ -706,7 +706,7 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
   Future<void> _openBackdropSettings() {
     if (MobileShellScope.isHosted(context) ||
         MediaQuery.sizeOf(context).width < 760) {
-      return showMobileEnvSettingsSheet(context);
+      return context.push('/profile?section=backdrop');
     }
     return showAppBackdropSettings(context);
   }

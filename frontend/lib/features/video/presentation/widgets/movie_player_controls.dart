@@ -4,6 +4,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 
 import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 
@@ -19,6 +20,7 @@ class MoviePlayerIconButton extends StatelessWidget {
     this.selected = false,
     this.selectedColor,
     this.filled = false,
+    this.glassCircle = false,
     super.key,
   }) : assert(icon != null || glyph != null);
 
@@ -33,6 +35,7 @@ class MoviePlayerIconButton extends StatelessWidget {
   final bool selected;
   final Color? selectedColor;
   final bool filled;
+  final bool glassCircle;
 
   @override
   Widget build(BuildContext context) {
@@ -85,11 +88,29 @@ class MoviePlayerIconButton extends StatelessWidget {
         }),
       ),
     );
+    final Widget wrapped =
+        glassCircle
+            ? ClipOval(
+              child: MobileEnvBlur(
+                sigma: 12,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.black.withValues(alpha: 0.32),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.14),
+                    ),
+                  ),
+                  child: button,
+                ),
+              ),
+            )
+            : button;
     // 空字符串仍会生成空无障碍标签；保持无标签的视觉按钮但不制造朗读节点。
     if (tooltip.trim().isEmpty) {
-      return button;
+      return wrapped;
     }
-    return Tooltip(message: tooltip, child: button);
+    return Tooltip(message: tooltip, child: wrapped);
   }
 }
 
@@ -104,11 +125,9 @@ class SpeedButton extends StatelessWidget {
     final colors = context.videoColors;
     final env = context.env;
     final isNonDefault = (speed - 1.0).abs() > 0.01;
-    final fg = isNonDefault ? env.onAccent : colors.playerControlForeground;
-    final bg =
-        isNonDefault
-            ? env.accent
-            : Colors.white.withValues(alpha: 0.14);
+    // 对齐原型 media.css:138-140 `.mxp-chip.on`：保持暗玻璃底，仅字色切强调色。
+    final fg = isNonDefault ? env.accent : colors.playerControlForeground;
+    final bg = Colors.black.withValues(alpha: 0.32);
     return Tooltip(
       message: AppLocalizations.of(context).videoPlaybackSpeed,
       child: TextButton(

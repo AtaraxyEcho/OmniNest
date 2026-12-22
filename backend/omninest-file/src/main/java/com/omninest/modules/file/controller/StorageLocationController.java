@@ -8,6 +8,7 @@ import com.omninest.common.security.Permissions;
 import com.omninest.modules.file.dto.StorageLocationDtos.CreateStorageLocationRequest;
 import com.omninest.modules.file.dto.StorageLocationDtos.StorageLocationDescriptor;
 import com.omninest.modules.file.dto.StorageLocationDtos.StorageLocationDto;
+import com.omninest.modules.file.dto.StorageLocationDtos.StorageLocationProbeResultDto;
 import com.omninest.modules.file.dto.StorageLocationDtos.StorageDirectoryDto;
 import com.omninest.modules.file.dto.StorageLocationDtos.UpdateStorageLocationRequest;
 import com.omninest.modules.file.dto.StorageLocationDtos.TrustedMountDto;
@@ -102,6 +103,14 @@ public class StorageLocationController {
     ApiResponse<Void> delete(@PathVariable UUID locationId) {
         storageLocationService.delete(currentUserContext.requireCurrentUserId(), locationId);
         return ApiResponse.success();
+    }
+
+    @Operation(summary = "即时探测存储位置连通性")
+    @PostMapping("/api/v1/admin/storage/locations/{locationId}/probe")
+    @PreAuthorize("hasAuthority('" + Permissions.SYSTEM_CONFIG_MANAGE + "')")
+    ApiResponse<StorageLocationProbeResultDto> probe(@PathVariable UUID locationId) {
+        return ApiResponse.success(storageLocationService.probe(
+                currentUserContext.requireCurrentUserId(), locationId));
     }
 
     @Operation(summary = "列出当前用户可用的影视库存储位置")

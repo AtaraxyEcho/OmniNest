@@ -58,7 +58,10 @@ void main() {
 
   test('图形进度条色与弱化档对比度满足 WCAG 1.4.11 与预期梯度', () {
     final light = MobileEnvPalette.light;
-    expect(_contrast(light.storageProgressFill, paper), greaterThanOrEqualTo(3.0));
+    expect(
+      _contrast(light.storageProgressFill, paper),
+      greaterThanOrEqualTo(3.0),
+    );
     expect(_contrast(light.ink40, paper), greaterThanOrEqualTo(2.2));
     expect(_contrast(light.white43, paper), greaterThanOrEqualTo(2.4));
   });

@@ -45,7 +45,7 @@ class _DesktopAdminShell extends ConsumerWidget {
             child: DesktopPageHead(
               eyebrow:
                   '${(user?.displayName ?? user?.username ?? '').toUpperCase()}'
-                  ' · ${l10n.adminConsole.toUpperCase()}',
+                  ' · ${adminRoleDisplayName(l10n, user?.role ?? AdminRoles.superAdmin).toUpperCase()}',
               title: l10n.adminConsole,
               subtitle: l10n.adminConsoleSubtitle,
             ),
@@ -163,6 +163,25 @@ class _DesktopAdminNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final solid = LowPerfScope.isSolidSurface(context);
+    final overDarkBd =
+        !solid &&
+        DesktopShellScope.isLightOnDarkBackdrop(
+          context,
+          isDarkTheme: skin.isDark,
+        );
+    final navIconColor =
+        overDarkBd
+            ? (selected
+                ? skin.brightAccent
+                : DesktopPalette.wallpaperControlInkMuted)
+            : (selected ? skin.accent : skin.text2);
+    final navTextColor =
+        overDarkBd
+            ? (selected
+                ? DesktopPalette.wallpaperControlInk
+                : DesktopPalette.wallpaperControlInkMuted)
+            : (selected ? skin.text : skin.text2);
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: DesktopFocusOutline(
@@ -178,33 +197,39 @@ class _DesktopAdminNavItem extends StatelessWidget {
                   height: 38,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
-                    // 对齐 `.set-nav`：选中态使用中性 skin.raise2 底，仅图标染 skin.accent。
+                    // 对齐 `.set-nav` + `legible.css:167-193`：浅色暗壁纸下切镜面水晶玻璃与白墨。
                     color:
-                        selected
-                            ? skin.raise2
-                            : hovered
-                            ? skin.raise
-                            : skin.raise.withValues(alpha: 0),
+                        overDarkBd
+                            ? (selected
+                                ? DesktopPalette.wallpaperControlGlassTop
+                                : hovered
+                                ? DesktopPalette.wallpaperControlGlassBottom
+                                : Colors.transparent)
+                            : (selected
+                                ? skin.raise2
+                                : hovered
+                                ? skin.raise
+                                : skin.raise.withValues(alpha: 0)),
                     borderRadius: BorderRadius.circular(
                       DesktopMetrics.radiusButton,
                     ),
+                    border:
+                        overDarkBd && selected
+                            ? Border.all(
+                              color: DesktopPalette.wallpaperControlBorder,
+                            )
+                            : null,
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        _iconFor(section),
-                        size: 16,
-                        color: selected ? skin.accent : skin.text2,
-                      ),
+                      Icon(_iconFor(section), size: 16, color: navIconColor),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: DesktopType.bodyStrong(
-                            selected ? skin.text : skin.text2,
-                          ),
+                          style: DesktopType.bodyStrong(navTextColor),
                         ),
                       ),
                       if (badgeCount > 0) ...[

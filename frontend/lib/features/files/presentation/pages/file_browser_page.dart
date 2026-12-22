@@ -359,138 +359,153 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: HostedTouchCanvas(
-          hosted: true,
-          maxContentWidth:
-              MediaQuery.sizeOf(context).width >= 700
-                  ? 1180.0
-                  : MobileLayoutTokens.chromeMaxWidth,
-          child: Column(
-            children: [
-              if (!widget.mobileHomeOpen) ...[
-                _MobileFolderHeader(
-                  state: state,
-                  controller: controller,
-                  onBack: widget.onBack,
-                ),
-                if (state.section.isSampleFeaturePage)
-                  _FeatureSectionHero(section: state.section)
-                else if (_isMobileFolderSection(state.section))
-                  _MobileFolderSegments(state: state)
-                else
-                  const SizedBox(height: 8),
-                if (_isMobileFolderSection(state.section) &&
-                    (state.section == FileManagerSection.allFiles ||
-                        state.section == FileManagerSection.sharedSpace) &&
-                    state.breadcrumbs.isNotEmpty)
-                  _MobileGoUpBar(
-                    rootLabel:
-                        state.section == FileManagerSection.sharedSpace ||
-                                state.spaceType == 'SHARED'
-                            ? AppLocalizations.of(context).filesSharedSpace
-                            : AppLocalizations.of(context).filesHomeTabMyFiles,
-                    breadcrumbs: state.breadcrumbs,
-                    onTapRoot:
-                        () => unawaited(
-                          _runFileAction(context, controller.goToRoot),
-                        ),
-                    onTapBreadcrumb:
-                        (index) => unawaited(
-                          _runFileAction(
-                            context,
-                            () => controller.goToBreadcrumb(index),
-                          ),
-                        ),
-                    parentName:
-                        state.breadcrumbs.length > 1
-                            ? state
-                                .breadcrumbs[state.breadcrumbs.length - 2]
-                                .name
-                            : (state.section ==
-                                        FileManagerSection.sharedSpace ||
+        body: Builder(
+          builder: (context) {
+            final canvas = HostedTouchCanvas(
+              hosted: true,
+              maxContentWidth:
+                  ResponsiveBreakpoints.isTabletViewport(
+                        MediaQuery.sizeOf(context),
+                      )
+                      ? 1180.0
+                      : MobileLayoutTokens.chromeMaxWidth,
+              child: Column(
+                children: [
+                  if (!widget.mobileHomeOpen) ...[
+                    _MobileFolderHeader(
+                      state: state,
+                      controller: controller,
+                      onBack: widget.onBack,
+                    ),
+                    if (state.section.isSampleFeaturePage)
+                      _FeatureSectionHero(section: state.section)
+                    else if (_isMobileFolderSection(state.section))
+                      _MobileFolderSegments(state: state)
+                    else
+                      const SizedBox(height: 8),
+                    if (_isMobileFolderSection(state.section) &&
+                        (state.section == FileManagerSection.allFiles ||
+                            state.section == FileManagerSection.sharedSpace) &&
+                        state.breadcrumbs.isNotEmpty)
+                      _MobileGoUpBar(
+                        rootLabel:
+                            state.section == FileManagerSection.sharedSpace ||
                                     state.spaceType == 'SHARED'
                                 ? AppLocalizations.of(context).filesSharedSpace
                                 : AppLocalizations.of(
                                   context,
-                                ).filesHomeTabMyFiles),
-                    onTap:
-                        () => unawaited(
-                          _runFileAction(
-                            context,
-                            () =>
-                                state.breadcrumbs.length > 1
-                                    ? controller.goToBreadcrumb(
-                                      state.breadcrumbs.length - 2,
-                                    )
-                                    : controller.goToRoot(),
-                          ),
-                        ),
-                  ),
-                if (state.section == FileManagerSection.sharedSpace)
-                  _MobileShareManageEntry(
-                    onTap:
-                        () => unawaited(
-                          _runFileAction(
-                            context,
-                            () => controller.loadSection(
-                              FileManagerSection.myShares,
+                                ).filesHomeTabMyFiles,
+                        breadcrumbs: state.breadcrumbs,
+                        onTapRoot:
+                            () => unawaited(
+                              _runFileAction(context, controller.goToRoot),
                             ),
-                          ),
-                        ),
-                  ),
-              ],
-              if (state.lastActionError case final error?)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
-                  child: _FileActionStatusBar(
-                    error: error,
-                    onDismissError:
-                        () =>
-                            ref
-                                .read(fileBrowserControllerProvider.notifier)
-                                .clearActionError(),
-                  ),
-                ),
-              Expanded(
-                child:
-                    widget.mobileHomeOpen
-                        ? _FileMobileHome(
-                          state: state,
-                          onOpenSection: widget.onOpenMobileSection,
-                          onSelectSection: widget.onSelectMobileHomeSection,
-                          onEnterWorkspace: widget.onEnterMobileWorkspace,
-                        )
-                        : RefreshIndicator(
-                          displacement: 40,
-                          edgeOffset: 64,
-                          strokeWidth: 2.5,
-                          color: context.env.accent,
-                          onRefresh: () async {
-                            // 下拉刷新走原地（background）路径：正文若切到
-                            // loading 占位，就会和下拉弧同时出现，同一件事
-                            // 两个动画。已有内容原地换新即可。
-                            await _runFileAction(
-                              context,
-                              () => controller.loadSection(
-                                state.section,
-                                background: true,
+                        onTapBreadcrumb:
+                            (index) => unawaited(
+                              _runFileAction(
+                                context,
+                                () => controller.goToBreadcrumb(index),
                               ),
-                            );
-                          },
-                          child: Padding(
-                            // 托管态无自有底栏，仅按内容净距与底部安全区预留。
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              10,
-                              16,
-                              16 + MediaQuery.paddingOf(context).bottom,
                             ),
-                            child: _AnimatedSectionBody(state: state),
-                          ),
-                        ),
+                        parentName:
+                            state.breadcrumbs.length > 1
+                                ? state
+                                    .breadcrumbs[state.breadcrumbs.length - 2]
+                                    .name
+                                : (state.section ==
+                                            FileManagerSection.sharedSpace ||
+                                        state.spaceType == 'SHARED'
+                                    ? AppLocalizations.of(
+                                      context,
+                                    ).filesSharedSpace
+                                    : AppLocalizations.of(
+                                      context,
+                                    ).filesHomeTabMyFiles),
+                        onTap:
+                            () => unawaited(
+                              _runFileAction(
+                                context,
+                                () =>
+                                    state.breadcrumbs.length > 1
+                                        ? controller.goToBreadcrumb(
+                                          state.breadcrumbs.length - 2,
+                                        )
+                                        : controller.goToRoot(),
+                              ),
+                            ),
+                      ),
+                    if (state.section == FileManagerSection.sharedSpace)
+                      _MobileShareManageEntry(
+                        onTap:
+                            () => unawaited(
+                              _runFileAction(
+                                context,
+                                () => controller.loadSection(
+                                  FileManagerSection.myShares,
+                                ),
+                              ),
+                            ),
+                      ),
+                  ],
+                  if (state.lastActionError case final error?)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+                      child: _FileActionStatusBar(
+                        error: error,
+                        onDismissError:
+                            () =>
+                                ref
+                                    .read(
+                                      fileBrowserControllerProvider.notifier,
+                                    )
+                                    .clearActionError(),
+                      ),
+                    ),
+                  Expanded(
+                    child:
+                        widget.mobileHomeOpen
+                            ? _FileMobileHome(
+                              state: state,
+                              onOpenSection: widget.onOpenMobileSection,
+                              onSelectSection: widget.onSelectMobileHomeSection,
+                              onEnterWorkspace: widget.onEnterMobileWorkspace,
+                            )
+                            : RefreshIndicator(
+                              displacement: 40,
+                              edgeOffset: 64,
+                              strokeWidth: 2.5,
+                              color: context.env.accent,
+                              onRefresh: () async {
+                                // 下拉刷新走原地（background）路径：正文若切到
+                                // loading 占位，就会和下拉弧同时出现，同一件事
+                                // 两个动画。已有内容原地换新即可。
+                                await _runFileAction(
+                                  context,
+                                  () => controller.loadSection(
+                                    state.section,
+                                    background: true,
+                                  ),
+                                );
+                              },
+                              child: Padding(
+                                // 托管态无自有底栏，仅按内容净距与底部安全区预留。
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  10,
+                                  16,
+                                  16 + MediaQuery.paddingOf(context).bottom,
+                                ),
+                                child: _AnimatedSectionBody(state: state),
+                              ),
+                            ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+            return widget.mobileHomeOpen
+                ? canvas
+                : MobilePageSurface(child: canvas);
+          },
         ),
       ),
     );

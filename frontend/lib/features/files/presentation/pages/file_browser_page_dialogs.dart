@@ -372,9 +372,9 @@ Future<void> _showBatchMoveDialog({
   required Set<String> excludeIds,
 }) async {
   final l10n = AppLocalizations.of(context);
-  final targetId = await showFilesDialog<String>(
+  final targetId = await _showFolderPicker(
     context: context,
-    builder: (ctx) => _FolderPickerDialog(excludeIds: excludeIds),
+    excludeIds: excludeIds,
   );
   if (targetId == null || !context.mounted) return;
   await _runFileAction(context, () async {
@@ -648,7 +648,8 @@ class _NameDialogFrameState extends State<_NameDialogFrame> {
                 FilledButton(
                   onPressed:
                       canSubmit
-                          ? () => Navigator.of(context).pop(_textController.text)
+                          ? () =>
+                              Navigator.of(context).pop(_textController.text)
                           : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: env.accent,

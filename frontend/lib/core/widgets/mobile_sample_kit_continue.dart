@@ -27,11 +27,11 @@ class SampleWideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isTablet = screenWidth >= 700;
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = size.width >= 700 && size.height > 480;
     // 对齐原型 tablet.css:59-63：平板续看宽卡放大至 280-320 × 168（r22 / 38px 播放钮），手机维持 236×134。
     final cardWidth =
-        isTablet ? (screenWidth * 0.28).clamp(280.0, 320.0) : 236.0;
+        isTablet ? (size.width * 0.28).clamp(280.0, 320.0) : 236.0;
     final cardHeight = isTablet ? 168.0 : 134.0;
     final radius = isTablet ? 22.0 : 18.0;
     final playSize = isTablet ? 38.0 : 32.0;
@@ -152,108 +152,118 @@ class SampleBookCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final isLight = env.brightness == Brightness.light;
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final visual = BackdropVisualScope.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = size.width >= 700 && size.height > 480;
     final radius = isTablet ? 22.0 : 19.0;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(radius),
-      child: Container(
-        width: isTablet ? 300 : 260,
-        padding: EdgeInsets.all(isTablet ? 14 : 12),
-        decoration: BoxDecoration(
-          color: isLight ? env.surfaceGlass : env.stage.withValues(alpha: 0.56),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: env.line10),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: isTablet ? 78 : 62,
-              height: isTablet ? 117 : 93,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(3),
-                  bottomLeft: Radius.circular(3),
-                  topRight: Radius.circular(9),
-                  bottomRight: Radius.circular(9),
-                ),
-                child: cover,
+    final borderRadius = BorderRadius.circular(radius);
+    final cardInk = visual.l1CardInk(env, solidSurface: solidSurface);
+    final cardMuted = visual.l1CardMutedInk(env, solidSurface: solidSurface);
+    final cardWidth = isTablet ? 300.0 : math.min(260.0, size.width * 0.74);
+    final card = Container(
+      width: cardWidth,
+      padding: EdgeInsets.all(isTablet ? 14 : 12),
+      decoration: visual.l1CardDecoration(
+        env,
+        solidSurface: solidSurface,
+        borderRadius: borderRadius,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: isTablet ? 78 : 62,
+            height: isTablet ? 117 : 93,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(3),
+                bottomLeft: Radius.circular(3),
+                topRight: Radius.circular(9),
+                bottomRight: Radius.circular(9),
               ),
+              child: cover,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    eyebrow,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppTypography.labelSmall,
-                      color: env.inkMuted,
-                    ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  eyebrow,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelSmall,
+                    color: cardMuted,
                   ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppTypography.titleMedium,
+                    fontWeight: FontWeight.w600,
+                    color: cardInk,
+                  ),
+                ),
+                if (author.isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text(
-                    title,
+                    author,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: AppTypography.titleMedium,
-                      fontWeight: FontWeight.w600,
-                      color: env.ink,
-                    ),
-                  ),
-                  if (author.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppTypography.bodySmall,
-                        color: env.inkMuted,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: env.line15,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: progress.clamp(0.0, 1.0),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: env.accent,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    progressLabel,
-                    style: TextStyle(
-                      fontSize: AppTypography.labelSmall,
-                      color: env.inkMuted,
+                      fontSize: AppTypography.bodySmall,
+                      color: cardMuted,
                     ),
                   ),
                 ],
-              ),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: env.line15,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: progress.clamp(0.0, 1.0),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: env.accent,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  progressLabel,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelSmall,
+                    color: cardMuted,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    final blurred =
+        solidSurface || LowPerfScope.disablesBlur(context)
+            ? card
+            : ClipRRect(
+              borderRadius: borderRadius,
+              child: MobileEnvBlur(sigma: 12, saturation: 1.75, child: card),
+            );
+    return InkWell(onTap: onTap, borderRadius: borderRadius, child: blurred);
   }
 }
 

@@ -201,13 +201,16 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
     final displayName =
         user?.displayName ?? user?.username ?? l10n.profileUnknownUser;
     final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final roleLabel =
-        user?.role.toUpperCase() == 'SUPER_ADMIN' ||
-                user?.role.toUpperCase() == 'ADMIN'
-            ? l10n.profileRoleAdmin
-            : (isZh ? '成员' : 'Member');
+    final normalizedRole = user?.role.toUpperCase() ?? '';
+    final roleLabel = switch (normalizedRole) {
+      'SUPER_ADMIN' => l10n.profileRoleSuperAdmin,
+      'ADMIN' => l10n.profileRoleAdmin,
+      _ => l10n.profileRoleMember,
+    };
     final emailText = _email.text.trim();
+    final heroCardBg = solidSurface ? env.surfaceGlass : env.surfaceTint;
     return Form(
       key: _formKey,
       child: ListView(
@@ -218,13 +221,16 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
           Container(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
             decoration: BoxDecoration(
-              color: env.surfaceTint,
+              color: heroCardBg,
               borderRadius: BorderRadius.circular(28),
               border: Border.all(color: env.line09),
               gradient: RadialGradient(
                 center: const Alignment(0, -1.05),
                 radius: 1.15,
-                colors: [env.accent.withValues(alpha: 0.16), env.surfaceTint],
+                colors: [
+                  env.accent.withValues(alpha: solidSurface ? 0.10 : 0.16),
+                  heroCardBg,
+                ],
               ),
             ),
             child: Column(
@@ -313,14 +319,25 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
                           color: env.accent.withValues(alpha: 0.28),
                         ),
                       ),
-                      child: Text(
-                        roleLabel,
-                        style: TextStyle(
-                          fontSize: AppTypography.labelNano,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.4,
-                          color: env.accentInk,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OmniIcon(
+                            icon: OmniIcons.shield,
+                            size: 12,
+                            color: env.accentInk,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            roleLabel,
+                            style: TextStyle(
+                              fontSize: AppTypography.labelNano,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.4,
+                              color: env.accentInk,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Container(

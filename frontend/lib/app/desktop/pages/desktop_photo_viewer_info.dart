@@ -643,17 +643,25 @@ class _ViewerPanels extends StatelessWidget {
                   final progress = t.clamp(0.0, 1.0);
                   if (progress <= 0.001) return const SizedBox.shrink();
                   final sigma = 4.0 * progress;
+                  final solid = LowPerfScope.disablesBlur(context);
+                  final scrim = ColoredBox(
+                    color: DesktopPalette.scrim.withValues(
+                      alpha: DesktopPalette.scrim.a * progress,
+                    ),
+                  );
                   return GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: onCloseShare,
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                      child: ColoredBox(
-                        color: DesktopPalette.scrim.withValues(
-                          alpha: DesktopPalette.scrim.a * progress,
-                        ),
-                      ),
-                    ),
+                    child:
+                        solid
+                            ? scrim
+                            : BackdropFilter(
+                              filter: ImageFilter.blur(
+                                sigmaX: sigma,
+                                sigmaY: sigma,
+                              ),
+                              child: scrim,
+                            ),
                   );
                 },
               ),

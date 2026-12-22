@@ -11,6 +11,7 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
     required this.onReview,
     required this.onAccess,
     required this.onEdit,
+    required this.onToggleEnabled,
     required this.onDelete,
     required this.onPolicyChanged,
     required this.policyBusy,
@@ -25,6 +26,7 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
   final VoidCallback onReview;
   final VoidCallback onAccess;
   final VoidCallback onEdit;
+  final VoidCallback onToggleEnabled;
   final VoidCallback onDelete;
   final Future<void> Function(VideoLibrarySource source, String importPolicy)
   onPolicyChanged;
@@ -173,116 +175,80 @@ class _DesktopLibrarySourceCard extends ConsumerWidget {
                                     : null,
                           ),
                         if (canManage)
-                          PopupMenuButton<String>(
-                            tooltip: l10n.desktopMoreActions,
-                            color: skin.pop,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                DesktopMetrics.radiusContextMenu,
-                              ),
-                              side: BorderSide(color: skin.line2),
-                            ),
-                            onSelected: (action) {
-                              if (action == 'policy') {
-                                _showLibrarySourcePolicyDialog(
-                                  context: context,
-                                  l10n: l10n,
-                                  source: source,
-                                  onPolicyChanged: onPolicyChanged,
-                                ).ignore();
-                              }
-                              if (action == 'edit') onEdit();
-                              if (action == 'access') onAccess();
-                              if (action == 'review') onReview();
-                              if (action == 'delete') onDelete();
-                            },
-                            itemBuilder:
-                                (_) => [
-                                  if (canManage)
-                                    PopupMenuItem<String>(
-                                      value: 'policy',
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            DesktopIcons.settings,
-                                            size: 14,
-                                            color: skin.text2,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            l10n.adminLibraryAdjustReviewMode,
-                                            style: DesktopType.dense(skin.text),
-                                          ),
-                                        ],
+                          Builder(
+                            builder: (btnContext) {
+                              return DesktopIconButton(
+                                icon: DesktopIcons.more,
+                                size: 32,
+                                iconSize: 16,
+                                tooltip: l10n.desktopMoreActions,
+                                onPressed: () {
+                                  final box =
+                                      btnContext.findRenderObject()
+                                          as RenderBox?;
+                                  final pos =
+                                      box == null
+                                          ? Offset.zero
+                                          : box.localToGlobal(
+                                            Offset(0, box.size.height + 4),
+                                          );
+                                  _showDesktopAnchoredMenu(
+                                    context: btnContext,
+                                    position: pos,
+                                    items: [
+                                      DesktopMenuItem(
+                                        label: l10n.videoEditLibrarySource,
+                                        icon: DesktopIcons.edit,
+                                        onPressed: onEdit,
                                       ),
-                                    ),
-                                  PopupMenuItem<String>(
-                                    value: 'edit',
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          DesktopIcons.edit,
-                                          size: 14,
-                                          color: skin.text2,
+                                      if (run != null)
+                                        DesktopMenuItem(
+                                          label: l10n.adminLibraryViewLastScan,
+                                          icon: DesktopIcons.history,
+                                          onPressed: onReview,
                                         ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          l10n.videoEditLibrarySource,
-                                          style: DesktopType.dense(skin.text),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  PopupMenuItem<String>(
-                                    value: 'access',
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          DesktopIcons.users,
-                                          size: 14,
-                                          color: skin.text2,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          l10n.adminLibraryAccessTitle,
-                                          style: DesktopType.dense(skin.text),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  PopupMenuItem<String>(
-                                    value: 'delete',
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          DesktopIcons.trash,
-                                          size: 14,
-                                          color: skin.bad,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          l10n.adminLibraryDeleteSourceTitle,
-                                          style: DesktopType.dense(skin.bad),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                            child: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(
-                                  DesktopMetrics.radiusIconButton,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                DesktopIcons.more,
-                                size: 16,
-                                color: skin.text2,
-                              ),
-                            ),
+                                      DesktopMenuItem(
+                                        label:
+                                            l10n.adminLibraryAdjustReviewMode,
+                                        icon: DesktopIcons.settings,
+                                        onPressed: () {
+                                          _showLibrarySourcePolicyDialog(
+                                            context: context,
+                                            l10n: l10n,
+                                            source: source,
+                                            onPolicyChanged: onPolicyChanged,
+                                          ).ignore();
+                                        },
+                                      ),
+                                      DesktopMenuItem(
+                                        label: l10n.adminLibraryAccessTitle,
+                                        icon: DesktopIcons.users,
+                                        onPressed: onAccess,
+                                      ),
+                                      DesktopMenuItem(
+                                        label:
+                                            source.enabled
+                                                ? l10n.adminLibraryDisableSource
+                                                : l10n.adminLibraryEnableSource,
+                                        icon:
+                                            source.enabled
+                                                ? DesktopIcons.pause
+                                                : DesktopIcons.play,
+                                        onPressed: onToggleEnabled,
+                                      ),
+                                      const DesktopMenuItem.separator(),
+                                      DesktopMenuItem(
+                                        label:
+                                            l10n.adminLibraryDeleteSourceTitle,
+                                        icon: DesktopIcons.trash,
+                                        danger: true,
+                                        onPressed: onDelete,
+                                      ),
+                                    ],
+                                  );
+                                },
+                              );
+                            },
                           ),
                       ],
                     ),
@@ -737,3 +703,128 @@ class _DesktopLibraryEmpty extends StatelessWidget {
 /// 其他媒体库：Music / Photos / Books & Comics 三行真实状态；
 /// Music 与 Photos 直连后端既有扫描接口（`/api/v1/admin/music/scan`、
 /// `/api/v1/admin/photos/scan`），Reader 展示真实书库统计并提供跳转入口。
+
+void _showDesktopAnchoredMenu({
+  required BuildContext context,
+  required Offset position,
+  required List<DesktopMenuItem> items,
+}) {
+  final overlay = Overlay.of(context, rootOverlay: true);
+  final skin = DesktopSkin.of(context);
+  final solid = LowPerfScope.isSolidSurface(context);
+  final size = MediaQuery.sizeOf(context);
+  const menuWidth = 224.0;
+  final left = (position.dx - menuWidth + 32).clamp(
+    12.0,
+    (size.width - menuWidth - 12).clamp(12.0, double.infinity),
+  );
+  final top = position.dy.clamp(
+    12.0,
+    (size.height - 260).clamp(12.0, double.infinity),
+  );
+  late final OverlayEntry entry;
+  void dismiss() {
+    if (entry.mounted) entry.remove();
+  }
+
+  entry = OverlayEntry(
+    builder:
+        (overlayContext) => Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: dismiss,
+                onSecondaryTap: dismiss,
+              ),
+            ),
+            Positioned(
+              left: left,
+              top: top,
+              child: Material(
+                color: Colors.transparent,
+                child: DesktopSurfaceContext(
+                  onCardSurface: true,
+                  child: Container(
+                    width: menuWidth,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: solid ? skin.panelSolid : skin.pop,
+                      borderRadius: BorderRadius.circular(
+                        DesktopMetrics.radiusContextMenu,
+                      ),
+                      border: Border.all(color: skin.line2),
+                      boxShadow: skin.shadow,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final item in items)
+                          if (item.separator)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Divider(height: 1, color: skin.line),
+                            )
+                          else
+                            DesktopHover(
+                              builder:
+                                  (context, hovered) => GestureDetector(
+                                    onTap:
+                                        item.disabled
+                                            ? null
+                                            : () {
+                                              dismiss();
+                                              item.onPressed?.call();
+                                            },
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      color:
+                                          hovered && !item.disabled
+                                              ? skin.raise2
+                                              : Colors.transparent,
+                                      child: Row(
+                                        children: [
+                                          if (item.icon != null) ...[
+                                            Icon(
+                                              item.icon,
+                                              size: 14,
+                                              color:
+                                                  item.danger
+                                                      ? skin.bad
+                                                      : skin.text2,
+                                            ),
+                                            const SizedBox(width: 8),
+                                          ],
+                                          Expanded(
+                                            child: Text(
+                                              item.label ?? '',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: DesktopType.dense(
+                                                item.danger
+                                                    ? skin.bad
+                                                    : skin.text,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+  );
+  overlay.insert(entry);
+}

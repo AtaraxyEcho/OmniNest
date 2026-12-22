@@ -14,14 +14,17 @@ import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_segment_pager.dart';
 import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
 import 'package:omninest/core/widgets/mobile_state_view.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/admin/application/admin_console_controller.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
 import 'package:omninest/features/admin/domain/admin_console_summary.dart';
+import 'package:omninest/features/admin/domain/admin_operations.dart';
 
 enum _AdminLiteTab { overview, tasks, security, config }
 
@@ -97,7 +100,12 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final viewport = MediaQuery.sizeOf(context);
+    final isTablet = viewport.shortestSide >= 700;
+    final tabletHeaderPad =
+        isTablet
+            ? ((viewport.width - 1120.0) / 2.0 + 20.0).clamp(20.0, 400.0)
+            : null;
     return MobilePageSurface(
       backdropOpacity: 0.92,
       child: Scaffold(
@@ -105,6 +113,7 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
         body: MobileOverlayScaffold(
           title: l10n.desktopNavAdmin,
           subtitle: l10n.profileRoleAdmin,
+          headerHorizontalPadding: tabletHeaderPad,
           onBack: () {
             if (Navigator.of(context).canPop()) {
               Navigator.of(context).pop();
@@ -382,25 +391,33 @@ class _AdminStatGrid extends StatelessWidget {
         '${summary.configs.hot} ${l10n.adminHotConfig}',
       ),
     ];
+    final viewportSize = MediaQuery.sizeOf(context);
+    final statColumns =
+        viewportSize.width >= ResponsiveBreakpoints.tabletRail
+            ? 4
+            : (ResponsiveBreakpoints.isTabletViewport(viewportSize) ? 3 : 2);
     return GridView.builder(
       padding: EdgeInsets.zero,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: cards.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: statColumns,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 1.65,
+        childAspectRatio: statColumns >= 4 ? 1.45 : 1.65,
       ),
       itemBuilder: (context, index) {
         final (title, value, sub) = cards[index];
+        final solidSurface = LowPerfScope.isSolidSurface(context);
         return DecoratedBox(
           decoration: BoxDecoration(
             color:
-                env.brightness == Brightness.light
-                    ? env.sheetSolid
-                    : env.surfaceTint,
+                solidSurface
+                    ? env.surfaceGlass
+                    : (env.brightness == Brightness.light
+                        ? env.surfaceGlass
+                        : env.surfaceTint),
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: env.line09),
           ),
@@ -502,15 +519,22 @@ class _AdminNeutralSeg<T> extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: on ? env.accent : Colors.transparent,
+                        color:
+                            on
+                                ? (isLight ? env.sheetSolid : env.line15)
+                                : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
+                        border:
+                            on && !solidSurface
+                                ? Border.all(color: env.line10)
+                                : null,
                       ),
                       child: Text(
                         labelBuilder(value),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: on ? env.onAccent : env.inkMuted,
+                          color: on ? env.ink : env.inkMuted,
                           fontSize: AppTypography.labelSmall,
                           fontWeight: FontWeight.w600,
                         ),
@@ -608,7 +632,7 @@ class _AdminActivityChartCard extends ConsumerWidget {
       showDividers: false,
       children: [
         SizedBox(
-          height: 64,
+          height: 110,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -620,10 +644,18 @@ class _AdminActivityChartCard extends ConsumerWidget {
                     alignment: Alignment.bottomCenter,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color:
+                        color: rawCounts[i] > 0 ? null : env.line12,
+                        gradient:
                             rawCounts[i] > 0
-                                ? env.accent.withValues(alpha: 0.82)
-                                : env.line12,
+                                ? LinearGradient(
+                                  begin: Alignment.bottomCenter,
+                                  end: Alignment.topCenter,
+                                  colors: [
+                                    env.accent.withValues(alpha: 0.36),
+                                    env.accent,
+                                  ],
+                                )
+                                : null,
                         borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(4),
                         ),
@@ -1359,7 +1391,7 @@ class _AdminLiteSecurityTabState extends ConsumerState<_AdminLiteSecurityTab> {
                   showDividers: false,
                   children: [
                     Text(
-                      l10n.desktopNothingRunning,
+                      l10n.adminNoLoginLogs,
                       style: TextStyle(
                         color: env.inkMuted,
                         fontSize: AppTypography.labelSmall,
@@ -1593,7 +1625,7 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
                   padding: const EdgeInsets.only(top: 12),
                   child: MobileStateView(
                     icon: OmniIcons.settings,
-                    title: l10n.desktopNothingRunning,
+                    title: l10n.adminNoMatch,
                   ),
                 )
               else
@@ -1606,8 +1638,10 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
                               item.valueType.toUpperCase() == 'BOOLEAN' &&
                               item.editable &&
                               !item.sensitive;
+                          final canEditText =
+                              item.editable && !isBool && !item.sensitive;
                           final boolVal = item.value.toLowerCase() == 'true';
-                          return Padding(
+                          final rowContent = Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 14,
@@ -1625,7 +1659,10 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: env.ink,
-                                          fontSize: AppTypography.bodyMedium,
+                                          fontFamily: AppTypography.monoFamily,
+                                          fontFamilyFallback:
+                                              AppTypography.monoFamilyFallback,
+                                          fontSize: AppTypography.bodySmall,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
@@ -1685,23 +1722,54 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
                                     },
                                   )
                                 else
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 128,
-                                    ),
-                                    child: Text(
-                                      item.sensitive ? '••••••' : item.value,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.end,
-                                      style: TextStyle(
-                                        color: env.inkMuted,
-                                        fontSize: AppTypography.labelSmall,
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 128,
+                                        ),
+                                        child: Text(
+                                          item.sensitive
+                                              ? '••••••'
+                                              : item.value,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.end,
+                                          style: TextStyle(
+                                            color:
+                                                canEditText
+                                                    ? env.ink
+                                                    : env.inkMuted,
+                                            fontSize: AppTypography.labelSmall,
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                      if (canEditText) ...[
+                                        const SizedBox(width: 6),
+                                        OmniIcon(
+                                          icon: OmniIcons.chevron,
+                                          size: 13,
+                                          color: env.inkMuted,
+                                        ),
+                                      ],
+                                    ],
                                   ),
                               ],
                             ),
+                          );
+                          if (!canEditText) {
+                            return rowContent;
+                          }
+                          return MobilePressable(
+                            semanticLabel: item.key,
+                            onTap:
+                                () => _openAdminConfigEditor(
+                                  context,
+                                  ref,
+                                  item: item,
+                                ),
+                            child: rowContent,
                           );
                         },
                       ),
@@ -1823,7 +1891,7 @@ class _AdminConfigCategoryBarState extends State<_AdminConfigCategoryBar> {
             widget.categories.length - 1,
           ),
           onTap: widget.onSelected,
-          activeInk: env.onAccent,
+          activeInk: env.stageSolid,
           idleInk: env.inkMuted,
           gap: 6,
           containerPadding: 0,
@@ -1832,7 +1900,7 @@ class _AdminConfigCategoryBarState extends State<_AdminConfigCategoryBar> {
           labelPadding: 14,
           labelSize: AppTypography.labelSmall,
           pill: BoxDecoration(
-            color: env.accent,
+            color: env.ink,
             borderRadius: BorderRadius.circular(999),
           ),
           idleItemDecoration: idleDecoration,
@@ -1898,4 +1966,200 @@ String _localizeConfigCategory(String raw, {required bool isZh}) {
   }
   if (key.isEmpty) return raw;
   return '${key[0].toUpperCase()}${key.substring(1)}';
+}
+
+Future<void> _openAdminConfigEditor(
+  BuildContext context,
+  WidgetRef ref, {
+  required AdminConfigEntry item,
+}) async {
+  final l10n = AppLocalizations.of(context);
+  final ambience = MobileSheetAmbience.capture(context);
+  final controller = TextEditingController(text: item.value);
+  try {
+    final submitted = await showMobileModalSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: false,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final env = sheetContext.env;
+        final insetBottom = MediaQuery.viewInsetsOf(sheetContext).bottom;
+        final safeBottom = MediaQuery.paddingOf(sheetContext).bottom;
+        return ClipRRect(
+          borderRadius: mobileSheetBorderRadius(sheetContext),
+          child: ColoredBox(
+            color: env.sheetSolid,
+            child: BackdropVisualScope(
+              data: BackdropVisualData.inactive,
+              child: ambience.wrap(
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    16,
+                    20,
+                    insetBottom + safeBottom + 18,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item.key,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: env.ink,
+                                fontFamily: AppTypography.monoFamily,
+                                fontFamilyFallback:
+                                    AppTypography.monoFamilyFallback,
+                                fontSize: AppTypography.bodyMedium,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          MobileGlassIconButton(
+                            vector: OmniIcons.close,
+                            tooltip: l10n.coreClose,
+                            onPressed:
+                                () => Navigator.of(sheetContext).maybePop(),
+                          ),
+                        ],
+                      ),
+                      if (item.description.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          item.description,
+                          style: TextStyle(
+                            color: env.inkMuted,
+                            fontSize: AppTypography.labelSmall,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: controller,
+                        autofocus: true,
+                        keyboardType:
+                            item.valueType.toUpperCase() == 'INTEGER' ||
+                                    item.valueType.toUpperCase() == 'NUMBER'
+                                ? TextInputType.number
+                                : TextInputType.text,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontFamily: AppTypography.monoFamily,
+                          fontFamilyFallback: AppTypography.monoFamilyFallback,
+                          fontSize: AppTypography.bodyMedium,
+                        ),
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: env.surfaceTint,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: env.line12),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: env.accentInk),
+                          ),
+                        ),
+                        onSubmitted:
+                            (value) => Navigator.of(sheetContext).pop(value),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: MobilePressable(
+                              semanticLabel: l10n.coreCancel,
+                              onTap: () => Navigator.of(sheetContext).pop(),
+                              child: Container(
+                                height: 44,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: env.line09,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  l10n.coreCancel,
+                                  style: TextStyle(
+                                    color: env.ink,
+                                    fontSize: AppTypography.bodyMedium,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: MobilePressable(
+                              semanticLabel: l10n.coreSave,
+                              onTap:
+                                  () => Navigator.of(
+                                    sheetContext,
+                                  ).pop(controller.text),
+                              child: Container(
+                                height: 44,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: env.accent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  l10n.coreSave,
+                                  style: TextStyle(
+                                    color: env.onAccent,
+                                    fontSize: AppTypography.bodyMedium,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (submitted == null || submitted == item.value) return;
+    try {
+      await ref
+          .read(adminOperationsActionsProvider)
+          .updateConfig(item.key, submitted);
+      ref.invalidate(adminConfigsProvider);
+      if (!context.mounted) return;
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      showOmniFeedback(
+        context,
+        isZh ? '已更新 ${item.key}' : 'Updated ${item.key}',
+        severity: OmniFeedbackSeverity.success,
+      );
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      showOmniFeedback(
+        context,
+        failureToast(l10n, item.key, error),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  } finally {
+    controller.dispose();
+  }
 }

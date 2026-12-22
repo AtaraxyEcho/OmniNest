@@ -151,6 +151,35 @@ class _DesktopMediaLibraryPanelState
     }
   }
 
+  Future<void> _toggleEnabled(VideoLibrarySource source) async {
+    if (!_canManage) return;
+    final l10n = AppLocalizations.of(context);
+    try {
+      await ref
+          .read(videoLibrarySourceActionsProvider)
+          .update(
+            source: source,
+            name: source.name,
+            relativeRoot: source.relativeRoot,
+            libraryType: source.libraryType,
+            enabled: !source.enabled,
+          );
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        l10n.adminConfigSaved('1'),
+        severity: OmniFeedbackSeverity.success,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        l10n.adminLoadFailed(userFacingErrorText(error, l10n: l10n)),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+
   Future<void> _updateImportPolicy(
     VideoLibrarySource source,
     String importPolicy,
@@ -324,17 +353,12 @@ class _DesktopMediaLibraryPanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AdminPageHeader(
-          title: l10n.adminMediaLibraryTitle,
-          subtitle: l10n.adminMediaLibrarySubtitle,
-        ),
         if (tmdbEntry?.value.trim().toLowerCase() == 'false') ...[
           _DesktopTmdbDisabledBanner(
             onConfigure: () => context.go(AdminSection.config.location),
           ),
           const SizedBox(height: 16),
         ],
-        const SizedBox(height: 20),
         _DesktopLibraryMetrics(sources: sources),
         const SizedBox(height: 16),
         AdminCard(
@@ -435,6 +459,8 @@ class _DesktopMediaLibraryPanelState
                                   onAccess: () => _openAccess(filtered[index]),
                                   onEdit:
                                       () => _edit(filtered[index], locations),
+                                  onToggleEnabled:
+                                      () => _toggleEnabled(filtered[index]),
                                   onDelete: () => _delete(filtered[index]),
                                   onPolicyChanged: _updateImportPolicy,
                                   policyBusy: _policySavingSourceId != null,
@@ -555,26 +581,31 @@ class _DesktopLibraryMetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: skin.panel,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-        border: Border.all(color: skin.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label.toUpperCase(), style: DesktopType.micro(skin.text3)),
-          const SizedBox(height: 4),
-          Text(value, style: DesktopType.statValue(skin.text)),
-          Text(
-            hint,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DesktopType.caption(skin.text3),
-          ),
-        ],
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label.toUpperCase(), style: DesktopType.micro(skin.text3)),
+            const SizedBox(height: 4),
+            Text(value, style: DesktopType.statValue(skin.text)),
+            Text(
+              hint,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.caption(skin.text3),
+            ),
+          ],
+        ),
       ),
     );
   }

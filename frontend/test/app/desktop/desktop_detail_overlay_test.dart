@@ -81,27 +81,16 @@ void main() {
         reason: '收起态不应常驻 BackdropFilter(26)，否则每帧都在做 GPU 模糊合成。',
       );
 
-      container
-          .read(desktopShellProvider.notifier)
-          .showDetail(
-            const DesktopDetailData(
-              id: 'film:test',
-              kind: 'film',
-              title: 'Dune',
-              subtitle: '2021',
-              factsLabel: 'Media',
-              facts: [MapEntry('Year', '2021')],
-            ),
-          );
+      container.read(desktopShellProvider.notifier).setDock(true);
       await tester.pumpAndSettle();
-      expect(find.text('Dune'), findsOneWidget);
+      expect(find.text('Queue'), findsOneWidget);
 
       container.read(desktopShellProvider.notifier).setDock(false);
       await tester.pumpAndSettle();
       expect(
-        find.text('Dune'),
+        find.text('Queue'),
         findsNothing,
-        reason: '收起动画结束后必须卸载详情坞子树，避免隐藏态继续参与布局与语义树。',
+        reason: '收起动画结束后必须卸载队列坞子树，避免隐藏态继续参与布局与语义树。',
       );
       expect(tester.takeException(), isNull);
     } finally {

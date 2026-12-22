@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 
@@ -68,6 +70,34 @@ class MoviePlayerCenterControls extends StatelessWidget {
                     ),
                   );
                 }
+
+                final vp = MediaQuery.sizeOf(context);
+                final isLandscape = vp.width > vp.height;
+                final isShortLandscape =
+                    isMobile && isLandscape && vp.height <= 480;
+                final isTabletMobile =
+                    isMobile && ResponsiveBreakpoints.isTabletViewport(vp);
+                // 对齐原型 media.css:123-126,149,274：所有次级居中按钮统一 52px、均匀 22px（横屏 40px），矮横屏主钮 62px。
+                final secondarySize = isTabletMobile ? 58.0 : 52.0;
+                final epIconSize = isTabletMobile ? 24.0 : 22.0;
+                final skipIconSize = isTabletMobile ? 28.0 : 26.0;
+                final playSize =
+                    isMobile
+                        ? (isShortLandscape
+                            ? 62.0
+                            : (isTabletMobile ? 84.0 : 74.0))
+                        : 72.0;
+                final playIconSize =
+                    isMobile
+                        ? (isShortLandscape
+                            ? 28.0
+                            : (isTabletMobile ? 38.0 : 34.0))
+                        : 36.0;
+                final gap =
+                    isMobile
+                        ? (isLandscape ? 40.0 : (isTabletMobile ? 28.0 : 22.0))
+                        : 20.0;
+
                 return Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -78,13 +108,12 @@ class MoviePlayerCenterControls extends StatelessWidget {
                           tooltip:
                               AppLocalizations.of(context).videoPreviousEpisode,
                           onPressed: onPreviousEpisode,
-                          size: 48,
-                          iconSize: 22,
-                          filled: true,
+                          size: secondarySize,
+                          iconSize: epIconSize,
                         ),
-                        48,
+                        secondarySize,
                       ),
-                      const SizedBox(width: 14),
+                      SizedBox(width: gap),
                     ],
                     if (isMobile) ...[
                       circleWrap(
@@ -95,13 +124,12 @@ class MoviePlayerCenterControls extends StatelessWidget {
                             context,
                           ).videoSeekBackwardSeconds(10),
                           onPressed: onSeekBackward,
-                          size: 52,
-                          iconSize: 26,
-                          filled: true,
+                          size: secondarySize,
+                          iconSize: skipIconSize,
                         ),
-                        52,
+                        secondarySize,
                       ),
-                      const SizedBox(width: 20),
+                      SizedBox(width: gap),
                     ],
                     circleWrap(
                       MoviePlayerIconButton(
@@ -114,14 +142,14 @@ class MoviePlayerCenterControls extends StatelessWidget {
                                 ? AppLocalizations.of(context).videoPause
                                 : AppLocalizations.of(context).videoPlay,
                         onPressed: onPlayPause,
-                        size: isMobile ? 74 : 72,
-                        iconSize: isMobile ? 34 : 36,
-                        filled: true,
+                        size: playSize,
+                        iconSize: playIconSize,
+                        filled: !isMobile,
                       ),
-                      isMobile ? 74 : 72,
+                      playSize,
                     ),
                     if (isMobile) ...[
-                      const SizedBox(width: 20),
+                      SizedBox(width: gap),
                       circleWrap(
                         MoviePlayerIconButton(
                           glyph: MoviePlayerGlyphKind.seekForward10,
@@ -129,26 +157,24 @@ class MoviePlayerCenterControls extends StatelessWidget {
                             context,
                           ).videoSeekForwardSeconds(10),
                           onPressed: onSeekForward,
-                          size: 52,
-                          iconSize: 26,
-                          filled: true,
+                          size: secondarySize,
+                          iconSize: skipIconSize,
                         ),
-                        52,
+                        secondarySize,
                       ),
                     ],
                     if (isMobile && showEpisodeNav) ...[
-                      const SizedBox(width: 14),
+                      SizedBox(width: gap),
                       circleWrap(
                         MoviePlayerIconButton(
                           glyph: MoviePlayerGlyphKind.skipNext,
                           tooltip:
                               AppLocalizations.of(context).videoNextEpisode,
                           onPressed: onNextEpisode,
-                          size: 48,
-                          iconSize: 22,
-                          filled: true,
+                          size: secondarySize,
+                          iconSize: epIconSize,
                         ),
-                        48,
+                        secondarySize,
                       ),
                     ],
                   ],
@@ -216,61 +242,62 @@ class MoviePlayerActionFeedback extends StatelessWidget {
     final isSideSeek =
         placement == MoviePlayerFeedbackPlacement.left ||
         placement == MoviePlayerFeedbackPlacement.right;
+    final disablesBlur = LowPerfScope.disablesBlur(context);
     final Widget pill;
     if (isSideSeek) {
-      // 对齐原型：双指/双击快进退在左右区展示 92×92 圆形毛玻璃盘。
-      pill = ClipOval(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            width: 92,
-            height: 92,
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.56),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.16),
+      // 对齐原型：双指/双击快进退在左右区展示 92×92 圆形毛玻璃盘；Solid 模式下零模糊。
+      final sideBody = Container(
+        width: 92,
+        height: 92,
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: disablesBlur ? 0.84 : 0.56),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: colors.playerControlForeground, size: 26),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: colors.playerControlForeground,
+                fontSize: AppTypography.labelSmall,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  color: colors.playerControlForeground,
-                  size: 26,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: colors.playerControlForeground,
-                    fontSize: AppTypography.labelSmall,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
       );
+      pill = ClipOval(
+        child:
+            disablesBlur
+                ? sideBody
+                : BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: sideBody,
+                ),
+      );
     } else if (isTopOsd) {
+      final osdBody = DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: disablesBlur ? 0.86 : 0.62),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        ),
+        child: content,
+      );
       pill = ClipRRect(
         borderRadius: BorderRadius.circular(999),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.62),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.16),
-              ),
-            ),
-            child: content,
-          ),
-        ),
+        child:
+            disablesBlur
+                ? osdBody
+                : BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: osdBody,
+                ),
       );
     } else {
       pill = DecoratedBox(
@@ -346,18 +373,18 @@ class _MoviePlayerCenterFlashState extends State<MoviePlayerCenterFlash>
                 child: Transform.scale(
                   scale: 0.7 + 0.8 * t,
                   child: Center(
-                    // 样例 `desktop.css:324` 的 `backdrop-filter: blur(10px)`：
-                    // 先裁成圆再把背后的视频帧模糊 10σ，只作用在 92×92 内。
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(46),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                        child: Container(
+                    // 样例 `desktop.css:324` 的 `backdrop-filter: blur(10px)`；Solid 模式零模糊。
+                    child: Builder(
+                      builder: (context) {
+                        final disablesBlur = LowPerfScope.disablesBlur(context);
+                        final circle = Container(
                           key: const ValueKey('player-center-flash'),
                           width: 92,
                           height: 92,
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.5),
+                            color: Colors.black.withValues(
+                              alpha: disablesBlur ? 0.82 : 0.5,
+                            ),
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.18),
@@ -368,8 +395,21 @@ class _MoviePlayerCenterFlashState extends State<MoviePlayerCenterFlash>
                             size: 34,
                             color: Colors.white,
                           ),
-                        ),
-                      ),
+                        );
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(46),
+                          child:
+                              disablesBlur
+                                  ? circle
+                                  : BackdropFilter(
+                                    filter: ImageFilter.blur(
+                                      sigmaX: 10,
+                                      sigmaY: 10,
+                                    ),
+                                    child: circle,
+                                  ),
+                        );
+                      },
                     ),
                   ),
                 ),

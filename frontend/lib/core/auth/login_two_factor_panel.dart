@@ -20,6 +20,7 @@ import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 
 part 'login_two_factor_enroll.dart';
 
@@ -57,6 +58,7 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
   bool _obscurePassword = true;
   bool _submitting = false;
   bool _codesSaved = false;
+  bool _useRecoveryCode = false;
   String? _errorMessage;
   _EnrollStep _enrollStep = _EnrollStep.password;
   TwoFactorSetupData? _setupData;
@@ -87,8 +89,7 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
     return resolveAuthViewportMode(
       viewport,
       desktopShell:
-          !isMobilePlatform &&
-          viewport.width >= ResponsiveBreakpoints.desktop,
+          !isMobilePlatform && viewport.width >= ResponsiveBreakpoints.desktop,
     );
   }
 
@@ -108,11 +109,12 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
         ],
         if (mobileForm)
           AuthCardTitle(
-            label: widget.challenge.isPasswordChange
-                ? l10n.loginInitialPasswordChangeTitle
-                : widget.challenge.isEnrollment
-                ? l10n.twoFactorEnrollTitle
-                : l10n.loginTwoFactorTitle,
+            label:
+                widget.challenge.isPasswordChange
+                    ? l10n.loginInitialPasswordChangeTitle
+                    : widget.challenge.isEnrollment
+                    ? l10n.twoFactorEnrollTitle
+                    : l10n.loginTwoFactorTitle,
             mode: mode,
           )
         else
@@ -125,19 +127,21 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
             style: Theme.of(context).textTheme.headlineLarge,
           ),
         SizedBox(
-          height: mode.isShortLandscape
-              ? 4
-              : tabletForm
-              ? 10
-              : 8,
+          height:
+              mode.isShortLandscape
+                  ? 4
+                  : tabletForm
+                  ? 10
+                  : 8,
         ),
         if (mobileForm)
           AuthCardDescription(
-            label: widget.challenge.isPasswordChange
-                ? l10n.loginInitialPasswordChangeSubtitle
-                : widget.challenge.isEnrollment
-                ? l10n.twoFactorEnrollSubtitle
-                : l10n.loginTwoFactorSubtitle,
+            label:
+                widget.challenge.isPasswordChange
+                    ? l10n.loginInitialPasswordChangeSubtitle
+                    : widget.challenge.isEnrollment
+                    ? l10n.twoFactorEnrollSubtitle
+                    : l10n.loginTwoFactorSubtitle,
             mode: mode,
           )
         else
@@ -152,11 +156,12 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
             ),
           ),
         SizedBox(
-          height: mode.isShortLandscape
-              ? 12
-              : tabletForm
-              ? 28
-              : 24,
+          height:
+              mode.isShortLandscape
+                  ? 12
+                  : tabletForm
+                  ? 28
+                  : 24,
         ),
         if (widget.challenge.isPasswordChange)
           ..._buildInitialPasswordFields(l10n)
@@ -176,11 +181,12 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
           ),
         ],
         SizedBox(
-          height: mode.isShortLandscape
-              ? 6
-              : tabletForm
-              ? 16
-              : 12,
+          height:
+              mode.isShortLandscape
+                  ? 6
+                  : tabletForm
+                  ? 16
+                  : 12,
         ),
         if (mobileForm)
           AuthTextLinkButton(
@@ -222,8 +228,8 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
           textInputAction: TextInputAction.next,
           suffix: _PasswordVisibilityToggle(
             obscured: _obscurePassword,
-            onToggle: () =>
-                setState(() => _obscurePassword = !_obscurePassword),
+            onToggle:
+                () => setState(() => _obscurePassword = !_obscurePassword),
           ),
         ),
         SizedBox(height: metrics.gap),
@@ -258,11 +264,12 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
           labelText: l10n.loginInitialPasswordLabel,
           prefixIcon: const Icon(Icons.lock_outline_rounded),
           suffixIcon: IconButton(
-            tooltip: _obscurePassword
-                ? l10n.loginShowPassword
-                : l10n.loginHidePassword,
-            onPressed: () =>
-                setState(() => _obscurePassword = !_obscurePassword),
+            tooltip:
+                _obscurePassword
+                    ? l10n.loginShowPassword
+                    : l10n.loginHidePassword,
+            onPressed:
+                () => setState(() => _obscurePassword = !_obscurePassword),
             icon: Icon(
               _obscurePassword
                   ? Icons.visibility_outlined
@@ -288,13 +295,14 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
       FilledButton.icon(
         key: const Key('initialPasswordChangeButton'),
         onPressed: _submitting ? null : _submitInitialPasswordChange,
-        icon: _submitting
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.check_rounded),
+        icon:
+            _submitting
+                ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+                : const Icon(Icons.check_rounded),
         label: Text(l10n.loginInitialPasswordChangeAction),
       ),
     ];
@@ -345,7 +353,10 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
       controller: _codeController,
       focusNode: _codeFocusNode,
       autofocus: true,
-      keyboardType: TextInputType.text,
+      keyboardType:
+          mobileForm && !_useRecoveryCode
+              ? TextInputType.number
+              : TextInputType.text,
       inputFormatters: [
         FilteringTextInputFormatter.allow(RegExp(r'[0-9a-zA-Z\-]')),
       ],
@@ -355,7 +366,9 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
         if (_errorMessage != null) {
           setState(() => _errorMessage = null);
         }
-        if (!_submitting && RegExp(r'^\d{6}$').hasMatch(value)) {
+        if (!_useRecoveryCode &&
+            !_submitting &&
+            RegExp(r'^\d{6}$').hasMatch(value)) {
           _codeFocusNode.unfocus();
           unawaited(_submitVerifyCode());
         }
@@ -367,46 +380,56 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
       ),
       decoration: InputDecoration(
         labelText: mobileForm ? null : l10n.loginTwoFactorCodeLabel,
-        hintText: mobileForm ? l10n.loginTwoFactorCodeHint : null,
-        hintStyle: mobileForm
-            ? TextStyle(color: env.white70.withValues(alpha: 0.6))
-            : null,
+        hintText:
+            mobileForm
+                ? (_useRecoveryCode
+                    ? l10n.loginTwoFactorUseBackupHint
+                    : l10n.loginTwoFactorCodeHint)
+                : null,
+        hintStyle:
+            mobileForm
+                ? TextStyle(color: env.white70.withValues(alpha: 0.6))
+                : null,
         prefixIcon: mobileForm ? null : const Icon(Icons.pin_outlined),
         filled: mobileForm,
-        fillColor: mobileForm
-            ? (env.brightness == Brightness.light
-                  ? env.surfaceGlass
-                  : env.surfaceTint.withValues(alpha: 0.075))
-            : null,
+        fillColor:
+            mobileForm
+                ? (env.brightness == Brightness.light
+                    ? env.surfaceGlass
+                    : env.surfaceTint.withValues(alpha: 0.075))
+                : null,
         isDense: mobileForm,
-        constraints: mobileForm
-            ? BoxConstraints(minHeight: metrics.height)
-            : null,
+        constraints:
+            mobileForm ? BoxConstraints(minHeight: metrics.height) : null,
         contentPadding: mobileForm ? metrics.contentPadding : null,
-        enabledBorder: mobileForm
-            ? OutlineInputBorder(
-                borderRadius: BorderRadius.circular(metrics.radius),
-                borderSide: BorderSide(color: env.line10),
-              )
-            : null,
-        border: mobileForm
-            ? OutlineInputBorder(
-                borderRadius: BorderRadius.circular(metrics.radius),
-                borderSide: BorderSide(color: env.line10),
-              )
-            : null,
-        focusedBorder: mobileForm
-            ? OutlineInputBorder(
-                borderRadius: BorderRadius.circular(metrics.radius),
-                borderSide: BorderSide(color: env.accentInk),
-              )
-            : null,
-        errorBorder: mobileForm
-            ? OutlineInputBorder(
-                borderRadius: BorderRadius.circular(metrics.radius),
-                borderSide: BorderSide(color: env.statusDanger),
-              )
-            : null,
+        enabledBorder:
+            mobileForm
+                ? OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(metrics.radius),
+                  borderSide: BorderSide(color: env.line10),
+                )
+                : null,
+        border:
+            mobileForm
+                ? OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(metrics.radius),
+                  borderSide: BorderSide(color: env.line10),
+                )
+                : null,
+        focusedBorder:
+            mobileForm
+                ? OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(metrics.radius),
+                  borderSide: BorderSide(color: env.accentInk),
+                )
+                : null,
+        errorBorder:
+            mobileForm
+                ? OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(metrics.radius),
+                  borderSide: BorderSide(color: env.statusDanger),
+                )
+                : null,
         counterText: '',
       ),
       validator: (value) {
@@ -418,7 +441,29 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
       },
     );
     return [
-      if (mobileForm)
+      if (mobileForm) ...[
+        MobileSegmentedControl<bool>(
+          values: const <bool>[false, true],
+          selected: _useRecoveryCode,
+          expand: true,
+          labelBuilder:
+              (recovery) =>
+                  recovery
+                      ? l10n.twoFactorEnrollBackupTitle
+                      : l10n.loginTwoFactorCodeLabel,
+          onSelected: (recovery) {
+            if (recovery == _useRecoveryCode) return;
+            setState(() {
+              _useRecoveryCode = recovery;
+              _errorMessage = null;
+              _codeController.clear();
+            });
+            _codeFocusNode.requestFocus();
+          },
+        ),
+        SizedBox(height: mode.isShortLandscape ? 8 : 12),
+      ],
+      if (mobileForm && !_useRecoveryCode)
         _MobileOtpPinField(
           controller: _codeController,
           focusNode: _codeFocusNode,
@@ -430,24 +475,27 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
       Text(
         l10n.loginTwoFactorUseBackupHint,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: mobileForm
-              ? env.inkMuted
-              : Theme.of(context).colorScheme.onSurfaceVariant,
+          color:
+              mobileForm
+                  ? env.inkMuted
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
           fontFamily: mobileForm ? AppTypography.mobileFontFamily : null,
-          fontSize: tabletForm
-              ? AppTypography.bodySmall
-              : mobileForm
-              ? AppTypography.labelSmall
-              : null,
+          fontSize:
+              tabletForm
+                  ? AppTypography.bodySmall
+                  : mobileForm
+                  ? AppTypography.labelSmall
+                  : null,
         ),
         textAlign: mobileForm ? TextAlign.center : TextAlign.start,
       ),
       SizedBox(
-        height: mode.isShortLandscape
-            ? 8
-            : tabletForm
-            ? 16
-            : 12,
+        height:
+            mode.isShortLandscape
+                ? 8
+                : tabletForm
+                ? 16
+                : 12,
       ),
       if (mobileForm)
         AuthPrimaryButton(
@@ -462,13 +510,14 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
         FilledButton.icon(
           key: const Key('twoFactorVerifyButton'),
           onPressed: _submitting ? null : _submitVerifyCode,
-          icon: _submitting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.check_rounded),
+          icon:
+              _submitting
+                  ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : const Icon(Icons.check_rounded),
           label: Text(l10n.loginTwoFactorVerifyAndSignIn),
         ),
     ];
@@ -560,11 +609,7 @@ class _PasswordVisibilityToggle extends StatelessWidget {
         child: SizedBox.square(
           dimension: 40,
           child: Center(
-            child: OmniIcon(
-              icon: OmniIcons.eye,
-              size: 18,
-              color: env.inkMuted,
-            ),
+            child: OmniIcon(icon: OmniIcons.eye, size: 18, color: env.inkMuted),
           ),
         ),
       ),
@@ -597,9 +642,10 @@ class _MobileOtpPinField extends StatelessWidget {
             final env = context.env;
             final cellGap = MobileLayoutTokens.loginOtpCellGap;
             final availableCellWidth = (constraints.maxWidth - cellGap * 5) / 6;
-            final cellWidth = availableCellWidth
-                .clamp(32.0, MobileLayoutTokens.loginOtpCellWidth)
-                .toDouble();
+            final cellWidth =
+                availableCellWidth
+                    .clamp(32.0, MobileLayoutTokens.loginOtpCellWidth)
+                    .toDouble();
             return AnimatedBuilder(
               animation: focusNode,
               builder: (context, _) {
@@ -620,18 +666,22 @@ class _MobileOtpPinField extends StatelessWidget {
                               height: MobileLayoutTokens.loginOtpCellHeight,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: isLight
-                                    ? env.surfaceGlass
-                                    : env.surfaceTint.withValues(alpha: 0.075),
+                                color:
+                                    isLight
+                                        ? env.surfaceGlass
+                                        : env.surfaceTint.withValues(
+                                          alpha: 0.075,
+                                        ),
                                 borderRadius: BorderRadius.circular(
                                   MobileLayoutTokens.loginOtpCellRadius,
                                 ),
                                 border: Border.all(
-                                  color: focused && i == activeSlot
-                                      ? env.accentInk
-                                      : (i < raw.length
-                                            ? env.accentInk
-                                            : env.line12),
+                                  color:
+                                      focused && i == activeSlot
+                                          ? env.accentInk
+                                          : (i < raw.length
+                                              ? env.accentInk
+                                              : env.line12),
                                   width: focused && i == activeSlot ? 2 : 1,
                                 ),
                               ),
@@ -680,9 +730,8 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = mobile
-        ? context.env.statusDanger
-        : Theme.of(context).colorScheme.error;
+    final color =
+        mobile ? context.env.statusDanger : Theme.of(context).colorScheme.error;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),

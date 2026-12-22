@@ -305,7 +305,8 @@ class _PmBackdropLibraryPaneState
           .where(
             (asset) =>
                 asset.mediaType == AppBackdropMediaType.video ||
-                asset.mediaType == AppBackdropMediaType.gif,
+                asset.mediaType == AppBackdropMediaType.gif ||
+                asset.mediaType == AppBackdropMediaType.live,
           )
           .toList(growable: false),
       _BackdropCategoryFilter.mine => backdrops
@@ -1067,57 +1068,90 @@ Future<void> _showBackdropPreviewSheet(
                     children: [
                       const MobileSheetDragHandle(
                         topMargin: 0,
-                        bottomMargin: 14,
+                        bottomMargin: 6,
+                      ),
+                      MobileSheetTitleBar(
+                        title: asset.title,
+                        eyebrow:
+                            asset.isVideo
+                                ? AppLocalizations.of(
+                                  sheetContext,
+                                ).desktopBackdropFilterMotion
+                                : AppLocalizations.of(
+                                  sheetContext,
+                                ).desktopBackdropFilterStatic,
+                        padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
+                        onClose: () => Navigator.of(sheetContext).pop(),
                       ),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(20),
-                        child: AspectRatio(
-                          aspectRatio: 16 / 10,
-                          // 统一走 BackdropTilePreview：视频展示高清海报避免 mp4 进图片解码黑屏，
-                          // 内置壁纸展示真实随包海报，静态图优先清晰原图并带缩略图兜底。
-                          child:
-                              asset.sourceType ==
-                                          AppBackdropSourceType.server &&
-                                      !asset.isVideo
-                                  ? AppBackdropImage(
-                                    url: asset.path,
-                                    cacheKey: 'preview-backdrop:${asset.id}',
-                                    fit: BoxFit.cover,
-                                    maxDecodeWidth: 1080,
-                                    previewUrl: asset.thumbnailPath,
-                                    previewCacheKey:
-                                        'backdrop-preview:${asset.id}',
-                                    fallbackUrl: asset.thumbnailPath,
-                                  )
-                                  : BackdropTilePreview(
-                                    backdrop: asset,
-                                    maxDecodeWidth: 1080,
-                                  ),
+                        child: ColoredBox(
+                          color: Colors.black,
+                          child: AspectRatio(
+                            aspectRatio: 16 / 10,
+                            // 对齐原型 settings.css:103：预览框内使用 BoxFit.contain 完整展示原图构图，不裁切上下边缘。
+                            child:
+                                asset.sourceType ==
+                                            AppBackdropSourceType.server &&
+                                        !asset.isVideo
+                                    ? AppBackdropImage(
+                                      url: asset.path,
+                                      cacheKey: 'preview-backdrop:${asset.id}',
+                                      fit: BoxFit.contain,
+                                      maxDecodeWidth: 1080,
+                                      previewUrl: asset.thumbnailPath,
+                                      previewCacheKey:
+                                          'backdrop-preview:${asset.id}',
+                                      fallbackUrl: asset.thumbnailPath,
+                                    )
+                                    : BackdropTilePreview(
+                                      backdrop: asset,
+                                      maxDecodeWidth: 1080,
+                                    ),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        asset.title,
-                        style: TextStyle(
-                          color: env.ink,
-                          fontSize: AppTypography.titleSmall,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      _PmPrimaryButton(
-                        label:
-                            selected
-                                ? AppLocalizations.of(sheetContext).coreEnabled
-                                : AppLocalizations.of(sheetContext).coreConfirm,
-                        onPressed:
-                            selected || onApply == null
-                                ? null
-                                : () {
-                                  OmniHaptic.tap();
-                                  onApply();
-                                  Navigator.of(sheetContext).pop();
-                                },
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(sheetContext).pop(),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                foregroundColor: env.ink,
+                                side: BorderSide(color: env.line15),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              child: Text(
+                                AppLocalizations.of(sheetContext).coreClose,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _PmPrimaryButton(
+                              label:
+                                  selected
+                                      ? AppLocalizations.of(
+                                        sheetContext,
+                                      ).coreEnabled
+                                      : AppLocalizations.of(
+                                        sheetContext,
+                                      ).coreConfirm,
+                              onPressed:
+                                  selected || onApply == null
+                                      ? null
+                                      : () {
+                                        OmniHaptic.tap();
+                                        onApply();
+                                        Navigator.of(sheetContext).pop();
+                                      },
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

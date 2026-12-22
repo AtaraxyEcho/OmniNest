@@ -172,6 +172,8 @@ class _DesktopSessionsPanel extends StatelessWidget {
         AdminPager(
           page: page.page,
           totalPages: page.totalPages,
+          totalItems: page.totalElements,
+          pageSize: page.size,
           summary: l10n.adminSessionList,
           onPageChanged: onPage,
         ),

@@ -491,6 +491,20 @@ public class MusicController {
         ));
     }
 
+    @Operation(summary = "调整歌单曲目顺序", description = "按指定曲目顺序重排自建歌单内曲目的排序值")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PutMapping("/api/v1/music/playlists/{playlistId}/items/order")
+    ApiResponse<MusicPlaylistDto> reorderPlaylistItems(
+            @PathVariable UUID playlistId,
+            @Valid @RequestBody PlaylistItemsRequest request
+    ) {
+        return ApiResponse.success(playlistService.reorderItems(
+                currentUserContext.requireCurrentUserId(),
+                playlistId,
+                request
+        ));
+    }
+
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
     @Operation(summary = "上传音乐封面", description = "校验图片内容并保存为当前用户的音乐封面资产")
     @PostMapping(value = "/api/v1/music/covers", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

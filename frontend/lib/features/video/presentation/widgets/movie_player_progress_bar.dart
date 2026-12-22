@@ -240,7 +240,10 @@ class _TimelineTrack extends StatelessWidget {
                 left: thumbLeft,
                 child: IgnorePointer(
                   child: AnimatedScale(
-                    scale: isActive ? (isMobile ? 1.5 : 1.0) : (isMobile ? 1.0 : 0.0),
+                    scale:
+                        isActive
+                            ? (isMobile ? 1.5 : 1.0)
+                            : (isMobile ? 1.0 : 0.0),
                     duration:
                         reducedMotion
                             ? Duration.zero

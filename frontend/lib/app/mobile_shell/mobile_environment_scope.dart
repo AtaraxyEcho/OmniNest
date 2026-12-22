@@ -2,9 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 
-/// 环境极性与强调色的唯一判定：外观设置（浅色/深色 + accent）就是数据源。
+/// 环境极性与强调色的唯一判定：外观设置（浅色/深色 + accent + solidSurface）就是数据源。
 ///
 /// 壁纸不参与判定。设计基准只有一个全局极性开关，壁纸是被极性处理的一方：
 /// 暗态把照片压暗，浅态按档降不透明度并叠一层纸色洗色，两态照片都仍透在画面上。
@@ -12,8 +13,13 @@ import 'package:omninest/core/theme/motion_token.dart';
 MobileEnvPalette mobileEnvPaletteFor(
   ThemeData theme, {
   DesktopAccent accent = DesktopAccent.sage,
+  bool solidSurface = false,
 }) {
-  return MobileEnvPalette.resolve(theme.brightness, accent: accent);
+  return MobileEnvPalette.resolve(
+    theme.brightness,
+    accent: accent,
+    solidSurface: solidSurface,
+  );
 }
 
 /// 给环境面子树注册当前极性与强调色对应的配色表。
@@ -45,13 +51,18 @@ class MobileEnvironmentScope extends StatelessWidget {
 
   final Widget child;
 
-  Widget _wrap(BuildContext context, DesktopAccent resolvedAccent) {
+  Widget _wrap(
+    BuildContext context,
+    DesktopAccent resolvedAccent,
+    bool solidSurface,
+  ) {
     final base = Theme.of(context);
     final effectiveBrightness = brightness ?? base.brightness;
     final palette = MobileEnvPalette.resolveFor(
       brightness: effectiveBrightness,
       photographic: photographic,
       accent: resolvedAccent,
+      solidSurface: solidSurface,
     );
     return AnimatedTheme(
       data: base
@@ -65,22 +76,23 @@ class MobileEnvironmentScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scopeSolid = LowPerfScope.isSolidSurface(context);
     if (accent case final DesktopAccent fixedAccent) {
-      return _wrap(context, fixedAccent);
+      return _wrap(context, fixedAccent, scopeSolid);
     }
     try {
-      // 测试场景可能未包裹 ProviderScope；存在容器时再订阅共享强调色，避免破坏孤立单测。
+      // 测试场景可能未包裹 ProviderScope；存在容器时再订阅共享强调色与材质档。
       ProviderScope.containerOf(context, listen: false);
       return Consumer(
         builder: (context, ref, _) {
           final activeAccent = ref.watch(
             desktopAppearanceProvider.select((value) => value.accent),
           );
-          return _wrap(context, activeAccent);
+          return _wrap(context, activeAccent, scopeSolid);
         },
       );
     } on Object {
-      return _wrap(context, DesktopAccent.sage);
+      return _wrap(context, DesktopAccent.sage, scopeSolid);
     }
   }
 }

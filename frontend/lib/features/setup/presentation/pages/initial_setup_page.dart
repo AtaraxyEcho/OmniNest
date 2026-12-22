@@ -256,9 +256,7 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
 
         Widget buildScaffold(BuildContext scaffoldContext) {
           return Scaffold(
-            backgroundColor: mode.isMobileForm
-                ? Colors.transparent
-                : null,
+            backgroundColor: mode.isMobileForm ? Colors.transparent : null,
             body: SafeArea(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -267,12 +265,12 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                   Expanded(
                     child: setup.when(
                       loading: () => const AppLoading(),
-                      error: (_, _) => _SetupStatusError(
-                        mode: mode,
-                        onRetry: ref
-                            .read(initialSetupProvider.notifier)
-                            .refresh,
-                      ),
+                      error:
+                          (_, _) => _SetupStatusError(
+                            mode: mode,
+                            onRetry:
+                                ref.read(initialSetupProvider.notifier).refresh,
+                          ),
                       data: (status) {
                         // 一次性备份码必须先于「安装不可用」判断：创建管理员后服务端会把
                         // setupAvailable 置为 false，状态重算不能把备份码面板顶掉。
@@ -287,9 +285,8 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
                         if (!status.setupAvailable) {
                           return _SetupUnavailable(
                             mode: mode,
-                            onRetry: ref
-                                .read(initialSetupProvider.notifier)
-                                .refresh,
+                            onRetry:
+                                ref.read(initialSetupProvider.notifier).refresh,
                           );
                         }
                         return _buildForm(scaffoldContext, mode);
@@ -305,10 +302,12 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
         if (!mode.isMobileForm) {
           return buildScaffold(context);
         }
-        final accent = ref.watch(
-          desktopAppearanceProvider.select((value) => value.accent),
+        final appearance = ref.watch(desktopAppearanceProvider);
+        final palette = mobileEnvPaletteFor(
+          rootTheme,
+          accent: appearance.accent,
+          solidSurface: appearance.mobileChromeSolid,
         );
-        final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
         // 两极性都要过一遍 resolve：暗态此前直接用根主题，整页落在 Inter 上。
         final shellTheme = MobileAppTheme.resolve(
           rootTheme,
@@ -701,9 +700,8 @@ class _SetupFormError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = mobile
-        ? context.env.statusDanger
-        : Theme.of(context).colorScheme.error;
+    final color =
+        mobile ? context.env.statusDanger : Theme.of(context).colorScheme.error;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),

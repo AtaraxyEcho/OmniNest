@@ -226,35 +226,51 @@ class _PreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 700;
+    final env = compact ? context.env : null;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     return Center(
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.symmetric(horizontal: 16),
-        constraints: BoxConstraints(maxWidth: 436),
-        padding: const EdgeInsets.all(32),
-        // 工位规范：hairline 边框替代投影。
+        constraints: BoxConstraints(maxWidth: compact ? 420 : 436),
+        padding: EdgeInsets.all(compact ? 24 : 32),
+        // 手机端对齐原型 ShareScreen（r24 柔和卡片 + 衬线标题），桌面端保留工位极简描边。
         decoration: BoxDecoration(
-          color: context.filesColors.surfaceContainerHighest,
-          borderRadius: BorderRadius.zero,
-          border: Border.all(color: context.filesColors.outlineVariant),
+          color:
+              compact
+                  ? (solidSurface ? env!.surfaceGlass : env!.sheetSolid)
+                  : context.filesColors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(compact ? 24 : 0),
+          border: Border.all(
+            color: compact ? env!.line12 : context.filesColors.outlineVariant,
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             // 文件图标
             Container(
-              width: 72,
-              height: 72,
+              width: compact ? 64 : 72,
+              height: compact ? 64 : 72,
               decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.primaryContainer.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.zero,
+                color:
+                    compact
+                        ? env!.settingIconBg
+                        : Theme.of(
+                          context,
+                        ).colorScheme.primaryContainer.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(compact ? 18 : 0),
               ),
               child: Icon(
                 _fileIcon(preview.mimeType, preview.resourceType),
-                size: 36,
-                color: context.filesColors.primary,
+                size: compact ? 30 : 36,
+                color:
+                    compact
+                        ? (env!.brightness == Brightness.light
+                            ? env.accentInk
+                            : env.accent)
+                        : context.filesColors.primary,
               ),
             ),
             const SizedBox(height: 20),
@@ -265,9 +281,15 @@ class _PreviewCard extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: AppTypography.titleLarge,
-                fontWeight: FontWeight.w700,
-                color: context.filesColors.onSurface,
+                fontFamily: compact ? AppTypography.serifFamily : null,
+                fontFamilyFallback:
+                    compact ? AppTypography.serifFamilyFallback : null,
+                fontSize:
+                    compact
+                        ? AppTypography.headlineSmall
+                        : AppTypography.titleLarge,
+                fontWeight: compact ? FontWeight.w400 : FontWeight.w700,
+                color: compact ? env!.ink : context.filesColors.onSurface,
               ),
             ),
             const SizedBox(height: 8),
@@ -276,7 +298,10 @@ class _PreviewCard extends StatelessWidget {
               _formatSize(preview.sizeBytes),
               style: TextStyle(
                 fontSize: AppTypography.bodyLarge,
-                color: context.filesColors.onSurfaceVariant,
+                color:
+                    compact
+                        ? env!.inkMuted
+                        : context.filesColors.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 28),
@@ -285,6 +310,17 @@ class _PreviewCard extends StatelessWidget {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: saving ? null : onDownload,
+                  style:
+                      compact
+                          ? OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            foregroundColor: env!.ink,
+                            side: BorderSide(color: env.line15),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          )
+                          : null,
                   icon: const Icon(Icons.download_rounded),
                   label: Text(AppLocalizations.of(context).filesDownload),
                 ),
@@ -297,7 +333,10 @@ class _PreviewCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: AppTypography.bodyMedium,
-                  color: context.filesColors.onSurfaceVariant,
+                  color:
+                      compact
+                          ? env!.inkMuted
+                          : context.filesColors.onSurfaceVariant,
                 ),
               ),
             const SizedBox(height: 12),
@@ -305,9 +344,12 @@ class _PreviewCard extends StatelessWidget {
               'Powered by OmniNest',
               style: TextStyle(
                 fontSize: AppTypography.labelSmall,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                color:
+                    compact
+                        ? env!.inkFaint
+                        : Theme.of(
+                          context,
+                        ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
               ),
             ),
           ],

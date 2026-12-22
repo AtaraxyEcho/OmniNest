@@ -35,15 +35,18 @@ class WeatherForecastSection extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    l10n.weatherForecastTitle.toUpperCase(),
-                    style: TextStyle(
-                      color: context.env.microLabelInk,
-                      fontSize: AppTypography.labelMicro,
-                      letterSpacing: 1.2,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  child:
+                      days.isEmpty
+                          ? const SizedBox.shrink()
+                          : Text(
+                            l10n.weatherForecastTitle.toUpperCase(),
+                            style: TextStyle(
+                              color: context.env.microLabelInk,
+                              fontSize: AppTypography.labelMicro,
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                 ),
                 TextButton(
                   key: const ValueKey<String>('weather-sheet-settings-button'),

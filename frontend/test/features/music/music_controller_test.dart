@@ -1481,6 +1481,23 @@ class _FakeMusicApi implements MusicApi {
     );
   }
 
+  final reorderedPlaylistItems = <String, List<String>>{};
+
+  @override
+  Future<MusicPlaylist> reorderPlaylistItems(
+    String playlistId,
+    List<String> trackIds,
+  ) async {
+    reorderedPlaylistItems[playlistId] = trackIds;
+    return MusicPlaylist(
+      id: playlistId,
+      name: playlist.name,
+      playlistType: playlist.playlistType,
+      trackCount: trackIds.length,
+      coverUrl: playlist.coverUrl,
+    );
+  }
+
   @override
   Future<void> removeFavorite(String trackId) async =>
       _markFavorite(trackId, false);

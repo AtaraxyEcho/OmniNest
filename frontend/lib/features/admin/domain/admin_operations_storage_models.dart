@@ -122,6 +122,35 @@ class AdminStorageLocation {
   bool get isRemote => isS3External || isRcloneExternal;
 }
 
+class AdminStorageLocationProbeResult {
+  const AdminStorageLocationProbeResult({
+    required this.locationId,
+    required this.providerType,
+    required this.healthStatus,
+    required this.reachable,
+    required this.latencyMs,
+    required this.message,
+  });
+
+  factory AdminStorageLocationProbeResult.fromJson(Map<String, dynamic> json) {
+    return AdminStorageLocationProbeResult(
+      locationId: json['locationId']?.toString() ?? '',
+      providerType: json['providerType']?.toString() ?? '',
+      healthStatus: json['healthStatus']?.toString() ?? 'UNAVAILABLE',
+      reachable: json['reachable'] == true,
+      latencyMs: _int(json['latencyMs']),
+      message: json['message']?.toString() ?? '',
+    );
+  }
+
+  final String locationId;
+  final String providerType;
+  final String healthStatus;
+  final bool reachable;
+  final int latencyMs;
+  final String message;
+}
+
 class AdminBucketItem {
   const AdminBucketItem({
     required this.name,

@@ -149,6 +149,9 @@ class _DesktopSeriesDetailPageState
         );
         return SingleChildScrollView(
           child: DesktopPage(
+            maxWidth: DesktopMetrics.filmDetailMaxWidthFor(
+              MediaQuery.sizeOf(context).width,
+            ),
             topPadding: DesktopMetrics.pageTopPaddingCompact,
             staggerChildren: false,
             children: [
@@ -228,6 +231,9 @@ class _DesktopSeriesDetailPageState
         ];
         return SingleChildScrollView(
           child: DesktopPage(
+            maxWidth: DesktopMetrics.filmDetailMaxWidthFor(
+              MediaQuery.sizeOf(context).width,
+            ),
             topPadding: DesktopMetrics.pageTopPaddingCompact,
             children: [
               const SizedBox(height: 6),

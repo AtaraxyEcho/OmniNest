@@ -168,22 +168,33 @@ class _BackdropLoadingSkeleton extends StatelessWidget {
 }
 
 /// 卡片里的一行：左侧标题 + 说明，右侧控件（样例 `.set-row`）。
-class _BackdropRow extends StatelessWidget {
+class _BackdropRow extends ConsumerWidget {
   const _BackdropRow({
     required this.title,
     this.description,
     required this.trailing,
+    this.first = false,
   });
 
   final String title;
   final String? description;
   final Widget trailing;
+  final bool first;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+    final compact = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.compact),
+    );
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
+      decoration:
+          first
+              ? null
+              : BoxDecoration(
+                border: Border(top: BorderSide(color: skin.line)),
+              ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -223,25 +234,30 @@ class _BackdropMasterCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final notifier = ref.read(appBackdropControllerProvider.notifier);
+    final inkPref = ref.watch(desktopBackdropInkProvider);
     final settings = state.settings;
     final selected = state.selectedBackdrop;
-    // 桌面壁纸暗化统一纯暗压暗，取景框预览与实际桌面渲染保持 1:1 一致。
-    const dimColor = DesktopPalette.veilDark;
+    final dimColor =
+        inkPref == DesktopBackdropInk.dark
+            ? DesktopPalette.veilLight
+            : DesktopPalette.veilDark;
     return DesktopCard(
       title: l10n.desktopBackdropUse,
+      action: DesktopToggle(
+        value: settings.enabled,
+        label: l10n.portalLocalBackdropEnable,
+        onChanged: (value) => unawaited(notifier.setEnabled(value)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _BackdropRow(
-            title: l10n.portalLocalBackdropEnable,
-            description:
-                settings.enabled
-                    ? l10n.desktopBackdropUseOn
-                    : l10n.desktopBackdropUseOff,
-            trailing: DesktopToggle(
-              value: settings.enabled,
-              label: l10n.portalLocalBackdropEnable,
-              onChanged: (value) => unawaited(notifier.setEnabled(value)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              settings.enabled
+                  ? l10n.desktopBackdropUseOn
+                  : l10n.desktopBackdropUseOff,
+              style: DesktopType.caption(skin.text3),
             ),
           ),
           // 样例 `.bd-screen`：16/6.2 的取景框 + 三块 mock 结构，让用户
@@ -396,6 +412,8 @@ class _BackdropPresentationCard extends ConsumerWidget {
     final settings = state.settings;
     final scope = ref.watch(desktopBackdropScopeProvider);
     final scopeController = ref.read(desktopBackdropScopeProvider.notifier);
+    final inkPref = ref.watch(desktopBackdropInkProvider);
+    final inkController = ref.read(desktopBackdropInkProvider.notifier);
     return DesktopCard(
       title: l10n.desktopBackdropPresentation,
       action: DesktopButton(
@@ -409,7 +427,8 @@ class _BackdropPresentationCard extends ConsumerWidget {
           );
           unawaited(notifier.setBlurAmount(0));
           unawaited(notifier.setVideoMuted(true));
-          unawaited(scopeController.select(DesktopBackdropScope.everywhere));
+          unawaited(scopeController.select(DesktopBackdropScope.homeMusic));
+          unawaited(inkController.select(DesktopBackdropInk.auto));
           showDesktopToast(
             context,
             l10n.desktopBackdropResetDone,
@@ -421,6 +440,7 @@ class _BackdropPresentationCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _BackdropRow(
+            first: true,
             title: l10n.desktopBackdropApplyTo,
             description: l10n.desktopBackdropApplyDesc,
             trailing: DesktopSeg<DesktopBackdropScope>(
@@ -441,6 +461,7 @@ class _BackdropPresentationCard extends ConsumerWidget {
           ),
           _BackdropRow(
             title: l10n.portalLocalBackdropFit,
+            description: l10n.desktopBackdropFitDesc,
             trailing: DesktopSeg<AppBackdropFit>(
               options: const [AppBackdropFit.cover, AppBackdropFit.contain],
               value:
@@ -458,6 +479,7 @@ class _BackdropPresentationCard extends ConsumerWidget {
           ),
           _BackdropRow(
             title: l10n.portalLocalBackdropAlignment,
+            description: l10n.desktopBackdropAlignDesc,
             trailing: DesktopSeg<AppBackdropAlignment>(
               options: AppBackdropAlignment.values,
               value: settings.alignment,
@@ -475,7 +497,24 @@ class _BackdropPresentationCard extends ConsumerWidget {
             ),
           ),
           _BackdropRow(
+            title: l10n.desktopBackdropTextOnWallpaper,
+            description: l10n.desktopBackdropTextOnWallpaperDesc,
+            trailing: DesktopSeg<DesktopBackdropInk>(
+              options: DesktopBackdropInk.values,
+              value: inkPref,
+              small: true,
+              labelOf:
+                  (value) => switch (value) {
+                    DesktopBackdropInk.auto => l10n.desktopBackdropInkAuto,
+                    DesktopBackdropInk.light => l10n.desktopBackdropInkLight,
+                    DesktopBackdropInk.dark => l10n.desktopBackdropInkDark,
+                  },
+              onChanged: (value) => unawaited(inkController.select(value)),
+            ),
+          ),
+          _BackdropRow(
             title: l10n.portalLocalBackdropDim,
+            description: l10n.desktopBackdropDimDesc,
             trailing: Row(
               children: [
                 SizedBox(
@@ -501,6 +540,7 @@ class _BackdropPresentationCard extends ConsumerWidget {
           ),
           _BackdropRow(
             title: l10n.portalLocalBackdropBlur,
+            description: l10n.desktopBackdropBlurDesc,
             trailing: Row(
               children: [
                 SizedBox(
@@ -524,11 +564,12 @@ class _BackdropPresentationCard extends ConsumerWidget {
             ),
           ),
           _BackdropRow(
-            title: l10n.portalLocalBackdropVideoMuted,
+            title: l10n.desktopBackdropPlayVideoSound,
+            description: l10n.desktopBackdropPlayVideoSoundDesc,
             trailing: DesktopToggle(
-              value: settings.videoMuted,
-              label: l10n.portalLocalBackdropVideoMuted,
-              onChanged: (value) => unawaited(notifier.setVideoMuted(value)),
+              value: !settings.videoMuted,
+              label: l10n.desktopBackdropPlayVideoSound,
+              onChanged: (value) => unawaited(notifier.setVideoMuted(!value)),
             ),
           ),
           _BackdropRow(

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:omninest/app/desktop/desktop_brand.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
@@ -13,7 +15,6 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/server/server_setup_controller.dart';
-import 'package:omninest/core/widgets/brand_logo.dart';
 
 /// 桌面端首启服务器引导页：与 `DesktopLoginPage` 共用 Quiet Space 画幅与控件体系，
 /// 彻底替换旧版原生 Material Scaffold / FilledButton 表单。
@@ -99,6 +100,10 @@ class _DesktopServerSetupPageState
       unawaited(_connect());
     }
 
+    final routerState = GoRouter.maybeOf(context)?.state;
+    final canReturnToLogin =
+        routerState?.uri.queryParameters['switch'] == '1' ||
+        (GoRouter.maybeOf(context)?.canPop() ?? false);
     final background = BoxDecoration(
       color: skin.bg,
       gradient:
@@ -136,9 +141,9 @@ class _DesktopServerSetupPageState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Align(
+                      Align(
                         alignment: Alignment.centerLeft,
-                        child: BrandLogo(size: 52, radius: 15),
+                        child: DesktopBrandLockup(color: skin.text),
                       ),
                       const SizedBox(height: 20),
                       Text(
@@ -240,6 +245,25 @@ class _DesktopServerSetupPageState
                         busy: state.isProbing,
                         onPressed: state.isProbing ? null : submit,
                       ),
+                      if (canReturnToLogin) ...[
+                        const SizedBox(height: 16),
+                        Center(
+                          child: DesktopLink(
+                            label: l10n.desktopBackToSignIn,
+                            trailing: false,
+                            onPressed:
+                                state.isProbing
+                                    ? null
+                                    : () {
+                                      if (context.canPop()) {
+                                        context.pop();
+                                      } else {
+                                        context.go('/login');
+                                      }
+                                    },
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

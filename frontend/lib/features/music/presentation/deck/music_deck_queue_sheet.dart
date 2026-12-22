@@ -114,13 +114,20 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
         currentKey == null
             ? -1
             : allItems.indexWhere((e) => e.playableKey == currentKey);
-    // 托管态对齐原型 `Music.tsx` `UP NEXT`：仅展示当前曲之后的待播序列。
-    final queueOffset =
-        hosted && currentIdx >= 0 && currentIdx + 1 < allItems.length
-            ? currentIdx + 1
-            : 0;
-    final items =
-        hosted && queueOffset > 0 ? allItems.sublist(queueOffset) : allItems;
+    // 托管态对齐原型 `Music.tsx` `UP NEXT`：仅展示当前曲之后的待播序列；
+    // 播到最后一首时待播队列为空，不再回退显示已播过的全部历史。
+    final List<MusicPlayableItem> items;
+    final int queueOffset;
+    if (hosted && currentIdx >= 0) {
+      queueOffset = currentIdx + 1;
+      items =
+          queueOffset < allItems.length
+              ? allItems.sublist(queueOffset)
+              : const <MusicPlayableItem>[];
+    } else {
+      queueOffset = 0;
+      items = allItems;
+    }
     final sourceLabel = _queueSourceLabel(context, music);
     final countLabel = AppLocalizations.of(
       context,
@@ -366,26 +373,9 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
       final tabletModal = isMobileTabletModal(context);
       final maxH = size.height * 0.78;
       if (tabletModal) {
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: 540, maxHeight: maxH),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(32),
-                child: Material(
-                  color: env.sheetSolid,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(color: env.line13),
-                    ),
-                    child: sheetBody,
-                  ),
-                ),
-              ),
-            ),
-          ),
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxH),
+          child: Material(color: env.sheetSolid, child: sheetBody),
         );
       }
       return Align(
@@ -531,7 +521,18 @@ class _MusicQueueRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                    // 原型 `.np-q-row`：行尾为简洁移除按钮（×），不堆叠桌面拖拽手柄。
+                    // 原型 `.np-q-row`：行尾为移除按钮（×），同时支持拖拽排序。
+                    ReorderableDragStartListener(
+                      index: index,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: OmniIcon(
+                          icon: OmniIcons.list,
+                          size: 15,
+                          color: muted,
+                        ),
+                      ),
+                    ),
                     IconButton(
                       tooltip: l10n.musicClose,
                       visualDensity: VisualDensity.compact,

@@ -5,12 +5,14 @@ part of 'admin_operations_pages.dart';
 /// 三个面板分别依赖 `system:user:manage`、`photo:admin`、`media:library:manage`，
 /// 无对应权限的面板不渲染；分区本身只要具备任一权限即可进入。
 class AdminMaintenancePage extends ConsumerWidget {
-  const AdminMaintenancePage({super.key});
+  const AdminMaintenancePage({this.embedded = false, super.key});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (DesktopShellScope.isHosted(context)) {
-      return const _DesktopMaintenancePage();
+      return _DesktopMaintenancePage(embedded: embedded);
     }
     final l10n = AppLocalizations.of(context);
     final permissions =

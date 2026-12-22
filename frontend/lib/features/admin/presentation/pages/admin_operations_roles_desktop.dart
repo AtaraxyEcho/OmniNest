@@ -12,7 +12,7 @@ class _DesktopRoleColorRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final l10n = AppLocalizations.of(context);
     final swatches = <Color>[
       skin.accent,
       skin.ok,
@@ -25,10 +25,7 @@ class _DesktopRoleColorRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          isZh ? '角色标识色' : 'Role color',
-          style: DesktopType.caption(skin.text2),
-        ),
+        Text(l10n.adminRoleColorLabel, style: DesktopType.caption(skin.text2)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 10,
@@ -83,6 +80,16 @@ class _DesktopRolesPanel extends ConsumerStatefulWidget {
 class _DesktopRolesPanelState extends ConsumerState<_DesktopRolesPanel> {
   String? _selectedRoleCode;
   int _matrixTab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final hasMember = widget.view.roles.any(
+      (role) => role.code == AdminRoles.member,
+    );
+    _selectedRoleCode =
+        hasMember ? AdminRoles.member : widget.view.roles.firstOrNull?.code;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -178,6 +185,21 @@ class _DesktopRolesPanelState extends ConsumerState<_DesktopRolesPanel> {
                                 ),
                               ),
                             ),
+                          SizedBox(
+                            width: width,
+                            child: _CreateRoleDashedCard(
+                              label: l10n.adminRoleCreateCustomCard,
+                              onTap:
+                                  () => showDesktopDrawer<void>(
+                                    context,
+                                    width: 620,
+                                    builder:
+                                        (_) => const _CreateRoleDialog(
+                                          drawerMode: true,
+                                        ),
+                                  ),
+                            ),
+                          ),
                         ],
                       );
                     },
@@ -455,12 +477,62 @@ class _DesktopRoleCard extends ConsumerWidget {
 
 IconData _roleIcon(String code) {
   return switch (code) {
-    AdminRoles.superAdmin => Icons.verified_user_outlined,
-    AdminRoles.admin => Icons.key_outlined,
-    AdminRoles.member => Icons.groups_2_outlined,
-    AdminRoles.guest => Icons.person_outline_rounded,
-    _ => Icons.badge_outlined,
+    AdminRoles.superAdmin => DesktopIcons.shield,
+    AdminRoles.admin => DesktopIcons.key,
+    AdminRoles.member => DesktopIcons.users,
+    AdminRoles.guest => DesktopIcons.user,
+    _ => DesktopIcons.badge,
   };
+}
+
+class _CreateRoleDashedCard extends StatelessWidget {
+  const _CreateRoleDashedCard({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return DesktopHover(
+      builder:
+          (context, hovered) => GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: MotionToken.reduced(context, MotionToken.fast),
+              curve: DesktopMotion.ease,
+              height: 158,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: hovered ? skin.raise : Colors.transparent,
+                borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+                border: Border.all(
+                  color: hovered ? skin.accent : skin.line2,
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    DesktopIcons.plus,
+                    size: 20,
+                    color: hovered ? skin.accent : skin.text3,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    label,
+                    style: DesktopType.bodyStrong(
+                      hovered ? skin.accent : skin.text2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+    );
+  }
 }
 
 Future<void> _confirmDeleteRole(

@@ -8,6 +8,7 @@ import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
@@ -373,8 +374,9 @@ class PhotoHostedPhotoGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final isTablet = width >= 700;
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     final resolvedPadding =
         padding == const EdgeInsets.fromLTRB(20, 0, 20, 24) && isTablet
             ? EdgeInsets.fromLTRB(

@@ -21,6 +21,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/server/server_config_controller.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';

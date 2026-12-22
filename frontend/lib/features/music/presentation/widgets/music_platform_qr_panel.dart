@@ -9,6 +9,7 @@ import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/features/music/application/music_platform_qr_session_controller.dart';
 import 'package:omninest/features/music/presentation/widgets/music_platform_login_controls.dart';
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 
 /// 账号窗口内的内联二维码登录面板（配色随宿主主题，浅色与深色共用同一套色阶）。
 ///
@@ -327,77 +328,77 @@ class _QrFrame extends StatelessWidget {
       return null;
     }
     final contentColor = colors.onSurface;
+    final disablesBlur = LowPerfScope.disablesBlur(context);
+    final overlay = Container(
+      color:
+          isLight
+              ? Colors.white.withValues(alpha: 0.95)
+              : Colors.black.withValues(alpha: disablesBlur ? 0.88 : 0.72),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color:
+                  isLight
+                      ? Colors.black.withValues(alpha: 0.05)
+                      : Colors.white.withValues(alpha: 0.1),
+            ),
+            child: Icon(
+              icon,
+              size: 22,
+              color:
+                  failed ? colors.danger : contentColor.withValues(alpha: 0.9),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: contentColor,
+              fontSize: AppTypography.bodySmall,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (status == PlatformQrDisplayStatus.syncing) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: contentColor.withValues(alpha: 0.8),
+              ),
+            ),
+          ],
+          if (session.canRegenerate) ...[
+            const SizedBox(height: 10),
+            _QrRefreshButton(session: session, onRegenerate: onRegenerate),
+          ],
+        ],
+      ),
+    );
     return Positioned.fill(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: BackdropFilter(
-          filter:
-              isLight
-                  ? ImageFilter.blur(sigmaX: 6, sigmaY: 6)
-                  : ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-          child: Container(
-            color:
-                isLight
-                    ? Colors.white.withValues(alpha: 0.95)
-                    : Colors.black.withValues(alpha: 0.72),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color:
-                        isLight
-                            ? Colors.black.withValues(alpha: 0.05)
-                            : Colors.white.withValues(alpha: 0.1),
-                  ),
-                  child: Icon(
-                    icon,
-                    size: 22,
-                    color:
-                        failed
-                            ? colors.danger
-                            : contentColor.withValues(alpha: 0.9),
-                  ),
+        child:
+            disablesBlur
+                ? overlay
+                : BackdropFilter(
+                  filter:
+                      isLight
+                          ? ImageFilter.blur(sigmaX: 6, sigmaY: 6)
+                          : ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                  child: overlay,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: contentColor,
-                    fontSize: AppTypography.bodySmall,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (status == PlatformQrDisplayStatus.syncing) ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: contentColor.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ],
-                if (session.canRegenerate) ...[
-                  const SizedBox(height: 10),
-                  _QrRefreshButton(
-                    session: session,
-                    onRegenerate: onRegenerate,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

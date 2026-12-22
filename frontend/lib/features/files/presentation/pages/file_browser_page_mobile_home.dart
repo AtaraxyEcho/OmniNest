@@ -75,73 +75,94 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
       },
       child: Stack(
         children: [
-          CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  ResponsiveBreakpoints.isTabletViewport(
-                        MediaQuery.sizeOf(context),
-                      )
-                      ? 34
-                      : 16,
-                  shellInsets.top + 12,
-                  ResponsiveBreakpoints.isTabletViewport(
-                        MediaQuery.sizeOf(context),
-                      )
-                      ? 34
-                      : 16,
-                  bottomReserve,
-                ),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: _HomeStorageStrip(
-                        stats: state.storageStats,
-                        onTap:
-                            () =>
-                                onOpenSection(FileManagerSection.storageStats),
-                      ),
-                    ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                    SliverToBoxAdapter(
-                      child: _HomeToolbar(
-                        state: state,
-                        controller: controller,
-                        searchController: _searchController,
-                        searchQuery: _searchQuery,
-                        onSearchChanged: (value) {
-                          setState(() => _searchQuery = value);
-                        },
-                        onOpenSection: onOpenSection,
-                        onSelectSection: onSelectSection,
-                        onEnterWorkspace: onEnterWorkspace,
-                      ),
-                    ),
-                    if (inFolder) ...[
-                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
+          MobileContentTopFade(
+            enabled: shellInsets.top > 0,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                SliverPadding(
+                  padding: () {
+                    final size = MediaQuery.sizeOf(context);
+                    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                      size,
+                    );
+                    final centered = (size.width - 1120.0) / 2.0;
+                    final hPad =
+                        isTablet ? (centered > 34.0 ? centered : 34.0) : 20.0;
+                    final topPad =
+                        shellInsets.top > 0
+                            ? MobileContentTopFade.scrollTopPadding(
+                              context,
+                              isHome: false,
+                            )
+                            : 12.0;
+                    return EdgeInsets.fromLTRB(
+                      hPad,
+                      topPad,
+                      hPad,
+                      bottomReserve,
+                    );
+                  }(),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
                       SliverToBoxAdapter(
-                        child: _InlineGoUpBar(
-                          state: state,
-                          controller: controller,
+                        child: MobilePageScrollHead(
+                          title: AppLocalizations.of(context).mobileNavFiles,
+                          subtitle:
+                              AppLocalizations.of(
+                                context,
+                              ).mobileSpaceFilesSubtitle,
                         ),
                       ),
+                      SliverToBoxAdapter(
+                        child: _HomeStorageStrip(
+                          stats: state.storageStats,
+                          onTap:
+                              () => onOpenSection(
+                                FileManagerSection.storageStats,
+                              ),
+                        ),
+                      ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                      SliverToBoxAdapter(
+                        child: _HomeToolbar(
+                          state: state,
+                          controller: controller,
+                          searchController: _searchController,
+                          searchQuery: _searchQuery,
+                          onSearchChanged: (value) {
+                            setState(() => _searchQuery = value);
+                          },
+                          onOpenSection: onOpenSection,
+                          onSelectSection: onSelectSection,
+                          onEnterWorkspace: onEnterWorkspace,
+                        ),
+                      ),
+                      if (inFolder) ...[
+                        const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                        SliverToBoxAdapter(
+                          child: _InlineGoUpBar(
+                            state: state,
+                            controller: controller,
+                          ),
+                        ),
+                      ],
+                      const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                      ..._HomeInlineList(
+                        state: state,
+                        controller: controller,
+                        ref: ref,
+                        searchQuery: _searchQuery,
+                        onEnterWorkspace: onEnterWorkspace,
+                        onOpenSection: onOpenSection,
+                      ).slivers(context),
                     ],
-                    const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                    ..._HomeInlineList(
-                      state: state,
-                      controller: controller,
-                      ref: ref,
-                      searchQuery: _searchQuery,
-                      onEnterWorkspace: onEnterWorkspace,
-                      onOpenSection: onOpenSection,
-                    ).slivers(context),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (state.hasSelection)
             Positioned(
@@ -197,19 +218,36 @@ class _HomeToolbar extends StatelessWidget {
               final solidSurface = LowPerfScope.isSolidSurface(context);
               final isLight = env.brightness == Brightness.light;
               final backdropVisual = BackdropVisualScope.of(context);
+              final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
+                env,
+                solidSurface: solidSurface,
+              );
               final trackBg = backdropVisual.switchTrackFill(
                 env,
                 solidSurface: solidSurface,
               );
               final thumbBg =
-                  isLight ? env.sheetSolid : env.ink.withValues(alpha: 0.13);
+                  solidSurface
+                      ? (isLight
+                          ? MobileSurfaceTokens.segSelectedLightSolid
+                          : MobileSurfaceTokens.segSelectedDarkSolid)
+                      : (crystal
+                          ? MobileSurfaceTokens.segSelectedDarkGlass
+                          : (isLight
+                              ? env.sheetSolid
+                              : env.ink.withValues(alpha: 0.13)));
               return Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: trackBg,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: solidSurface ? env.line12 : env.line09,
+                    color:
+                        solidSurface
+                            ? env.line12
+                            : (crystal
+                                ? MobileSurfaceTokens.crystalGlassBorder
+                                : env.line09),
                   ),
                 ),
                 child: Stack(
@@ -288,6 +326,7 @@ class _HomeToolbar extends StatelessWidget {
           if (!shared)
             _PersonalFileSectionTabs(
               selected: state.section,
+              recycleCount: state.recycleBin.length,
               onSelected: onSelectSection,
             )
           else ...[
@@ -296,129 +335,158 @@ class _HomeToolbar extends StatelessWidget {
           ],
           const SizedBox(height: 10),
           // 对齐原型 `.mf-tools`：[内联搜索输入] [列表/网格单钮切换] [新建文件夹(仅个人文件)] [酸绿上传(仅个人/共享文件)]。
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: BackdropVisualScope.of(
-                        context,
-                      ).toolControlFill(env),
-                      borderRadius: BorderRadius.circular(13),
-                      border:
-                          BackdropVisualScope.of(context).active
-                              ? Border.all(color: env.line10)
-                              : null,
-                    ),
-                    child: Row(
-                      children: [
-                        OmniIcon(
-                          icon: OmniIcons.search,
-                          size: 16,
-                          color: env.inkMuted,
+          Builder(
+            builder: (toolsContext) {
+              final toolsBackdrop = BackdropVisualScope.of(toolsContext);
+              final toolsSolid = LowPerfScope.isSolidSurface(toolsContext);
+              final toolsInk = toolsBackdrop.l1CardInk(
+                env,
+                solidSurface: toolsSolid,
+              );
+              final toolsMuted = toolsBackdrop.l1CardMutedInk(
+                env,
+                solidSurface: toolsSolid,
+              );
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: toolsBackdrop.toolControlFill(
+                            env,
+                            solidSurface: toolsSolid,
+                          ),
+                          borderRadius: BorderRadius.circular(13),
+                          border:
+                              (toolsSolid || toolsBackdrop.active)
+                                  ? Border.all(
+                                    color:
+                                        toolsBackdrop.workspaceSurfaceBorder(
+                                          env,
+                                          solidSurface: toolsSolid,
+                                        ) ??
+                                        env.line10,
+                                  )
+                                  : null,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: searchController,
-                            onChanged: onSearchChanged,
-                            textAlignVertical: TextAlignVertical.center,
-                            style: TextStyle(
-                              color: env.ink,
-                              fontSize: AppTypography.bodyLarge,
+                        child: Row(
+                          children: [
+                            OmniIcon(
+                              icon: OmniIcons.search,
+                              size: 16,
+                              color: toolsMuted,
                             ),
-                            decoration: InputDecoration(
-                              isCollapsed: true,
-                              isDense: true,
-                              constraints: const BoxConstraints(),
-                              contentPadding: EdgeInsets.zero,
-                              filled: false,
-                              fillColor: Colors.transparent,
-                              hoverColor: Colors.transparent,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              hintText: l10n.filesSearchFiles,
-                              hintStyle: TextStyle(
-                                color: env.ink40,
-                                fontSize: AppTypography.bodyLarge,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: searchController,
+                                onChanged: onSearchChanged,
+                                textAlignVertical: TextAlignVertical.center,
+                                style: TextStyle(
+                                  color: toolsInk,
+                                  fontSize: AppTypography.bodyLarge,
+                                ),
+                                decoration: InputDecoration(
+                                  isCollapsed: true,
+                                  isDense: true,
+                                  constraints: const BoxConstraints(),
+                                  contentPadding: EdgeInsets.zero,
+                                  filled: false,
+                                  fillColor: Colors.transparent,
+                                  hoverColor: Colors.transparent,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  hintText: l10n.filesSearchFiles,
+                                  hintStyle: TextStyle(
+                                    color: toolsMuted,
+                                    fontSize: AppTypography.bodyLarge,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                        if (searchQuery.isNotEmpty)
-                          GestureDetector(
-                            onTap: () {
-                              searchController.clear();
-                              onSearchChanged('');
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 4),
-                              child: OmniIcon(
-                                icon: OmniIcons.close,
-                                size: 15,
-                                color: env.inkMuted,
+                            if (searchQuery.isNotEmpty)
+                              GestureDetector(
+                                onTap: () {
+                                  searchController.clear();
+                                  onSearchChanged('');
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: OmniIcon(
+                                    icon: OmniIcons.close,
+                                    size: 15,
+                                    color: toolsMuted,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _FilesToolSquareButton(
-                  tooltip: isGrid ? l10n.filesViewList : l10n.filesViewGrid,
-                  accent: isGrid,
-                  onTap:
-                      () => controller.setViewMode(
-                        isGrid
-                            ? FileBrowserViewMode.list
-                            : FileBrowserViewMode.grid,
+                          ],
+                        ),
                       ),
-                  child: OmniIcon(
-                    icon: isGrid ? OmniIcons.list : OmniIcons.grid,
-                    size: 17,
-                    color: isGrid ? env.onAccent : env.ink,
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilesToolSquareButton(
+                      tooltip: isGrid ? l10n.filesViewList : l10n.filesViewGrid,
+                      onTap:
+                          () => controller.setViewMode(
+                            isGrid
+                                ? FileBrowserViewMode.list
+                                : FileBrowserViewMode.grid,
+                          ),
+                      child: OmniIcon(
+                        icon: isGrid ? OmniIcons.list : OmniIcons.grid,
+                        size: 17,
+                        color: toolsInk,
+                      ),
+                    ),
+                    if (!shared &&
+                        state.section == FileManagerSection.allFiles) ...[
+                      const SizedBox(width: 6),
+                      _FilesToolSquareButton(
+                        tooltip: l10n.filesNewFolder,
+                        onTap:
+                            () => unawaited(
+                              showNewFolderNameDialog(
+                                context,
+                                controller,
+                                state,
+                              ),
+                            ),
+                        child: OmniIcon(
+                          icon: OmniIcons.folder,
+                          size: 18,
+                          color: toolsInk,
+                        ),
+                      ),
+                    ],
+                    if (shared ||
+                        state.section == FileManagerSection.allFiles) ...[
+                      const SizedBox(width: 6),
+                      _FilesToolSquareButton(
+                        tooltip: l10n.filesUploadFile,
+                        onTap:
+                            () => unawaited(
+                              _showFileCreateActions(
+                                context,
+                                state,
+                                controller,
+                              ),
+                            ),
+                        child: OmniIcon(
+                          icon: OmniIcons.upload,
+                          size: 17,
+                          color: toolsInk,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (!shared &&
-                    state.section == FileManagerSection.allFiles) ...[
-                  const SizedBox(width: 6),
-                  _FilesToolSquareButton(
-                    tooltip: l10n.filesNewFolder,
-                    onTap:
-                        () => unawaited(
-                          showNewFolderNameDialog(context, controller, state),
-                        ),
-                    child: Icon(
-                      Icons.create_new_folder_outlined,
-                      size: 18,
-                      color: env.ink,
-                    ),
-                  ),
-                ],
-                if (shared || state.section == FileManagerSection.allFiles) ...[
-                  const SizedBox(width: 6),
-                  _FilesToolSquareButton(
-                    tooltip: l10n.filesUploadFile,
-                    accent: true,
-                    onTap:
-                        () => unawaited(
-                          _showFileCreateActions(context, state, controller),
-                        ),
-                    child: OmniIcon(
-                      icon: OmniIcons.upload,
-                      size: 17,
-                      color: env.onAccent,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
@@ -440,10 +508,12 @@ class _PersonalFileSectionTabs extends StatefulWidget {
   const _PersonalFileSectionTabs({
     required this.selected,
     required this.onSelected,
+    this.recycleCount = 0,
   });
 
   final FileManagerSection selected;
   final ValueChanged<FileManagerSection> onSelected;
+  final int recycleCount;
 
   static const _sections = <FileManagerSection>[
     FileManagerSection.allFiles,
@@ -490,6 +560,9 @@ class _PersonalFileSectionTabsState extends State<_PersonalFileSectionTabs> {
     for (final section in _PersonalFileSectionTabs._sections)
       section == FileManagerSection.allFiles
           ? l10n.filesHomeTabMyFiles
+          : (section == FileManagerSection.recycleBin &&
+              widget.recycleCount > 0)
+          ? '${section.labelOf(l10n)} ${widget.recycleCount}'
           : section.labelOf(l10n),
   ];
 
@@ -535,25 +608,44 @@ class _PersonalFileSectionTabsState extends State<_PersonalFileSectionTabs> {
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
     final solidSurface = LowPerfScope.isSolidSurface(context);
+    final visual = BackdropVisualScope.of(context);
+    final crystal = visual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solidSurface,
+    );
     final labels = _labels(l10n);
     final selectedIndex = _PersonalFileSectionTabs._sections.indexOf(
       widget.selected,
     );
-    // 对齐原型 `files.css:2` & `light.css:140,232`：暗色 `rgba(tint, .06)`，
-    // 亮色白底 86% + 细描边；Solid 态使用纯色卡片底 + `line12`。
+    // 对齐原型 `files.css:2`、`glass.css:377-391` & `surface.css:330-343`：
+    // 浅色玻璃+暗壁纸切透明水晶胶囊+白字，实底切不透明卡片，避免白卡黑字突兀漂浮。
     final idleChipDecoration = BoxDecoration(
       color:
           solidSurface
-              ? env.sheetSolid
-              : (isLight
-                  ? env.sheetSolid.withValues(alpha: 0.86)
-                  : env.surfaceTint),
+              ? env.surfaceGlass
+              : (crystal
+                  ? MobileSurfaceTokens.crystalGlassFill
+                  : (isLight
+                      ? env.sheetSolid.withValues(alpha: 0.86)
+                      : env.surfaceTint)),
       borderRadius: BorderRadius.circular(999),
       border:
-          (isLight || solidSurface)
-              ? Border.all(color: solidSurface ? env.line12 : env.line09)
+          (isLight || solidSurface || crystal)
+              ? Border.all(
+                color:
+                    solidSurface
+                        ? env.line12
+                        : (crystal
+                            ? MobileSurfaceTokens.crystalGlassBorder
+                            : env.line09),
+              )
               : null,
     );
+    final activePillBg = crystal ? MobileEnvPalette.dark.ink : env.ink;
+    final activePillInk =
+        crystal ? MobileEnvPalette.dark.stageSolid : env.stageSolid;
+    final idlePillInk =
+        crystal ? MobileSurfaceTokens.crystalGlassMuted : env.inkMuted;
 
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -570,8 +662,8 @@ class _PersonalFileSectionTabsState extends State<_PersonalFileSectionTabs> {
                 (index) => widget.onSelected(
                   _PersonalFileSectionTabs._sections[index],
                 ),
-            activeInk: env.onAccent,
-            idleInk: env.inkMuted,
+            activeInk: activePillInk,
+            idleInk: idlePillInk,
             gap: 6,
             containerPadding: 0,
             segmentHeight: 36,
@@ -581,7 +673,7 @@ class _PersonalFileSectionTabsState extends State<_PersonalFileSectionTabs> {
             cornerRadius: 999,
             idleItemDecoration: idleChipDecoration,
             pill: BoxDecoration(
-              color: env.accent,
+              color: activePillBg,
               borderRadius: BorderRadius.circular(999),
             ),
           ),
@@ -801,44 +893,70 @@ class _HomeInlineList {
           delegate: SliverChildBuilderDelegate((context, index) {
             final file = visible[index];
             final selected = state.selectedFileIds.contains(file.id);
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                color:
-                    selected
-                        ? context.env.accent.withValues(alpha: 0.14)
-                        : context.env.surfaceGlass,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: selected ? context.env.accent : context.env.line09,
-                  width: selected ? 1.5 : 1,
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: FileEnvRow(
-                    file: file,
-                    selected: selected,
-                    showBottomBorder: false,
-                    showSelectionFill: false,
-                    onLongPress:
-                        !state.isBusy
-                            ? () => controller.toggleSelection(file.id)
-                            : null,
-                    onMore:
-                        (!state.isBusy && !state.hasSelection)
-                            ? () => unawaited(
-                              _showMobileFileActions(
-                                context,
-                                ref: ref,
-                                file: file,
-                                controller: controller,
-                                state: state,
-                              ),
-                            )
-                            : null,
-                    onTap: () => _activate(context, file),
+            final env = context.env;
+            final solid = LowPerfScope.isSolidSurface(context);
+            final bv = BackdropVisualScope.of(context);
+            final crystal = bv.isLightGlassOverDarkWallpaper(
+              env,
+              solidSurface: solid,
+            );
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: MobileEnvBlur(
+                sigma: 14,
+                child: DecoratedBox(
+                  decoration:
+                      crystal && !selected
+                          ? bv.l1CardDecoration(
+                            env,
+                            solidSurface: solid,
+                            borderRadius: BorderRadius.circular(20),
+                          )
+                          : BoxDecoration(
+                            color:
+                                selected
+                                    ? (crystal
+                                        ? MobileSurfaceTokens.crystalGlassFill
+                                        : env.line12)
+                                    : env.surfaceGlass,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color:
+                                  selected
+                                      ? (crystal
+                                          ? MobileSurfaceTokens
+                                              .crystalGlassBorder
+                                          : env.line15)
+                                      : env.line09,
+                              width: selected ? 1.5 : 1,
+                            ),
+                          ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: FileEnvRow(
+                      file: file,
+                      selected: selected,
+                      favorite: state.favoriteIdSet.contains(file.id),
+                      showBottomBorder: false,
+                      showSelectionFill: false,
+                      onLongPress:
+                          !state.isBusy
+                              ? () => controller.toggleSelection(file.id)
+                              : null,
+                      onMore:
+                          (!state.isBusy && !state.hasSelection)
+                              ? () => unawaited(
+                                _showMobileFileActions(
+                                  context,
+                                  ref: ref,
+                                  file: file,
+                                  controller: controller,
+                                  state: state,
+                                ),
+                              )
+                              : null,
+                      onTap: () => _activate(context, file),
+                    ),
                   ),
                 ),
               ),
@@ -848,9 +966,16 @@ class _HomeInlineList {
       );
     } else {
       final env = context.env;
+      final solidSurface = LowPerfScope.isSolidSurface(context);
       final backdropVisual = BackdropVisualScope.of(context);
-      final panelFill = backdropVisual.workspaceSurfaceFill(env);
-      final panelBorder = backdropVisual.workspaceSurfaceBorder(env);
+      final panelFill = backdropVisual.workspaceSurfaceFill(
+        env,
+        solidSurface: solidSurface,
+      );
+      final panelBorder = backdropVisual.workspaceSurfaceBorder(
+        env,
+        solidSurface: solidSurface,
+      );
       final listSliver = SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
           final file = visible[index];
@@ -860,6 +985,7 @@ class _HomeInlineList {
               FileEnvRow(
                 file: file,
                 selected: state.selectedFileIds.contains(file.id),
+                favorite: state.favoriteIdSet.contains(file.id),
                 showBottomBorder: index + 1 < visible.length,
                 onLongPress:
                     !state.isBusy
@@ -1038,9 +1164,32 @@ class _HomeStorageStrip extends StatelessWidget {
       ),
     };
     final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropVisual = BackdropVisualScope.of(context);
-    final panelFill = backdropVisual.workspaceSurfaceFill(env);
-    final panelBorder = backdropVisual.workspaceSurfaceBorder(env);
+    final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solidSurface,
+    );
+    final panelFill = backdropVisual.workspaceSurfaceFill(
+      env,
+      solidSurface: solidSurface,
+    );
+    final panelBorder = backdropVisual.workspaceSurfaceBorder(
+      env,
+      solidSurface: solidSurface,
+    );
+    final titleInk = backdropVisual.l1CardInk(env, solidSurface: solidSurface);
+    final detailInk = backdropVisual.l1CardMutedInk(
+      env,
+      solidSurface: solidSurface,
+    );
+    final progressTrack = crystal ? MobileEnvPalette.dark.line12 : env.line10;
+    final cloudBg =
+        crystal
+            ? MobileEnvPalette.dark.storageCloudBg
+            : context.env.storageCloudBg;
+    final cloudInk =
+        crystal ? MobileEnvPalette.dark.storageCloud : context.env.storageCloud;
     // 对齐原型 `.storage-strip`：纯色模式无外框仅留底边发丝线；壁纸生效时浮出轻磨砂卡片保底对比度。
     return InkWell(
       onTap: onTap,
@@ -1069,15 +1218,11 @@ class _HomeStorageStrip extends StatelessWidget {
               width: 43,
               height: 43,
               decoration: BoxDecoration(
-                color: context.env.storageCloudBg,
+                color: cloudBg,
                 borderRadius: BorderRadius.circular(13),
               ),
               alignment: Alignment.center,
-              child: OmniIcon(
-                icon: OmniIcons.cloud,
-                size: 21,
-                color: context.env.storageCloud,
-              ),
+              child: OmniIcon(icon: OmniIcons.cloud, size: 21, color: cloudInk),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1089,7 +1234,7 @@ class _HomeStorageStrip extends StatelessWidget {
                       Text(
                         l10n.filesStorageUsage,
                         style: TextStyle(
-                          color: context.env.ink,
+                          color: titleInk,
                           fontSize: AppTypography.bodyLarge,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1102,7 +1247,7 @@ class _HomeStorageStrip extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.end,
                           style: TextStyle(
-                            color: context.env.inkMuted,
+                            color: detailInk,
                             fontSize: AppTypography.labelSmall,
                           ),
                         ),
@@ -1116,7 +1261,7 @@ class _HomeStorageStrip extends StatelessWidget {
                       value: value == null ? 0 : value.usageRatio.clamp(0, 1),
                       minHeight: 3,
                       color: context.env.storageProgressFill,
-                      backgroundColor: context.env.line10,
+                      backgroundColor: progressTrack,
                     ),
                   ),
                 ],

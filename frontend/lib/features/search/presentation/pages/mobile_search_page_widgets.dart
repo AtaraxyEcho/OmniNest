@@ -135,6 +135,7 @@ class _SearchHeader extends StatelessWidget {
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 vector: OmniIcons.arrow,
                 iconSize: 21,
+                compact: shortLandscape,
                 onPressed: onClose,
               ),
               const SizedBox(width: 8),
@@ -147,12 +148,21 @@ class _SearchHeader extends StatelessWidget {
                   builder: (context, child) {
                     final focused = focusNode.hasFocus;
                     final isLight = context.env.brightness == Brightness.light;
+                    final solidSurface = LowPerfScope.isSolidSurface(context);
                     final hideShortcutHint =
                         defaultTargetPlatform == TargetPlatform.android ||
                         defaultTargetPlatform == TargetPlatform.iOS ||
                         MediaQuery.sizeOf(context).width < 720;
                     final focusHaloColor =
                         isLight ? context.env.accentInk : context.env.accent;
+                    final fieldFill =
+                        solidSurface
+                            ? context.env.surfaceGlass
+                            : (isLight
+                                ? (focused
+                                    ? Colors.white
+                                    : Colors.white.withValues(alpha: 0.90))
+                                : context.env.line07);
                     // 用外层描边环模拟 CSS `box-shadow: 0 0 0 3px ...`，避免 Flutter
                     // `BoxShadow(spreadRadius: 3)` 穿透半透明内底造成整块灰绿实心发白。
                     return AnimatedContainer(
@@ -176,15 +186,10 @@ class _SearchHeader extends StatelessWidget {
                           MotionToken.fast,
                         ),
                         curve: MotionToken.curve,
-                        height: 48,
+                        height: shortLandscape ? 42 : 48,
                         padding: const EdgeInsets.symmetric(horizontal: 13),
                         decoration: BoxDecoration(
-                          color:
-                              isLight
-                                  ? (focused
-                                      ? Colors.white
-                                      : Colors.white.withValues(alpha: 0.90))
-                                  : context.env.line07,
+                          color: fieldFill,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color:
@@ -595,8 +600,9 @@ class _ScopeGridState extends State<_ScopeGrid>
       builder: (context, constraints) {
         // 原型 index.css:275：分类格恒定 3 列 × 2 行，不在宽屏压成扁平 6 列。
         const columns = 3;
+        final viewportWidth = MediaQuery.sizeOf(context).width;
         final tileHeight =
-            MediaQuery.sizeOf(context).width >= 720 ? 78.0 : 84.0;
+            viewportWidth <= 360 ? 72.0 : (viewportWidth >= 720 ? 78.0 : 84.0);
         final rows = (cells.length / columns).ceil();
         final height = rows * tileHeight + (rows - 1) * 9.0;
         return SizedBox(
@@ -659,53 +665,58 @@ class _ScopeGridState extends State<_ScopeGrid>
             isCommand
                 ? widget.onCommandsTap
                 : () => widget.onScopeSelected(scope),
-        child: Container(
-          decoration: BoxDecoration(
-            color:
-                active
-                    ? context.env.accentInk.withValues(alpha: 0.12)
-                    : (isLight
-                        ? context.env.surfaceGlass
-                        : context.env.surfaceTint),
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(
-              color:
-                  active
-                      ? context.env.accentInk.withValues(alpha: 0.45)
-                      : (isLight ? context.env.line07 : context.env.line09),
-            ),
-            boxShadow:
-                isLight && !active
-                    ? [
-                      BoxShadow(
-                        color: context.env.cardGlow,
-                        blurRadius: 20,
-                        spreadRadius: -14,
-                        offset: const Offset(0, 8),
-                      ),
-                      BoxShadow(
-                        color: context.env.line07,
-                        blurRadius: 2,
-                        offset: const Offset(0, 1),
-                      ),
-                    ]
-                    : null,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              OmniIcon(icon: icon, size: 22, color: context.env.accentInk),
-              const SizedBox(height: 7),
-              Text(
-                label,
-                style: TextStyle(
-                  color: context.env.inkMuted,
-                  fontSize: AppTypography.labelMicro,
-                  fontWeight: FontWeight.w600,
+        child: Builder(
+          builder: (context) {
+            final solidSurface = LowPerfScope.isSolidSurface(context);
+            return Container(
+              decoration: BoxDecoration(
+                color:
+                    active
+                        ? context.env.accentInk.withValues(alpha: 0.12)
+                        : (solidSurface || isLight
+                            ? context.env.surfaceGlass
+                            : context.env.surfaceTint),
+                borderRadius: BorderRadius.circular(17),
+                border: Border.all(
+                  color:
+                      active
+                          ? context.env.accentInk.withValues(alpha: 0.45)
+                          : (isLight ? context.env.line07 : context.env.line09),
                 ),
+                boxShadow:
+                    !solidSurface && isLight && !active
+                        ? [
+                          BoxShadow(
+                            color: context.env.cardGlow,
+                            blurRadius: 20,
+                            spreadRadius: -14,
+                            offset: const Offset(0, 8),
+                          ),
+                          BoxShadow(
+                            color: context.env.line07,
+                            blurRadius: 2,
+                            offset: const Offset(0, 1),
+                          ),
+                        ]
+                        : null,
               ),
-            ],
-          ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  OmniIcon(icon: icon, size: 22, color: context.env.accentInk),
+                  const SizedBox(height: 7),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: context.env.inkMuted,
+                      fontSize: AppTypography.labelMicro,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

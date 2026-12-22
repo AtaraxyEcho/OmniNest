@@ -5,6 +5,7 @@ import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/backdrop_scrim_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
@@ -94,9 +95,12 @@ class AppBackdropHost extends ConsumerWidget {
       mobilePlatform: isMobilePlatform,
       width: MediaQuery.sizeOf(context).width,
     );
-    // 环境层的底、壁纸强度与遮罩必须和内容极性同源：都取壳层解析出的那一档。
+    // 环境层的底、壁纸强度与遮罩必须和内容极性及材质同源：实底模式切纯中性画布。
+    final solidSurface = mobileShell && LowPerfScope.isSolidSurface(context);
     final envPalette =
-        mobileShell ? mobileEnvPaletteFor(Theme.of(context)) : null;
+        mobileShell
+            ? mobileEnvPaletteFor(Theme.of(context), solidSurface: solidSurface)
+            : null;
     final lightPolarity = envPalette?.brightness == Brightness.light;
     final presentation =
         mobileShell
@@ -150,7 +154,10 @@ class AppBackdropHost extends ConsumerWidget {
         if (policy.visible)
           Positioned.fill(
             key: const ValueKey<String>('omninest.backdrop.default'),
-            child: _DefaultAppBackdrop(palette: envPalette),
+            child: _DefaultAppBackdrop(
+              palette: envPalette,
+              solidSurface: solidSurface,
+            ),
           ),
         Positioned.fill(
           key: const ValueKey<String>('omninest.backdrop.surface'),
@@ -193,18 +200,52 @@ class AppBackdropHost extends ConsumerWidget {
 }
 
 class _DefaultAppBackdrop extends StatelessWidget {
-  const _DefaultAppBackdrop({this.palette});
+  const _DefaultAppBackdrop({this.palette, this.solidSurface = false});
 
   /// 壳层解析出的环境极性；null 表示桌面端，舞台底沿用主题容器色。
   final MobileEnvPalette? palette;
+  final bool solidSurface;
 
   @override
   Widget build(BuildContext context) {
     final env = palette;
     // 舞台底必须跟内容极性同源：根主题是浅色而环境极性判成暗（壁纸采样为暗）时，
     // 取主题的容器色会把白字内容压在白底上。暗态的实底比 stage 提亮一档，
-    // 避免玻璃卡片叠纯黑整体过暗。
+    // 避免玻璃卡片叠纯黑整体过暗；浅色玻璃无壁纸时按 glass.css:154-158 铺空气感径向画布。
     if (env != null) {
+      if (!solidSurface && env.brightness == Brightness.light) {
+        return Stack(
+          fit: StackFit.expand,
+          children: const [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: <double>[0.0, 0.52, 1.0],
+                  colors: <Color>[
+                    MobileSurfaceTokens.lightAirTop,
+                    MobileSurfaceTokens.lightAirMid,
+                    MobileSurfaceTokens.lightAirBottom,
+                  ],
+                ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(0.0, -0.78),
+                  radius: 1.05,
+                  colors: <Color>[
+                    MobileSurfaceTokens.lightAirGlow,
+                    MobileSurfaceTokens.lightAirGlowTransparent,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      }
       return ColoredBox(color: env.stageSolid);
     }
     final scheme = Theme.of(context).colorScheme;

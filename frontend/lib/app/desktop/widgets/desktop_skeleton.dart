@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 
 /// 骨架占位文案字号（对齐样例 13px 的 `sk-line` 标签）。
@@ -551,33 +552,38 @@ class DesktopOverlayLoader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final solid = LowPerfScope.disablesBlur(context);
+    final body = ColoredBox(
+      color: skin.bg.withValues(alpha: solid ? 0.92 : 0.56),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const DesktopSpinner(size: 28, strokeWidth: 2.5),
+            if (label != null && label!.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                label!,
+                style: TextStyle(
+                  fontSize: _skeletonLabelSize,
+                  color: skin.text2,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (solid) {
+      return body;
+    }
     return ClipRect(
       child: BackdropFilter.grouped(
         filterConfig: ImageFilterConfig(
           ImageFilter.blur(sigmaX: blur, sigmaY: blur),
         ),
-        child: ColoredBox(
-          color: skin.bg.withValues(alpha: 0.56),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const DesktopSpinner(size: 28, strokeWidth: 2.5),
-                if (label != null && label!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    label!,
-                    style: TextStyle(
-                      fontSize: _skeletonLabelSize,
-                      color: skin.text2,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
+        child: body,
       ),
     );
   }

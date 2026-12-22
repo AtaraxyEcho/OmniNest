@@ -216,38 +216,50 @@ class _TrashPhotoTile extends StatelessWidget {
                       onTap: onRestore,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(999),
-                        child: BackdropFilter.grouped(
-                          filterConfig: ImageFilterConfig(
-                            ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.56),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.20),
+                        child: Builder(
+                          builder: (context) {
+                            final solid = LowPerfScope.disablesBlur(context);
+                            final pill = Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 5,
                               ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  DesktopIcons.undo,
-                                  size: 13,
-                                  color: Colors.white,
+                              decoration: BoxDecoration(
+                                color:
+                                    solid
+                                        ? DesktopPalette.solidGlassFill
+                                        : Colors.black.withValues(alpha: 0.56),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.20),
                                 ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  l10n.photosRestore,
-                                  style: DesktopType.caption(Colors.white),
-                                ),
-                              ],
-                            ),
-                          ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    DesktopIcons.undo,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    l10n.photosRestore,
+                                    style: DesktopType.caption(Colors.white),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (solid) {
+                              return pill;
+                            }
+                            return BackdropFilter.grouped(
+                              filterConfig: ImageFilterConfig(
+                                ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                              ),
+                              child: pill,
+                            );
+                          },
                         ),
                       ),
                     ),

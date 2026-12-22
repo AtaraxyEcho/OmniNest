@@ -34,9 +34,7 @@ extension _MusicImmersiveLyricPaint on _MusicLyricLineState {
                       spec.activeLineGlowColor?.withValues(
                         alpha: spec.activeLineGlowAlpha,
                       ) ??
-                      Colors.white.withValues(
-                        alpha: spec.activeLineGlowAlpha,
-                      ),
+                      Colors.white.withValues(alpha: spec.activeLineGlowAlpha),
                   blurRadius: spec.activeLineGlowBlur,
                 ),
               ]

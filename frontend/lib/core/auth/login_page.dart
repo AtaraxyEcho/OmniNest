@@ -96,10 +96,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         // 登录页挂在根 Navigator 上，取不到壳层的极性注册：不自己按外观设置
         // 解析一档，浅态下整页会停在暗底，样例的登录卡在浅态是纸面玻璃。
         final rootTheme = Theme.of(context);
-        final accent = ref.watch(
-          desktopAppearanceProvider.select((value) => value.accent),
+        final appearance = ref.watch(desktopAppearanceProvider);
+        final palette = mobileEnvPaletteFor(
+          rootTheme,
+          accent: appearance.accent,
+          solidSurface: appearance.mobileChromeSolid,
         );
-        final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
         // 两极性都要过一遍 resolve：暗态此前直接用根主题，整页落在 Inter 上，
         // 与原型的 DM Sans 排版体系不一致。
         final shellTheme = MobileAppTheme.resolve(
@@ -397,9 +399,10 @@ class _LoginFormCard extends StatelessWidget {
           prefixIcon: const Icon(Icons.lock_outline_rounded),
           counterText: '',
           suffixIcon: Semantics(
-            tooltip: obscurePassword
-                ? l10n.loginShowPassword
-                : l10n.loginHidePassword,
+            tooltip:
+                obscurePassword
+                    ? l10n.loginShowPassword
+                    : l10n.loginHidePassword,
             child: IconButton(
               tooltip: null,
               onPressed: onTogglePassword,
@@ -439,11 +442,12 @@ class _LoginFormCard extends StatelessWidget {
               style: Theme.of(context).textTheme.headlineLarge,
             ),
           SizedBox(
-            height: mode.isShortLandscape
-                ? 4
-                : mode.isTablet
-                ? 10
-                : 8,
+            height:
+                mode.isShortLandscape
+                    ? 4
+                    : mode.isTablet
+                    ? 10
+                    : 8,
           ),
           if (mobileForm)
             AuthCardDescription(label: l10n.loginMobileDescription, mode: mode)
@@ -477,13 +481,14 @@ class _LoginFormCard extends StatelessWidget {
             ),
           ],
           SizedBox(
-            height: mode.isShortLandscape
-                ? 12
-                : mode.isTablet
-                ? 28
-                : mobileForm
-                ? 22
-                : 28,
+            height:
+                mode.isShortLandscape
+                    ? 12
+                    : mode.isTablet
+                    ? 28
+                    : mobileForm
+                    ? 22
+                    : 28,
           ),
           // 与安装向导同策略：两个字段编入同一自动填充组，系统与浏览器
           // 按“用户名 + 口令”成对填充，不单独提示口令。
@@ -502,13 +507,14 @@ class _LoginFormCard extends StatelessWidget {
             _ErrorBanner(message: errorMessage!),
           ],
           SizedBox(
-            height: mode.isShortLandscape
-                ? 15
-                : mode.isTablet
-                ? 28
-                : mobileForm
-                ? 21
-                : 24,
+            height:
+                mode.isShortLandscape
+                    ? 15
+                    : mode.isTablet
+                    ? 28
+                    : mobileForm
+                    ? 21
+                    : 24,
           ),
           if (mobileForm)
             AuthPrimaryButton(
@@ -520,47 +526,51 @@ class _LoginFormCard extends StatelessWidget {
           else
             FilledButton(
               onPressed: submitting ? null : onSubmit,
-              child: submitting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.login_rounded),
-                        const SizedBox(width: 8),
-                        Text(l10n.loginSignIn),
-                      ],
-                    ),
+              child:
+                  submitting
+                      ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                      : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.login_rounded),
+                          const SizedBox(width: 8),
+                          Text(l10n.loginSignIn),
+                        ],
+                      ),
             ),
           // 首启/换服入口：仅原生端（/server-setup 在 Web 同源推导下不可达）。
           if (isMobilePlatform) ...[
             SizedBox(
-              height: mode.isShortLandscape
-                  ? 6
-                  : mode.isTablet
-                  ? 18
-                  : 14,
+              height:
+                  mode.isShortLandscape
+                      ? 6
+                      : mode.isTablet
+                      ? 18
+                      : 14,
             ),
             AuthTextLinkButton(
               label: l10n.loginSetupNewServer,
               icon: OmniIcons.chevron,
               trailingIcon: true,
-              fontSize: mode.isTablet
-                  ? AppTypography.loginSetupLabel
-                  : AppTypography.labelSmall,
+              fontSize:
+                  mode.isTablet
+                      ? AppTypography.loginSetupLabel
+                      : AppTypography.labelSmall,
               onPressed: () => context.push('/server-setup?switch=1'),
             ),
           ],
           if (mobileForm) ...[
             SizedBox(
-              height: mode.isShortLandscape
-                  ? 6
-                  : mode.isTablet
-                  ? 20
-                  : 16,
+              height:
+                  mode.isShortLandscape
+                      ? 6
+                      : mode.isTablet
+                      ? 20
+                      : 16,
             ),
             AuthCardFootnote(label: l10n.loginSelfHostedFooter, mode: mode),
           ],

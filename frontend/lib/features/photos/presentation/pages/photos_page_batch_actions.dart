@@ -290,7 +290,8 @@ class _BatchActionBar extends StatelessWidget {
         backgroundColor: Colors.transparent,
         barrierColor: env.modalScrim,
         builder: (sheetContext) {
-          final isZh = Localizations.localeOf(sheetContext).languageCode == 'zh';
+          final isZh =
+              Localizations.localeOf(sheetContext).languageCode == 'zh';
           final maxH = MediaQuery.sizeOf(sheetContext).height * 0.72;
           return MobileSheetSemantics(
             child: ambience.wrap(
@@ -354,7 +355,9 @@ class _BatchActionBar extends StatelessWidget {
                                     sheetContext,
                                     failureToast(
                                       l10n,
-                                      isZh ? '新建相册失败' : 'Failed to create album',
+                                      isZh
+                                          ? '新建相册失败'
+                                          : 'Failed to create album',
                                       error,
                                     ),
                                     severity: OmniFeedbackSeverity.error,
@@ -602,9 +605,7 @@ class _BatchActionBar extends StatelessWidget {
               if (!context.mounted) {
                 return;
               }
-              final notifier = ref.read(
-                photoCenterControllerProvider.notifier,
-              );
+              final notifier = ref.read(photoCenterControllerProvider.notifier);
               for (final id in photoIds) {
                 await notifier.restorePhotoFromTrash(id);
                 if (!context.mounted) {

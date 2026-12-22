@@ -7,6 +7,8 @@ import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/app/theme/global_theme_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_deck_search_controller.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
@@ -212,6 +214,133 @@ class _MusicDeckMobileSearchPageState
     final inkColor = hosted ? context.env.ink : context.musicColors.onSurface;
     final mutedColor =
         hosted ? context.env.inkMuted : context.musicColors.onSurfaceVariant;
+    final resultsBody =
+        !search.visible
+            ? Center(
+              child: Text(
+                l10n.musicDeckSearchPrompt,
+                style: TextStyle(color: mutedColor),
+              ),
+            )
+            : ListView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 32),
+              children: [
+                for (final source in _availableSources())
+                  if (_sources.contains(source))
+                    _SearchSourceGroup(
+                      source: source,
+                      items:
+                          search.results[source] ?? const <MusicPlayableItem>[],
+                      loading: search.loadingSources.contains(source),
+                      failure: search.failures[source],
+                      onPlay: (items, index) {
+                        ref
+                            .read(musicCenterControllerProvider.notifier)
+                            .playItems(items, startIndex: index);
+                        Navigator.of(context).pop();
+                      },
+                      onAddToPlaylist:
+                          source == MusicPlatform.local
+                              ? (item) => showMusicAddToPlaylistSheet(
+                                context,
+                                ref,
+                                item,
+                              )
+                              : null,
+                    ),
+              ],
+            );
+    if (hosted) {
+      final env = context.env;
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: MobilePageSurface(
+          child: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
+                  child: Row(
+                    children: [
+                      MobileGlassIconButton(
+                        tooltip:
+                            MaterialLocalizations.of(context).backButtonTooltip,
+                        vector: OmniIcons.chevronLeft,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Container(
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          decoration: BoxDecoration(
+                            color: env.surfaceTint,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: env.line10),
+                          ),
+                          alignment: Alignment.center,
+                          child: TextField(
+                            controller: _controller,
+                            focusNode: _focusNode,
+                            onChanged: _updateQuery,
+                            textAlignVertical: TextAlignVertical.center,
+                            style: TextStyle(color: inkColor),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              constraints: const BoxConstraints(),
+                              filled: false,
+                              fillColor: Colors.transparent,
+                              hintText: l10n.musicSearchHint,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              hintStyle: TextStyle(color: mutedColor),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: 42,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                      for (final source in _availableSources())
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: FilterChip(
+                            selected: _sources.contains(source),
+                            label: MusicDeckSourceBadge(platform: source),
+                            onSelected: (selected) {
+                              setState(() {
+                                if (selected) {
+                                  _sources = <MusicPlatform>{
+                                    ..._sources,
+                                    source,
+                                  };
+                                } else {
+                                  _sources = <MusicPlatform>{..._sources}
+                                    ..remove(source);
+                                }
+                              });
+                              _updateQuery(_controller.text);
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(child: resultsBody),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
@@ -268,47 +397,7 @@ class _MusicDeckMobileSearchPageState
             ),
           ),
           const SizedBox(height: 8),
-          Expanded(
-            child:
-                !search.visible
-                    ? Center(
-                      child: Text(
-                        l10n.musicDeckSearchPrompt,
-                        style: TextStyle(color: mutedColor),
-                      ),
-                    )
-                    : ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 32),
-                      children: [
-                        for (final source in _availableSources())
-                          if (_sources.contains(source))
-                            _SearchSourceGroup(
-                              source: source,
-                              items:
-                                  search.results[source] ??
-                                  const <MusicPlayableItem>[],
-                              loading: search.loadingSources.contains(source),
-                              failure: search.failures[source],
-                              onPlay: (items, index) {
-                                ref
-                                    .read(
-                                      musicCenterControllerProvider.notifier,
-                                    )
-                                    .playItems(items, startIndex: index);
-                                Navigator.of(context).pop();
-                              },
-                              onAddToPlaylist:
-                                  source == MusicPlatform.local
-                                      ? (item) => showMusicAddToPlaylistSheet(
-                                        context,
-                                        ref,
-                                        item,
-                                      )
-                                      : null,
-                            ),
-                      ],
-                    ),
-          ),
+          Expanded(child: resultsBody),
         ],
       ),
     );

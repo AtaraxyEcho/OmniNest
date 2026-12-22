@@ -75,78 +75,70 @@ class _CoralHeartButtonState extends State<_CoralHeartButton>
                       }
                       widget.onPressed?.call();
                     },
-            child: AnimatedContainer(
-              duration: MotionToken.reduced(context, MotionToken.press),
-              curve: MotionToken.easeOutMobile,
-              width: widget.diameter,
-              height: widget.diameter,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color:
-                    widget.favorite
-                        ? activeColor.withValues(alpha: 0.16)
-                        : env.ink.withValues(alpha: 0.10),
-                border: Border.all(
-                  color:
-                      widget.favorite
-                          ? activeColor.withValues(alpha: 0.45)
-                          : env.line10,
-                ),
-                boxShadow:
-                    widget.favorite
-                        ? [
-                          BoxShadow(
-                            color: activeColor.withValues(alpha: 0.28),
-                            blurRadius: 16,
-                          ),
-                        ]
-                        : null,
-              ),
-              child: AnimatedBuilder(
-                animation: _popController,
-                builder: (context, child) {
-                  final t = _popController.value;
-                  final scale =
-                      t == 0
-                          ? 1.0
-                          : t < 0.45
-                          ? 1.0 + (0.32 * (t / 0.45))
-                          : t < 0.75
-                          ? 1.32 - (0.42 * ((t - 0.45) / 0.30))
-                          : 0.90 + (0.10 * ((t - 0.75) / 0.25));
-                  final ringOpacity = t > 0 && t < 1 ? (1.0 - t) * 0.65 : 0.0;
-                  final ringScale = 0.8 + t * 1.1;
-                  return Stack(
-                    alignment: Alignment.center,
-                    clipBehavior: Clip.none,
-                    children: [
-                      if (ringOpacity > 0.01)
-                        Transform.scale(
-                          scale: ringScale,
-                          child: Container(
-                            width: widget.diameter * 0.56,
-                            height: widget.diameter * 0.56,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: activeColor.withValues(
-                                  alpha: ringOpacity,
+            child: ClipOval(
+              child: MobileEnvBlur(
+                sigma: 14,
+                child: AnimatedContainer(
+                  duration: MotionToken.reduced(context, MotionToken.press),
+                  curve: MotionToken.easeOutMobile,
+                  width: widget.diameter,
+                  height: widget.diameter,
+                  alignment: Alignment.center,
+                  // 对齐原型 nowplaying.css:142,157 `.np-heart`：仅半透毛玻璃圆底，无边框与发光投影。
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color:
+                        widget.favorite
+                            ? activeColor.withValues(alpha: 0.16)
+                            : env.ink.withValues(alpha: 0.10),
+                  ),
+                  child: AnimatedBuilder(
+                    animation: _popController,
+                    builder: (context, child) {
+                      final t = _popController.value;
+                      final scale =
+                          t == 0
+                              ? 1.0
+                              : t < 0.45
+                              ? 1.0 + (0.32 * (t / 0.45))
+                              : t < 0.75
+                              ? 1.32 - (0.42 * ((t - 0.45) / 0.30))
+                              : 0.90 + (0.10 * ((t - 0.75) / 0.25));
+                      final ringOpacity =
+                          t > 0 && t < 1 ? (1.0 - t) * 0.65 : 0.0;
+                      final ringScale = 0.8 + t * 1.1;
+                      return Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: [
+                          if (ringOpacity > 0.01)
+                            Transform.scale(
+                              scale: ringScale,
+                              child: Container(
+                                width: widget.diameter * 0.56,
+                                height: widget.diameter * 0.56,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: activeColor.withValues(
+                                      alpha: ringOpacity,
+                                    ),
+                                    width: 1.8,
+                                  ),
                                 ),
-                                width: 1.8,
                               ),
                             ),
-                          ),
-                        ),
-                      Transform.scale(scale: scale, child: child),
-                    ],
-                  );
-                },
-                child: OmniIcon(
-                  icon: OmniIcons.heart,
-                  size: widget.iconSize,
-                  color: widget.favorite ? activeColor : env.ink,
-                  filled: widget.favorite,
+                          Transform.scale(scale: scale, child: child),
+                        ],
+                      );
+                    },
+                    child: OmniIcon(
+                      icon: OmniIcons.heart,
+                      size: widget.iconSize,
+                      color: widget.favorite ? activeColor : env.ink,
+                      filled: widget.favorite,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -594,10 +586,7 @@ class _MobilePrimaryPlayButtonState extends State<_MobilePrimaryPlayButton> {
                         ),
                     child: OmniIcon(
                       key: ValueKey<bool>(widget.isPlaying),
-                      icon:
-                          widget.isPlaying
-                              ? OmniIcons.pause
-                              : OmniIcons.play,
+                      icon: widget.isPlaying ? OmniIcons.pause : OmniIcons.play,
                       size: iconSize,
                       filled: true,
                       color:

@@ -11,6 +11,7 @@ import 'package:omninest/features/music/application/music_playback_session.dart'
 import 'package:omninest/features/music/application/music_sleep_timer_controller.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
+import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -31,9 +32,7 @@ Future<void> showMusicPlaybackSettingsDialog(
     builder:
         (context) => ambience.wrap(
           MobileSheetSemantics(
-            child: MusicPlaybackSettingsSheet(
-              onManageSources: onManageSources,
-            ),
+            child: MusicPlaybackSettingsSheet(onManageSources: onManageSources),
           ),
         ),
   );
@@ -376,14 +375,13 @@ class _MusicPlaybackSettingsSheetState
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
             child: ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: OmniIcon(
-                icon: OmniIcons.cloud,
-                size: 20,
-                color: ink,
-              ),
+              leading: OmniIcon(icon: OmniIcons.cloud, size: 20, color: ink),
               title: Text(
                 l10n.musicSourcesAndAccounts,
-                style: TextStyle(color: ink, fontSize: AppTypography.bodyMedium),
+                style: TextStyle(
+                  color: ink,
+                  fontSize: AppTypography.bodyMedium,
+                ),
               ),
               trailing: OmniIcon(
                 icon: OmniIcons.chevron,
@@ -401,15 +399,19 @@ class _MusicPlaybackSettingsSheetState
 
     if (hosted) {
       final maxH = MediaQuery.sizeOf(context).height * 0.72;
+      if (isMobileTabletModal(context)) {
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxH),
+          child: Material(color: env.sheetSolid, child: sheetBody),
+        );
+      }
       return Align(
         alignment: Alignment.bottomCenter,
         heightFactor: 1.0,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: 520, maxHeight: maxH),
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(28),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             child: Material(
               color: env.sheetSolid,
               child: SafeArea(top: false, child: sheetBody),
@@ -656,9 +658,7 @@ class _HostedPlaybackCoreControlsState
                         ? (muted ? '取消静音' : '静音')
                         : (muted ? 'Unmute' : 'Mute'),
                 icon:
-                    muted
-                        ? Icons.volume_off_rounded
-                        : Icons.volume_up_rounded,
+                    muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
                 iconSize: 18,
                 onPressed: () {
                   final next = muted ? 80.0 : 0.0;
@@ -668,7 +668,7 @@ class _HostedPlaybackCoreControlsState
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Slider(
+                child: AppSlider(
                   value: volumePct / 100.0,
                   activeColor: env.accent,
                   inactiveColor: env.line15,

@@ -47,10 +47,15 @@ class MobileTabletRail extends ConsumerWidget {
     final tokens = MobileGlassTokens.of(env.brightness);
     final lowPerf = LowPerfScope.isLowPerf(context);
     final highContrast = MediaQuery.highContrastOf(context);
-    final opaque = solidChrome || lowPerf || highContrast;
+    final noBlur = solidChrome || lowPerf || highContrast;
     final backdrop = BackdropVisualScope.of(context);
     final lightOnDarkBackdrop =
-        !opaque && isLight && backdrop.shouldUseLightInkOnBody(env);
+        !solidChrome &&
+        !highContrast &&
+        isLight &&
+        backdrop.shouldUseLightInkOnBody(env);
+    final opaque =
+        solidChrome || highContrast || (lowPerf && !lightOnDarkBackdrop);
     final unread = ref.watch(unreadCountProvider);
 
     final items = [
@@ -234,6 +239,27 @@ class MobileTabletRail extends ConsumerWidget {
           ),
         ),
       );
+    } else if (lightOnDarkBackdrop) {
+      decoration = BoxDecoration(
+        color:
+            lowPerf
+                ? MobileChromeTokens.railSolidDark.withValues(alpha: 0.86)
+                : null,
+        gradient:
+            lowPerf
+                ? null
+                : const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    MobileChromeTokens.railGlassOnDarkBgTop,
+                    MobileChromeTokens.railGlassOnDarkBgBottom,
+                  ],
+                ),
+        border: Border(
+          right: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+        ),
+      );
     } else if (lowPerf || highContrast) {
       decoration = BoxDecoration(
         color: tokens.solidFill,
@@ -248,20 +274,6 @@ class MobileTabletRail extends ConsumerWidget {
           right: BorderSide(color: tokens.landscapeRailHairline, width: 0.5),
         ),
         boxShadow: <BoxShadow>[tokens.landscapeRailShadow],
-      );
-    } else if (lightOnDarkBackdrop) {
-      decoration = BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            MobileChromeTokens.railGlassOnDarkBgTop,
-            MobileChromeTokens.railGlassOnDarkBgBottom,
-          ],
-        ),
-        border: Border(
-          right: BorderSide(color: Colors.white.withValues(alpha: 0.18)),
-        ),
       );
     } else if (isLight) {
       decoration = BoxDecoration(
@@ -296,11 +308,15 @@ class MobileTabletRail extends ConsumerWidget {
     final topPad =
         slim
             ? (mediaPadding.top > 6 ? mediaPadding.top : 6.0)
-            : (mediaPadding.top > 20 ? mediaPadding.top : 20.0);
+            : (compactHeight
+                ? (mediaPadding.top > 12 ? mediaPadding.top : 12.0)
+                : (mediaPadding.top > 20 ? mediaPadding.top : 20.0));
     final bottomPad =
         slim
             ? (mediaPadding.bottom > 6 ? mediaPadding.bottom : 6.0)
-            : (mediaPadding.bottom > 20 ? mediaPadding.bottom : 20.0);
+            : (compactHeight
+                ? (mediaPadding.bottom > 12 ? mediaPadding.bottom : 12.0)
+                : (mediaPadding.bottom > 20 ? mediaPadding.bottom : 20.0));
 
     final surface = Container(
       key: const ValueKey('omninest.mobile.tablet-rail'),
@@ -319,7 +335,7 @@ class MobileTabletRail extends ConsumerWidget {
                 : railColumn,
       ),
     );
-    if (opaque) {
+    if (noBlur) {
       return surface;
     }
     return ClipRect(

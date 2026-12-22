@@ -12,6 +12,7 @@ import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/track_hue_color.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
@@ -124,10 +125,17 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
+    final lowPerf = LowPerfScope.isLowPerf(context);
+    final highContrast = MediaQuery.highContrastOf(context);
+    final noBlur = widget.solidChrome || lowPerf || highContrast;
+    final lightOnDarkBackdrop =
+        !widget.solidChrome &&
+        !highContrast &&
+        isLight &&
+        BackdropVisualScope.of(context).shouldUseLightInkOnBottom(env);
+    final useLightStyle = isLight && !lightOnDarkBackdrop;
     final opaque =
-        widget.solidChrome ||
-        LowPerfScope.isLowPerf(context) ||
-        MediaQuery.highContrastOf(context);
+        widget.solidChrome || highContrast || (lowPerf && !lightOnDarkBackdrop);
     final playing = center?.isPlaying == true;
     final controller = ref.read(musicCenterControllerProvider.notifier);
     final canFavorite =
@@ -153,29 +161,29 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
             : _position;
 
     final ink =
-        isLight
+        useLightStyle
             ? (opaque
                 ? MobileChromeTokens.railLightInk
                 : MobileChromeTokens.tbpLightInk)
             : MobileChromeTokens.tbpDarkInk;
     final muted =
-        isLight
+        useLightStyle
             ? (opaque
                 ? MobileChromeTokens.railLightMuted
                 : MobileChromeTokens.tbpLightMuted)
             : MobileChromeTokens.tbpDarkMuted;
     final trackBg =
-        isLight
+        useLightStyle
             ? MobileChromeTokens.tbpLightTrack
             : Colors.white.withValues(alpha: 0.20);
     final heartActive =
-        isLight
+        useLightStyle
             ? MobileChromeTokens.tbpHeartActiveLight
             : MobileChromeTokens.tbpHeartActiveDark;
-    final playFill = isLight ? env.accentInk : env.accent;
-    final playFg = isLight ? Colors.white : env.onAccent;
+    final playFill = useLightStyle ? env.accentInk : env.accent;
+    final playFg = useLightStyle ? Colors.white : env.onAccent;
     final textShadows =
-        !isLight && !opaque
+        !useLightStyle && !opaque
             ? const <Shadow>[
               Shadow(
                 color: MobileChromeTokens.tbpDarkTextShadow,
@@ -203,7 +211,7 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
           miniPlayer: true,
         ),
       );
-    } else if (isLight) {
+    } else if (useLightStyle) {
       decoration = BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -217,6 +225,20 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
         border: Border.all(color: MobileChromeTokens.tbpLightEdge),
         boxShadow: MobileChromeTokens.shadows(
           brightness: Brightness.light,
+          miniPlayer: true,
+        ),
+      );
+    } else if (lowPerf) {
+      decoration = BoxDecoration(
+        color: MobileChromeTokens.surface(
+          brightness: Brightness.dark,
+          miniPlayer: true,
+          ambientTint: ambient,
+        ).withValues(alpha: 0.90),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        boxShadow: MobileChromeTokens.shadows(
+          brightness: Brightness.dark,
           miniPlayer: true,
         ),
       );
@@ -240,251 +262,272 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
       );
     }
 
-    final bar = Container(
-      key: const ValueKey('omninest.mobile.tablet-player-bar'),
-      height: 74,
-      padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
-      decoration: decoration,
-      child: Row(
-        children: [
-          // 左栏：封面 + 曲名/均衡器/艺人 + 收藏
-          Expanded(
-            flex: 12,
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onOpenPlayer,
-                    child: Row(
+    final bar = LayoutBuilder(
+      builder: (context, constraints) {
+        final compactBar = constraints.maxWidth < 700;
+        final hPadLeft = compactBar ? 10.0 : 14.0;
+        final hPadRight = compactBar ? 12.0 : 16.0;
+        final sectionGap = compactBar ? 8.0 : 14.0;
+        final coverSide = compactBar ? 44.0 : 50.0;
+        final actionBtnSize = compactBar ? 38.0 : 44.0;
+        return Container(
+          key: const ValueKey('omninest.mobile.tablet-player-bar'),
+          height: 74,
+          padding: EdgeInsets.fromLTRB(hPadLeft, 0, hPadRight, 0),
+          decoration: decoration,
+          child: Row(
+            children: [
+              // 左栏：封面 + 曲名/均衡器/艺人 + 收藏
+              Expanded(
+                flex: compactBar ? 10 : 12,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onOpenPlayer,
+                        child: Row(
+                          children: [
+                            SizedBox.square(
+                              dimension: coverSide,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: MusicDeckArtwork(
+                                  title: track.title,
+                                  imageUrl:
+                                      track.listCoverUrl ?? track.coverUrl,
+                                  borderRadius: 0,
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: compactBar ? 9 : 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          track.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: ink,
+                                            fontSize: AppTypography.bodyMedium,
+                                            fontWeight: FontWeight.w600,
+                                            shadows: textShadows,
+                                          ),
+                                        ),
+                                      ),
+                                      if (playing) ...[
+                                        const SizedBox(width: 6),
+                                        MusicPlayingBars(color: playFill),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    track.artistName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: AppTypography.bodySmall,
+                                      shadows: textShadows,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (canFavorite)
+                      _BarIconButton(
+                        tooltip: l10n.photosFavorite,
+                        icon:
+                            track.favorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                        color: track.favorite ? heartActive : muted,
+                        size: actionBtnSize,
+                        onTap: () {
+                          OmniHaptic.tap();
+                          unawaited(
+                            _run(() => controller.toggleFavorite(track)),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(width: sectionGap),
+              // 中栏：播控三键 + 可交互进度轨
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: compactBar ? 176 : 240,
+                  maxWidth: compactBar ? 260 : 340,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        SizedBox.square(
-                          dimension: 50,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: MusicDeckArtwork(
-                              title: track.title,
-                              imageUrl: track.listCoverUrl ?? track.coverUrl,
-                              borderRadius: 0,
+                        _BarIconButton(
+                          tooltip: l10n.corePrevious,
+                          icon: Icons.skip_previous_rounded,
+                          color: ink,
+                          size: 36,
+                          iconSize: 20,
+                          onTap: () {
+                            OmniHaptic.tap();
+                            unawaited(_run(controller.previousTrack));
+                          },
+                        ),
+                        SizedBox(width: compactBar ? 6 : 10),
+                        MobilePressable(
+                          semanticLabel:
+                              playing ? l10n.musicPause : l10n.musicPlay,
+                          pressedScale: 0.92,
+                          onTap: () {
+                            OmniHaptic.tap();
+                            unawaited(_run(controller.togglePlayback));
+                          },
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: playFill,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 22,
+                              color: playFg,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: compactBar ? 6 : 10),
+                        _BarIconButton(
+                          tooltip: l10n.coreNext,
+                          icon: Icons.skip_next_rounded,
+                          color: ink,
+                          size: 36,
+                          iconSize: 20,
+                          onTap: () {
+                            OmniHaptic.tap();
+                            unawaited(_run(controller.nextTrack));
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Text(
+                          _clock(displayPosition),
+                          style: TextStyle(
+                            color: muted,
+                            fontSize: AppTypography.labelSmall,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            shadows: textShadows,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      track.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: ink,
-                                        fontSize: AppTypography.bodyMedium,
-                                        fontWeight: FontWeight.w600,
-                                        shadows: textShadows,
-                                      ),
-                                    ),
-                                  ),
-                                  if (playing) ...[
-                                    const SizedBox(width: 6),
-                                    MusicPlayingBars(color: playFill),
-                                  ],
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                track.artistName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: muted,
-                                  fontSize: AppTypography.bodySmall,
-                                  shadows: textShadows,
-                                ),
-                              ),
-                            ],
+                          child: _TabletScrubBar(
+                            progress: progress,
+                            trackColor: trackBg,
+                            fillColor: playFill,
+                            onScrubUpdate:
+                                (v) => setState(() => _dragFraction = v),
+                            onScrubEnd: (v) {
+                              setState(() => _dragFraction = null);
+                              if (totalMs > 0) {
+                                final target = Duration(
+                                  milliseconds: (v * totalMs).round(),
+                                );
+                                unawaited(
+                                  ref
+                                      .read(musicPlaybackSessionProvider)
+                                      .player
+                                      .seek(target),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _clock(effectiveDuration),
+                          style: TextStyle(
+                            color: muted,
+                            fontSize: AppTypography.labelSmall,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            shadows: textShadows,
                           ),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
-                if (canFavorite)
-                  _BarIconButton(
-                    tooltip: l10n.photosFavorite,
-                    icon:
-                        track.favorite
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                    color: track.favorite ? heartActive : muted,
-                    onTap: () {
-                      OmniHaptic.tap();
-                      unawaited(_run(() => controller.toggleFavorite(track)));
-                    },
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          // 中栏：播控三键 + 可交互进度轨
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 240, maxWidth: 340),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+              ),
+              SizedBox(width: sectionGap),
+              // 右栏：队列 + 展开全屏
+              Expanded(
+                flex: compactBar ? 5 : 6,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     _BarIconButton(
-                      tooltip: l10n.corePrevious,
-                      icon: Icons.skip_previous_rounded,
+                      tooltip: l10n.musicQueueTitle,
+                      omniIcon: OmniIcons.queue,
                       color: ink,
-                      size: 32,
-                      iconSize: 20,
+                      size: actionBtnSize,
                       onTap: () {
                         OmniHaptic.tap();
-                        unawaited(_run(controller.previousTrack));
+                        unawaited(showMusicDeckQueue(context));
                       },
                     ),
-                    const SizedBox(width: 10),
-                    MobilePressable(
-                      semanticLabel: playing ? l10n.musicPause : l10n.musicPlay,
-                      pressedScale: 0.92,
-                      onTap: () {
-                        OmniHaptic.tap();
-                        unawaited(_run(controller.togglePlayback));
-                      },
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: playFill,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 22,
-                          color: playFg,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: compactBar ? 0 : 4),
                     _BarIconButton(
-                      tooltip: l10n.coreNext,
-                      icon: Icons.skip_next_rounded,
+                      tooltip: l10n.musicNowPlayingEyebrow,
+                      icon: Icons.open_in_full_rounded,
+                      iconSize: 18,
                       color: ink,
-                      size: 32,
-                      iconSize: 20,
+                      size: actionBtnSize,
                       onTap: () {
                         OmniHaptic.tap();
-                        unawaited(_run(controller.nextTrack));
+                        widget.onOpenPlayer();
                       },
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Text(
-                      _clock(displayPosition),
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: AppTypography.labelSmall,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        shadows: textShadows,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _TabletScrubBar(
-                        progress: progress,
-                        trackColor: trackBg,
-                        fillColor: playFill,
-                        onScrubUpdate: (v) => setState(() => _dragFraction = v),
-                        onScrubEnd: (v) {
-                          setState(() => _dragFraction = null);
-                          if (totalMs > 0) {
-                            final target = Duration(
-                              milliseconds: (v * totalMs).round(),
-                            );
-                            unawaited(
-                              ref
-                                  .read(musicPlaybackSessionProvider)
-                                  .player
-                                  .seek(target),
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _clock(effectiveDuration),
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: AppTypography.labelSmall,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        shadows: textShadows,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 14),
-          // 右栏：队列 + 展开全屏
-          Expanded(
-            flex: 6,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                _BarIconButton(
-                  tooltip: l10n.musicQueueTitle,
-                  omniIcon: OmniIcons.queue,
-                  color: ink,
-                  onTap: () {
-                    OmniHaptic.tap();
-                    unawaited(showMusicDeckQueue(context));
-                  },
-                ),
-                const SizedBox(width: 4),
-                _BarIconButton(
-                  tooltip: l10n.musicNowPlayingEyebrow,
-                  icon: Icons.open_in_full_rounded,
-                  iconSize: 18,
-                  color: ink,
-                  onTap: () {
-                    OmniHaptic.tap();
-                    widget.onOpenPlayer();
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     final shell = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 780),
         child:
-            opaque
+            noBlur
                 ? bar
                 : ClipRRect(
                   borderRadius: BorderRadius.circular(radius),
                   child: MobileEnvBlur(
                     sigma: 26,
-                    saturation: isLight ? 1.9 : 1.85,
+                    saturation: useLightStyle ? 1.9 : 1.85,
                     child: bar,
                   ),
                 ),
@@ -540,7 +583,7 @@ class _BarIconButton extends StatelessWidget {
   }
 }
 
-class _TabletScrubBar extends StatelessWidget {
+class _TabletScrubBar extends StatefulWidget {
   const _TabletScrubBar({
     required this.progress,
     required this.trackColor,
@@ -556,41 +599,81 @@ class _TabletScrubBar extends StatelessWidget {
   final ValueChanged<double> onScrubEnd;
 
   @override
+  State<_TabletScrubBar> createState() => _TabletScrubBarState();
+}
+
+class _TabletScrubBarState extends State<_TabletScrubBar> {
+  bool _hovered = false;
+  bool _dragging = false;
+
+  @override
   Widget build(BuildContext context) {
+    final active = _hovered || _dragging;
+    final clamped = widget.progress.clamp(0.0, 1.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth <= 0 ? 1.0 : constraints.maxWidth;
         double fractionFor(double dx) => (dx / width).clamp(0.0, 1.0);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => onScrubEnd(fractionFor(d.localPosition.dx)),
-          onHorizontalDragUpdate:
-              (d) => onScrubUpdate(fractionFor(d.localPosition.dx)),
-          onHorizontalDragEnd: (_) => onScrubEnd(progress),
-          child: SizedBox(
-            height: 18,
-            child: Center(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: SizedBox(
-                  height: 4,
-                  width: double.infinity,
-                  child: Stack(
-                    children: [
-                      ColoredBox(
-                        color: trackColor,
-                        child: const SizedBox.expand(),
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown:
+                (d) => widget.onScrubEnd(fractionFor(d.localPosition.dx)),
+            onHorizontalDragStart: (d) {
+              setState(() => _dragging = true);
+              widget.onScrubUpdate(fractionFor(d.localPosition.dx));
+            },
+            onHorizontalDragUpdate:
+                (d) => widget.onScrubUpdate(fractionFor(d.localPosition.dx)),
+            onHorizontalDragEnd: (_) {
+              setState(() => _dragging = false);
+              widget.onScrubEnd(clamped);
+            },
+            onHorizontalDragCancel: () => setState(() => _dragging = false),
+            child: SizedBox(
+              height: 18,
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                clipBehavior: Clip.none,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: SizedBox(
+                      height: active ? 6 : 4,
+                      width: double.infinity,
+                      child: Stack(
+                        children: [
+                          ColoredBox(
+                            color: widget.trackColor,
+                            child: const SizedBox.expand(),
+                          ),
+                          FractionallySizedBox(
+                            widthFactor: clamped,
+                            child: ColoredBox(
+                              color: widget.fillColor,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ],
                       ),
-                      FractionallySizedBox(
-                        widthFactor: progress.clamp(0.0, 1.0),
-                        child: ColoredBox(
-                          color: fillColor,
-                          child: const SizedBox.expand(),
+                    ),
+                  ),
+                  if (active)
+                    Positioned(
+                      left: (width * clamped - 5).clamp(0.0, width - 10),
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: widget.fillColor,
+                          shape: BoxShape.circle,
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                ],
               ),
             ),
           ),

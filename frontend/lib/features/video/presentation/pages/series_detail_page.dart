@@ -12,6 +12,7 @@ import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
@@ -20,6 +21,7 @@ import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
@@ -112,10 +114,12 @@ class _SeriesSurfaceScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hosted = MobileShellScope.isHosted(context);
-    final bg = context.env.stage.withValues(alpha: hosted ? 0.94 : 1.0);
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ColoredBox(color: bg, child: child),
+      body:
+          hosted
+              ? MobilePageSurface(child: child)
+              : ColoredBox(color: context.env.stage, child: child),
     );
   }
 }
@@ -825,7 +829,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
     final primaryLabel = '$basePrimaryLabel$epTag';
 
     final viewport = MediaQuery.sizeOf(context);
-    final isTablet = viewport.width >= 700 && viewport.height >= 540;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
     final actionsColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -892,7 +896,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
         _SeriesUpNextCard(seriesId: series.id),
         const SizedBox(height: 18),
       ],
-      _SeriesOverviewTab(detail: widget.detail),
+      _SeriesOverviewTab(detail: widget.detail, includeCast: false),
       const SizedBox(height: 20),
       if (widget.detail.seasons.isNotEmpty) ...[
         _SeriesEpisodesTab(
@@ -908,6 +912,10 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
         const SizedBox(height: 22),
       ],
       _SeriesFacts(series: series, seasonCount: widget.detail.seasons.length),
+      if (widget.detail.cast.isNotEmpty || widget.detail.crew.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        _SeriesCastSection(detail: widget.detail),
+      ],
       if (related.isNotEmpty) ...[
         const SizedBox(height: 28),
         _RelatedSeriesRail(
@@ -956,9 +964,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
             sliver: SliverToBoxAdapter(
               child: MobileConstrainedContent(
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: MobileShellScope.isHosted(context) ? 16 : 20,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

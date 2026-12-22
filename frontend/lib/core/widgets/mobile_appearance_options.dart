@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 
 /// 设置页里的等分选项组，对应样例 `.appearance-options`。
 ///
@@ -68,12 +69,17 @@ class MobileAppearanceOptions<T> extends StatelessWidget {
       }
     }
 
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final isLight = context.env.brightness == Brightness.light;
     return Semantics(
       container: true,
       label: semanticLabel,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: context.env.appearanceOptionBg,
+          color:
+              solidSurface || isLight
+                  ? context.env.segmentBg
+                  : context.env.appearanceOptionBg,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: context.env.appearanceOptionBorder),
         ),
@@ -99,6 +105,8 @@ class _AppearanceOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final isLight = context.env.brightness == Brightness.light;
     return Semantics(
       button: true,
       // 样例这一组是 `role="radio"` + `aria-checked`，不是 tab 的选中态。
@@ -120,8 +128,30 @@ class _AppearanceOption extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 36),
             padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
-              color: selected ? context.env.actionFill : Colors.transparent,
+              // 对齐原型 controls.tsx:26-45 / glass.css:350-359 / surface.css:208-253：
+              // 分段选中胶囊使用中性高光滑块而非饱和强调色，强调色仅留给主行动与开关。
+              color:
+                  selected
+                      ? (solidSurface
+                          ? (isLight
+                              ? MobileSurfaceTokens.segSelectedLightSolid
+                              : MobileSurfaceTokens.segSelectedDarkSolid)
+                          : (isLight
+                              ? MobileSurfaceTokens.segSelectedLightGlass
+                              : MobileSurfaceTokens.segSelectedDarkGlass))
+                      : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
+              border: selected ? Border.all(color: context.env.line12) : null,
+              boxShadow:
+                  selected && isLight
+                      ? [
+                        BoxShadow(
+                          color: context.env.elevShadow,
+                          offset: const Offset(0, 1),
+                          blurRadius: 3,
+                        ),
+                      ]
+                      : null,
             ),
             child: Text(
               label,
@@ -131,7 +161,7 @@ class _AppearanceOption extends StatelessWidget {
               style: TextStyle(
                 color:
                     selected
-                        ? context.env.actionFillInk
+                        ? context.env.ink
                         : context.env.appearanceOptionInk,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,

@@ -7,6 +7,7 @@ import 'package:omninest/app/environment.dart';
 import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_account_sheet.dart';
+import 'package:omninest/app/mobile_shell/mobile_ambient_header_left.dart';
 import 'package:omninest/app/mobile_shell/mobile_app_shell.dart';
 import 'package:omninest/app/mobile_shell/mobile_navigation_config.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_feature_bindings.dart';
@@ -504,12 +505,40 @@ void main() {
     );
   });
 
-  testWidgets('非首页空间顶栏展示标题与副题', (tester) async {
+  testWidgets('非首页空间顶栏永久无框透明并展示衬线日期与天气标头（无重复时钟）', (tester) async {
     await pumpShell(tester, initialLocation: '/library');
-    expect(find.text('媒体库'), findsAtLeastNWidgets(1));
-    expect(find.text('你的媒体，都在这里'), findsOneWidget);
+    final topBar = find.byKey(const ValueKey('omninest.mobile.top-bar'));
+    expect(
+      find.descendant(
+        of: topBar,
+        matching: find.byType(MobileAmbientHeaderLeft),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: topBar, matching: find.text('${DateTime.now().day}')),
+      findsOneWidget,
+    );
+    // 顶栏永久透明无框，不挂背景装饰盒。
+    final paintedAncestor =
+        find
+            .ancestor(of: topBar, matching: find.byType(DecoratedBox))
+            .evaluate()
+            .where((element) => element.widget is DecoratedBox)
+            .where(
+              (element) =>
+                  (element.widget as DecoratedBox).decoration is BoxDecoration,
+            )
+            .toList();
+    expect(paintedAncestor, isEmpty, reason: '非首页空间顶栏须遵循原型保持永久透明无框');
     await tapNav(tester, '文件');
-    expect(find.text('你的数字工作区'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: topBar,
+        matching: find.byType(MobileAmbientHeaderLeft),
+      ),
+      findsOneWidget,
+    );
   });
 
   // 样例 FeaturePage 是 `.module-overlay { inset: 0; z-index: 100 }`：整屏层

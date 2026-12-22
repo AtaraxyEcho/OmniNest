@@ -9,6 +9,7 @@ import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
 /// 阅读器目录、设置和辅助工具共用的面板框架。
@@ -55,26 +56,30 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
             : isHosted
             ? darkEnv.sheetSolid
             : settings.controlSurfaceColor;
-    final content = Material(
-      color: sideSurface,
-      elevation: 8,
-      borderRadius: panelRadius,
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          _headerRow(context, compact: true),
-          Divider(
-            height: 1,
-            color:
-                isHosted
-                    ? Colors.white.withValues(alpha: 0.10)
-                    : settings.onSurfaceColor.withValues(alpha: 0.10),
-          ),
-          Expanded(child: child),
-        ],
+    final content = ReaderPanelSurfaceScope(
+      darkGlass: isHosted,
+      child: Material(
+        color: sideSurface,
+        elevation: 8,
+        borderRadius: panelRadius,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            _headerRow(context, compact: true, darkGlass: isHosted),
+            Divider(
+              height: 1,
+              color:
+                  isHosted
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : settings.onSurfaceColor.withValues(alpha: 0.10),
+            ),
+            Expanded(child: child),
+          ],
+        ),
       ),
     );
-    if (!useGlass) {
+    // 托管侧板外层在 Positioned 中已由 MobileEnvBlur 统一施加模糊，此处不再叠加第二层 BackdropFilter。
+    if (!useGlass || isHosted) {
       return content;
     }
     return ClipRRect(
@@ -89,22 +94,21 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
   Widget _bottomSheet(BuildContext context) {
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final sheetRadius = ReaderSheetSpec.borderRadiusFor(viewportWidth);
-    return Container(
-      // 描边挂在 Container 上：Border 会把子节点按线宽内缩，
-      // 画在 Material 自己那层会被实底内容盖掉。
-      decoration: BoxDecoration(
-        borderRadius: sheetRadius,
-        border: ReaderSheetSpec.borderFor(viewportWidth, settings.lineColor),
-        boxShadow: [
-          BoxShadow(
-            color: settings.shadowColor,
-            blurRadius: ReaderSheetSpec.shadowBlurRadius,
-            offset: ReaderSheetSpec.shadowOffset,
-          ),
-        ],
-      ),
+    final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final isLight = env.brightness == Brightness.light;
+    // 原型 reader.css:44-48：阅读器内弹出的底部抽屉严格跟随应用主题（m-sheet），不吃纸张/夜间读物底色。
+    final sheetBg =
+        solidSurface
+            ? env.sheetSolid
+            : (isLight
+                ? MobileSurfaceTokens.g3SheetLight
+                : MobileSurfaceTokens.g3SheetDark);
+    final sheetBody = ReaderPanelSurfaceScope(
+      darkGlass: false,
+      appSheetTheme: true,
       child: Material(
-        color: settings.glassSolidColor,
+        color: sheetBg,
         borderRadius: sheetRadius,
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -115,12 +119,10 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
               ),
               child: Center(
                 child: Container(
-                  width: ReaderSheetSpec.handleWidth,
-                  height: ReaderSheetSpec.handleHeight,
+                  width: 40,
+                  height: 5,
                   decoration: BoxDecoration(
-                    color: settings.onSurfaceColor.withValues(
-                      alpha: ReaderSheetSpec.handleOpacity,
-                    ),
+                    color: env.line25,
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -132,11 +134,57 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
         ),
       ),
     );
+    return Container(
+      // 描边挂在 Container 上：Border 会把子节点按线宽内缩，
+      // 画在 Material 自己那层会被实底内容盖掉。
+      decoration: BoxDecoration(
+        borderRadius: sheetRadius,
+        border: ReaderSheetSpec.borderFor(viewportWidth, env.line13),
+        boxShadow: [
+          BoxShadow(
+            color: env.sheetGlow,
+            blurRadius: ReaderSheetSpec.shadowBlurRadius,
+            offset: ReaderSheetSpec.shadowOffset,
+          ),
+        ],
+      ),
+      child:
+          solidSurface || LowPerfScope.disablesBlur(context)
+              ? sheetBody
+              : ClipRRect(
+                borderRadius: sheetRadius,
+                child: MobileEnvBlur(
+                  sigma: 30,
+                  saturation: 1.7,
+                  child: sheetBody,
+                ),
+              ),
+    );
   }
 
-  Widget _headerRow(BuildContext context, {required bool compact}) {
+  Widget _headerRow(
+    BuildContext context, {
+    required bool compact,
+    bool darkGlass = false,
+  }) {
     final eyebrowText = eyebrow;
-    final closeChip = _CloseChip(onClose: onClose, settings: settings);
+    final env = context.env;
+    final darkEnv = MobileEnvPalette.dark;
+    final useAppSheetTheme = !compact && !darkGlass;
+    final titleColor =
+        darkGlass
+            ? darkEnv.ink
+            : (useAppSheetTheme ? env.ink : settings.onSurfaceColor);
+    final accentColor =
+        darkGlass
+            ? darkEnv.accent
+            : (useAppSheetTheme ? env.accentInk : settings.accentColor);
+    final closeChip = _CloseChip(
+      onClose: onClose,
+      settings: settings,
+      darkGlass: darkGlass,
+      useAppSheetTheme: useAppSheetTheme,
+    );
     final header = Row(
       children: [
         Expanded(
@@ -151,7 +199,7 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: settings.accentColor,
+                    color: accentColor,
                     fontSize: AppTypography.labelNano,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1.08,
@@ -169,7 +217,7 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
                     fontFamily: compact ? null : AppTypography.serifFamily,
                     fontFamilyFallback:
                         compact ? null : AppTypography.serifFamilyFallback,
-                    color: settings.onSurfaceColor,
+                    color: titleColor,
                     fontSize:
                         compact
                             ? AppTypography.titleMedium
@@ -202,13 +250,22 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
 /// 投影 0 5 18。本项目把关闭这类逃生控件的触控下限定在 48dp，所以取
 /// [ReaderSheetSpec.closeTargetSize]；描边和底色照稿子。
 class _CloseChip extends StatelessWidget {
-  const _CloseChip({required this.onClose, required this.settings});
+  const _CloseChip({
+    required this.onClose,
+    required this.settings,
+    this.darkGlass = false,
+    this.useAppSheetTheme = false,
+  });
 
   final VoidCallback onClose;
   final ReaderViewSettings settings;
+  final bool darkGlass;
+  final bool useAppSheetTheme;
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final darkEnv = MobileEnvPalette.dark;
     return SizedBox(
       width: ReaderSheetSpec.closeTargetSize,
       height: ReaderSheetSpec.closeTargetSize,
@@ -217,11 +274,30 @@ class _CloseChip extends StatelessWidget {
         onPressed: onClose,
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
-          backgroundColor: settings.elevatedColor.withValues(alpha: 0.72),
-          shape: CircleBorder(side: BorderSide(color: settings.lineColor)),
+          backgroundColor:
+              darkGlass
+                  ? darkEnv.surfaceTint
+                  : useAppSheetTheme
+                  ? env.surfaceTint
+                  : settings.elevatedColor.withValues(alpha: 0.72),
+          shape: CircleBorder(
+            side: BorderSide(
+              color:
+                  darkGlass
+                      ? darkEnv.line12
+                      : useAppSheetTheme
+                      ? env.line12
+                      : settings.lineColor,
+            ),
+          ),
         ),
         iconSize: ReaderSheetSpec.closeIconSize,
-        color: settings.onSurfaceColor,
+        color:
+            darkGlass
+                ? darkEnv.ink
+                : useAppSheetTheme
+                ? env.ink
+                : settings.onSurfaceColor,
         icon: const Icon(Icons.close_rounded),
       ),
     );

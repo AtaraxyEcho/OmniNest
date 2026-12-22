@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/presentation/widgets/music_platform_login_form.dart';
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
 /// 平台登录面板（跟随宿主主题：浅色实体、深色实体、浅色 + 动态壁纸的
@@ -158,99 +159,107 @@ class _LoginSheetChrome extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-          child: Column(
-            children: [
-              // 顶部高光细线（样例 `via-neutral-300/60` 渐变）。
-              Container(
-                height: 1,
-                margin: const EdgeInsets.symmetric(horizontal: 48),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: <Color>[
-                      Colors.transparent,
-                      (isLight ? Colors.black : Colors.white).withValues(
-                        alpha: 0.14,
-                      ),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color:
-                          isLight
-                              ? Colors.black.withValues(alpha: 0.16)
-                              : colors.outline.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(2),
+        child: Builder(
+          builder: (context) {
+            final content = Column(
+              children: [
+                // 顶部高光细线（样例 `via-neutral-300/60` 渐变）。
+                Container(
+                  height: 1,
+                  margin: const EdgeInsets.symmetric(horizontal: 48),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: <Color>[
+                        Colors.transparent,
+                        (isLight ? Colors.black : Colors.white).withValues(
+                          alpha: 0.14,
+                        ),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 14, 16, 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Center(
+                    child: Container(
                       width: 40,
-                      height: 40,
+                      height: 4,
                       decoration: BoxDecoration(
                         color:
                             isLight
-                                ? PlatformLoginSheet._lightBrandTileColor
-                                : colors.onSurface.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        Icons.cloud_rounded,
-                        color: isLight ? Colors.white : colors.onSurface,
-                        size: 20,
+                                ? Colors.black.withValues(alpha: 0.16)
+                                : colors.outline.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: TextStyle(
-                              color: colors.onSurface,
-                              fontSize: AppTypography.titleMedium,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              color: colors.onSurfaceVariant,
-                              fontSize: AppTypography.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _RoundCloseButton(isLight: isLight),
-                  ],
+                  ),
                 ),
-              ),
-              Divider(
-                height: 1,
-                color: colors.fieldBorder.withValues(alpha: 0.6),
-              ),
-              Expanded(child: child),
-            ],
-          ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 14, 16, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color:
+                              isLight
+                                  ? PlatformLoginSheet._lightBrandTileColor
+                                  : colors.onSurface.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.cloud_rounded,
+                          color: isLight ? Colors.white : colors.onSurface,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(
+                                color: colors.onSurface,
+                                fontSize: AppTypography.titleMedium,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
+                                fontSize: AppTypography.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _RoundCloseButton(isLight: isLight),
+                    ],
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  color: colors.fieldBorder.withValues(alpha: 0.6),
+                ),
+                Expanded(child: child),
+              ],
+            );
+            if (LowPerfScope.disablesBlur(context)) {
+              return content;
+            }
+            return BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+              child: content,
+            );
+          },
         ),
       ),
     );

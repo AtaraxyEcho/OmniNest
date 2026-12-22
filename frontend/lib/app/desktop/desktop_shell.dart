@@ -202,8 +202,12 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
       if (desktopShellModeForPath(livePath) != DesktopShellMode.chrome) {
         return;
       }
-      final wantsAutoFold = _isDetailAutoFoldRoute(livePath);
       final shellState = ref.read(desktopShellProvider);
+      final viewportWidth = MediaQuery.sizeOf(context).width;
+      // 对齐原型 DesktopApp.tsx:56-96：仅在窄桌面宽度（<1240，或开 Dock 时 <1440）才自动折叠侧栏。
+      final narrowForDetail =
+          viewportWidth < 1240 || (shellState.dockOpen && viewportWidth < 1440);
+      final wantsAutoFold = _isDetailAutoFoldRoute(livePath) && narrowForDetail;
       if (wantsAutoFold && !_autoFoldedSidebar) {
         if (shellState.sidebarExpanded) {
           _autoFoldedSidebar = true;

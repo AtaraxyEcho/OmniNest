@@ -6,9 +6,12 @@ import 'package:omninest/app/module_entry_refresh_listener.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -131,69 +134,60 @@ class _NotificationMobileViewState
                               child: Padding(
                                 padding: EdgeInsets.fromLTRB(
                                   horizontalPad,
-                                  0,
+                                  2,
                                   horizontalPad,
-                                  0,
+                                  14,
                                 ),
-                                child: Align(
-                                  alignment:
-                                      isTablet
-                                          ? Alignment.centerLeft
-                                          : Alignment.center,
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxWidth:
-                                          isTablet ? 340 : double.infinity,
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Flexible(
+                                      child: MobileSegmentedControl<
+                                        NotificationFilter
+                                      >(
+                                        values: const [
+                                          NotificationFilter.all,
+                                          NotificationFilter.unread,
+                                        ],
+                                        selected: state.filter,
+                                        shrinkToFit: true,
+                                        labelBuilder:
+                                            (filter) => switch (filter) {
+                                              NotificationFilter.all =>
+                                                AppLocalizations.of(
+                                                  context,
+                                                ).notificationFilterAllLabel,
+                                              NotificationFilter.unread =>
+                                                AppLocalizations.of(
+                                                  context,
+                                                ).notificationFilterUnreadLabel,
+                                            },
+                                        onSelected: (filter) {
+                                          ref
+                                              .read(
+                                                notificationControllerProvider
+                                                    .notifier,
+                                              )
+                                              .setFilter(
+                                                filter,
+                                                size: _pageSize,
+                                              );
+                                        },
+                                      ),
                                     ),
-                                    child: MobileSegmentedControl<
-                                      NotificationFilter
-                                    >(
-                                      values: const [
-                                        NotificationFilter.all,
-                                        NotificationFilter.unread,
-                                      ],
-                                      selected: state.filter,
-                                      labelBuilder:
-                                          (filter) => switch (filter) {
-                                            NotificationFilter.all =>
-                                              AppLocalizations.of(
-                                                context,
-                                              ).notificationFilterAllLabel,
-                                            NotificationFilter.unread =>
-                                              AppLocalizations.of(
-                                                context,
-                                              ).notificationFilterUnreadLabel,
-                                          },
-                                      onSelected: (filter) {
-                                        ref
-                                            .read(
-                                              notificationControllerProvider
-                                                  .notifier,
-                                            )
-                                            .setFilter(filter, size: _pageSize);
-                                      },
-                                    ),
-                                  ),
+                                    if (canManage) ...[
+                                      const SizedBox(width: 10),
+                                      _NotificationMarkAllButton(
+                                        label: l10n.notificationMarkAllRead,
+                                        enabled: unreadCount > 0,
+                                        onTap: _markAllRead,
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
                             ),
-                            if (canManage && unreadCount > 0)
-                              SliverToBoxAdapter(
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    20,
-                                    14,
-                                    20,
-                                    4,
-                                  ),
-                                  child: _NotificationSummaryRow(
-                                    unreadLabel: l10n.notificationUnreadCount(
-                                      unreadCount,
-                                    ),
-                                    onMarkAllRead: _markAllRead,
-                                  ),
-                                ),
-                              ),
                           ],
                       body: _buildBody(context, state, canManage),
                     ),
@@ -364,47 +358,78 @@ class _NotificationMobileViewState
         ),
       );
     }
+    // 对齐原型 polish.css:246-247 `.notif-card`：手机端同样按日期分组收入 r20 圆角卡片。
+    final phoneGroups = <({String? label, List<NotificationDto> items})>[];
+    for (final entry in entries) {
+      if (entry.notification == null) {
+        phoneGroups.add((label: entry.groupLabel, items: <NotificationDto>[]));
+      } else {
+        if (phoneGroups.isEmpty) {
+          phoneGroups.add((label: null, items: <NotificationDto>[]));
+        }
+        phoneGroups.last.items.add(entry.notification!);
+      }
+    }
     return RefreshIndicator(
       onRefresh: _refreshOnEntry,
       child: NotificationListener<ScrollNotification>(
         onNotification: _onBodyScrollNotification,
-        child: ListView.builder(
+        child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             20,
-            6,
+            2,
             20,
             24 + MediaQuery.paddingOf(context).bottom,
           ),
-          itemCount: entries.length + (state.isLoading ? 1 : 0),
-          itemBuilder: (context, index) {
-            if (index >= entries.length) {
-              return const _NotificationListLoadingFooter();
-            }
-            final entry = entries[index];
-            final notification = entry.notification;
-            if (notification == null) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(0, 16, 0, 2),
-                child: Text(
-                  entry.groupLabel!,
-                  style: TextStyle(
-                    fontSize: 11, // ignore: font_size_whitelist
-                    height: 1.45,
-                    letterSpacing: 1.5,
-                    fontWeight: FontWeight.w700,
-                    color: env.groupLabelInk,
+          children: [
+            for (final group in phoneGroups) ...[
+              if (group.label != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 12, 0, 8),
+                  child: Text(
+                    group.label!,
+                    style: TextStyle(
+                      fontSize: 11, // ignore: font_size_whitelist
+                      height: 1.45,
+                      letterSpacing: 1.5,
+                      fontWeight: FontWeight.w700,
+                      color: env.groupLabelInk,
+                    ),
                   ),
                 ),
-              );
-            }
-            return _NotificationMobileRow(
-              notification: notification,
-              canManage: canManage,
-              onTap: () => _markRead(notification),
-              onDelete: () => _deleteNotification(notification),
-            );
-          },
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color:
+                      LowPerfScope.isSolidSurface(context)
+                          ? env.surfaceGlass
+                          : env.surfaceTint,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: env.line09),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < group.items.length; i++) ...[
+                      if (i > 0)
+                        Divider(height: 1, thickness: 1, color: env.line07),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: _NotificationMobileRow(
+                          notification: group.items[i],
+                          canManage: canManage,
+                          onTap: () => _markRead(group.items[i]),
+                          onDelete: () => _deleteNotification(group.items[i]),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            if (state.isLoading) const _NotificationListLoadingFooter(),
+          ],
         ),
       ),
     );
@@ -470,69 +495,60 @@ class _NotificationMobileViewState
   }
 }
 
-/// 样例 .notif-summary：左侧未读计数眉标 + 右侧「全部已读」胶囊
-/// （白 7% 底、白 9% 描边、r12、对勾图标）。
-class _NotificationSummaryRow extends StatelessWidget {
-  const _NotificationSummaryRow({
-    required this.unreadLabel,
-    required this.onMarkAllRead,
+/// 对齐原型 polish.css:239-241 `.notif-mark-btn`：常驻 36dp 胶囊，无未读时降至 0.42 透明禁用。
+class _NotificationMarkAllButton extends StatelessWidget {
+  const _NotificationMarkAllButton({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
   });
 
-  final String unreadLabel;
-  final VoidCallback onMarkAllRead;
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final l10n = AppLocalizations.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 40),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              unreadLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11, // ignore: font_size_whitelist
-                height: 1.45,
-                letterSpacing: 1.4,
-                fontWeight: FontWeight.w700,
-                color: env.groupLabelInk,
-              ),
-            ),
+    return IgnorePointer(
+      ignoring: !enabled,
+      child: AnimatedOpacity(
+        opacity: enabled ? 1.0 : 0.42,
+        alwaysIncludeSemantics: true,
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        child: Material(
+          color:
+              LowPerfScope.isSolidSurface(context)
+                  ? env.surfaceGlass
+                  : env.line07,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: env.line10),
           ),
-          const SizedBox(width: 12),
-          Material(
-            color: env.line07,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: env.line09),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: onMarkAllRead,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 36),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(
-                  children: [
-                    OmniIcon(icon: OmniIcons.check, size: 14, color: env.ink),
-                    const SizedBox(width: 5),
-                    Text(
-                      l10n.notificationMarkAllRead,
-                      style: TextStyle(
-                        fontSize: 11, // ignore: font_size_whitelist
-                        color: env.ink,
-                      ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: enabled ? onTap : null,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OmniIcon(icon: OmniIcons.check, size: 14, color: env.ink),
+                  const SizedBox(width: 5),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodySmall,
+                      fontWeight: FontWeight.w500,
+                      color: env.ink,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -598,9 +614,6 @@ class _NotificationMobileRow extends StatelessWidget {
     final isUnread = !notification.read;
     final row = Container(
       constraints: const BoxConstraints(minHeight: 68),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: env.line07)),
-      ),
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -721,7 +734,7 @@ class _NotificationMobileRow extends StatelessWidget {
       ),
     );
     final tappableRow =
-        canManage && isUnread
+        canManage
             ? Material(
               color: Colors.transparent,
               child: InkWell(onTap: onTap, child: row),

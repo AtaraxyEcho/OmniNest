@@ -113,9 +113,7 @@ void main() {
         Icons.movie_outlined,
       );
       expect(
-        notificationIconFor(
-          _dto('TASK_COMPLETED', title: '音乐扫描完成'),
-        ),
+        notificationIconFor(_dto('TASK_COMPLETED', title: '音乐扫描完成')),
         Icons.music_note_rounded,
       );
       expect(

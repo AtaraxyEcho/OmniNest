@@ -44,7 +44,6 @@ class DesktopTitleBar extends ConsumerWidget {
       windowChromeControllerProvider.select((s) => s.isFullscreen),
     );
     final isMacOS = defaultTargetPlatform == TargetPlatform.macOS;
-    final dockOpen = ref.watch(desktopShellProvider.select((s) => s.dockOpen));
     final history = ref.watch(desktopHistoryProvider);
     final shellController = ref.read(desktopShellProvider.notifier);
     final historyController = ref.read(desktopHistoryProvider.notifier);
@@ -147,7 +146,6 @@ class DesktopTitleBar extends ConsumerWidget {
                   l10n: l10n,
                   barHeight: barHeight,
                   activePanel: activePanel,
-                  dockOpen: dockOpen,
                   isDark: isDark,
                   running: running,
                   unread: unread,
@@ -166,7 +164,6 @@ class DesktopTitleBar extends ConsumerWidget {
                       () => shellController.togglePanel(
                         DesktopPanel.notifications,
                       ),
-                  onToggleDock: shellController.toggleDock,
                   onToggleAccount:
                       () => shellController.togglePanel(DesktopPanel.account),
                 );
@@ -307,7 +304,6 @@ class _TitleBarRight extends StatelessWidget {
     required this.l10n,
     required this.barHeight,
     required this.activePanel,
-    required this.dockOpen,
     required this.isDark,
     required this.running,
     required this.unread,
@@ -317,14 +313,12 @@ class _TitleBarRight extends StatelessWidget {
     required this.onToggleTheme,
     required this.onToggleTasks,
     required this.onToggleNotifications,
-    required this.onToggleDock,
     required this.onToggleAccount,
   });
 
   final AppLocalizations l10n;
   final double barHeight;
   final DesktopPanel activePanel;
-  final bool dockOpen;
   final bool isDark;
   final int running;
   final int unread;
@@ -334,7 +328,6 @@ class _TitleBarRight extends StatelessWidget {
   final VoidCallback onToggleTheme;
   final VoidCallback onToggleTasks;
   final VoidCallback onToggleNotifications;
-  final VoidCallback onToggleDock;
   final VoidCallback onToggleAccount;
 
   @override
@@ -382,15 +375,6 @@ class _TitleBarRight extends StatelessWidget {
               active: activePanel == DesktopPanel.notifications,
               badge: unread,
               onPressed: onToggleNotifications,
-            ),
-            SizedBox(width: gap),
-            DesktopIconButton(
-              icon: DesktopIcons.panel,
-              iconSize: 17,
-              color: btnColor,
-              tooltip: '${l10n.desktopDetailsPanel} (Ctrl+.)',
-              active: dockOpen,
-              onPressed: onToggleDock,
             ),
           ],
           Padding(

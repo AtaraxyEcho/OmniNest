@@ -1,9 +1,10 @@
 part of 'movie_detail_page.dart';
 
 class _OverviewTab extends StatefulWidget {
-  const _OverviewTab({required this.item});
+  const _OverviewTab({required this.item, this.factsStrip});
 
   final MovieVideoItem item;
+  final Widget? factsStrip;
 
   @override
   State<_OverviewTab> createState() => _OverviewTabState();
@@ -67,7 +68,11 @@ class _OverviewTabState extends State<_OverviewTab> {
             ),
           ],
         ],
-        if (overview.isNotEmpty &&
+        if (widget.factsStrip != null) ...[
+          if (overview.isNotEmpty) const SizedBox(height: 20),
+          widget.factsStrip!,
+        ],
+        if ((overview.isNotEmpty || widget.factsStrip != null) &&
             (item.castMembers.isNotEmpty || item.crewMembers.isNotEmpty))
           const SizedBox(height: 24),
         if (item.castMembers.isNotEmpty || item.crewMembers.isNotEmpty) ...[

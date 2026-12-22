@@ -102,50 +102,87 @@ class _TwoFactorDisableDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final desktopSkin =
+        widget.mobileSheet ? null : DesktopSkin.maybeOf(context);
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(l10n.twoFactorDisableHint),
+        Text(
+          l10n.twoFactorDisableHint,
+          style:
+              desktopSkin != null ? DesktopType.body(desktopSkin.text2) : null,
+        ),
         const SizedBox(height: 14),
-        TextFormField(
-          key: const Key('profileTwoFactorDisablePasswordField'),
-          controller: _passwordController,
-          obscureText: _obscurePassword,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: l10n.twoFactorEnrollPasswordLabel,
-            prefixIcon: const Icon(Icons.lock_outline_rounded),
-            suffixIcon: IconButton(
-              tooltip: l10n.loginShowPassword,
-              onPressed:
-                  () => setState(() => _obscurePassword = !_obscurePassword),
-              icon: Icon(
-                _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+        if (desktopSkin != null)
+          DesktopTextField(
+            key: const Key('profileTwoFactorDisablePasswordField'),
+            controller: _passwordController,
+            label: l10n.twoFactorEnrollPasswordLabel,
+            obscure: _obscurePassword,
+            autofocus: true,
+            trailing: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: DesktopIconButton(
+                icon: _obscurePassword ? DesktopIcons.eye : DesktopIcons.eyeOff,
+                size: 28,
+                tooltip: l10n.loginShowPassword,
+                onPressed:
+                    () => setState(() => _obscurePassword = !_obscurePassword),
+              ),
+            ),
+          )
+        else
+          TextFormField(
+            key: const Key('profileTwoFactorDisablePasswordField'),
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: l10n.twoFactorEnrollPasswordLabel,
+              prefixIcon: const Icon(Icons.lock_outline_rounded),
+              suffixIcon: IconButton(
+                tooltip: l10n.loginShowPassword,
+                onPressed:
+                    () => setState(() => _obscurePassword = !_obscurePassword),
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
               ),
             ),
           ),
-        ),
         const SizedBox(height: 12),
-        TextFormField(
-          key: const Key('profileTwoFactorDisableCodeField'),
-          controller: _codeController,
-          keyboardType: TextInputType.text,
-          autocorrect: false,
-          decoration: InputDecoration(
-            labelText: l10n.loginTwoFactorCodeLabel,
-            hintText: l10n.loginTwoFactorCodeHint,
-            helperText: l10n.loginTwoFactorUseBackupHint,
-            prefixIcon: const Icon(Icons.pin_outlined),
+        if (desktopSkin != null)
+          DesktopTextField(
+            key: const Key('profileTwoFactorDisableCodeField'),
+            controller: _codeController,
+            label: l10n.loginTwoFactorCodeLabel,
+            hint: l10n.loginTwoFactorCodeHint,
+            onSubmitted: (_) => _submitting ? null : _submit(),
+          )
+        else
+          TextFormField(
+            key: const Key('profileTwoFactorDisableCodeField'),
+            controller: _codeController,
+            keyboardType: TextInputType.text,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: l10n.loginTwoFactorCodeLabel,
+              hintText: l10n.loginTwoFactorCodeHint,
+              helperText: l10n.loginTwoFactorUseBackupHint,
+              prefixIcon: const Icon(Icons.pin_outlined),
+            ),
           ),
-        ),
         if (_error != null) ...[
           const SizedBox(height: 12),
           Text(
             _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style:
+                desktopSkin != null
+                    ? DesktopType.dense(desktopSkin.bad)
+                    : TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
       ],

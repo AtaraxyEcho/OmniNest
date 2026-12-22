@@ -706,10 +706,17 @@ String _shortDate(DateTime value) {
 }
 
 String _weekday(BuildContext context, DateTime value) {
-  final isZh = Localizations.localeOf(context).languageCode == 'zh';
-  const zhNames = ['一', '二', '三', '四', '五', '六', '日'];
-  const enNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  return (isZh ? zhNames : enNames)[(value.weekday - 1).clamp(0, 6)];
+  final l10n = AppLocalizations.of(context);
+  final names = [
+    l10n.weekdayShortMon,
+    l10n.weekdayShortTue,
+    l10n.weekdayShortWed,
+    l10n.weekdayShortThu,
+    l10n.weekdayShortFri,
+    l10n.weekdayShortSat,
+    l10n.weekdayShortSun,
+  ];
+  return names[(value.weekday - 1).clamp(0, 6)];
 }
 
 class _DesktopPhraseConfirmDialog extends StatefulWidget {

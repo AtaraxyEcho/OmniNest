@@ -35,7 +35,6 @@ import 'package:omninest/features/reader/presentation/widgets/reader_page_fill.d
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_search_field.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_space_content.dart';
-import 'package:omninest/features/reader/presentation/theme/reader_space_metrics.dart';
 
 import 'package:omninest/features/reader/presentation/widgets/reader_parse_feedback.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
@@ -117,12 +116,6 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
           ),
       child: ReaderPageScaffold(
         target: ReaderPageTarget.library,
-        hostedBackgroundColor:
-            hosted
-                ? context.env.stage.withValues(
-                  alpha: ReaderSpaceMetrics.contentSurfaceOpacity,
-                )
-                : null,
         onRefresh: _onRefresh,
         // 书库网格自带滚动体：续页只追加、不裁剪，必须交给视口惰性构建，
         // 否则滚到第 6 页时同屏挂着 300 张卡片与 300 个封面请求。
@@ -414,6 +407,15 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
     ];
 
     if (hosted && !_showLibrary) {
+      slivers.insert(
+        0,
+        SliverToBoxAdapter(
+          child: MobilePageScrollHead(
+            title: l10n.mobileNavReader,
+            subtitle: l10n.mobileSpaceReaderSubtitle,
+          ),
+        ),
+      );
       slivers.add(
         SliverToBoxAdapter(child: _buildHostedSpace(data, visibleItems)),
       );

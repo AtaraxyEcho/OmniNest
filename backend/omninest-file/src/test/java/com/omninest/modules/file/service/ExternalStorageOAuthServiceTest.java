@@ -302,4 +302,27 @@ class ExternalStorageOAuthServiceTest {
         app.setEnabled(true);
         return app;
     }
+
+    @Test
+    @DisplayName("删除已配置的 OAuth 应用时会校验管理员并删除记录")
+    void deleteAppDeletesExistingConnectorConfiguration() {
+        StorageConnectorOAuthApp app = buildApp("ONEDRIVE");
+        app.setId(UUID.randomUUID());
+        when(oauthAppRepository.findFirstByConnectorCode("ONEDRIVE")).thenReturn(Optional.of(app));
+
+        service.deleteApp(OWNER_ID, "onedrive");
+
+        verify(oauthAppRepository).delete(app);
+    }
+
+    @Test
+    @DisplayName("删除不存在的 OAuth 应用时返回 NOT_FOUND")
+    void deleteAppThrowsNotFoundWhenMissing() {
+        when(oauthAppRepository.findFirstByConnectorCode("ONEDRIVE")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deleteApp(OWNER_ID, "ONEDRIVE"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).errorCode())
+                .isEqualTo(ErrorCode.NOT_FOUND);
+    }
 }

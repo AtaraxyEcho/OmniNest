@@ -307,10 +307,8 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
                                 shrinkWrap: true,
                                 itemCount: albums.length,
                                 separatorBuilder:
-                                    (_, _) => Divider(
-                                      height: 1,
-                                      color: env.line07,
-                                    ),
+                                    (_, _) =>
+                                        Divider(height: 1, color: env.line07),
                                 itemBuilder: (_, index) {
                                   final album = albums[index];
                                   return InkWell(
@@ -374,10 +372,9 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  l10n
-                                                      .photosAlbumPhotoCountLabel(
-                                                        album.photoCount,
-                                                      ),
+                                                  l10n.photosAlbumPhotoCountLabel(
+                                                    album.photoCount,
+                                                  ),
                                                   style: TextStyle(
                                                     color: env.inkMuted,
                                                     fontSize:

@@ -155,16 +155,18 @@ class ReaderControlLayout {
     required this.horizontalPadding,
     required this.textColumnWidth,
     required this.panelMaxHeight,
+    this.isTablet = false,
   });
 
   final ReaderControlDensity density;
   final bool isShort;
+  final bool isTablet;
   final double horizontalPadding;
   final double textColumnWidth;
   final double panelMaxHeight;
 
   bool get usesSidePanel =>
-      density == ReaderControlDensity.expanded && !isShort;
+      (density == ReaderControlDensity.expanded || isTablet) && !isShort;
 
   double get panelWidth => density == ReaderControlDensity.expanded ? 400 : 360;
 
@@ -199,6 +201,7 @@ class ReaderControlLayout {
     required double fontSize,
     double textScale = 1,
   }) {
+    final isTablet = viewport.shortestSide >= 700;
     final density = switch (viewport.width) {
       < 600 => ReaderControlDensity.compact,
       < 1000 => ReaderControlDensity.medium,
@@ -225,6 +228,7 @@ class ReaderControlLayout {
     return ReaderControlLayout(
       density: density,
       isShort: isShort,
+      isTablet: isTablet,
       horizontalPadding: horizontalPadding,
       textColumnWidth: textColumnWidth,
       // 稿子 `.bottom-sheet` 的 max-height: min(82dvh, 720px)。

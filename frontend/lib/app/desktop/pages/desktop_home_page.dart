@@ -12,6 +12,7 @@ import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
+import 'package:omninest/app/desktop/pages/desktop_home_albums_strip.dart';
 import 'package:omninest/app/desktop/pages/desktop_home_lists.dart';
 import 'package:omninest/app/desktop/pages/desktop_home_sections.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
@@ -304,40 +305,13 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
                       context.go(DesktopRoutes.movies);
                       return;
                     }
-                    ref
-                        .read(desktopShellProvider.notifier)
-                        .showDetail(
-                          DesktopDetailData(
-                            id: 'film:$id',
-                            kind: 'film',
-                            title: movieSnapshot.resumeTitle ?? '',
-                            subtitle: resumeSubtitleParts.join(' · '),
-                            imageUrl: movieSnapshot.resumeArtUrl,
-                            progress: movieSnapshot.resumeProgress / 100,
-                            factsLabel: l10n.desktopOpenDetails,
-                            primary: DesktopDetailAction(
-                              label: l10n.desktopPlay,
-                              icon: DesktopIcons.play,
-                              onPressed:
-                                  (ctx, r) => desktopPush(
-                                    ctx,
-                                    DesktopRoutes.moviePlay(id),
-                                  ),
-                            ),
-                            secondary: DesktopDetailAction(
-                              label: l10n.desktopOpenDetails,
-                              icon: DesktopIcons.info,
-                              onPressed:
-                                  (ctx, r) => desktopPush(
-                                    ctx,
-                                    movieDetailRouteFromIds(
-                                      videoItemId: id,
-                                      seriesId: movieSnapshot.resumeSeriesId,
-                                    ),
-                                  ),
-                            ),
-                          ),
-                        );
+                    desktopPush(
+                      context,
+                      movieDetailRouteFromIds(
+                        videoItemId: id,
+                        seriesId: movieSnapshot.resumeSeriesId,
+                      ),
+                    );
                   },
                   onStartListening: () {
                     final trackId = musicSnapshot.trackId;
@@ -391,6 +365,7 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
               child: const DesktopReadingCard(),
             ),
           ),
+          const DesktopHomeAlbumsSection(),
           DesktopSection(
             quiet: true,
             eyebrow: l10n.desktopFreshArrivals,

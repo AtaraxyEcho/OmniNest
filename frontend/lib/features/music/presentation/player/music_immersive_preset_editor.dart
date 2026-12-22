@@ -5,6 +5,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/widgets/app_dropdown.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/core/widgets/app_switch.dart';
@@ -101,769 +102,749 @@ class _MusicVisualEditorPanelState extends State<MusicVisualEditorPanel> {
 
   Widget _buildPanel(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.82),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 10, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.portalMusicVisualizerEdit,
-                        style: TextStyle(
-                          color: _editorPalette(context).text,
-                          fontSize: AppTypography.titleLarge,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+    final disablesBlur = LowPerfScope.disablesBlur(context);
+    final panel = DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: disablesBlur ? 0.96 : 0.82),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 10, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.portalMusicVisualizerEdit,
+                    style: TextStyle(
+                      color: _editorPalette(context).text,
+                      fontSize: AppTypography.titleLarge,
+                      fontWeight: FontWeight.w800,
                     ),
-                    IconButton(
-                      tooltip: l10n.portalMusicVisualizerResetDefault,
-                      onPressed: _resetToDefault,
-                      icon: Icon(
-                        Icons.restart_alt_rounded,
-                        color: _editorPalette(context).text,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      tooltip:
-                          MaterialLocalizations.of(context).closeButtonTooltip,
-                      onPressed: widget.onClose,
-                      icon: Icon(
-                        Icons.close_rounded,
-                        color: _editorPalette(context).text,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                  child: Column(
-                    children: [
-                      if (widget.sections.contains(
-                        MusicVisualEditorSection.desktop,
-                      ))
-                        _VisualEditorSection(
+                IconButton(
+                  tooltip: l10n.portalMusicVisualizerResetDefault,
+                  onPressed: _resetToDefault,
+                  icon: Icon(
+                    Icons.restart_alt_rounded,
+                    color: _editorPalette(context).text,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: widget.onClose,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: _editorPalette(context).text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(
+                children: [
+                  if (widget.sections.contains(
+                    MusicVisualEditorSection.desktop,
+                  ))
+                    _VisualEditorSection(
+                      palette: _editorPalette(context),
+                      title: l10n.musicVisualizerGroupDesktop,
+                      children: [
+                        _VisualSwitch(
                           palette: _editorPalette(context),
-                          title: l10n.musicVisualizerGroupDesktop,
-                          children: [
+                          label: l10n.portalMusicVisualizerLyrics,
+                          value: _draft.lyrics.enabled,
+                          scopeLabel: l10n.musicVisualizerScopeAll,
+                          onChanged:
+                              (value) => _update(
+                                _draft.copyWith(
+                                  lyrics: _draft.lyrics.copyWith(
+                                    enabled: value,
+                                  ),
+                                ),
+                              ),
+                        ),
+                        if (_draft.lyrics.enabled) ...[
+                          // 桌面布局三预设：面向用户的方向以**歌词区域**描述
+                          // （枚举 `left`/`right` 指卡组侧，两者互为镜像），
+                          // 选项顺序也按歌词所在侧排列。
+                          _VisualControlGap(
+                            scopeLabel: l10n.musicVisualizerScopeDesktop,
+                            child: AppDropdown<PortalMusicLayout>(
+                              label: l10n.musicVisualizerLayout,
+                              value: _draft.lyrics.layout,
+                              items: [
+                                for (final entry in _lyricLayoutOrder)
+                                  AppDropdownItem(
+                                    value: entry,
+                                    label: _lyricLayoutLabel(l10n, entry),
+                                  ),
+                              ],
+                              onChanged:
+                                  (value) => _update(
+                                    _draft.copyWith(
+                                      lyrics: _draft.lyrics.copyWith(
+                                        layout: value ?? _draft.lyrics.layout,
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                          ),
+                          // 居中布局即多行歌词固定窗口、两侧为滚动歌词，
+                          // 形态由布局唯一决定，不再单独暴露形态下拉。
+                          // 译文行开关：两种形态共用，关闭后译文行不渲染。
+                          _VisualSwitch(
+                            palette: _editorPalette(context),
+                            label: l10n.musicVisualizerLyricTranslation,
+                            value: _draft.lyrics.translationEnabled,
+                            scopeLabel: l10n.musicVisualizerScopeAll,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      translationEnabled: value,
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          // 逐字填充仅在两侧布局的滚动歌词生效；桌面
+                          // 居中布局是固定四行窗口，无逐字位，开关随组合隐藏。
+                          if (widget.lyricScrollMode &&
+                              _draft.lyrics.layout != PortalMusicLayout.center)
                             _VisualSwitch(
                               palette: _editorPalette(context),
-                              label: l10n.portalMusicVisualizerLyrics,
-                              value: _draft.lyrics.enabled,
+                              label: l10n.musicVisualizerLyricKaraokeFill,
+                              value: _draft.lyrics.wordFillEnabled,
                               scopeLabel: l10n.musicVisualizerScopeAll,
                               onChanged:
                                   (value) => _update(
                                     _draft.copyWith(
                                       lyrics: _draft.lyrics.copyWith(
-                                        enabled: value,
+                                        wordFillEnabled: value,
                                       ),
                                     ),
                                   ),
                             ),
-                            if (_draft.lyrics.enabled) ...[
-                              // 桌面布局三预设：面向用户的方向以**歌词区域**描述
-                              // （枚举 `left`/`right` 指卡组侧，两者互为镜像），
-                              // 选项顺序也按歌词所在侧排列。
-                              _VisualControlGap(
-                                scopeLabel: l10n.musicVisualizerScopeDesktop,
-                                child: AppDropdown<PortalMusicLayout>(
-                                  label: l10n.musicVisualizerLayout,
-                                  value: _draft.lyrics.layout,
-                                  items: [
-                                    for (final entry in _lyricLayoutOrder)
-                                      AppDropdownItem(
-                                        value: entry,
-                                        label: _lyricLayoutLabel(l10n, entry),
+                          // 在读行底衬背景（样例黑色高亮带）开关。
+                          _VisualSwitch(
+                            palette: _editorPalette(context),
+                            label: l10n.musicVisualizerActiveBackground,
+                            value: _draft.lyrics.activeLineBackgroundEnabled,
+                            scopeLabel: l10n.musicVisualizerScopeDesktop,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      activeLineBackgroundEnabled: value,
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          // 在读行下方时间标签（样例 lyric-meta 胶囊）：
+                          // 居中固定窗口不放这一行，开关随组合隐藏。
+                          if (_draft.lyrics.layout != PortalMusicLayout.center)
+                            _VisualSwitch(
+                              palette: _editorPalette(context),
+                              label: l10n.musicVisualizerLyricTimeTag,
+                              value: _draft.lyrics.timeTagEnabled,
+                              scopeLabel: l10n.musicVisualizerScopeDesktop,
+                              onChanged:
+                                  (value) => _update(
+                                    _draft.copyWith(
+                                      lyrics: _draft.lyrics.copyWith(
+                                        timeTagEnabled: value,
                                       ),
-                                  ],
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            layout:
-                                                value ?? _draft.lyrics.layout,
-                                          ),
-                                        ),
-                                      ),
+                                    ),
+                                  ),
+                            ),
+                          // 在读/未读字号（px）：未显式设定前取该布局的
+                          // 样例基准；译文等派生尺寸按同比缩放。
+                          _VisualSlider(
+                            palette: _editorPalette(context),
+                            label: l10n.musicVisualizerActiveFontScale,
+                            value: _desktopActiveFontPx(),
+                            min: kMusicDesktopActiveFontMinPx.toDouble(),
+                            max: kMusicDesktopActiveFontMaxPx.toDouble(),
+                            divisions:
+                                kMusicDesktopActiveFontMaxPx -
+                                kMusicDesktopActiveFontMinPx,
+                            displayAsInteger: true,
+                            valueSuffix: ' px',
+                            scopeLabel: l10n.musicVisualizerScopeDesktop,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      activeFontSizePx: value.round(),
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          _VisualSlider(
+                            palette: _editorPalette(context),
+                            label: l10n.musicVisualizerInactiveFontScale,
+                            value: _desktopInactiveFontPx(),
+                            min: kMusicDesktopInactiveFontMinPx.toDouble(),
+                            max: kMusicDesktopInactiveFontMaxPx.toDouble(),
+                            divisions:
+                                kMusicDesktopInactiveFontMaxPx -
+                                kMusicDesktopInactiveFontMinPx,
+                            displayAsInteger: true,
+                            valueSuffix: ' px',
+                            scopeLabel: l10n.musicVisualizerScopeDesktop,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      inactiveFontSizePx: value.round(),
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          // 桌面行距：同一设置值也作用于移动端滚动歌词，
+                          // 故徽标为通用而非桌面专属。
+                          _buildLineSpacingSlider(
+                            context,
+                            l10n,
+                            scopeLabel: l10n.musicVisualizerScopeAll,
+                          ),
+                          // 非当前句强度：桌面按它缩放样例透明度阶梯，
+                          // 与移动端共用同一设置值。
+                          _VisualSlider(
+                            palette: _editorPalette(context),
+                            label: l10n.portalMusicVisualizerInactiveOpacity,
+                            value: _draft.lyrics.inactiveOpacity,
+                            min: 0.25,
+                            max: 1,
+                            divisions: 15,
+                            valuePercent: true,
+                            displayAsInteger: true,
+                            scopeLabel: l10n.musicVisualizerScopeAll,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      inactiveOpacity: value,
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          // 歌词颜色在桌面复刻形态同样生效：改色后覆盖
+                          // 样例常量，恢复默认（纯白）回落样例色。
+                          MusicVisualPaintField(
+                            palette: _editorPalette(context),
+                            label: l10n.musicVisualizerLyricCurrentColor,
+                            value: _draft.lyrics.currentPaint,
+                            defaultValue:
+                                PortalLyricVisualSettings.defaults.currentPaint,
+                            scopeLabel: l10n.musicVisualizerScopeAll,
+                            onChanged:
+                                (paint) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      currentPaint: paint,
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          MusicVisualPaintField(
+                            palette: _editorPalette(context),
+                            label: l10n.musicVisualizerLyricInactiveColor,
+                            value: _draft.lyrics.inactivePaint,
+                            defaultValue:
+                                PortalLyricVisualSettings
+                                    .defaults
+                                    .inactivePaint,
+                            scopeLabel: l10n.musicVisualizerScopeAll,
+                            onChanged:
+                                (paint) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      inactivePaint: paint,
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          // 歌词时间轴校准滑杆已移除：校准入口统一收敛
+                          // 到居右布局歌词列顶部的 ±0.2s 按钮与行菜单。
+                        ],
+                        // 堆叠卡片开关：与歌词相互独立，控制封面卡组
+                        // 及其下方音频参数胶囊的显隐。
+                        _VisualSwitch(
+                          palette: _editorPalette(context),
+                          label: l10n.musicVisualizerDeckToggle,
+                          value: _draft.deckEnabled,
+                          scopeLabel: l10n.musicVisualizerScopeDesktop,
+                          onChanged:
+                              (value) =>
+                                  _update(_draft.copyWith(deckEnabled: value)),
+                        ),
+                        // 播放器显隐与歌词开关相互独立，不嵌进歌词启用块。
+                        _VisualSwitch(
+                          palette: _editorPalette(context),
+                          label: l10n.musicVisualizerPlayerVisible,
+                          value: _draft.player.enabled,
+                          scopeLabel: l10n.musicVisualizerScopeDesktop,
+                          onChanged:
+                              (value) => _update(
+                                _draft.copyWith(
+                                  player: _draft.player.copyWith(
+                                    enabled: value,
+                                  ),
                                 ),
                               ),
-                              // 居中布局即多行歌词固定窗口、两侧为滚动歌词，
-                              // 形态由布局唯一决定，不再单独暴露形态下拉。
-                              // 译文行开关：两种形态共用，关闭后译文行不渲染。
-                              _VisualSwitch(
-                                palette: _editorPalette(context),
-                                label: l10n.musicVisualizerLyricTranslation,
-                                value: _draft.lyrics.translationEnabled,
-                                scopeLabel: l10n.musicVisualizerScopeAll,
-                                onChanged:
-                                    (value) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          translationEnabled: value,
-                                        ),
-                                      ),
-                                    ),
+                        ),
+                        _VisualSwitch(
+                          palette: _editorPalette(context),
+                          label: l10n.portalMusicVisualizerProgressControl,
+                          value: _draft.player.progressEnabled,
+                          scopeLabel: l10n.musicVisualizerScopeDesktop,
+                          onChanged:
+                              (value) => _update(
+                                _draft.copyWith(
+                                  player: _draft.player.copyWith(
+                                    progressEnabled: value,
+                                  ),
+                                ),
                               ),
-                              // 逐字填充仅在两侧布局的滚动歌词生效；桌面
-                              // 居中布局是固定四行窗口，无逐字位，开关随组合隐藏。
-                              if (widget.lyricScrollMode &&
-                                  _draft.lyrics.layout !=
-                                      PortalMusicLayout.center)
-                                _VisualSwitch(
-                                  palette: _editorPalette(context),
-                                  label: l10n.musicVisualizerLyricKaraokeFill,
-                                  value: _draft.lyrics.wordFillEnabled,
-                                  scopeLabel: l10n.musicVisualizerScopeAll,
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            wordFillEnabled: value,
+                        ),
+                        _VisualSwitch(
+                          palette: _editorPalette(context),
+                          label: l10n.portalMusicVisualizerVolume,
+                          value: _draft.player.volumeEnabled,
+                          scopeLabel: l10n.musicVisualizerScopeDesktop,
+                          onChanged:
+                              (value) => _update(
+                                _draft.copyWith(
+                                  player: _draft.player.copyWith(
+                                    volumeEnabled: value,
+                                  ),
+                                ),
+                              ),
+                        ),
+                      ],
+                    ),
+                  if (widget.sections.contains(
+                    MusicVisualEditorSection.mobileBackground,
+                  ))
+                    _VisualEditorSection(
+                      palette: _editorPalette(context),
+                      title: l10n.musicVisualizerGroupMobileBackground,
+                      children: [
+                        _MobileBackdropLivePreview(
+                          style: _draft.mobileBackdropStyle,
+                          darkness: _draft.mobileBackdropDarkness,
+                          previewLine: l10n.desktopNpPreviewLine1,
+                          secondaryLine: l10n.desktopNpPreviewLine2,
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final entry
+                                in <(PortalMobileBackdropStyle, String)>[
+                                  (
+                                    PortalMobileBackdropStyle.ambient,
+                                    l10n.musicBackdropAmbientGlow,
+                                  ),
+                                  (
+                                    PortalMobileBackdropStyle.gradient,
+                                    l10n.musicBackdropAlbumGradient,
+                                  ),
+                                  (
+                                    PortalMobileBackdropStyle.blurCover,
+                                    l10n.musicBackdropBlurCover,
+                                  ),
+                                  (
+                                    PortalMobileBackdropStyle.library,
+                                    l10n.musicBackdropWallpaperLibrary,
+                                  ),
+                                  (
+                                    PortalMobileBackdropStyle.plain,
+                                    l10n.musicBackdropPlain,
+                                  ),
+                                ]) ...[
+                              SizedBox(
+                                width: 108,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                  ),
+                                  child: GestureDetector(
+                                    onTap:
+                                        () => _update(
+                                          _draft.copyWith(
+                                            mobileBackdropStyle: entry.$1,
                                           ),
                                         ),
+                                    child: AnimatedContainer(
+                                      duration: MotionToken.reduced(
+                                        context,
+                                        MotionToken.fast,
                                       ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            _draft.mobileBackdropStyle ==
+                                                    entry.$1
+                                                ? _editorPalette(
+                                                  context,
+                                                ).accent.withValues(alpha: 0.18)
+                                                : _editorPalette(context)
+                                                    .surface
+                                                    .withValues(alpha: 0.45),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color:
+                                              _draft.mobileBackdropStyle ==
+                                                      entry.$1
+                                                  ? _editorPalette(
+                                                    context,
+                                                  ).accent
+                                                  : MobileEnvPalette
+                                                      .dark
+                                                      .line12,
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        entry.$2,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color:
+                                              _draft.mobileBackdropStyle ==
+                                                      entry.$1
+                                                  ? _editorPalette(
+                                                    context,
+                                                  ).accent
+                                                  : MobileEnvPalette.dark.ink,
+                                          fontSize: AppTypography.labelSmall,
+                                          fontWeight:
+                                              _draft.mobileBackdropStyle ==
+                                                      entry.$1
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              // 在读行底衬背景（样例黑色高亮带）开关。
-                              _VisualSwitch(
-                                palette: _editorPalette(context),
-                                label: l10n.musicVisualizerActiveBackground,
-                                value:
-                                    _draft.lyrics.activeLineBackgroundEnabled,
-                                scopeLabel: l10n.musicVisualizerScopeDesktop,
-                                onChanged:
-                                    (value) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          activeLineBackgroundEnabled: value,
-                                        ),
-                                      ),
-                                    ),
                               ),
-                              // 在读行下方时间标签（样例 lyric-meta 胶囊）：
-                              // 居中固定窗口不放这一行，开关随组合隐藏。
-                              if (_draft.lyrics.layout !=
-                                  PortalMusicLayout.center)
-                                _VisualSwitch(
-                                  palette: _editorPalette(context),
-                                  label: l10n.musicVisualizerLyricTimeTag,
-                                  value: _draft.lyrics.timeTagEnabled,
-                                  scopeLabel: l10n.musicVisualizerScopeDesktop,
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            timeTagEnabled: value,
-                                          ),
-                                        ),
-                                      ),
-                                ),
-                              // 在读/未读字号（px）：未显式设定前取该布局的
-                              // 样例基准；译文等派生尺寸按同比缩放。
-                              _VisualSlider(
-                                palette: _editorPalette(context),
-                                label: l10n.musicVisualizerActiveFontScale,
-                                value: _desktopActiveFontPx(),
-                                min: kMusicDesktopActiveFontMinPx.toDouble(),
-                                max: kMusicDesktopActiveFontMaxPx.toDouble(),
-                                divisions:
-                                    kMusicDesktopActiveFontMaxPx -
-                                    kMusicDesktopActiveFontMinPx,
-                                displayAsInteger: true,
-                                valueSuffix: ' px',
-                                scopeLabel: l10n.musicVisualizerScopeDesktop,
-                                onChanged:
-                                    (value) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          activeFontSizePx: value.round(),
-                                        ),
-                                      ),
-                                    ),
-                              ),
-                              _VisualSlider(
-                                palette: _editorPalette(context),
-                                label: l10n.musicVisualizerInactiveFontScale,
-                                value: _desktopInactiveFontPx(),
-                                min: kMusicDesktopInactiveFontMinPx.toDouble(),
-                                max: kMusicDesktopInactiveFontMaxPx.toDouble(),
-                                divisions:
-                                    kMusicDesktopInactiveFontMaxPx -
-                                    kMusicDesktopInactiveFontMinPx,
-                                displayAsInteger: true,
-                                valueSuffix: ' px',
-                                scopeLabel: l10n.musicVisualizerScopeDesktop,
-                                onChanged:
-                                    (value) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          inactiveFontSizePx: value.round(),
-                                        ),
-                                      ),
-                                    ),
-                              ),
-                              // 桌面行距：同一设置值也作用于移动端滚动歌词，
-                              // 故徽标为通用而非桌面专属。
-                              _buildLineSpacingSlider(
-                                context,
-                                l10n,
-                                scopeLabel: l10n.musicVisualizerScopeAll,
-                              ),
-                              // 非当前句强度：桌面按它缩放样例透明度阶梯，
-                              // 与移动端共用同一设置值。
-                              _VisualSlider(
-                                palette: _editorPalette(context),
-                                label:
-                                    l10n.portalMusicVisualizerInactiveOpacity,
-                                value: _draft.lyrics.inactiveOpacity,
-                                min: 0.25,
-                                max: 1,
-                                divisions: 15,
-                                valuePercent: true,
-                                displayAsInteger: true,
-                                scopeLabel: l10n.musicVisualizerScopeAll,
-                                onChanged:
-                                    (value) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          inactiveOpacity: value,
-                                        ),
-                                      ),
-                                    ),
-                              ),
-                              // 歌词颜色在桌面复刻形态同样生效：改色后覆盖
-                              // 样例常量，恢复默认（纯白）回落样例色。
-                              MusicVisualPaintField(
-                                palette: _editorPalette(context),
-                                label: l10n.musicVisualizerLyricCurrentColor,
-                                value: _draft.lyrics.currentPaint,
-                                defaultValue:
-                                    PortalLyricVisualSettings
-                                        .defaults
-                                        .currentPaint,
-                                scopeLabel: l10n.musicVisualizerScopeAll,
-                                onChanged:
-                                    (paint) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          currentPaint: paint,
-                                        ),
-                                      ),
-                                    ),
-                              ),
-                              MusicVisualPaintField(
-                                palette: _editorPalette(context),
-                                label: l10n.musicVisualizerLyricInactiveColor,
-                                value: _draft.lyrics.inactivePaint,
-                                defaultValue:
-                                    PortalLyricVisualSettings
-                                        .defaults
-                                        .inactivePaint,
-                                scopeLabel: l10n.musicVisualizerScopeAll,
-                                onChanged:
-                                    (paint) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          inactivePaint: paint,
-                                        ),
-                                      ),
-                                    ),
-                              ),
-                              // 歌词时间轴校准滑杆已移除：校准入口统一收敛
-                              // 到居右布局歌词列顶部的 ±0.2s 按钮与行菜单。
                             ],
-                            // 堆叠卡片开关：与歌词相互独立，控制封面卡组
-                            // 及其下方音频参数胶囊的显隐。
-                            _VisualSwitch(
-                              palette: _editorPalette(context),
-                              label: l10n.musicVisualizerDeckToggle,
-                              value: _draft.deckEnabled,
-                              scopeLabel: l10n.musicVisualizerScopeDesktop,
-                              onChanged:
-                                  (value) => _update(
-                                    _draft.copyWith(deckEnabled: value),
-                                  ),
-                            ),
-                            // 播放器显隐与歌词开关相互独立，不嵌进歌词启用块。
-                            _VisualSwitch(
-                              palette: _editorPalette(context),
-                              label: l10n.musicVisualizerPlayerVisible,
-                              value: _draft.player.enabled,
-                              scopeLabel: l10n.musicVisualizerScopeDesktop,
-                              onChanged:
-                                  (value) => _update(
-                                    _draft.copyWith(
-                                      player: _draft.player.copyWith(
-                                        enabled: value,
-                                      ),
-                                    ),
-                                  ),
-                            ),
-                            _VisualSwitch(
-                              palette: _editorPalette(context),
-                              label: l10n.portalMusicVisualizerProgressControl,
-                              value: _draft.player.progressEnabled,
-                              scopeLabel: l10n.musicVisualizerScopeDesktop,
-                              onChanged:
-                                  (value) => _update(
-                                    _draft.copyWith(
-                                      player: _draft.player.copyWith(
-                                        progressEnabled: value,
-                                      ),
-                                    ),
-                                  ),
-                            ),
-                            _VisualSwitch(
-                              palette: _editorPalette(context),
-                              label: l10n.portalMusicVisualizerVolume,
-                              value: _draft.player.volumeEnabled,
-                              scopeLabel: l10n.musicVisualizerScopeDesktop,
-                              onChanged:
-                                  (value) => _update(
-                                    _draft.copyWith(
-                                      player: _draft.player.copyWith(
-                                        volumeEnabled: value,
-                                      ),
-                                    ),
-                                  ),
-                            ),
                           ],
                         ),
-                      if (widget.sections.contains(
-                        MusicVisualEditorSection.mobileBackground,
-                      ))
-                        _VisualEditorSection(
+                        if (_draft.mobileBackdropStyle ==
+                            PortalMobileBackdropStyle.blurCover)
+                          _VisualSlider(
+                            palette: _editorPalette(context),
+                            label: l10n.musicBackdropBlurRadius,
+                            value: _draft.mobileBackdropBlur,
+                            min: 0,
+                            max: 60,
+                            divisions: 60,
+                            displayAsInteger: true,
+                            valueSuffix: ' px',
+                            scopeLabel: l10n.musicVisualizerScopeMobile,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(mobileBackdropBlur: value),
+                                ),
+                          ),
+                        _VisualSlider(
                           palette: _editorPalette(context),
-                          title: l10n.musicVisualizerGroupMobileBackground,
-                          children: [
-                            _MobileBackdropLivePreview(
-                              style: _draft.mobileBackdropStyle,
-                              darkness: _draft.mobileBackdropDarkness,
-                              previewLine: l10n.desktopNpPreviewLine1,
-                              secondaryLine: l10n.desktopNpPreviewLine2,
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final entry
-                                    in <(PortalMobileBackdropStyle, String)>[
-                                      (
-                                        PortalMobileBackdropStyle.ambient,
-                                        l10n.musicBackdropAmbientGlow,
-                                      ),
-                                      (
-                                        PortalMobileBackdropStyle.gradient,
-                                        l10n.musicBackdropAlbumGradient,
-                                      ),
-                                      (
-                                        PortalMobileBackdropStyle.blurCover,
-                                        l10n.musicBackdropBlurCover,
-                                      ),
-                                      (
-                                        PortalMobileBackdropStyle.library,
-                                        l10n.musicBackdropWallpaperLibrary,
-                                      ),
-                                      (
-                                        PortalMobileBackdropStyle.plain,
-                                        l10n.musicBackdropPlain,
-                                      ),
-                                    ]) ...[
-                                  SizedBox(
-                                    width: 108,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 3,
-                                      ),
-                                      child: GestureDetector(
-                                        onTap:
-                                            () => _update(
-                                              _draft.copyWith(
-                                                mobileBackdropStyle: entry.$1,
-                                              ),
-                                            ),
-                                        child: AnimatedContainer(
-                                          duration: MotionToken.reduced(
-                                            context,
-                                            MotionToken.fast,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 10,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color:
-                                                _draft.mobileBackdropStyle ==
-                                                        entry.$1
-                                                    ? _editorPalette(context)
-                                                        .accent
-                                                        .withValues(alpha: 0.18)
-                                                    : _editorPalette(
-                                                      context,
-                                                    ).surface.withValues(
-                                                      alpha: 0.45,
-                                                    ),
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                            border: Border.all(
-                                              color:
-                                                  _draft.mobileBackdropStyle ==
-                                                          entry.$1
-                                                      ? _editorPalette(
-                                                        context,
-                                                      ).accent
-                                                      : MobileEnvPalette
-                                                          .dark
-                                                          .line12,
-                                            ),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Text(
-                                            entry.$2,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color:
-                                                  _draft.mobileBackdropStyle ==
-                                                          entry.$1
-                                                      ? _editorPalette(
-                                                        context,
-                                                      ).accent
-                                                      : MobileEnvPalette
-                                                          .dark
-                                                          .ink,
-                                              fontSize:
-                                                  AppTypography.labelSmall,
-                                              fontWeight:
-                                                  _draft.mobileBackdropStyle ==
-                                                          entry.$1
-                                                      ? FontWeight.w700
-                                                      : FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
+                          label: l10n.musicBackdropDarkness,
+                          value: _draft.mobileBackdropDarkness,
+                          min: 0.10,
+                          max: 0.85,
+                          divisions: 15,
+                          valuePercent: true,
+                          displayAsInteger: true,
+                          scopeLabel: l10n.musicVisualizerScopeMobile,
+                          onChanged:
+                              (value) => _update(
+                                _draft.copyWith(mobileBackdropDarkness: value),
+                              ),
+                        ),
+                      ],
+                    ),
+                  if (widget.sections.contains(
+                    MusicVisualEditorSection.mobileLyrics,
+                  ))
+                    _VisualEditorSection(
+                      palette: _editorPalette(context),
+                      title: l10n.musicVisualizerGroupMobileLyrics,
+                      children: [
+                        // 歌词开关与形态下拉是两端共用设置：桌面组存在时
+                        // 由桌面组承载，避免同一控件在面板上出现两次。
+                        if (!widget.sections.contains(
+                          MusicVisualEditorSection.desktop,
+                        )) ...[
+                          _VisualSwitch(
+                            palette: _editorPalette(context),
+                            label: l10n.portalMusicVisualizerLyrics,
+                            value: _draft.lyrics.enabled,
+                            scopeLabel: l10n.musicVisualizerScopeAll,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      enabled: value,
                                     ),
                                   ),
-                                ],
+                                ),
+                          ),
+                          _VisualControlGap(
+                            scopeLabel: l10n.musicVisualizerScopeAll,
+                            child: AppDropdown<PortalLyricLayoutMode>(
+                              label: l10n.musicVisualizerLyricMode,
+                              value: _layoutMode,
+                              items: [
+                                AppDropdownItem(
+                                  value: PortalLyricLayoutMode.scroll,
+                                  label: l10n.musicVisualizerLyricModeScroll,
+                                ),
+                                AppDropdownItem(
+                                  value: PortalLyricLayoutMode.multiline,
+                                  label: l10n.musicVisualizerLyricModeMultiline,
+                                ),
                               ],
+                              onChanged:
+                                  (value) =>
+                                      widget.onLyricScrollModeChanged?.call(
+                                        (value ?? _layoutMode) ==
+                                            PortalLyricLayoutMode.scroll,
+                                      ),
                             ),
-                            if (_draft.mobileBackdropStyle ==
-                                PortalMobileBackdropStyle.blurCover)
-                              _VisualSlider(
+                          ),
+                        ],
+                        if (_draft.lyrics.enabled) ...[
+                          // 字号以 px 表达（主流方案）：12–32px 整段歌词共用。
+                          _VisualSlider(
+                            palette: _editorPalette(context),
+                            label: l10n.musicVisualizerLyricFontSize,
+                            value: _draft.lyrics.fontSizePx.toDouble(),
+                            min: 12,
+                            max: 32,
+                            divisions: 20,
+                            displayAsInteger: true,
+                            valueSuffix: ' px',
+                            scopeLabel: l10n.musicVisualizerScopeMobile,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      fontSizePx: value.round(),
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          if (widget.lyricScrollMode) ...[
+                            // 逐字填充仅在滚动形态生效（移动端入口；
+                            // 桌面组存在时由桌面组承载，避免重复控件）。
+                            if (!widget.sections.contains(
+                              MusicVisualEditorSection.desktop,
+                            ))
+                              _VisualSwitch(
                                 palette: _editorPalette(context),
-                                label: l10n.musicBackdropBlurRadius,
-                                value: _draft.mobileBackdropBlur,
-                                min: 0,
-                                max: 60,
-                                divisions: 60,
-                                displayAsInteger: true,
-                                valueSuffix: ' px',
+                                label: l10n.musicVisualizerLyricKaraokeFill,
+                                value: _draft.lyrics.wordFillEnabled,
                                 scopeLabel: l10n.musicVisualizerScopeMobile,
                                 onChanged:
                                     (value) => _update(
                                       _draft.copyWith(
-                                        mobileBackdropBlur: value,
+                                        lyrics: _draft.lyrics.copyWith(
+                                          wordFillEnabled: value,
+                                        ),
                                       ),
                                     ),
                               ),
+                            // 原型 Lyrics 标签页的 Glow 开关：只作用于当前句发光。
+                            _VisualSwitch(
+                              palette: _editorPalette(context),
+                              label: l10n.musicVisualizerLyricGlow,
+                              value: _draft.lyrics.glowEnabled,
+                              scopeLabel: l10n.musicVisualizerScopeMobile,
+                              onChanged:
+                                  (value) => _update(
+                                    _draft.copyWith(
+                                      lyrics: _draft.lyrics.copyWith(
+                                        glowEnabled: value,
+                                      ),
+                                    ),
+                                  ),
+                            ),
                             _VisualSlider(
                               palette: _editorPalette(context),
-                              label: l10n.musicBackdropDarkness,
-                              value: _draft.mobileBackdropDarkness,
-                              min: 0.10,
-                              max: 0.85,
-                              divisions: 15,
+                              label: l10n.musicVisualizerLyricFocusAnchor,
+                              value: _draft.lyrics.focusAnchor,
+                              min: 0.35,
+                              max: 0.65,
+                              divisions: 12,
                               valuePercent: true,
                               displayAsInteger: true,
                               scopeLabel: l10n.musicVisualizerScopeMobile,
                               onChanged:
                                   (value) => _update(
                                     _draft.copyWith(
-                                      mobileBackdropDarkness: value,
+                                      lyrics: _draft.lyrics.copyWith(
+                                        focusAnchor: value,
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                            _VisualSwitch(
+                              palette: _editorPalette(context),
+                              label: l10n.musicVisualizerLyricFocusBand,
+                              value: _draft.lyrics.focusBandEnabled,
+                              scopeLabel: l10n.musicVisualizerScopeMobile,
+                              onChanged:
+                                  (value) => _update(
+                                    _draft.copyWith(
+                                      lyrics: _draft.lyrics.copyWith(
+                                        focusBandEnabled: value,
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                            _buildLineSpacingSlider(
+                              context,
+                              l10n,
+                              scopeLabel: l10n.musicVisualizerScopeAll,
+                            ),
+                          ],
+                          // 多行歌词专属：可见行数 → 行距 → 在读行放大 →
+                          // 在读行呼吸（滚动歌词的在读行不放大，靠逐字填充表达）。
+                          if (!widget.lyricScrollMode) ...[
+                            _VisualSlider(
+                              palette: _editorPalette(context),
+                              label: l10n.portalMusicVisualizerVisibleLines,
+                              value: _draft.lyrics.visibleLines.toDouble(),
+                              min: 1,
+                              max: 9,
+                              divisions: 8,
+                              displayAsInteger: true,
+                              valueSuffix: l10n.musicVisualizerUnitLines,
+                              scopeLabel: l10n.musicVisualizerScopeMobile,
+                              onChanged:
+                                  (value) => _update(
+                                    _draft.copyWith(
+                                      lyrics: _draft.lyrics.copyWith(
+                                        visibleLines: value.round(),
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                            _buildLineSpacingSlider(
+                              context,
+                              l10n,
+                              scopeLabel: l10n.musicVisualizerScopeAll,
+                            ),
+                            // 在读行字号（px）：多行形态可大于整段字号。
+                            _VisualSlider(
+                              palette: _editorPalette(context),
+                              label: l10n.portalMusicVisualizerCurrentFont,
+                              value: _draft.lyrics.currentFontSizePx.toDouble(),
+                              min: 16,
+                              max: 48,
+                              divisions: 32,
+                              displayAsInteger: true,
+                              valueSuffix: ' px',
+                              scopeLabel: l10n.musicVisualizerScopeMobile,
+                              onChanged:
+                                  (value) => _update(
+                                    _draft.copyWith(
+                                      lyrics: _draft.lyrics.copyWith(
+                                        currentFontSizePx: value.round(),
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                            _VisualSwitch(
+                              palette: _editorPalette(context),
+                              label: l10n.musicVisualizerLyricBreathing,
+                              value: _draft.lyrics.breathingEnabled,
+                              scopeLabel: l10n.musicVisualizerScopeMobile,
+                              onChanged:
+                                  (value) => _update(
+                                    _draft.copyWith(
+                                      lyrics: _draft.lyrics.copyWith(
+                                        breathingEnabled: value,
+                                      ),
                                     ),
                                   ),
                             ),
                           ],
-                        ),
-                      if (widget.sections.contains(
-                        MusicVisualEditorSection.mobileLyrics,
-                      ))
-                        _VisualEditorSection(
-                          palette: _editorPalette(context),
-                          title: l10n.musicVisualizerGroupMobileLyrics,
-                          children: [
-                            // 歌词开关与形态下拉是两端共用设置：桌面组存在时
-                            // 由桌面组承载，避免同一控件在面板上出现两次。
-                            if (!widget.sections.contains(
-                              MusicVisualEditorSection.desktop,
-                            )) ...[
-                              _VisualSwitch(
-                                palette: _editorPalette(context),
-                                label: l10n.portalMusicVisualizerLyrics,
-                                value: _draft.lyrics.enabled,
-                                scopeLabel: l10n.musicVisualizerScopeAll,
-                                onChanged:
-                                    (value) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          enabled: value,
-                                        ),
-                                      ),
+                          _VisualSlider(
+                            palette: _editorPalette(context),
+                            label: l10n.portalMusicVisualizerInactiveOpacity,
+                            value: _draft.lyrics.inactiveOpacity,
+                            min: 0.25,
+                            max: 1,
+                            divisions: 15,
+                            valuePercent: true,
+                            displayAsInteger: true,
+                            scopeLabel: l10n.musicVisualizerScopeAll,
+                            onChanged:
+                                (value) => _update(
+                                  _draft.copyWith(
+                                    lyrics: _draft.lyrics.copyWith(
+                                      inactiveOpacity: value,
                                     ),
-                              ),
-                              _VisualControlGap(
-                                scopeLabel: l10n.musicVisualizerScopeAll,
-                                child: AppDropdown<PortalLyricLayoutMode>(
-                                  label: l10n.musicVisualizerLyricMode,
-                                  value: _layoutMode,
-                                  items: [
-                                    AppDropdownItem(
-                                      value: PortalLyricLayoutMode.scroll,
-                                      label:
-                                          l10n.musicVisualizerLyricModeScroll,
-                                    ),
-                                    AppDropdownItem(
-                                      value: PortalLyricLayoutMode.multiline,
-                                      label:
-                                          l10n.musicVisualizerLyricModeMultiline,
-                                    ),
-                                  ],
-                                  onChanged:
-                                      (value) =>
-                                          widget.onLyricScrollModeChanged?.call(
-                                            (value ?? _layoutMode) ==
-                                                PortalLyricLayoutMode.scroll,
-                                          ),
-                                ),
-                              ),
-                            ],
-                            if (_draft.lyrics.enabled) ...[
-                              // 字号以 px 表达（主流方案）：12–32px 整段歌词共用。
-                              _VisualSlider(
-                                palette: _editorPalette(context),
-                                label: l10n.musicVisualizerLyricFontSize,
-                                value: _draft.lyrics.fontSizePx.toDouble(),
-                                min: 12,
-                                max: 32,
-                                divisions: 20,
-                                displayAsInteger: true,
-                                valueSuffix: ' px',
-                                scopeLabel: l10n.musicVisualizerScopeMobile,
-                                onChanged:
-                                    (value) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          fontSizePx: value.round(),
-                                        ),
-                                      ),
-                                    ),
-                              ),
-                              if (widget.lyricScrollMode) ...[
-                                // 逐字填充仅在滚动形态生效（移动端入口；
-                                // 桌面组存在时由桌面组承载，避免重复控件）。
-                                if (!widget.sections.contains(
-                                  MusicVisualEditorSection.desktop,
-                                ))
-                                  _VisualSwitch(
-                                    palette: _editorPalette(context),
-                                    label: l10n.musicVisualizerLyricKaraokeFill,
-                                    value: _draft.lyrics.wordFillEnabled,
-                                    scopeLabel: l10n.musicVisualizerScopeMobile,
-                                    onChanged:
-                                        (value) => _update(
-                                          _draft.copyWith(
-                                            lyrics: _draft.lyrics.copyWith(
-                                              wordFillEnabled: value,
-                                            ),
-                                          ),
-                                        ),
                                   ),
-                                // 原型 Lyrics 标签页的 Glow 开关：只作用于当前句发光。
-                                _VisualSwitch(
-                                  palette: _editorPalette(context),
-                                  label: l10n.musicVisualizerLyricGlow,
-                                  value: _draft.lyrics.glowEnabled,
-                                  scopeLabel: l10n.musicVisualizerScopeMobile,
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            glowEnabled: value,
-                                          ),
-                                        ),
-                                      ),
                                 ),
-                                _VisualSlider(
-                                  palette: _editorPalette(context),
-                                  label: l10n.musicVisualizerLyricFocusAnchor,
-                                  value: _draft.lyrics.focusAnchor,
-                                  min: 0.35,
-                                  max: 0.65,
-                                  divisions: 12,
-                                  valuePercent: true,
-                                  displayAsInteger: true,
-                                  scopeLabel: l10n.musicVisualizerScopeMobile,
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            focusAnchor: value,
-                                          ),
-                                        ),
-                                      ),
-                                ),
-                                _VisualSwitch(
-                                  palette: _editorPalette(context),
-                                  label: l10n.musicVisualizerLyricFocusBand,
-                                  value: _draft.lyrics.focusBandEnabled,
-                                  scopeLabel: l10n.musicVisualizerScopeMobile,
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            focusBandEnabled: value,
-                                          ),
-                                        ),
-                                      ),
-                                ),
-                                _buildLineSpacingSlider(
-                                  context,
-                                  l10n,
-                                  scopeLabel: l10n.musicVisualizerScopeAll,
-                                ),
-                              ],
-                              // 多行歌词专属：可见行数 → 行距 → 在读行放大 →
-                              // 在读行呼吸（滚动歌词的在读行不放大，靠逐字填充表达）。
-                              if (!widget.lyricScrollMode) ...[
-                                _VisualSlider(
-                                  palette: _editorPalette(context),
-                                  label: l10n.portalMusicVisualizerVisibleLines,
-                                  value: _draft.lyrics.visibleLines.toDouble(),
-                                  min: 1,
-                                  max: 9,
-                                  divisions: 8,
-                                  displayAsInteger: true,
-                                  valueSuffix: l10n.musicVisualizerUnitLines,
-                                  scopeLabel: l10n.musicVisualizerScopeMobile,
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            visibleLines: value.round(),
-                                          ),
-                                        ),
-                                      ),
-                                ),
-                                _buildLineSpacingSlider(
-                                  context,
-                                  l10n,
-                                  scopeLabel: l10n.musicVisualizerScopeAll,
-                                ),
-                                // 在读行字号（px）：多行形态可大于整段字号。
-                                _VisualSlider(
-                                  palette: _editorPalette(context),
-                                  label: l10n.portalMusicVisualizerCurrentFont,
-                                  value:
-                                      _draft.lyrics.currentFontSizePx
-                                          .toDouble(),
-                                  min: 16,
-                                  max: 48,
-                                  divisions: 32,
-                                  displayAsInteger: true,
-                                  valueSuffix: ' px',
-                                  scopeLabel: l10n.musicVisualizerScopeMobile,
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            currentFontSizePx: value.round(),
-                                          ),
-                                        ),
-                                      ),
-                                ),
-                                _VisualSwitch(
-                                  palette: _editorPalette(context),
-                                  label: l10n.musicVisualizerLyricBreathing,
-                                  value: _draft.lyrics.breathingEnabled,
-                                  scopeLabel: l10n.musicVisualizerScopeMobile,
-                                  onChanged:
-                                      (value) => _update(
-                                        _draft.copyWith(
-                                          lyrics: _draft.lyrics.copyWith(
-                                            breathingEnabled: value,
-                                          ),
-                                        ),
-                                      ),
-                                ),
-                              ],
-                              _VisualSlider(
-                                palette: _editorPalette(context),
-                                label:
-                                    l10n.portalMusicVisualizerInactiveOpacity,
-                                value: _draft.lyrics.inactiveOpacity,
-                                min: 0.25,
-                                max: 1,
-                                divisions: 15,
-                                valuePercent: true,
-                                displayAsInteger: true,
-                                scopeLabel: l10n.musicVisualizerScopeAll,
-                                onChanged:
-                                    (value) => _update(
-                                      _draft.copyWith(
-                                        lyrics: _draft.lyrics.copyWith(
-                                          inactiveOpacity: value,
-                                        ),
-                                      ),
-                                    ),
-                              ),
-                            ],
-                          ],
-                        ),
-                    ],
+                          ),
+                        ],
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: widget.onClose,
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: widget.onClose,
-                      child: Text(
-                        MaterialLocalizations.of(context).cancelButtonLabel,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    FilledButton(
-                      onPressed: () => widget.onSave(_draft),
-                      child: Text(l10n.portalMusicVisualizerSave),
-                    ),
-                  ],
+                const SizedBox(width: 10),
+                FilledButton(
+                  onPressed: () => widget.onSave(_draft),
+                  child: Text(l10n.portalMusicVisualizerSave),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child:
+          disablesBlur
+              ? panel
+              : BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: panel,
+              ),
     );
   }
 

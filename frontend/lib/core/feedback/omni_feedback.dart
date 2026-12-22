@@ -174,7 +174,6 @@ void showOmniFeedback(
   );
   if (hostedMobile) {
     final solidSurface = LowPerfScope.isSolidSurface(context);
-    final env = context.env;
     final shellInsets = MobileShellScope.overlayInsetsOf(context);
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final bottomOffset =
@@ -208,27 +207,31 @@ void showOmniFeedback(
         );
       },
       builder: (ctx, holder) {
+        final env = ctx.env;
+        final disablesBlur = solidSurface || LowPerfScope.disablesBlur(ctx);
+        final toastBg = solidSurface ? env.sheetSolid : _kMobileToastBg;
+        final toastInk = solidSurface ? env.ink : MobileEnvPalette.dark.ink;
         final borderColor =
             isError
-                ? MobileEnvPalette.dark.statusDanger.withValues(alpha: 0.5)
-                : _kMobileToastBorder;
+                ? env.statusDanger.withValues(alpha: 0.5)
+                : (solidSurface ? env.line12 : _kMobileToastBorder);
         final body = Container(
           constraints: const BoxConstraints(maxWidth: _kFeedbackWidth),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color:
-                solidSurface
-                    ? const Color(0xFF1C2421)
-                    : _kMobileToastBg,
+            color: toastBg,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: borderColor),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.32),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
+            boxShadow:
+                solidSurface
+                    ? null
+                    : [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.32),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -241,7 +244,7 @@ void showOmniFeedback(
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: MobileEnvPalette.dark.ink,
+                      color: toastInk,
                       fontSize: AppTypography.bodySmall,
                       fontWeight: FontWeight.w500,
                       height: 1.35,
@@ -260,7 +263,7 @@ void showOmniFeedback(
                       vertical: 2,
                     ),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: env.accent,
+                    foregroundColor: solidSurface ? env.accentInk : env.accent,
                   ),
                   onPressed: () {
                     toastification.dismiss(mobileItem);
@@ -285,7 +288,7 @@ void showOmniFeedback(
             child: Center(
               widthFactor: 1,
               child:
-                  solidSurface
+                  disablesBlur
                       ? body
                       : ClipRRect(
                         borderRadius: BorderRadius.circular(16),

@@ -82,6 +82,10 @@ extension _PhotoPeriodPageHosted on _PhotoPeriodPageState {
           child: NotificationListener<ScrollNotification>(
             onNotification: _handleHostedScroll,
             child: PhotoHostedPhotoGrid(
+              crossAxisCount:
+                  ResponsiveBreakpoints.layoutSpecFor(
+                    MediaQuery.sizeOf(context),
+                  ).gridColumns,
               itemCount: photos.length,
               itemBuilder: (context, index) {
                 final photo = photos[index];

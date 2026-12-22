@@ -50,58 +50,77 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
         _city.text = value ?? '';
       }
     });
+    final weatherDisabled =
+        weather.asData?.value.status == WeatherData.statusDisabled;
+    final followingDevice =
+        (location.asData?.value ?? '').trim().isEmpty && !_dirty;
     return _Card(
       title: l10n.weatherSettingsTitle,
       subtitle: l10n.weatherSettingsSubtitle,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DesktopTextField(
-            keyName: 'desktop-weather-city',
-            controller: _city,
-            focusNode: _cityFocus,
-            label: l10n.weatherSettingsLocation,
-            hint: l10n.weatherSettingsLocationHint,
-            prefixIcon: DesktopIcons.pin,
-            onChanged: _onCityChanged,
-          ),
-          if (_citySearchBusy ||
-              _citySearchError != null ||
-              (_city.text.trim().length >= 2 && _citySuggestions.isNotEmpty))
-            _buildCitySuggestions(context, l10n),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              DesktopButton(
-                label: l10n.weatherSettingsSaveLocation,
-                icon: DesktopIcons.check,
-                variant: DesktopButtonVariant.primary,
-                busy: _saving,
-                onPressed: _saving || !_dirty ? null : _saveLocation,
+          IgnorePointer(
+            ignoring: weatherDisabled,
+            child: Opacity(
+              opacity: weatherDisabled ? 0.52 : 1.0,
+              alwaysIncludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DesktopTextField(
+                    keyName: 'desktop-weather-city',
+                    controller: _city,
+                    focusNode: _cityFocus,
+                    label: l10n.weatherSettingsLocation,
+                    hint: l10n.weatherSettingsLocationHint,
+                    prefixIcon: DesktopIcons.pin,
+                    enabled: !weatherDisabled,
+                    onChanged: _onCityChanged,
+                  ),
+                  if (_citySearchBusy ||
+                      _citySearchError != null ||
+                      (_city.text.trim().length >= 2 &&
+                          _citySuggestions.isNotEmpty))
+                    _buildCitySuggestions(context, l10n),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      DesktopButton(
+                        label: l10n.weatherSettingsSaveLocation,
+                        icon: DesktopIcons.check,
+                        variant: DesktopButtonVariant.primary,
+                        busy: _saving,
+                        onPressed:
+                            weatherDisabled || _saving || !_dirty
+                                ? null
+                                : _saveLocation,
+                      ),
+                      DesktopButton(
+                        label:
+                            followingDevice
+                                ? l10n.weatherSettingsStopDeviceLocation
+                                : l10n.weatherSettingsUseDevice,
+                        icon:
+                            followingDevice
+                                ? DesktopIcons.close
+                                : DesktopIcons.pin,
+                        variant: DesktopButtonVariant.soft,
+                        busy: _saving,
+                        onPressed:
+                            weatherDisabled || _saving
+                                ? null
+                                : followingDevice
+                                ? () => _cityFocus.requestFocus()
+                                : _useDeviceLocation,
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              DesktopButton(
-                label: l10n.weatherSettingsUseDevice,
-                icon: DesktopIcons.pin,
-                variant: DesktopButtonVariant.soft,
-                busy: _saving,
-                onPressed:
-                    _saving || (location.asData?.value == null && !_dirty)
-                        ? null
-                        : _useDeviceLocation,
-              ),
-              DesktopButton(
-                label: l10n.desktopWeatherRefresh,
-                icon: DesktopIcons.retry,
-                variant: DesktopButtonVariant.soft,
-                busy: weather.isLoading,
-                onPressed:
-                    weather.isLoading
-                        ? null
-                        : () => ref.invalidate(realtimeWeatherProvider),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -126,7 +145,14 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
           const SizedBox(height: 12),
           Divider(height: 1, color: DesktopSkin.of(context).line),
           const SizedBox(height: 12),
-          _WeatherCurrentStatus(weather: weather, fahrenheit: fahrenheit),
+          _WeatherCurrentStatus(
+            weather: weather,
+            fahrenheit: fahrenheit,
+            onRefresh:
+                weather.isLoading
+                    ? null
+                    : () => ref.invalidate(realtimeWeatherProvider),
+          ),
         ],
       ),
     );
@@ -222,24 +248,50 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final city in _citySuggestions)
-            InkWell(
-              onTap:
-                  () => setState(() {
-                    _city.text = city.name;
-                    _city.selection = TextSelection.collapsed(
-                      offset: _city.text.length,
-                    );
-                    _citySuggestions = const [];
-                    _citySearchError = null;
-                    _dirty = true;
-                  }),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                child: Text(city.name, style: DesktopType.dense(skin.text2)),
-              ),
+            DesktopHover(
+              builder:
+                  (context, hovered) => GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _city.text = city.name;
+                        _city.selection = TextSelection.collapsed(
+                          offset: _city.text.length,
+                        );
+                        _citySuggestions = const [];
+                        _citySearchError = null;
+                        _dirty = true;
+                      });
+                      unawaited(_saveLocation());
+                    },
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      color: hovered ? skin.raise2 : Colors.transparent,
+                      child: Row(
+                        children: [
+                          Icon(
+                            DesktopIcons.pin,
+                            size: 14,
+                            color: hovered ? skin.accent : skin.text3,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              city.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.dense(
+                                hovered ? skin.text : skin.text2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
             ),
         ],
       ),
@@ -310,10 +362,25 @@ class _WeatherCurrentStatus extends StatelessWidget {
   const _WeatherCurrentStatus({
     required this.weather,
     required this.fahrenheit,
+    this.onRefresh,
   });
 
   final AsyncValue<WeatherData> weather;
   final bool fahrenheit;
+  final VoidCallback? onRefresh;
+
+  IconData _conditionIcon(WeatherData? value) {
+    final text = (value?.text ?? '').toLowerCase();
+    if (text.contains('snow') || text.contains('雪')) return DesktopIcons.snow;
+    if (text.contains('rain') || text.contains('雨')) return DesktopIcons.rain;
+    if (text.contains('fog') || text.contains('雾') || text.contains('霾')) {
+      return DesktopIcons.fog;
+    }
+    if (text.contains('sun') || text.contains('clear') || text.contains('晴')) {
+      return DesktopIcons.sun;
+    }
+    return DesktopIcons.cloudSun;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -335,18 +402,42 @@ class _WeatherCurrentStatus extends StatelessWidget {
             : fahrenheit
             ? (value.temp * 9 / 5 + 32).round()
             : value.temp;
+    final statusOk = value != null && !value.isDegraded && message == null;
     return Row(
       children: [
-        Icon(DesktopIcons.cloud, size: 18, color: skin.accent),
+        Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: skin.accentWash(0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(_conditionIcon(value), size: 18, color: skin.accent),
+        ),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l10n.weatherSettingsCurrentConditions,
-                style: DesktopType.rowTitle(skin.text),
+              Row(
+                children: [
+                  Text(
+                    l10n.weatherSettingsCurrentConditions,
+                    style: DesktopType.rowTitle(skin.text),
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopChip(
+                    statusOk
+                        ? l10n.desktopWeatherLive
+                        : (weather.isLoading
+                            ? l10n.weatherSettingsLoading
+                            : l10n.weatherStatusDisabled),
+                    tone: statusOk ? skin.ok : skin.text3,
+                  ),
+                ],
               ),
+              const SizedBox(height: 2),
               Text(
                 message ??
                     '${value?.locationName.isNotEmpty == true ? value!.locationName : l10n.weatherSheetLocalFallback} · ${value?.text ?? ''}',
@@ -357,11 +448,21 @@ class _WeatherCurrentStatus extends StatelessWidget {
             ],
           ),
         ),
-        if (value != null && !value.isDegraded && displayTemp != null)
+        if (value != null && !value.isDegraded && displayTemp != null) ...[
+          const SizedBox(width: 10),
           Text(
             '$displayTemp°${fahrenheit ? 'F' : 'C'}',
             style: DesktopType.displaySm(skin.text),
           ),
+        ],
+        const SizedBox(width: 8),
+        DesktopIconButton(
+          icon: DesktopIcons.retry,
+          size: 30,
+          iconSize: 15,
+          tooltip: l10n.desktopWeatherRefresh,
+          onPressed: onRefresh,
+        ),
       ],
     );
   }

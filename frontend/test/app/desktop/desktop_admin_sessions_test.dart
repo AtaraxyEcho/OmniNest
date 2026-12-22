@@ -20,7 +20,7 @@ final AdminPage<AdminSessionItem> _page = AdminPage<AdminSessionItem>(
       deviceName: 'Studio PC',
       ipAddress: '192.168.1.24',
       issuedAt: '2026-11-14T08:00:00Z',
-      expiresAt: '2026-12-14T08:00:00Z',
+      expiresAt: '2099-12-14T08:00:00Z',
       lastActiveAt: '2026-11-14T12:30:00Z',
     ),
     AdminSessionItem(

@@ -28,7 +28,9 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/reader/application/reader_progress_sync_service.dart';
 import 'package:omninest/features/reader/application/reader_bookshelf_controller.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
@@ -698,6 +700,32 @@ class _Shelf extends StatelessWidget {
             .floor()
             .clamp(2, 8);
         final width = (constraints.maxWidth - (columns - 1) * 26) / columns;
+        // 对齐原型 Reader.tsx:75-84：Overview 书架轨（限定条数）使用单行横滚而非折成多行。
+        if (maxItems != null) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < visibleGroups.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 26),
+                  SizedBox(
+                    width: target,
+                    child: DesktopStagger(
+                      index: i,
+                      child: _BookCard(
+                        item: visibleGroups[i].item,
+                        volumeCount: visibleGroups[i].volumes.length,
+                        onTap: () => onOpen(visibleGroups[i].item),
+                        onRead: () => onRead(visibleGroups[i].item),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
         return Wrap(
           spacing: 26,
           runSpacing: 30,

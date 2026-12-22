@@ -7910,5 +7910,169 @@
   "videoPromoteToManaged": "复制到 OmniNest",
   "videoSaveToPersonalDrive": "另存到个人网盘",
   "videoPromoteQueued": "已提交复制任务，可在任务中心查看进度",
-  "videoExternalTranscodeHint": "外部引用媒体默认流式播放，不支持直接服务端转码；如需转码请先复制到 OmniNest。"
+  "videoExternalTranscodeHint": "外部引用媒体默认流式播放，不支持直接服务端转码；如需转码请先复制到 OmniNest。",
+  "desktopBackdropTextOnWallpaper": "壁纸上文字色",
+  "desktopBackdropTextOnWallpaperDesc": "按壁纸明暗手动指定页面前景文字极性",
+  "desktopBackdropInkAuto": "自动",
+  "desktopBackdropInkLight": "浅色",
+  "desktopBackdropInkDark": "深色",
+  "adminRoleColorLabel": "角色标识色",
+  "videoMetadataStatusManual": "手动编辑",
+  "videoMetadataStatusFailed": "匹配失败",
+  "taskTypePhotoAiAnalysis": "照片 AI 分析",
+  "taskTypeThumbnail": "缩略图生成",
+  "taskTypeMediaAutoImport": "媒体自动导入",
+  "taskTypeFileSecurityScan": "文件安全扫描",
+  "taskTypeComicParse": "漫画解析",
+  "taskTypeMusicScan": "音乐库扫描",
+  "taskTypeVideoScan": "影视库扫描",
+  "taskTypeVideoTranscode": "视频转码",
+  "taskTypeBookParse": "电子书解析",
+  "taskTypeStorageRecalculate": "存储用量重算",
+  "taskTypeBackgroundDefault": "后台任务",
+  "weekdayShortMon": "一",
+  "weekdayShortTue": "二",
+  "weekdayShortWed": "三",
+  "weekdayShortThu": "四",
+  "weekdayShortFri": "五",
+  "weekdayShortSat": "六",
+  "weekdayShortSun": "日",
+  "desktopPhraseConfirmPrompt": "请输入“{phrase}”以确认",
+  "@desktopPhraseConfirmPrompt": {
+    "placeholders": {
+      "phrase": {
+        "type": "String"
+      }
+    }
+  },
+  "videoClearHistoryConfirm": "确定清空观看历史吗？清空后仍可在提示条中立即撤销。",
+  "adminRolePermissionAutoReadHint": "写入、管理类权限会自动包含同域读取访问能力。",
+  "adminRoleBuiltinEditHint": "内置角色保留原有标识，你可以在此微调其业务模块权限与共享空间能力。",
+  "adminMatrixUnsavedCount": "{count} 项未保存",
+  "@adminMatrixUnsavedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminMatrixRevert": "还原",
+  "adminOtherLibraryMusicSummary": "{tracks} 首曲目 · {albums} 张专辑 · {artists} 位艺人",
+  "@adminOtherLibraryMusicSummary": {
+    "placeholders": {
+      "tracks": {
+        "type": "int"
+      },
+      "albums": {
+        "type": "int"
+      },
+      "artists": {
+        "type": "int"
+      }
+    }
+  },
+  "adminOtherLibraryPhotoSummary": "{photos} 张照片 · {videos} 段视频 · {albums} 个相册",
+  "@adminOtherLibraryPhotoSummary": {
+    "placeholders": {
+      "photos": {
+        "type": "int"
+      },
+      "videos": {
+        "type": "int"
+      },
+      "albums": {
+        "type": "int"
+      }
+    }
+  },
+  "adminOtherLibraryReaderSummary": "{total} 项已索引 · {reading} 本在读",
+  "@adminOtherLibraryReaderSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "reading": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBackdropPreview": "预览",
+  "desktopBackdropUseAsBackdrop": "设为壁纸",
+  "desktopBackdropQuotaUsed": "已用 {used} / {limit}",
+  "@desktopBackdropQuotaUsed": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopBackdropPlayVideoSound": "播放视频声音",
+  "desktopBackdropPlayVideoSoundDesc": "为动态视频壁纸开启环境音播放",
+  "desktopBackdropFitDesc": "铺满裁切填满画面，适应完整保留整张图像",
+  "desktopBackdropAlignDesc": "壁纸裁切铺满时的画面聚焦位置",
+  "desktopBackdropDimDesc": "调节遮罩浓度，保持前景文字清晰可读",
+  "desktopBackdropBlurDesc": "柔化底层壁纸细节，减少视觉干扰",
+  "weatherSettingsStopDeviceLocation": "停止定位",
+  "profileRemoveAvatarConfirmMessage": "将移除当前自定义头像，并恢复为姓名首字母头像。",
+  "profileSessionRevokeConfirmMessage": "确定将“{device}”下线吗？该设备需要重新登录。",
+  "@profileSessionRevokeConfirmMessage": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "adminConfigInvalidBanner": "保存前请先修正格式无效的数值或容量配置项。",
+  "adminConfigDependsOnParent": "所属总开关关闭时，此配置项不会生效。",
+  "adminRoleCreateCustomCard": "创建自定义角色",
+  "adminRoleRestoreDefaults": "恢复默认权限",
+  "adminLibraryViewLastScan": "查看最近扫描",
+  "adminLibraryDisableSource": "停用媒体源",
+  "adminLibraryEnableSource": "启用媒体源",
+  "adminStorageProbeAction": "探测状态",
+  "adminStorageProbeDone": "存储健康状态已刷新",
+  "adminStorageProbeReachable": "连通正常（{latencyMs} ms）",
+  "@adminStorageProbeReachable": {
+    "placeholders": {
+      "latencyMs": {
+        "type": "int"
+      }
+    }
+  },
+  "adminStorageProbeUnreachable": "暂不可达：{reason}",
+  "@adminStorageProbeUnreachable": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "adminOAuthDeleteTitle": "移除 {provider} OAuth 应用？",
+  "@adminOAuthDeleteTitle": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "adminOAuthDeleteMessage": "将删除 {provider} 的客户端凭据配置。重新配置前，用户无法发起新的 OAuth 授权。",
+  "@adminOAuthDeleteMessage": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "adminOAuthDeleted": "已移除 {provider} OAuth 应用",
+  "@adminOAuthDeleted": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopSetupDoneBanner": "初始化已完成，请使用新创建的管理员账号登录。"
 }

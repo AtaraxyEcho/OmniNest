@@ -357,7 +357,7 @@ class _DesktopStorageEmpty extends StatelessWidget {
   }
 }
 
-class _DesktopStorageLocationRow extends ConsumerWidget {
+class _DesktopStorageLocationRow extends ConsumerStatefulWidget {
   const _DesktopStorageLocationRow({
     required this.location,
     required this.first,
@@ -369,7 +369,56 @@ class _DesktopStorageLocationRow extends ConsumerWidget {
   final bool canManage;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_DesktopStorageLocationRow> createState() =>
+      _DesktopStorageLocationRowState();
+}
+
+class _DesktopStorageLocationRowState
+    extends ConsumerState<_DesktopStorageLocationRow> {
+  bool _probing = false;
+
+  Future<void> _probeLocation() async {
+    if (_probing) return;
+    setState(() => _probing = true);
+    final l10n = AppLocalizations.of(context);
+    try {
+      final result = await ref
+          .read(adminOperationsActionsProvider)
+          .probeStorageLocation(widget.location.id);
+      if (!mounted) return;
+      final feedback =
+          result.reachable
+              ? l10n.adminStorageProbeReachable(result.latencyMs)
+              : l10n.adminStorageProbeUnreachable(
+                result.message.isNotEmpty
+                    ? result.message
+                    : healthStatusLabel(l10n, result.healthStatus),
+              );
+      showOmniFeedback(
+        context,
+        feedback,
+        severity:
+            result.reachable
+                ? OmniFeedbackSeverity.success
+                : OmniFeedbackSeverity.error,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        l10n.adminStorageProbeUnreachable(errorReason(error, l10n)),
+        severity: OmniFeedbackSeverity.error,
+      );
+    } finally {
+      if (mounted) setState(() => _probing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final location = widget.location;
+    final first = widget.first;
+    final canManage = widget.canManage;
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final healthy = _storageHealthy(location);
@@ -456,6 +505,15 @@ class _DesktopStorageLocationRow extends ConsumerWidget {
                   ),
                   if (canManage) ...[
                     const SizedBox(width: 8),
+                    DesktopButton(
+                      label: l10n.adminStorageProbeAction,
+                      icon: DesktopIcons.retry,
+                      variant: DesktopButtonVariant.soft,
+                      busy: _probing,
+                      onPressed:
+                          _probing ? null : () => unawaited(_probeLocation()),
+                    ),
+                    const SizedBox(width: 6),
                     DesktopButton(
                       label:
                           location.enabled
@@ -622,7 +680,7 @@ class _DesktopExternalAccountsCard extends ConsumerWidget {
   }
 }
 
-class _DesktopOAuthProviderRow extends StatelessWidget {
+class _DesktopOAuthProviderRow extends ConsumerWidget {
   const _DesktopOAuthProviderRow({
     required this.connectorCode,
     required this.providerName,
@@ -637,8 +695,38 @@ class _DesktopOAuthProviderRow extends StatelessWidget {
   final bool first;
   final bool canManage;
 
+  Future<void> _deleteOAuthApp(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDesktopConfirm(
+      context,
+      title: l10n.adminOAuthDeleteTitle(providerName),
+      message: l10n.adminOAuthDeleteMessage(providerName),
+      confirmLabel: l10n.adminStorageDeleteAction,
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    try {
+      await ref
+          .read(adminOperationsActionsProvider)
+          .deleteConnectorOAuthApp(connectorCode);
+      if (!context.mounted) return;
+      showOmniFeedback(
+        context,
+        l10n.adminOAuthDeleted(providerName),
+        severity: OmniFeedbackSeverity.success,
+      );
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      showOmniFeedback(
+        context,
+        errorReason(error, l10n),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     return DesktopHover(
@@ -706,6 +794,17 @@ class _DesktopOAuthProviderRow extends StatelessWidget {
                           )
                           : null,
                 ),
+                if (canManage && app != null) ...[
+                  const SizedBox(width: 4),
+                  DesktopIconButton(
+                    icon: DesktopIcons.trash,
+                    size: 28,
+                    iconSize: 14,
+                    color: skin.bad,
+                    tooltip: l10n.adminStorageDeleteAction,
+                    onPressed: () => unawaited(_deleteOAuthApp(context, ref)),
+                  ),
+                ],
               ],
             ),
           ),

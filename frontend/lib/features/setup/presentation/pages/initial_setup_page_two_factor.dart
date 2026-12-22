@@ -85,14 +85,15 @@ extension _InitialSetupPageTwoFactor on _InitialSetupPageState {
         Text(
           l10n.twoFactorEnrollScanHint,
           textAlign: TextAlign.center,
-          style: desktop
-              ? Theme.of(context).textTheme.bodySmall
-              : TextStyle(
-                color: env.inkMuted,
-                fontFamily: AppTypography.mobileFontFamily,
-                fontSize: AppTypography.bodySmall,
-                height: 1.5,
-              ),
+          style:
+              desktop
+                  ? Theme.of(context).textTheme.bodySmall
+                  : TextStyle(
+                    color: env.inkMuted,
+                    fontFamily: AppTypography.mobileFontFamily,
+                    fontSize: AppTypography.bodySmall,
+                    height: 1.5,
+                  ),
         ),
         const SizedBox(height: 10),
         if (desktop)
@@ -202,10 +203,7 @@ extension _InitialSetupPageTwoFactor on _InitialSetupPageState {
           ),
         const SizedBox(height: 8),
         if (mobile)
-          AuthCardDescription(
-            label: l10n.twoFactorEnrollBackupHint,
-            mode: mode,
-          )
+          AuthCardDescription(label: l10n.twoFactorEnrollBackupHint, mode: mode)
         else
           Text(
             l10n.twoFactorEnrollBackupHint,
@@ -283,8 +281,7 @@ extension _InitialSetupPageTwoFactor on _InitialSetupPageState {
             controlAffinity: ListTileControlAffinity.leading,
             value: _codesSaved,
             onChanged:
-                (value) =>
-                    _updateState(() => _codesSaved = value ?? false),
+                (value) => _updateState(() => _codesSaved = value ?? false),
             title: Text(l10n.twoFactorEnrollBackupSavedCheck),
           ),
         const SizedBox(height: 12),
@@ -314,9 +311,10 @@ extension _InitialSetupPageTwoFactor on _InitialSetupPageState {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: mobile
-              ? AuthCardSurface(mode: mode, child: card)
-              : _SetupFormSurface(compact: false, child: card),
+          child:
+              mobile
+                  ? AuthCardSurface(mode: mode, child: card)
+                  : _SetupFormSurface(compact: false, child: card),
         ),
       ),
     );

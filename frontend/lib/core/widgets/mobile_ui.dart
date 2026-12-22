@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:omninest/core/widgets/app_switch.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +20,7 @@ import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 export 'package:omninest/core/widgets/mobile_floating_glass_chrome.dart';
 export 'package:omninest/core/widgets/mobile_meta_form_kit.dart';
 export 'package:omninest/core/widgets/mobile_sheet_chrome.dart';
+export 'package:omninest/core/widgets/mobile_space_header_kit.dart';
 
 part 'mobile_env_widgets.dart';
 
@@ -53,15 +55,37 @@ class MobilePageSurface extends StatelessWidget {
     // 托管模块页固定环境深底（样例 module-overlay rgba(10,15,14,.94)）；
     // Solid 实底模式下切纯色 stageSolid，确保不透出背后壁纸。
     if (MobileShellScope.isHosted(context)) {
+      final env = context.env;
       final solidSurface = LowPerfScope.isSolidSurface(context);
-      final double alpha = (backdropOpacity ?? 0.94).clamp(0.0, 1.0).toDouble();
-      return ColoredBox(
-        color:
-            solidSurface
-                ? context.env.stageSolid
-                : context.env.stage.withValues(alpha: alpha),
-        child: child,
-      );
+      final isLight = env.brightness == Brightness.light;
+      final double alpha =
+          (backdropOpacity ?? (isLight ? 0.90 : 0.84))
+              .clamp(0.0, 1.0)
+              .toDouble();
+      // 当不透明/高不透明舞台面遮盖壁纸时，子控件实际落在 env.stage（浅态为纸面）
+      // 而非暗壁纸上；此处将壁纸视觉上下文重置为 inactive，避免顶栏玻璃按钮白底白字。
+      final masksWallpaper = solidSurface || alpha >= 0.5;
+      final content =
+          masksWallpaper
+              ? BackdropVisualScope(
+                data: BackdropVisualData.inactive,
+                child: child,
+              )
+              : child;
+      if (solidSurface) {
+        return ColoredBox(color: env.stageSolid, child: content);
+      }
+      final baseOverlay =
+          backdropOpacity != null
+              ? env.stage.withValues(alpha: alpha)
+              : (isLight
+                  ? MobileSurfaceTokens.gOverlayLight
+                  : MobileSurfaceTokens.gOverlayDark);
+      final surface = ColoredBox(color: baseOverlay, child: content);
+      if (LowPerfScope.disablesBlur(context)) {
+        return surface;
+      }
+      return MobileEnvBlur(sigma: 28, saturation: 1.4, child: surface);
     }
     return ColoredBox(
       color:
@@ -204,15 +228,27 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
     ];
     final containerBg =
         solidSurface
-            ? env.sheetSolid
+            ? env.segmentBg
             : (isLight
                 ? env.sheetSolid.withValues(alpha: 0.86)
                 : env.surfaceTint);
     final containerBorder =
         solidSurface ? env.line12 : (isLight ? env.line09 : Colors.transparent);
+    final pillColor =
+        solidSurface
+            ? (isLight
+                ? MobileSurfaceTokens.segSelectedLightSolid
+                : MobileSurfaceTokens.segSelectedDarkSolid)
+            : (isLight
+                ? MobileSurfaceTokens.segSelectedLightGlass
+                : MobileSurfaceTokens.segSelectedDarkGlass);
     final pillDecoration = BoxDecoration(
-      color: env.accent,
+      color: pillColor,
       borderRadius: BorderRadius.circular(12),
+      border:
+          solidSurface
+              ? null
+              : Border.all(color: isLight ? env.line09 : env.line15),
       boxShadow:
           solidSurface
               ? null
@@ -230,10 +266,10 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
         labels: labels,
         selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
         onTap: (index) => widget.onSelected(widget.values[index]),
-        activeInk: env.onAccentDeep,
+        activeInk: env.ink,
         idleInk: env.inkMuted,
         equalSegmentWidth: equalSegmentWidth,
-        minimumSegmentWidth: widget.expand ? 0 : 48,
+        minimumSegmentWidth: widget.expand ? 0 : 66,
         pill: pillDecoration,
       );
     }

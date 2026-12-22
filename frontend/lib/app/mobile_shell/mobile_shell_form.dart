@@ -82,7 +82,14 @@ class MobileHostedRoute extends ConsumerWidget {
     final accent = ref.watch(
       desktopAppearanceProvider.select((value) => value.accent),
     );
-    final envPalette = mobileEnvPaletteFor(baseTheme, accent: accent);
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select((value) => value.mobileChromeSolid),
+    );
+    final envPalette = mobileEnvPaletteFor(
+      baseTheme,
+      accent: accent,
+      solidSurface: solidSurface,
+    );
     final shellTheme = MobileAppTheme.resolve(
       baseTheme,
       envPalette: envPalette,

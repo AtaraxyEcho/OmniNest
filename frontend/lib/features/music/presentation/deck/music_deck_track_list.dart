@@ -9,6 +9,7 @@ import 'package:omninest/core/widgets/mobile_action_sheet.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_swipe_row.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_hosted_track_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
@@ -96,7 +97,40 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
         message: widget.emptyMessage ?? l10n.musicTracksHint,
       );
     }
+    final size = MediaQuery.sizeOf(context);
+    final hosted = MobileShellScope.isHosted(context);
+    final twoColTablet =
+        hosted &&
+        ResponsiveBreakpoints.isTabletViewport(size) &&
+        size.width >= ResponsiveBreakpoints.tabletRail;
     if (!widget.scrollable) {
+      if (twoColTablet) {
+        return Column(
+          children: [
+            for (var index = 0; index < widget.items.length; index += 2)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(height: 66, child: _buildTrackRow(index)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child:
+                          index + 1 < widget.items.length
+                              ? SizedBox(
+                                height: 66,
+                                child: _buildTrackRow(index + 1),
+                              )
+                              : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      }
       return Column(
         children: [
           for (var index = 0; index < widget.items.length; index++)
@@ -105,6 +139,38 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
       );
     }
     final footer = widget.footer;
+    if (twoColTablet) {
+      return Scrollbar(
+        controller: _scrollController,
+        interactive: true,
+        child: CustomScrollView(
+          controller: _scrollController,
+          primary: false,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: 108),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisExtent: 68,
+                  crossAxisSpacing: 14,
+                  mainAxisSpacing: 4,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => _buildTrackRow(index),
+                  childCount: widget.items.length,
+                ),
+              ),
+            ),
+            if (footer != null)
+              SliverToBoxAdapter(
+                child: SizedBox(height: 66, child: Center(child: footer)),
+              ),
+          ],
+        ),
+      );
+    }
     return Scrollbar(
       controller: _scrollController,
       interactive: true,
@@ -113,13 +179,7 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
         primary: false,
         // 桌面态卡片已带 80px 播放条避让（_playerOverlayInset），
         // 这里仅保留小余量；紧凑态播放条在布局流内，保留完整避让。
-        padding: EdgeInsets.only(
-          bottom:
-              MobileShellScope.isHosted(context) ||
-                      MediaQuery.sizeOf(context).width < 760
-                  ? 108
-                  : 24,
-        ),
+        padding: EdgeInsets.only(bottom: hosted || size.width < 760 ? 108 : 24),
         itemCount: widget.items.length + (footer == null ? 0 : 1),
         itemExtent: 66,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -501,7 +561,10 @@ class _MusicDeckTrackRowState extends State<_MusicDeckTrackRow> {
               onTap: widget.onTap,
               onLongPress: widget.onLongPress,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
                 child: Row(
                   children: [
                     if (widget.checked != null)
@@ -545,116 +608,116 @@ class _MusicDeckTrackRowState extends State<_MusicDeckTrackRow> {
                           ],
                         ),
                       ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: widget.selected ? env.accentInk : env.ink,
-                            fontSize: AppTypography.bodyMedium,
-                            fontWeight: FontWeight.w600,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            track.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: widget.selected ? env.accentInk : env.ink,
+                              fontSize: AppTypography.bodyMedium,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                track.albumTitle.trim().isEmpty
-                                    ? track.artistName
-                                    : '${track.artistName} · ${track.albumTitle}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: env.inkMuted,
-                                  fontSize: AppTypography.labelSmall,
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  track.albumTitle.trim().isEmpty
+                                      ? track.artistName
+                                      : '${track.artistName} · ${track.albumTitle}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: env.inkMuted,
+                                    fontSize: AppTypography.labelSmall,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            MusicSourceTag(item: widget.item),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    track.durationText,
-                    style: TextStyle(
-                      color: env.inkMuted,
-                      fontSize: AppTypography.labelSmall,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (hasMenuActions || widget.onMore != null)
-                    IconButton(
-                      tooltip: l10n.coreMore,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () {
-                        if (widget.onMore != null) {
-                          widget.onMore!();
-                          return;
-                        }
-                        showMobileActionSheet(
-                          context,
-                          title: track.title,
-                          subtitle: track.artistName,
-                          actions: [
-                            if (widget.onEnqueue != null)
-                              MobileActionItem(
-                                label: l10n.musicPlayNext,
-                                vector: OmniIcons.queue,
-                                onTap: () => widget.onEnqueue?.call(),
-                              ),
-                            if (widget.onAddToPlaylist != null)
-                              MobileActionItem(
-                                label: l10n.musicAddToPlaylist,
-                                vector: OmniIcons.plus,
-                                onTap: () => widget.onAddToPlaylist?.call(),
-                              ),
-                            MobileActionItem(
-                              label:
-                                  Localizations.localeOf(
-                                            context,
-                                          ).languageCode ==
-                                          'zh'
-                                      ? '曲目详情'
-                                      : 'Track info',
-                              vector: OmniIcons.info,
-                              onTap:
-                                  () => showMusicTrackInfoSheet(
-                                    context,
-                                    item: widget.item,
-                                  ),
-                            ),
-                            if (widget.onDelete != null)
-                              MobileActionItem(
-                                label: l10n.musicDeleteLocalTrack,
-                                vector: OmniIcons.trash,
-                                destructive: true,
-                                onTap: () => widget.onDelete?.call(),
-                              ),
-                          ],
-                        );
-                      },
-                      icon: OmniIcon(
-                        icon: OmniIcons.more,
-                        size: 18,
-                        color: env.inkFaint,
+                              const SizedBox(width: 6),
+                              MusicSourceTag(item: widget.item),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                ],
+                    const SizedBox(width: 8),
+                    Text(
+                      track.durationText,
+                      style: TextStyle(
+                        color: env.inkMuted,
+                        fontSize: AppTypography.labelSmall,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (hasMenuActions || widget.onMore != null)
+                      IconButton(
+                        tooltip: l10n.coreMore,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          if (widget.onMore != null) {
+                            widget.onMore!();
+                            return;
+                          }
+                          showMobileActionSheet(
+                            context,
+                            title: track.title,
+                            subtitle: track.artistName,
+                            actions: [
+                              if (widget.onEnqueue != null)
+                                MobileActionItem(
+                                  label: l10n.musicPlayNext,
+                                  vector: OmniIcons.queue,
+                                  onTap: () => widget.onEnqueue?.call(),
+                                ),
+                              if (widget.onAddToPlaylist != null)
+                                MobileActionItem(
+                                  label: l10n.musicAddToPlaylist,
+                                  vector: OmniIcons.plus,
+                                  onTap: () => widget.onAddToPlaylist?.call(),
+                                ),
+                              MobileActionItem(
+                                label:
+                                    Localizations.localeOf(
+                                              context,
+                                            ).languageCode ==
+                                            'zh'
+                                        ? '曲目详情'
+                                        : 'Track info',
+                                vector: OmniIcons.info,
+                                onTap:
+                                    () => showMusicTrackInfoSheet(
+                                      context,
+                                      item: widget.item,
+                                    ),
+                              ),
+                              if (widget.onDelete != null)
+                                MobileActionItem(
+                                  label: l10n.musicDeleteLocalTrack,
+                                  vector: OmniIcons.trash,
+                                  destructive: true,
+                                  onTap: () => widget.onDelete?.call(),
+                                ),
+                            ],
+                          );
+                        },
+                        icon: OmniIcon(
+                          icon: OmniIcons.more,
+                          size: 18,
+                          color: env.inkFaint,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
         ),
       ),
     );

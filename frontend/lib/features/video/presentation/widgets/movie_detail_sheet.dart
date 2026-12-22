@@ -5,6 +5,56 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+
+/// 详情头图上方暗色半透玻璃圆钮（对齐原型 media.css:64 `.mx-bar-top:not(.solid) .icon-button`）：
+/// 无论浅色或深色主题，头图之上始终保持暗透底 + 白色图标以确保对比度。
+class MovieDetailHeroScrimButton extends StatelessWidget {
+  const MovieDetailHeroScrimButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.iconSize = 20,
+    super.key,
+  });
+
+  final String tooltip;
+  final OmniIconsData icon;
+  final VoidCallback onPressed;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: MobilePressable(
+        semanticLabel: tooltip,
+        pressedScale: 0.90,
+        onTap: onPressed,
+        child: ClipOval(
+          child: MobileEnvBlur(
+            sigma: 14,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: MobileEnvPalette.dark.stage.withValues(alpha: 0.48),
+                shape: BoxShape.circle,
+                border: Border.all(color: MobileEnvPalette.dark.line15),
+              ),
+              alignment: Alignment.center,
+              child: OmniIcon(
+                icon: icon,
+                size: iconSize,
+                color: MobileEnvPalette.dark.ink,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// 详情页共享可折叠视差头图 SliverAppBar（样例 .mx-back + .mx-bar-top）：
 /// 上卷超过 200px 后顶栏切为毛玻璃底并淡入居中标题。
@@ -28,7 +78,8 @@ class MovieDetailSliverHeader extends StatelessWidget {
     final media = MediaQuery.of(context);
     final landscapeCompact =
         media.size.height <= 520 && media.size.width > media.size.height;
-    final expandedHeight = landscapeCompact ? media.size.height * 0.6 : 430.0;
+    // 对齐原型 media.css:58-66：正文起始于 y=280px 衔接头图底缘渐变，避免下方出现大段空白。
+    final expandedHeight = landscapeCompact ? media.size.height * 0.5 : 292.0;
     final wide = media.size.width >= 700;
     final sideInset =
         wide ? (media.padding.left > 28 ? media.padding.left : 28.0) : 12.0;

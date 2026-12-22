@@ -101,16 +101,16 @@ class WorkspaceToolsPage extends ConsumerWidget {
 
     return MobilePageSurface(
       backdropOpacity: 0.92,
-      child: MobileConstrainedContent(
-        child: Column(
-          children: [
-            MobileModuleHeader(
-              title: l10n.toolsTitle,
-              subtitle: l10n.toolsSubtitle,
-              backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onBack: () => Navigator.of(context).maybePop(),
-            ),
-            Expanded(
+      child: Column(
+        children: [
+          MobileModuleHeader(
+            title: l10n.toolsTitle,
+            subtitle: l10n.toolsSubtitle,
+            backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: MobileConstrainedContent(
               child: ListView(
                 padding: EdgeInsets.fromLTRB(
                   20,
@@ -139,8 +139,8 @@ class WorkspaceToolsPage extends ConsumerWidget {
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

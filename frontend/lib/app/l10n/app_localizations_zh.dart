@@ -17145,4 +17145,214 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get videoExternalTranscodeHint =>
       '外部引用媒体默认流式播放，不支持直接服务端转码；如需转码请先复制到 OmniNest。';
+
+  @override
+  String get desktopBackdropTextOnWallpaper => '壁纸上文字色';
+
+  @override
+  String get desktopBackdropTextOnWallpaperDesc => '按壁纸明暗手动指定页面前景文字极性';
+
+  @override
+  String get desktopBackdropInkAuto => '自动';
+
+  @override
+  String get desktopBackdropInkLight => '浅色';
+
+  @override
+  String get desktopBackdropInkDark => '深色';
+
+  @override
+  String get adminRoleColorLabel => '角色标识色';
+
+  @override
+  String get videoMetadataStatusManual => '手动编辑';
+
+  @override
+  String get videoMetadataStatusFailed => '匹配失败';
+
+  @override
+  String get taskTypePhotoAiAnalysis => '照片 AI 分析';
+
+  @override
+  String get taskTypeThumbnail => '缩略图生成';
+
+  @override
+  String get taskTypeMediaAutoImport => '媒体自动导入';
+
+  @override
+  String get taskTypeFileSecurityScan => '文件安全扫描';
+
+  @override
+  String get taskTypeComicParse => '漫画解析';
+
+  @override
+  String get taskTypeMusicScan => '音乐库扫描';
+
+  @override
+  String get taskTypeVideoScan => '影视库扫描';
+
+  @override
+  String get taskTypeVideoTranscode => '视频转码';
+
+  @override
+  String get taskTypeBookParse => '电子书解析';
+
+  @override
+  String get taskTypeStorageRecalculate => '存储用量重算';
+
+  @override
+  String get taskTypeBackgroundDefault => '后台任务';
+
+  @override
+  String get weekdayShortMon => '一';
+
+  @override
+  String get weekdayShortTue => '二';
+
+  @override
+  String get weekdayShortWed => '三';
+
+  @override
+  String get weekdayShortThu => '四';
+
+  @override
+  String get weekdayShortFri => '五';
+
+  @override
+  String get weekdayShortSat => '六';
+
+  @override
+  String get weekdayShortSun => '日';
+
+  @override
+  String desktopPhraseConfirmPrompt(String phrase) {
+    return '请输入“$phrase”以确认';
+  }
+
+  @override
+  String get videoClearHistoryConfirm => '确定清空观看历史吗？清空后仍可在提示条中立即撤销。';
+
+  @override
+  String get adminRolePermissionAutoReadHint => '写入、管理类权限会自动包含同域读取访问能力。';
+
+  @override
+  String get adminRoleBuiltinEditHint => '内置角色保留原有标识，你可以在此微调其业务模块权限与共享空间能力。';
+
+  @override
+  String adminMatrixUnsavedCount(int count) {
+    return '$count 项未保存';
+  }
+
+  @override
+  String get adminMatrixRevert => '还原';
+
+  @override
+  String adminOtherLibraryMusicSummary(int tracks, int albums, int artists) {
+    return '$tracks 首曲目 · $albums 张专辑 · $artists 位艺人';
+  }
+
+  @override
+  String adminOtherLibraryPhotoSummary(int photos, int videos, int albums) {
+    return '$photos 张照片 · $videos 段视频 · $albums 个相册';
+  }
+
+  @override
+  String adminOtherLibraryReaderSummary(int total, int reading) {
+    return '$total 项已索引 · $reading 本在读';
+  }
+
+  @override
+  String get desktopBackdropPreview => '预览';
+
+  @override
+  String get desktopBackdropUseAsBackdrop => '设为壁纸';
+
+  @override
+  String desktopBackdropQuotaUsed(String used, String limit) {
+    return '已用 $used / $limit';
+  }
+
+  @override
+  String get desktopBackdropPlayVideoSound => '播放视频声音';
+
+  @override
+  String get desktopBackdropPlayVideoSoundDesc => '为动态视频壁纸开启环境音播放';
+
+  @override
+  String get desktopBackdropFitDesc => '铺满裁切填满画面，适应完整保留整张图像';
+
+  @override
+  String get desktopBackdropAlignDesc => '壁纸裁切铺满时的画面聚焦位置';
+
+  @override
+  String get desktopBackdropDimDesc => '调节遮罩浓度，保持前景文字清晰可读';
+
+  @override
+  String get desktopBackdropBlurDesc => '柔化底层壁纸细节，减少视觉干扰';
+
+  @override
+  String get weatherSettingsStopDeviceLocation => '停止定位';
+
+  @override
+  String get profileRemoveAvatarConfirmMessage => '将移除当前自定义头像，并恢复为姓名首字母头像。';
+
+  @override
+  String profileSessionRevokeConfirmMessage(String device) {
+    return '确定将“$device”下线吗？该设备需要重新登录。';
+  }
+
+  @override
+  String get adminConfigInvalidBanner => '保存前请先修正格式无效的数值或容量配置项。';
+
+  @override
+  String get adminConfigDependsOnParent => '所属总开关关闭时，此配置项不会生效。';
+
+  @override
+  String get adminRoleCreateCustomCard => '创建自定义角色';
+
+  @override
+  String get adminRoleRestoreDefaults => '恢复默认权限';
+
+  @override
+  String get adminLibraryViewLastScan => '查看最近扫描';
+
+  @override
+  String get adminLibraryDisableSource => '停用媒体源';
+
+  @override
+  String get adminLibraryEnableSource => '启用媒体源';
+
+  @override
+  String get adminStorageProbeAction => '探测状态';
+
+  @override
+  String get adminStorageProbeDone => '存储健康状态已刷新';
+
+  @override
+  String adminStorageProbeReachable(int latencyMs) {
+    return '连通正常（$latencyMs ms）';
+  }
+
+  @override
+  String adminStorageProbeUnreachable(String reason) {
+    return '暂不可达：$reason';
+  }
+
+  @override
+  String adminOAuthDeleteTitle(String provider) {
+    return '移除 $provider OAuth 应用？';
+  }
+
+  @override
+  String adminOAuthDeleteMessage(String provider) {
+    return '将删除 $provider 的客户端凭据配置。重新配置前，用户无法发起新的 OAuth 授权。';
+  }
+
+  @override
+  String adminOAuthDeleted(String provider) {
+    return '已移除 $provider OAuth 应用';
+  }
+
+  @override
+  String get desktopSetupDoneBanner => '初始化已完成，请使用新创建的管理员账号登录。';
 }

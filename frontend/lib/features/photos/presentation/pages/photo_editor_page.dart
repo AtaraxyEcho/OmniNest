@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 
@@ -11,6 +10,8 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/navigation/navigation_extensions.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_editor_configs.dart';
 import 'package:pro_image_editor/pro_image_editor.dart';
@@ -55,34 +56,39 @@ class PhotoEditorPage extends ConsumerWidget {
                   )
                   : Scaffold(
                     backgroundColor: context.env.stage,
-                    appBar: AppBar(
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: context.env.ink,
-                      flexibleSpace: const DesktopWindowDragRegion(
-                        child: SizedBox.expand(),
-                      ),
-                      leading: IconButton(
-                        tooltip:
-                            AppLocalizations.of(context).photosBackToPhotos,
-                        onPressed: () => context.popOrGo('/photos/$photoId'),
-                        icon: const Icon(Icons.arrow_back_rounded),
-                      ),
-                    ),
-                    body: Center(
+                    body: SafeArea(
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.photo_outlined,
-                            color: context.env.ink.withValues(alpha: 0.4),
-                            size: 64,
+                          MobileModuleHeader(
+                            title:
+                                AppLocalizations.of(context).photosBackToPhotos,
+                            subtitle: '',
+                            onBack: () => context.popOrGo('/photos/$photoId'),
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            AppLocalizations.of(
-                              context,
-                            ).photosEditSourceUnavailable,
-                            style: TextStyle(color: context.env.inkMuted),
+                          Expanded(
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  OmniIcon(
+                                    icon: OmniIcons.image,
+                                    color: context.env.ink.withValues(
+                                      alpha: 0.4,
+                                    ),
+                                    size: 56,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    AppLocalizations.of(
+                                      context,
+                                    ).photosEditSourceUnavailable,
+                                    style: TextStyle(
+                                      color: context.env.inkMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -90,28 +96,28 @@ class PhotoEditorPage extends ConsumerWidget {
                   ),
       error:
           (error, _) => Scaffold(
-            // 本路由未经 MobileHostedRoute 包裹，浅色根主题下要把底色与
-            // 返回钮显式压回环境暗底，否则错误面闪白。
             backgroundColor: context.env.stage,
-            appBar: AppBar(
-              backgroundColor: Colors.transparent,
-              foregroundColor: context.env.ink,
-              flexibleSpace: const DesktopWindowDragRegion(
-                child: SizedBox.expand(),
+            body: SafeArea(
+              child: Column(
+                children: [
+                  MobileModuleHeader(
+                    title: AppLocalizations.of(context).photosBackToPhotos,
+                    subtitle: '',
+                    onBack: () => context.popOrGo('/photos/$photoId'),
+                  ),
+                  Expanded(
+                    child: AppErrorView(
+                      message:
+                          describeUserFacingError(
+                            error,
+                            l10n: AppLocalizations.of(context),
+                          ).displayMessage,
+                      onRetry:
+                          () => ref.invalidate(photoDetailProvider(photoId)),
+                    ),
+                  ),
+                ],
               ),
-              leading: IconButton(
-                tooltip: AppLocalizations.of(context).photosBackToPhotos,
-                onPressed: () => context.popOrGo('/photos/$photoId'),
-                icon: const Icon(Icons.arrow_back_rounded),
-              ),
-            ),
-            body: AppErrorView(
-              message:
-                  describeUserFacingError(
-                    error,
-                    l10n: AppLocalizations.of(context),
-                  ).displayMessage,
-              onRetry: () => ref.invalidate(photoDetailProvider(photoId)),
             ),
           ),
       loading:

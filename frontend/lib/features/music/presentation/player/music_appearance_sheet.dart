@@ -165,7 +165,7 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
                                       AppTypography.serifFamilyFallback,
                                   color: env.ink,
                                   // ignore: font_size_whitelist
-                                  fontSize: 28,
+                                  fontSize: 24,
                                   height: 1.1,
                                 ),
                               ),
@@ -393,7 +393,8 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
               begin: Alignment(-dx, -dy),
               end: Alignment(dx, dy),
               colors:
-                  presetColors.$1 != 0 && _draft.mobileGradientFollowCover &&
+                  presetColors.$1 != 0 &&
+                          _draft.mobileGradientFollowCover &&
                           (_draft.mobileBackdropPreset ?? 'auto') != 'auto'
                       ? <Color>[Color(presetColors.$1), Color(presetColors.$2)]
                       : gradColors,
@@ -577,12 +578,16 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
         _PresetStrip(
           selected: _draft.mobileBackdropPreset ?? 'auto',
           onSelected: (name) {
-            // 原型预设切换同步重置非活动歌词透明度至 0.32，Auto 同步清零遮罩/模糊并跟随封面色。
+            // 原型预设切换同步重置非活动歌词透明度至 0.32，Auto 同步清零遮罩/模糊并跟随封面色；
+            // 具名预设同时同步在读歌词高光色（对齐原型 NowPlaying.tsx:40-44）。
+            final presetLyricColor = kMusicBackdropPresetLyricColors[name];
             final nextLyrics = _draft.lyrics.copyWith(
               inactiveOpacity: 0.32,
               currentPaint:
                   name == 'auto'
                       ? PortalLyricVisualSettings.defaults.currentPaint
+                      : presetLyricColor != null
+                      ? LyricPaint.solid(presetLyricColor)
                       : _draft.lyrics.currentPaint,
             );
             final presetPalette = kMusicBackdropPresetColors[name];
@@ -697,9 +702,8 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
           label: l10n.musicNpFollowCover,
           value: _draft.mobileGradientFollowCover,
           onChanged:
-              (follow) => _update(
-                _draft.copyWith(mobileGradientFollowCover: follow),
-              ),
+              (follow) =>
+                  _update(_draft.copyWith(mobileGradientFollowCover: follow)),
         ),
         if (!_draft.mobileGradientFollowCover) ...[
           _GradientColorRow(

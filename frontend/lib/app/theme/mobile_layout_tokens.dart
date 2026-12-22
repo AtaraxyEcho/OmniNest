@@ -85,7 +85,7 @@ abstract final class MobileLayoutTokens {
   static const double miniPlayerArtworkSize = 40;
   static const double miniPlayerArtworkRadius = 12;
   static const double miniPlayerShortLandscapeArtworkSize = 38;
-  static const double miniPlayerControlSize = 36;
+  static const double miniPlayerControlSize = 44;
   static const double miniPlayerTabletControlSize = 44;
   static const double miniPlayerProgressInset = 12;
   static const double miniPlayerProgressHeight = 2.5;
@@ -93,7 +93,7 @@ abstract final class MobileLayoutTokens {
   /// 迷你播放器文案块在 1.0 字号下的高度（样例 13/18 + 12/16），用于按无障碍字号推算卡高。
   static const double miniPlayerTextExtent = 34;
 
-  static const double miniPlayerTabletDockReserve = 84;
+  static const double miniPlayerTabletDockReserve = 96;
   static const double miniPlayerShortLandscapeDockReserve = 60;
   static const double miniPlayerTabletArtworkSize = 48;
   static const double miniPlayerTabletWideArtworkSize = 52;

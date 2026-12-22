@@ -205,21 +205,21 @@ class _WithMeSectionState extends ConsumerState<_WithMeSection> {
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(
               children: [
-                Checkbox(
-                  value: transferableItems.every(
+                _DesktopShareCheckbox(
+                  checked: transferableItems.every(
                     (item) => _selectedShareIds.contains(item.shareId),
                   ),
                   onChanged:
                       (checked) => setState(() {
                         _selectedShareIds.clear();
-                        if (checked ?? false) {
+                        if (checked) {
                           _selectedShareIds.addAll(
                             transferableItems.map((item) => item.shareId),
                           );
                         }
                       }),
-                  visualDensity: VisualDensity.compact,
                 ),
+                const SizedBox(width: 8),
                 Text(
                   l10n.filesSelectAll,
                   style: DesktopType.caption(skin.text2),
@@ -273,14 +273,14 @@ class _WithMeSectionState extends ConsumerState<_WithMeSection> {
                       ),
                       child: Row(
                         children: [
-                          Checkbox(
-                            value:
+                          _DesktopShareCheckbox(
+                            checked:
                                 items[i].canTransfer &&
                                 _selectedShareIds.contains(items[i].shareId),
                             onChanged:
                                 items[i].canTransfer
                                     ? (checked) => setState(() {
-                                      if (checked ?? false) {
+                                      if (checked) {
                                         _selectedShareIds.add(items[i].shareId);
                                       } else {
                                         _selectedShareIds.remove(
@@ -289,10 +289,8 @@ class _WithMeSectionState extends ConsumerState<_WithMeSection> {
                                       }
                                     })
                                     : null,
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
                           ),
+                          const SizedBox(width: 10),
                           Icon(
                             _fileIcon(items[i].file),
                             size: 16,
@@ -733,6 +731,48 @@ class _TransfersCard extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopShareCheckbox extends StatelessWidget {
+  const _DesktopShareCheckbox({required this.checked, required this.onChanged});
+
+  final bool checked;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final enabled = onChanged != null;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: enabled ? () => onChanged!(!checked) : null,
+        behavior: HitTestBehavior.opaque,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.4,
+          alwaysIncludeSemantics: true,
+          child: AnimatedContainer(
+            duration: DesktopMotion.of(context, DesktopMotion.fast),
+            width: 17,
+            height: 17,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: checked ? skin.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: checked ? skin.accent : skin.line2,
+                width: 1.4,
+              ),
+            ),
+            child:
+                checked
+                    ? Icon(DesktopIcons.check, size: 12, color: skin.accentInk)
+                    : null,
+          ),
         ),
       ),
     );

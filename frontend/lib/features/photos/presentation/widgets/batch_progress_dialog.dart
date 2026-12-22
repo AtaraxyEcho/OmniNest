@@ -142,7 +142,8 @@ class _BatchProgressDialogState extends ConsumerState<BatchProgressDialog> {
       title: Text(
         task == null ? l10n.photosLoading : _taskTitle(l10n, task.taskType),
         style: TextStyle(
-          fontFamily: hosted ? AppTypography.serifFamily : FramePalette.serifFamily,
+          fontFamily:
+              hosted ? AppTypography.serifFamily : FramePalette.serifFamily,
           fontFamilyFallback:
               hosted
                   ? AppTypography.serifFamilyFallback
@@ -157,10 +158,7 @@ class _BatchProgressDialogState extends ConsumerState<BatchProgressDialog> {
         children: [
           if (task == null) ...[
             if (monitor.hasError)
-              Text(
-                l10n.photosTaskFailed,
-                style: TextStyle(color: dangerColor),
-              )
+              Text(l10n.photosTaskFailed, style: TextStyle(color: dangerColor))
             else
               const Center(child: CircularProgressIndicator(strokeWidth: 2)),
           ] else if (task.isFailed) ...[
@@ -173,11 +171,7 @@ class _BatchProgressDialogState extends ConsumerState<BatchProgressDialog> {
               textAlign: TextAlign.center,
             ),
           ] else if (task.isCompleted) ...[
-            Icon(
-              Icons.check_circle_outline,
-              color: successColor,
-              size: 48,
-            ),
+            Icon(Icons.check_circle_outline, color: successColor, size: 48),
             const SizedBox(height: 16),
             Text(
               AppLocalizations.of(

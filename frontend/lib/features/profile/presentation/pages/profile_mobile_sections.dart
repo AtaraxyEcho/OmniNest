@@ -155,10 +155,7 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
             controller: controller,
             obscureText: true,
             onChanged: (_) => setState(() {}),
-            style: TextStyle(
-              fontSize: AppTypography.bodyLarge,
-              color: env.ink,
-            ),
+            style: TextStyle(fontSize: AppTypography.bodyLarge, color: env.ink),
             decoration: InputDecoration(
               hintText: '••••••••',
               hintStyle: TextStyle(color: env.ink40),
@@ -185,10 +182,7 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
               ),
             ),
           ),
-          if (footer != null) ...[
-            const SizedBox(height: 6),
-            footer,
-          ],
+          if (footer != null) ...[const SizedBox(height: 6), footer],
         ],
       ),
     );
@@ -261,7 +255,9 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
                           Builder(
                             builder: (context) {
                               final isZh =
-                                  Localizations.localeOf(context).languageCode ==
+                                  Localizations.localeOf(
+                                    context,
+                                  ).languageCode ==
                                   'zh';
                               final levelLabel = switch (strength) {
                                 <= 1 => isZh ? '密码强度：弱' : 'Strength: Weak',
@@ -317,8 +313,10 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               child: MobileBusyButton(
                 label: l10n.profileChangePassword,
+                primary: true,
                 busy: _submittingPw,
-                onPressed: canSubmit ? () => unawaited(_submitPassword()) : null,
+                onPressed:
+                    canSubmit ? () => unawaited(_submitPassword()) : null,
               ),
             ),
           ],
@@ -525,87 +523,87 @@ class _PmSessionRow extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 56),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w600,
+                          color: env.ink,
+                        ),
+                      ),
+                    ),
+                    if (session.current) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: env.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                         child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          l10n.profileSessionsCurrent,
                           style: TextStyle(
-                            fontSize: AppTypography.bodyMedium,
-                            fontWeight: FontWeight.w600,
-                            color: env.ink,
+                            fontSize: AppTypography.labelNano,
+                            fontWeight: FontWeight.w700,
+                            color: env.onAccent,
                           ),
                         ),
                       ),
-                      if (session.current) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: env.accent,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            l10n.profileSessionsCurrent,
-                            style: TextStyle(
-                              fontSize: AppTypography.labelNano,
-                              fontWeight: FontWeight.w700,
-                              color: env.onAccent,
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelSmall,
+                    color: env.inkMuted,
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppTypography.labelSmall,
-                      color: env.inkMuted,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            if (onRevoke != null) ...[
-              const SizedBox(width: 10),
-              MobilePressable(
-                onTap: onRevoke,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: env.surfaceTint,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: env.line09),
-                  ),
-                  child: Text(
-                    l10n.profileSessionsRevoke,
-                    style: TextStyle(
-                      fontSize: AppTypography.labelSmall,
-                      fontWeight: FontWeight.w600,
-                      color: env.ink,
-                    ),
+          ),
+          if (onRevoke != null) ...[
+            const SizedBox(width: 10),
+            MobilePressable(
+              onTap: onRevoke,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 36),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: env.surfaceTint,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: env.line09),
+                ),
+                child: Text(
+                  l10n.profileSessionsRevoke,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: FontWeight.w600,
+                    color: env.ink,
                   ),
                 ),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
+      ),
     );
   }
 }
@@ -794,10 +792,7 @@ class _PmNotificationsSectionState
                           for (final type in list)
                             _PmRow(
                               icon: Icons.campaign_outlined,
-                              label: notificationTypeLabel(
-                                type.typeCode,
-                                l10n,
-                              ),
+                              label: notificationTypeLabel(type.typeCode, l10n),
                               subtitle:
                                   notificationTypeDescription(
                                     type.typeCode,

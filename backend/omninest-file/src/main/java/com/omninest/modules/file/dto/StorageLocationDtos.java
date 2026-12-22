@@ -162,6 +162,29 @@ public final class StorageLocationDtos {
     }
 
     /**
+     * 存储位置即时探测结果。
+     *
+     * @param locationId 存储位置 ID
+     * @param providerType 提供者类型
+     * @param healthStatus 探测后的健康态（AVAILABLE / UNAVAILABLE / DISABLED）
+     * @param reachable 目标是否可达可读
+     * @param latencyMs 探测耗时（毫秒）
+     * @param message 面向管理员的脱敏诊断说明（不含宿主机绝对路径与凭据）
+     * @param probedAt 探测完成时间
+     */
+    @Schema(description = "存储位置即时探测结果")
+    public record StorageLocationProbeResultDto(
+            UUID locationId,
+            String providerType,
+            String healthStatus,
+            boolean reachable,
+            long latencyMs,
+            String message,
+            Instant probedAt
+    ) {
+    }
+
+    /**
      * 安全目录树节点。
      *
      * @param nodeId 服务端稳定节点标识

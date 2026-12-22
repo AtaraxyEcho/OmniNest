@@ -261,10 +261,12 @@ class ComicReaderTopBar extends StatelessWidget {
                                               onTap: onShowSettings,
                                               child: SizedBox.square(
                                                 dimension: 42,
-                                                child: Icon(
-                                                  Icons.tune_rounded,
-                                                  size: 20,
-                                                  color: foreground,
+                                                child: Center(
+                                                  child: OmniIcon(
+                                                    icon: OmniIcons.type,
+                                                    size: 18,
+                                                    color: foreground,
+                                                  ),
                                                 ),
                                               ),
                                             ),

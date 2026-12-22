@@ -18,8 +18,8 @@ import 'package:omninest/features/admin/domain/admin_console_summary.dart';
 import 'package:omninest/features/admin/domain/admin_operations.dart';
 import 'package:omninest/features/admin/domain/admin_paging.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_operations_pages.dart';
-import 'package:omninest/features/admin/presentation/widgets/admin_common_widgets.dart';
-import 'package:omninest/features/admin/presentation/widgets/admin_list_components.dart';
+import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/features/admin/presentation/widgets/admin_desktop_kit.dart';
 
 import 'desktop_test_harness.dart';
 
@@ -151,13 +151,13 @@ void main() {
   testWidgets('桌面维护页显示真实状态指标、动作行与不可用源表格', (tester) async {
     await pumpMaintenance(tester);
 
-    final metrics = tester.widgetList<AdminMetricCard>(
-      find.byType(AdminMetricCard),
+    final metrics = tester.widgetList<AdminStatCard>(
+      find.byType(AdminStatCard),
     );
     expect(metrics.map((card) => card.value), ['1', '3', '3']);
     expect(find.text('Missing movie'), findsOneWidget);
     expect(find.text('source-1'), findsOneWidget);
-    expect(find.byType(AdminDataTable), findsOneWidget);
+    expect(find.byType(DesktopChip), findsOneWidget);
     expect(find.text('Site-wide share audit'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(tester.takeException(), isNull);

@@ -617,4 +617,54 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
       rethrow;
     }
   }
+
+  /// 拖拽调整当前自建歌单内曲目的展示与播放顺序（`newIndex` 为移出元素后的目标下标，匹配 `onReorderItem`）。
+  Future<void> reorderSelectedPlaylistTracks(int oldIndex, int newIndex) async {
+    final current = _currentState;
+    final playlist = current?.selectedPlaylist;
+    if (current == null || playlist == null) {
+      return;
+    }
+    final previousTracks = current.selectedPlaylistTracks;
+    if (oldIndex < 0 ||
+        oldIndex >= previousTracks.length ||
+        newIndex < 0 ||
+        newIndex >= previousTracks.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final reordered = List<MusicTrack>.of(previousTracks);
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, moved);
+    _replaceState(current.copyWith(selectedPlaylistTracks: reordered));
+    try {
+      final updatedPlaylist = await _api.reorderPlaylistItems(
+        playlist.id,
+        reordered.map((track) => track.id).toList(growable: false),
+      );
+      final live = _liveOr(current);
+      if (live.selectedPlaylist?.id != playlist.id) {
+        return;
+      }
+      _replaceState(
+        live.copyWith(
+          selectedPlaylist: updatedPlaylist,
+          playlists:
+              live.playlists
+                  .map(
+                    (item) =>
+                        item.id == updatedPlaylist.id ? updatedPlaylist : item,
+                  )
+                  .toList(),
+        ),
+      );
+    } on Exception catch (error) {
+      final live = _liveOr(current);
+      if (live.selectedPlaylist?.id == playlist.id) {
+        _replaceState(live.copyWith(selectedPlaylistTracks: previousTracks));
+      }
+      _setError(userFacingErrorText(error));
+      rethrow;
+    }
+  }
 }

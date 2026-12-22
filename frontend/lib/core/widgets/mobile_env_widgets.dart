@@ -87,6 +87,7 @@ class MobileGlassIconButton extends StatelessWidget {
     this.vector,
     this.iconSize = 20,
     this.backgroundColor,
+    this.compact = false,
     required this.onPressed,
     super.key,
   }) : assert(icon != null || vector != null, '图标二选一');
@@ -98,37 +99,60 @@ class MobileGlassIconButton extends StatelessWidget {
 
   /// 浅色玻璃底可覆写；默认沿用 env.iconButtonGlass 以保持既有极性基线。
   final Color? backgroundColor;
+
+  /// 手机矮横屏顶栏（60dp）下收紧到 44dp，避免 48dp 按钮纵向溢出裁切。
+  final bool compact;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final crystal =
+        backgroundColor == null &&
+        BackdropVisualScope.of(
+          context,
+        ).isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface);
+    final glyphColor = crystal ? MobileEnvPalette.dark.ink : env.ink;
     final glyph =
         vector != null
-            ? OmniIcon(icon: vector!, size: iconSize, color: context.env.ink)
-            : Icon(icon, size: iconSize, color: context.env.ink);
-    final solidSurface = LowPerfScope.isSolidSurface(context);
+            ? OmniIcon(icon: vector!, size: iconSize, color: glyphColor)
+            : Icon(icon, size: iconSize, color: glyphColor);
     final fill =
         backgroundColor ??
         (solidSurface
-            ? context.env.surfaceRaised
-            : context.env.iconButtonGlass);
-    final borderColor = solidSurface ? context.env.line12 : context.env.line10;
-    return SizedBox.square(
-      dimension: 48,
+            ? env.surfaceRaised
+            : (crystal
+                ? MobileSurfaceTokens.crystalGlassFill
+                : env.iconButtonGlass));
+    final borderColor =
+        solidSurface
+            ? env.line12
+            : (crystal ? MobileSurfaceTokens.crystalGlassBorder : env.line10);
+    final dimension = compact ? 44.0 : 48.0;
+    final button = SizedBox.square(
+      dimension: dimension,
       child: Tooltip(
         message: tooltip,
         child: IconButton(
           onPressed: onPressed,
           icon: glyph,
+          padding: EdgeInsets.zero,
           style: IconButton.styleFrom(
             backgroundColor: fill,
-            foregroundColor: context.env.ink,
+            foregroundColor: glyphColor,
             side: BorderSide(color: borderColor),
-            minimumSize: const Size.square(48),
+            minimumSize: Size.square(dimension),
             shape: const CircleBorder(),
           ),
         ),
       ),
+    );
+    if (solidSurface || LowPerfScope.disablesBlur(context)) {
+      return button;
+    }
+    return ClipOval(
+      child: MobileEnvBlur(sigma: 12, saturation: 1.5, child: button),
     );
   }
 }
@@ -204,12 +228,13 @@ class MobileScrolledBarChrome extends StatelessWidget {
     final disableBlur = solidSurface || LowPerfScope.disablesBlur(context);
     final targetBg =
         solidSurface
-            ? env.stageSolid
+            ? (isLight
+                ? MobileSurfaceTokens.solidBarLight
+                : MobileSurfaceTokens.solidBarDark)
             : (isLight
-                ? env.stageSolid.withValues(alpha: 0.66)
-                : env.stage.withValues(alpha: 0.52));
-    final targetBorder =
-        solidSurface ? env.line12 : (isLight ? Colors.transparent : env.line09);
+                ? MobileSurfaceTokens.gHeaderLight
+                : MobileSurfaceTokens.gHeaderDark);
+    final targetBorder = solidSurface ? env.line12 : env.line09;
     final duration = MotionToken.reduced(context, MotionToken.normal);
 
     return TweenAnimationBuilder<double>(
@@ -253,6 +278,7 @@ class MobileModuleHeader extends StatelessWidget {
     this.backTooltip,
     this.actions = const <Widget>[],
     this.scrolled = false,
+    this.horizontalPadding,
     super.key,
   });
 
@@ -262,6 +288,7 @@ class MobileModuleHeader extends StatelessWidget {
   final String? backTooltip;
   final List<Widget> actions;
   final bool scrolled;
+  final double? horizontalPadding;
 
   /// 按当前窗口形态返回模块顶栏不含状态栏安全区的内容高度（横屏矮屏 60 / 常规 84）。
   static double preferredHeight(BuildContext context) {
@@ -270,6 +297,19 @@ class MobileModuleHeader extends StatelessWidget {
         size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
         size.width > size.height;
     return shortLandscape ? 60.0 : 84.0;
+  }
+
+  /// 模块顶栏包含状态栏补偿后的总高度（对齐原型 `calc(84px + var(--st-x))` / 矮横屏 `60px`）。
+  static double totalHeight(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final shortLandscape =
+        size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+        size.width > size.height;
+    if (shortLandscape) {
+      return 60.0;
+    }
+    final stX = math.max(0.0, MediaQuery.paddingOf(context).top - 20.0);
+    return 84.0 + stX;
   }
 
   @override
@@ -282,22 +322,32 @@ class MobileModuleHeader extends StatelessWidget {
 
   Widget _buildHeaderContent(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
+    final topPad = MediaQuery.paddingOf(context).top;
     final shortLandscape =
         size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
         size.width > size.height;
-    final barHeight = shortLandscape ? 60.0 : 84.0;
-    final barPadding =
-        shortLandscape
-            ? const EdgeInsets.fromLTRB(14, 6, 14, 6)
-            : const EdgeInsets.fromLTRB(14, 18, 14, 8);
+    final barHeight = totalHeight(context);
+    // 原型 `polish.css:262,275`：安全区替代 18px 上内边距而非叠加；矮横屏 60dp 下收紧上下边距防溢出。
+    final effectiveTop =
+        shortLandscape ? math.max(6.0, topPad) : math.max(18.0, topPad);
+    final hPad =
+        horizontalPadding ??
+        (size.width >= ResponsiveBreakpoints.tabletRailStart
+            ? math.max(14.0, (size.width - 650.0) / 2.0 + 6.0)
+            : 14.0);
+    final barPadding = EdgeInsets.fromLTRB(
+      hPad,
+      effectiveTop,
+      hPad,
+      shortLandscape ? 6 : 6,
+    );
     // 严格三列居中：左右两侧均按动作槽宽度保留对称内边距，避免 2 个动作钮把标题挤偏。
     final rightSlotWidth =
         actions.isEmpty ? 56.0 : (actions.length * 56.0).clamp(56.0, 124.0);
     final sideReserve = rightSlotWidth;
-    return SafeArea(
-      bottom: false,
-      child: Container(
-        height: barHeight,
+    return SizedBox(
+      height: barHeight,
+      child: Padding(
         padding: barPadding,
         child: Stack(
           alignment: Alignment.center,
@@ -309,6 +359,7 @@ class MobileModuleHeader extends StatelessWidget {
                     backTooltip ??
                     MaterialLocalizations.of(context).backButtonTooltip,
                 vector: OmniIcons.chevronLeft,
+                compact: shortLandscape,
                 onPressed: onBack,
               ),
             ),
@@ -380,6 +431,7 @@ class MobileOverlayScaffold extends StatefulWidget {
     this.actions = const <Widget>[],
     this.scrollResetKey,
     this.bottomOverlay,
+    this.headerHorizontalPadding,
     super.key,
   });
 
@@ -391,6 +443,7 @@ class MobileOverlayScaffold extends StatefulWidget {
   final Object? scrollResetKey;
   final Widget Function(BuildContext context, double topInset) bodyBuilder;
   final Widget? bottomOverlay;
+  final double? headerHorizontalPadding;
 
   @override
   State<MobileOverlayScaffold> createState() => _MobileOverlayScaffoldState();
@@ -437,10 +490,7 @@ class _MobileOverlayScaffoldState extends State<MobileOverlayScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final topInset =
-        MediaQuery.paddingOf(context).top +
-        MobileModuleHeader.preferredHeight(context) +
-        8;
+    final topInset = MobileModuleHeader.totalHeight(context) + 8;
     return Stack(
       children: [
         Positioned.fill(
@@ -463,6 +513,7 @@ class _MobileOverlayScaffoldState extends State<MobileOverlayScaffold> {
                   backTooltip: widget.backTooltip,
                   actions: widget.actions,
                   scrolled: scrolled,
+                  horizontalPadding: widget.headerHorizontalPadding,
                 ),
           ),
         ),
@@ -587,8 +638,8 @@ Future<T?> showMobileModalSheet<T>({
     MobileSheetSize.standard => 560.0,
     MobileSheetSize.wide => 760.0,
   };
-  // 对齐原型 tablet.css:3, 117：以根窗口尺寸判定平板（宽 >= 700 且高 >= 540）转为居中圆角 32 弹窗。
-  final isTablet = media.size.width >= 700 && media.size.height >= 540;
+  // 对齐原型 useLayout.ts:8 & tablet.css:117：以短边 >= 700 判定平板，避免手机横屏误切居中弹窗。
+  final isTablet = ResponsiveBreakpoints.isTabletViewport(media.size);
   if (isTablet) {
     final maxDialogHeight = math.min(
       math.max(240.0, media.size.height - 56.0),
@@ -748,18 +799,26 @@ Future<bool> showMobileConfirmSheet(
   final l10n = MaterialLocalizations.of(context);
   final ambience = MobileSheetAmbience.capture(context);
   final env = context.env;
+  final solidSurface = LowPerfScope.isSolidSurface(context);
+  final sheetBg =
+      solidSurface
+          ? env.sheetSolid
+          : (env.brightness == Brightness.light
+              ? MobileSurfaceTokens.g3SheetLight
+              : MobileSurfaceTokens.g3SheetDark);
   final result = await showMobileModalSheet<bool>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     sheetSize: MobileSheetSize.compact,
-    backgroundColor: env.sheetSolid,
+    backgroundColor: sheetBg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (sheetContext) {
-      final size = MediaQuery.sizeOf(sheetContext);
-      final isTablet = size.width >= 700 && size.height >= 540;
+      final isTablet = ResponsiveBreakpoints.isTabletViewport(
+        MediaQuery.sizeOf(sheetContext),
+      );
       return MobileSheetSemantics(
         child: ambience.wrap(
           SafeArea(
@@ -858,12 +917,12 @@ Future<bool> showMobileConfirmSheet(
                         child: _MobileConfirmButton(
                           label: confirmLabel ?? l10n.okButtonLabel,
                           background:
-                              destructive
-                                  ? const Color(0xFFD98080)
-                                  : env.actionFill,
+                              destructive ? env.statusDanger : env.actionFill,
                           foreground:
                               destructive
-                                  ? const Color(0xFF2A1010)
+                                  ? (env.brightness == Brightness.light
+                                      ? MobileEnvPalette.light.onAccent
+                                      : env.stageSolid)
                                   : env.actionFillInk,
                           bold: true,
                           onTap: () => Navigator.of(sheetContext).pop(true),

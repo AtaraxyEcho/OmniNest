@@ -12,7 +12,15 @@ class _SpatialQuickLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isLight = context.env.brightness == Brightness.light;
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropVisual = BackdropVisualScope.of(context);
+    final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solidSurface,
+    );
+    final actionInk = backdropVisual.l1CardInk(env, solidSurface: solidSurface);
     Widget action(OmniIconsData icon, String label, VoidCallback onTap) {
       return Expanded(
         child: MobilePressable(
@@ -23,38 +31,43 @@ class _SpatialQuickLine extends StatelessWidget {
             child: MobileEnvBlur(
               sigma: 18,
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color:
-                      LowPerfScope.isSolidSurface(context)
-                          ? context.env.sheetSolid
-                          : context.env.surfaceGlass,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isLight ? context.env.line07 : context.env.line09,
-                  ),
-                  boxShadow:
-                      isLight
-                          ? [
-                            BoxShadow(
-                              color: context.env.cardGlow,
-                              blurRadius: 20,
-                              spreadRadius: -14,
-                              offset: const Offset(0, 8),
-                            ),
-                            BoxShadow(
-                              color: context.env.line07,
-                              blurRadius: 2,
-                              offset: const Offset(0, 1),
-                            ),
-                          ]
-                          : null,
-                ),
+                decoration:
+                    crystal
+                        ? backdropVisual.l1CardDecoration(
+                          env,
+                          solidSurface: solidSurface,
+                          borderRadius: BorderRadius.circular(16),
+                        )
+                        : BoxDecoration(
+                          color:
+                              solidSurface ? env.sheetSolid : env.surfaceGlass,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isLight ? env.line07 : env.line09,
+                          ),
+                          boxShadow:
+                              isLight && !solidSurface
+                                  ? [
+                                    BoxShadow(
+                                      color: env.cardGlow,
+                                      blurRadius: 20,
+                                      spreadRadius: -14,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                    BoxShadow(
+                                      color: env.line07,
+                                      blurRadius: 2,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                  ]
+                                  : null,
+                        ),
                 child: SizedBox(
                   height: MobileLayoutTokens.minimumTarget,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      OmniIcon(icon: icon, size: 18, color: context.env.ink),
+                      OmniIcon(icon: icon, size: 18, color: actionInk),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
@@ -62,7 +75,7 @@ class _SpatialQuickLine extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: context.env.ink,
+                            color: actionInk,
                             fontSize: AppTypography.labelSmall,
                             fontWeight: FontWeight.w600,
                           ),
@@ -129,8 +142,7 @@ Future<void> _showAddMediaSheet(BuildContext context) {
           child: Builder(
             builder: (envContext) {
               final env = envContext.env;
-              final size = MediaQuery.sizeOf(envContext);
-              final isTablet = size.width >= 700 && size.height >= 540;
+              final isTablet = isMobileTabletModal(envContext);
               final safeBottom = MediaQuery.paddingOf(envContext).bottom;
               return Container(
                 padding: EdgeInsets.fromLTRB(

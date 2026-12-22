@@ -571,7 +571,7 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
           label: l10n.filesRename,
           icon: DesktopIcons.edit,
           shortcut: 'F2',
-          onPressed: () => _showRenameDialog(context, controller, node),
+          onPressed: () => _beginRename(controller, state, node),
         ),
       );
       items.add(
@@ -645,7 +645,7 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.f2 && selected.length == 1) {
-      _showRenameDialog(context, controller, selected.first);
+      _beginRename(controller, state, selected.first);
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.enter && selected.length == 1) {
@@ -727,6 +727,12 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
               selectedNext: selectedNext,
               recycle: state.section == FileManagerSection.recycleBin,
               hoveredAsDropTarget: _externalHoverId == node.id,
+              renaming: _renamingNodeId == node.id,
+              onCommitRename:
+                  (nextName) => unawaited(
+                    _commitInlineRename(controller, node, nextName),
+                  ),
+              onCancelRename: _cancelInlineRename,
               onTap: () => _select(controller, node, orderedItems: items),
               onToggleSelect: () => _toggleSelect(controller, node),
               onOpen:

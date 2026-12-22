@@ -43,31 +43,50 @@ IconData notificationTypeIcon(String typeCode) {
     return exact;
   }
   final upper = typeCode.toUpperCase();
-  if (upper.contains('FAIL') || upper.contains('ERROR') || upper.contains('THREAT')) {
+  if (upper.contains('FAIL') ||
+      upper.contains('ERROR') ||
+      upper.contains('THREAT')) {
     return Icons.error_outline_rounded;
   }
-  if (upper.contains('MUSIC') || upper.contains('AUDIO') || upper.contains('TRACK')) {
+  if (upper.contains('MUSIC') ||
+      upper.contains('AUDIO') ||
+      upper.contains('TRACK')) {
     return Icons.music_note_rounded;
   }
-  if (upper.contains('PHOTO') || upper.contains('IMAGE') || upper.contains('ALBUM')) {
+  if (upper.contains('PHOTO') ||
+      upper.contains('IMAGE') ||
+      upper.contains('ALBUM')) {
     return Icons.photo_outlined;
   }
-  if (upper.contains('VIDEO') || upper.contains('MOVIE') || upper.contains('MEDIA')) {
+  if (upper.contains('VIDEO') ||
+      upper.contains('MOVIE') ||
+      upper.contains('MEDIA')) {
     return Icons.movie_outlined;
   }
-  if (upper.contains('BOOK') || upper.contains('READER') || upper.contains('COMIC')) {
+  if (upper.contains('BOOK') ||
+      upper.contains('READER') ||
+      upper.contains('COMIC')) {
     return Icons.menu_book_outlined;
   }
   if (upper.contains('SHARE')) {
     return Icons.share_outlined;
   }
-  if (upper.contains('LOGIN') || upper.contains('PASSWORD') || upper.contains('SECURITY') || upper.contains('SESSION')) {
+  if (upper.contains('LOGIN') ||
+      upper.contains('PASSWORD') ||
+      upper.contains('SECURITY') ||
+      upper.contains('SESSION')) {
     return Icons.shield_outlined;
   }
-  if (upper.contains('STORAGE') || upper.contains('QUOTA') || upper.contains('BACKUP') || upper.contains('FILE') || upper.contains('UPLOAD')) {
+  if (upper.contains('STORAGE') ||
+      upper.contains('QUOTA') ||
+      upper.contains('BACKUP') ||
+      upper.contains('FILE') ||
+      upper.contains('UPLOAD')) {
     return Icons.cloud_outlined;
   }
-  if (upper.contains('TASK') || upper.contains('SCAN') || upper.contains('SYNC')) {
+  if (upper.contains('TASK') ||
+      upper.contains('SCAN') ||
+      upper.contains('SYNC')) {
     return Icons.task_alt_outlined;
   }
   return Icons.notifications_none_rounded;
@@ -87,14 +106,15 @@ IconData notificationIconFor(NotificationDto notification) {
       upper.contains('IMPORT') ||
       upper.contains('SCAN');
   if (isGenericMediaOrTask) {
-    final hint = [
-      notification.metadata['mediaType']?.toString(),
-      notification.metadata['module']?.toString(),
-      notification.metadata['fileName']?.toString(),
-      notification.metadata['filePath']?.toString(),
-      notification.title,
-      notification.message,
-    ].whereType<String>().join(' ').toLowerCase();
+    final hint =
+        [
+          notification.metadata['mediaType']?.toString(),
+          notification.metadata['module']?.toString(),
+          notification.metadata['fileName']?.toString(),
+          notification.metadata['filePath']?.toString(),
+          notification.title,
+          notification.message,
+        ].whereType<String>().join(' ').toLowerCase();
     if (_audioExtOrKeyword.hasMatch(hint)) {
       return Icons.music_note_rounded;
     }

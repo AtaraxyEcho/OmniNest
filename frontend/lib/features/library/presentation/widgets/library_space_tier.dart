@@ -100,8 +100,8 @@ class LibrarySpaceTier {
         albumSize: 168,
       );
     }
-    if (width >= ResponsiveBreakpoints.stageFrame) {
-      // 平板竖屏（720-979）对齐 index.css `.content-scroll { max-width: 880px }`。
+    if (width >= ResponsiveBreakpoints.tabletRailStart) {
+      // 平板竖屏（700-979）对齐 index.css `.content-scroll { max-width: 880px }`。
       return LibrarySpaceTier(
         width: width,
         contentMaxWidth: 880,

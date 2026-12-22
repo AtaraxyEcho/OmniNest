@@ -304,7 +304,6 @@ class _ReaderMobileCatalogViewState
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
     final solidSurface = ref.watch(
       desktopAppearanceProvider.select((v) => v.mobileChromeSolid),
     );
@@ -379,116 +378,121 @@ class _ReaderMobileCatalogViewState
         widget.onBack();
       },
       child: Scaffold(
-        backgroundColor: env.stageSolid,
-        body: ReaderParseFeedback(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned.fill(
-                child: InfiniteScrollTrigger(
-                  enabled: widget.hasMore && !widget.loadingMore,
-                  onLoadMore: widget.onLoadMore ?? () {},
-                  child: RefreshIndicator(
-                    onRefresh: widget.onRefresh,
-                    edgeOffset: topPadding,
-                    child:
-                        isTabletLandscape
-                            ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(
-                                  width:
-                                      264 + MediaQuery.paddingOf(context).left,
-                                  child: SingleChildScrollView(
-                                    padding: EdgeInsets.fromLTRB(
-                                      24 + MediaQuery.paddingOf(context).left,
-                                      topPadding,
-                                      10,
-                                      bottomPadding,
-                                    ),
-                                    child: filtersWidget,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: CustomScrollView(
-                                    controller: _scrollController,
-                                    physics:
-                                        const AlwaysScrollableScrollPhysics(
-                                          parent: BouncingScrollPhysics(),
-                                        ),
-                                    slivers: [
-                                      SliverPadding(
-                                        padding: EdgeInsets.fromLTRB(
-                                          14,
-                                          topPadding,
-                                          24 +
-                                              MediaQuery.paddingOf(
-                                                context,
-                                              ).right,
-                                          0,
-                                        ),
-                                        sliver: SliverMainAxisGroup(
-                                          slivers: resultsSlivers,
-                                        ),
+        backgroundColor: Colors.transparent,
+        body: MobilePageSurface(
+          child: ReaderParseFeedback(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: InfiniteScrollTrigger(
+                    enabled: widget.hasMore && !widget.loadingMore,
+                    onLoadMore: widget.onLoadMore ?? () {},
+                    child: RefreshIndicator(
+                      onRefresh: widget.onRefresh,
+                      edgeOffset: topPadding,
+                      child:
+                          isTabletLandscape
+                              ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width:
+                                        264 +
+                                        MediaQuery.paddingOf(context).left,
+                                    child: SingleChildScrollView(
+                                      padding: EdgeInsets.fromLTRB(
+                                        24 + MediaQuery.paddingOf(context).left,
+                                        topPadding,
+                                        10,
+                                        bottomPadding,
                                       ),
-                                    ],
+                                      child: filtersWidget,
+                                    ),
                                   ),
+                                  Expanded(
+                                    child: CustomScrollView(
+                                      controller: _scrollController,
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(
+                                            parent: BouncingScrollPhysics(),
+                                          ),
+                                      slivers: [
+                                        SliverPadding(
+                                          padding: EdgeInsets.fromLTRB(
+                                            14,
+                                            topPadding,
+                                            24 +
+                                                MediaQuery.paddingOf(
+                                                  context,
+                                                ).right,
+                                            0,
+                                          ),
+                                          sliver: SliverMainAxisGroup(
+                                            slivers: resultsSlivers,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              )
+                              : CustomScrollView(
+                                controller: _scrollController,
+                                physics: const AlwaysScrollableScrollPhysics(
+                                  parent: BouncingScrollPhysics(),
                                 ),
-                              ],
-                            )
-                            : CustomScrollView(
-                              controller: _scrollController,
-                              physics: const AlwaysScrollableScrollPhysics(
-                                parent: BouncingScrollPhysics(),
+                                slivers: [
+                                  SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      20 + MediaQuery.paddingOf(context).left,
+                                      topPadding,
+                                      20 + MediaQuery.paddingOf(context).right,
+                                      0,
+                                    ),
+                                    sliver: SliverMainAxisGroup(
+                                      slivers: [
+                                        SliverToBoxAdapter(
+                                          child: filtersWidget,
+                                        ),
+                                        ...resultsSlivers,
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              slivers: [
-                                SliverPadding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    20 + MediaQuery.paddingOf(context).left,
-                                    topPadding,
-                                    20 + MediaQuery.paddingOf(context).right,
-                                    0,
-                                  ),
-                                  sliver: SliverMainAxisGroup(
-                                    slivers: [
-                                      SliverToBoxAdapter(child: filtersWidget),
-                                      ...resultsSlivers,
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: ReaderDetailHeader(
-                  title: widget.title,
-                  scrolled: _scrolled,
-                  solidSurface: solidSurface,
-                  onBack: widget.onBack,
-                  actions: [widget.headerAction],
-                ),
-              ),
-              if (_selecting)
                 Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: media.padding.bottom + 12,
-                  child: ReaderMobileBulkBar(
-                    selectedCount: chosen.length,
-                    allSelected: allSelected,
-                    isShelfPage: widget.isShelfPage,
-                    busy: _batchBusy,
-                    onToggleSelectAll: () => _toggleSelectAll(filtered),
-                    onMarkFinished: () => unawaited(_runBulkMarkRead(chosen)),
-                    onBulkShelfAction: () => unawaited(_runBulkShelf(chosen)),
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: ReaderDetailHeader(
+                    title: widget.title,
+                    scrolled: _scrolled,
+                    solidSurface: solidSurface,
+                    onBack: widget.onBack,
+                    actions: [widget.headerAction],
                   ),
                 ),
-            ],
+                if (_selecting)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: media.padding.bottom + 12,
+                    child: ReaderMobileBulkBar(
+                      selectedCount: chosen.length,
+                      allSelected: allSelected,
+                      isShelfPage: widget.isShelfPage,
+                      busy: _batchBusy,
+                      onToggleSelectAll: () => _toggleSelectAll(filtered),
+                      onMarkFinished: () => unawaited(_runBulkMarkRead(chosen)),
+                      onBulkShelfAction: () => unawaited(_runBulkShelf(chosen)),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -658,20 +662,16 @@ class _ReaderMobileCatalogViewState
           ),
         ),
         const SizedBox(height: 12),
-        // 分段类型控件（原型 .segmented.mx-tabs.rl-seg：手机竖屏自适应内容宽左对齐，
-        // 纯深色实底 + 1px 描边；仅平板横屏左栏才铺满宽度）。
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _CatalogSegmentedTabs(
-            selected: typeTab,
-            expand: wrapPills,
-            labels: [
-              l10n.readerSegmentAll,
-              l10n.readerSegmentBooks,
-              l10n.readerSegmentComics,
-            ],
-            onSelected: _selectTypeTab,
-          ),
+        // 分段类型控件（原型 polish.css:231-232 .rl-seg { width: 100% }：全宽等分）。
+        _CatalogSegmentedTabs(
+          selected: typeTab,
+          expand: true,
+          labels: [
+            l10n.readerSegmentAll,
+            l10n.readerSegmentBooks,
+            l10n.readerSegmentComics,
+          ],
+          onSelected: _selectTypeTab,
         ),
         const SizedBox(height: 12),
         // 状态计数横向胶囊条（原型 .rl-status）。
@@ -812,7 +812,7 @@ class _ReaderMobileCatalogViewState
                         OmniIcon(
                           icon: OmniIcons.check,
                           size: 14,
-                          color: _selecting ? env.onAccent : env.ink,
+                          color: _selecting ? env.accentInk : env.ink,
                         ),
                         const SizedBox(width: 5),
                         Text(
@@ -820,7 +820,7 @@ class _ReaderMobileCatalogViewState
                               ? l10n.readerDone
                               : l10n.searchFooterSelect,
                           style: TextStyle(
-                            color: _selecting ? env.onAccent : env.ink,
+                            color: _selecting ? env.accentInk : env.ink,
                             fontSize: AppTypography.bodySmall,
                             fontWeight:
                                 _selecting ? FontWeight.w600 : FontWeight.w500,

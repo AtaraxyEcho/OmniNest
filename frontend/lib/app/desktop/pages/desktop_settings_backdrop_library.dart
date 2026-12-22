@@ -114,48 +114,63 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
               ),
               const SizedBox(width: 10),
               Text(
-                '${formatFileSize(used)} / 1 GB',
+                l10n.desktopBackdropQuotaUsed(formatFileSize(used), '1 GB'),
                 style: DesktopType.caption(skin.text3),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const gap = 12.0;
-              final columns = ((constraints.maxWidth + gap) / (150 + gap))
-                  .floor()
-                  .clamp(1, 6);
-              final tileWidth =
-                  (constraints.maxWidth - gap * (columns - 1)) / columns;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  SizedBox(
-                    width: tileWidth,
-                    child: _BackdropAddTile(
-                      label: l10n.portalLocalBackdropDropHint,
-                      busy: library.uploading,
-                      onTap: () => unawaited(notifier.addBackdropFiles()),
-                      onFilesDropped: notifier.addDroppedBackdropFiles,
-                    ),
-                  ),
-                  for (final asset in items)
+          _BackdropGridDropZone(
+            busy: library.uploading,
+            onFilesDropped: notifier.addDroppedBackdropFiles,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 12.0;
+                final columns = ((constraints.maxWidth + gap) / (150 + gap))
+                    .floor()
+                    .clamp(1, 6);
+                final tileWidth =
+                    (constraints.maxWidth - gap * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
                     SizedBox(
                       width: tileWidth,
-                      child: _BackdropTile(
-                        asset: asset,
-                        selected: library.selectedId == asset.id,
-                        removable: isMine(asset),
-                        onSelect:
-                            () => unawaited(notifier.selectBackdrop(asset.id)),
-                        onRemove: () => _confirmRemove(context, asset.id),
+                      child: _BackdropAddTile(
+                        label: l10n.portalLocalBackdropDropHint,
+                        busy: library.uploading,
+                        onTap: () => unawaited(notifier.addBackdropFiles()),
+                        onFilesDropped: notifier.addDroppedBackdropFiles,
                       ),
                     ),
-                ],
-              );
-            },
+                    for (final asset in items)
+                      SizedBox(
+                        width: tileWidth,
+                        child: _BackdropTile(
+                          asset: asset,
+                          selected: library.selectedId == asset.id,
+                          removable: isMine(asset),
+                          onSelect:
+                              () =>
+                                  unawaited(notifier.selectBackdrop(asset.id)),
+                          onPreview:
+                              () => _openPreview(
+                                context,
+                                asset,
+                                selected: library.selectedId == asset.id,
+                                onUse:
+                                    () => unawaited(
+                                      notifier.selectBackdrop(asset.id),
+                                    ),
+                              ),
+                          onRemove: () => _confirmRemove(context, asset.id),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
           if (items.isEmpty)
             Padding(
@@ -186,6 +201,65 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
             ),
         ],
       ),
+    );
+  }
+
+  Future<void> _openPreview(
+    BuildContext context,
+    AppBackdropAsset asset, {
+    required bool selected,
+    required VoidCallback onUse,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final meta = [
+      _kindLabel(l10n, asset),
+      if (asset.sourceType == AppBackdropSourceType.bundled)
+        l10n.desktopBackdropBuiltin
+      else if (asset.fileSize > 0)
+        formatFileSize(asset.fileSize),
+    ].join(' · ');
+    await showDesktopDialog<void>(
+      context,
+      builder:
+          (dialogContext) => DesktopDialog(
+            width: 740,
+            eyebrow: meta,
+            title: asset.title,
+            content: ClipRRect(
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusPop),
+              child: AspectRatio(
+                aspectRatio: 16 / 10,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: skin.bg,
+                    border: Border.all(color: skin.line2),
+                  ),
+                  child: BackdropTilePreview(
+                    backdrop: asset,
+                    maxDecodeWidth: 1920,
+                  ),
+                ),
+              ),
+            ),
+            actions: [
+              DesktopButton(
+                label: l10n.coreClose,
+                variant: DesktopButtonVariant.ghost,
+                onPressed: () => closeDesktopModal(dialogContext),
+              ),
+              if (!selected)
+                DesktopButton(
+                  label: l10n.desktopBackdropUseAsBackdrop,
+                  icon: DesktopIcons.check,
+                  variant: DesktopButtonVariant.primary,
+                  onPressed: () {
+                    onUse();
+                    closeDesktopModal(dialogContext);
+                  },
+                ),
+            ],
+          ),
     );
   }
 
@@ -345,12 +419,79 @@ class _BackdropAddTileState extends State<_BackdropAddTile> {
   }
 }
 
+class _BackdropGridDropZone extends StatefulWidget {
+  const _BackdropGridDropZone({
+    required this.busy,
+    required this.onFilesDropped,
+    required this.child,
+  });
+
+  final bool busy;
+  final Future<void> Function(List<XFile> files) onFilesDropped;
+  final Widget child;
+
+  @override
+  State<_BackdropGridDropZone> createState() => _BackdropGridDropZoneState();
+}
+
+class _BackdropGridDropZoneState extends State<_BackdropGridDropZone> {
+  bool _dragging = false;
+
+  void _setDragging(bool value) {
+    if (!mounted || _dragging == value) return;
+    setState(() => _dragging = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final framed = AnimatedContainer(
+      duration: DesktopMotion.of(context, DesktopMotion.fast),
+      padding: _dragging ? const EdgeInsets.all(6) : EdgeInsets.zero,
+      decoration:
+          _dragging
+              ? BoxDecoration(
+                borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+                border: Border.all(color: skin.accent, width: 1.5),
+                color: skin.accentWash(0.08),
+              )
+              : null,
+      child: widget.child,
+    );
+    if (isWebPlatform) {
+      return BrowserFileDropTarget(
+        enabled: !widget.busy,
+        onFilesDropped: widget.onFilesDropped,
+        onDragChanged: _setDragging,
+        child: framed,
+      );
+    }
+    return DropTarget(
+      enable: !widget.busy,
+      onDragEntered: (_) => _setDragging(true),
+      onDragExited: (_) => _setDragging(false),
+      onDragDone: (details) {
+        _setDragging(false);
+        final files = details.files
+            .whereType<DropItemFile>()
+            .cast<XFile>()
+            .toList(growable: false);
+        if (files.isNotEmpty) {
+          unawaited(widget.onFilesDropped(files));
+        }
+      },
+      child: framed,
+    );
+  }
+}
+
 class _BackdropTile extends StatelessWidget {
   const _BackdropTile({
     required this.asset,
     required this.selected,
     required this.removable,
     required this.onSelect,
+    required this.onPreview,
     required this.onRemove,
   });
 
@@ -358,12 +499,14 @@ class _BackdropTile extends StatelessWidget {
   final bool selected;
   final bool removable;
   final VoidCallback onSelect;
+  final VoidCallback onPreview;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final isMotion = asset.mediaType != AppBackdropMediaType.image;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -373,6 +516,7 @@ class _BackdropTile extends StatelessWidget {
             builder:
                 (context, hovered) => GestureDetector(
                   onTap: onSelect,
+                  onDoubleTap: onPreview,
                   behavior: HitTestBehavior.opaque,
                   child: AnimatedContainer(
                     duration: DesktopMotion.of(context, DesktopMotion.fast),
@@ -403,7 +547,7 @@ class _BackdropTile extends StatelessWidget {
                         fit: StackFit.expand,
                         children: [
                           BackdropTilePreview(backdrop: asset),
-                          // 类型角标（样例 `.bd-kind`）。
+                          // 类型角标（样例 `.bd-kind`）：动态壁纸带播放图标。
                           Positioned(
                             left: 6,
                             top: 6,
@@ -418,9 +562,22 @@ class _BackdropTile extends StatelessWidget {
                                   DesktopMetrics.radiusPill,
                                 ),
                               ),
-                              child: Text(
-                                _kindLabel(l10n, asset),
-                                style: DesktopType.micro(Colors.white),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isMotion) ...[
+                                    const Icon(
+                                      DesktopIcons.play,
+                                      size: 11,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 2),
+                                  ],
+                                  Text(
+                                    _kindLabel(l10n, asset),
+                                    style: DesktopType.micro(Colors.white),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -442,18 +599,41 @@ class _BackdropTile extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          if (removable && hovered)
-                            Positioned(
-                              right: 4,
-                              top: 4,
-                              child: DesktopIconButton(
-                                icon: DesktopIcons.trash,
-                                size: 24,
-                                iconSize: 13,
-                                tooltip: l10n.portalLocalBackdropRemove,
-                                onPressed: onRemove,
+                          Positioned(
+                            right: 6,
+                            top: 6,
+                            child: AnimatedOpacity(
+                              duration: DesktopMotion.of(
+                                context,
+                                DesktopMotion.fast,
+                              ),
+                              alwaysIncludeSemantics: true,
+                              opacity:
+                                  hovered
+                                      ? 1.0
+                                      : removable
+                                      ? 0.72
+                                      : 0.0,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _BackdropOverlayIcon(
+                                    icon: DesktopIcons.eye,
+                                    tooltip: l10n.desktopBackdropPreview,
+                                    onPressed: onPreview,
+                                  ),
+                                  if (removable) ...[
+                                    const SizedBox(width: 4),
+                                    _BackdropOverlayIcon(
+                                      icon: DesktopIcons.trash,
+                                      tooltip: l10n.portalLocalBackdropRemove,
+                                      onPressed: onRemove,
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
+                          ),
                         ],
                       ),
                     ),
@@ -469,6 +649,36 @@ class _BackdropTile extends StatelessWidget {
           style: DesktopType.caption(skin.text2),
         ),
       ],
+    );
+  }
+}
+
+class _BackdropOverlayIcon extends StatelessWidget {
+  const _BackdropOverlayIcon({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        shape: BoxShape.circle,
+      ),
+      child: DesktopIconButton(
+        icon: icon,
+        size: 24,
+        iconSize: 13,
+        color: Colors.white,
+        tooltip: tooltip,
+        onPressed: onPressed,
+      ),
     );
   }
 }

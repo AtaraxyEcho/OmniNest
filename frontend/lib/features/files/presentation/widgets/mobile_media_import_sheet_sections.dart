@@ -208,24 +208,19 @@ extension _MobileMediaImportSheetSections on _MobileMediaImportSheetState {
           child: Opacity(
             opacity: importable ? 1.0 : 0.48,
             alwaysIncludeSemantics: true,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            child: AnimatedContainer(
+              duration: MotionToken.reduced(context, MotionToken.fast),
+              decoration: BoxDecoration(
+                color:
+                    selected
+                        ? env.accent.withValues(alpha: 0.09)
+                        : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               child: Row(
                 children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: env.surfaceTint,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.insert_drive_file_outlined,
-                      size: 16,
-                      color: importable ? env.ink : env.inkMuted,
-                    ),
-                  ),
+                  _ImportCircleCheck(selected: selected),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -256,8 +251,6 @@ extension _MobileMediaImportSheetSections on _MobileMediaImportSheetState {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  _ImportCircleCheck(selected: selected),
                 ],
               ),
             ),
@@ -395,27 +388,22 @@ extension _MobileMediaImportSheetSections on _MobileMediaImportSheetState {
                       }
                     }),
                 borderRadius: BorderRadius.circular(12),
-                child: Padding(
+                child: AnimatedContainer(
+                  duration: MotionToken.reduced(context, MotionToken.fast),
+                  decoration: BoxDecoration(
+                    color:
+                        selected
+                            ? env.accent.withValues(alpha: 0.09)
+                            : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
+                    horizontal: 10,
                     vertical: 11,
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: env.surfaceTint,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.insert_drive_file_outlined,
-                          size: 16,
-                          color: env.ink,
-                        ),
-                      ),
+                      _ImportCircleCheck(selected: selected),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -429,8 +417,6 @@ extension _MobileMediaImportSheetSections on _MobileMediaImportSheetState {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      _ImportCircleCheck(selected: selected),
                     ],
                   ),
                 ),

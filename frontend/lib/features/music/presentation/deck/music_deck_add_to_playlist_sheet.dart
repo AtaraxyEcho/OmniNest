@@ -74,12 +74,7 @@ class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
               children: [
                 const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    isTablet ? 20 : 10,
-                    16,
-                    12,
-                  ),
+                  padding: EdgeInsets.fromLTRB(20, isTablet ? 20 : 10, 16, 12),
                   child: Row(
                     children: [
                       Expanded(

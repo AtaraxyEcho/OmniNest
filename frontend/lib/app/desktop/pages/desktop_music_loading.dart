@@ -153,15 +153,15 @@ class _MusicGridSkeleton extends StatelessWidget {
   }
 }
 
-/// 首页“接下来播放”前五条队列行（无待播条目时展示紧凑空态占位）。
-class _QueueRows extends StatelessWidget {
+/// 首页“接下来播放”前五条队列行（支持拖拽调整顺序；无待播条目时展示紧凑空态占位）。
+class _QueueRows extends ConsumerWidget {
   const _QueueRows({required this.state, required this.onPlayAt});
 
   final MusicCenterState? state;
   final ValueChanged<int> onPlayAt;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final items = state?.playbackItems.take(5).toList() ?? const [];
     final l10n = AppLocalizations.of(context);
     return Column(
@@ -179,14 +179,33 @@ class _QueueRows extends StatelessWidget {
             ),
           )
         else
-          for (var i = 0; i < items.length; i++)
-            _TrackRow(
-              index: i,
-              track: items[i].track,
-              current: items[i].playableKey == state?.currentItem?.playableKey,
-              playing: state?.isPlaying ?? false,
-              onPlay: (_) => onPlayAt(i),
-            ),
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: items.length,
+            onReorderItem: (oldIndex, adjustedIndex) {
+              final rawIndex =
+                  adjustedIndex >= oldIndex ? adjustedIndex + 1 : adjustedIndex;
+              ref
+                  .read(musicCenterControllerProvider.notifier)
+                  .reorderQueue(oldIndex, rawIndex);
+            },
+            itemBuilder: (context, i) {
+              final entry = items[i];
+              return ReorderableDragStartListener(
+                key: ValueKey<String>('home-queue-${entry.playableKey}-$i'),
+                index: i,
+                child: _TrackRow(
+                  index: i,
+                  track: entry.track,
+                  current: entry.playableKey == state?.currentItem?.playableKey,
+                  playing: state?.isPlaying ?? false,
+                  onPlay: (_) => onPlayAt(i),
+                ),
+              );
+            },
+          ),
         const SizedBox(height: 8),
         Divider(height: 1, color: DesktopSkin.of(context).line),
       ],

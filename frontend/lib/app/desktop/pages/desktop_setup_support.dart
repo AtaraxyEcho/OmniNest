@@ -13,9 +13,9 @@ class _BrandAside extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final items = <(IconData, String)>[
-      (DesktopIcons.folder, l10n.setupBrandFiles),
-      (DesktopIcons.film, l10n.setupBrandMedia),
-      (DesktopIcons.book, l10n.setupBrandReading),
+      (DesktopIcons.shield, l10n.setupBrandFiles),
+      (DesktopIcons.device, l10n.setupBrandMedia),
+      (DesktopIcons.sparkle, l10n.setupBrandReading),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,16 +345,24 @@ class _SetupChoiceField extends StatelessWidget {
 }
 
 /// 首启成功后的备份码面板（样例 `.codes`）。
-class _BackupCodesPanel extends StatelessWidget {
+class _BackupCodesPanel extends StatefulWidget {
   const _BackupCodesPanel({required this.codes, required this.onFinish});
 
   final List<String> codes;
   final Future<void> Function() onFinish;
 
   @override
+  State<_BackupCodesPanel> createState() => _BackupCodesPanelState();
+}
+
+class _BackupCodesPanelState extends State<_BackupCodesPanel> {
+  bool _saved = false;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final cardSurface = Color.alphaBlend(skin.raise, skin.bg);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(40),
@@ -363,7 +371,7 @@ class _BackupCodesPanel extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: skin.raise,
+              color: cardSurface,
               borderRadius: BorderRadius.circular(DesktopMetrics.radiusLarge),
               border: Border.all(color: skin.line2),
               boxShadow: skin.shadow,
@@ -385,7 +393,7 @@ class _BackupCodesPanel extends StatelessWidget {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    for (final code in codes)
+                    for (final code in widget.codes)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -413,7 +421,7 @@ class _BackupCodesPanel extends StatelessWidget {
                       variant: DesktopButtonVariant.ghost,
                       onPressed: () async {
                         final copied = await copyTextToClipboard(
-                          codes.join('\n'),
+                          widget.codes.join('\n'),
                         );
                         if (!context.mounted) {
                           return;
@@ -429,13 +437,30 @@ class _BackupCodesPanel extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.twoFactorEnrollBackupSavedCheck,
+                        style: DesktopType.dense(skin.text2),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    DesktopToggle(
+                      value: _saved,
+                      label: l10n.twoFactorEnrollBackupSavedCheck,
+                      onChanged: (value) => setState(() => _saved = value),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 20),
                 Align(
                   alignment: Alignment.centerRight,
                   child: DesktopButton(
                     label: l10n.twoFactorEnrollSavedAndFinish,
                     variant: DesktopButtonVariant.primary,
-                    onPressed: onFinish,
+                    onPressed: _saved ? widget.onFinish : null,
                   ),
                 ),
               ],

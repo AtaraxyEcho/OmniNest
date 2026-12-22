@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/core/widgets/mobile_ken_burns.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -108,8 +109,13 @@ class MovieRedesignMobileChips extends StatelessWidget {
     required bool selected,
     required VoidCallback onTap,
   }) {
+    final isLight = env.brightness == Brightness.light;
+    final activeBg =
+        isLight
+            ? MobileSurfaceTokens.segSelectedLightSolid
+            : MobileSurfaceTokens.segSelectedDarkGlass;
     return Material(
-      color: selected ? env.accent : Colors.transparent,
+      color: selected ? activeBg : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -124,7 +130,7 @@ class MovieRedesignMobileChips extends StatelessWidget {
               fontSize: AppTypography.labelSmall,
               height: 1.2,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? env.onAccentDeep : env.inkMuted,
+              color: selected ? env.ink : env.inkMuted,
             ),
           ),
         ),
@@ -671,7 +677,7 @@ class _HeroButton extends StatelessWidget {
         ),
       ),
     );
-    if (filled) {
+    if (filled || LowPerfScope.disablesBlur(context)) {
       return button;
     }
     return ClipRRect(

@@ -2,9 +2,10 @@ part of 'series_detail_page.dart';
 
 /// 剧集详情简介与演职员展示。
 class _SeriesOverviewTab extends StatefulWidget {
-  const _SeriesOverviewTab({required this.detail});
+  const _SeriesOverviewTab({required this.detail, this.includeCast = true});
 
   final MovieSeriesDetail detail;
+  final bool includeCast;
 
   @override
   State<_SeriesOverviewTab> createState() => _SeriesOverviewTabState();
@@ -69,32 +70,51 @@ class _SeriesOverviewTabState extends State<_SeriesOverviewTab> {
             ),
           ],
         ],
-        if (rawOverview.isNotEmpty &&
+        if (widget.includeCast &&
+            rawOverview.isNotEmpty &&
             (detail.cast.isNotEmpty || detail.crew.isNotEmpty))
           const SizedBox(height: 24),
-        if (detail.cast.isNotEmpty || detail.crew.isNotEmpty) ...[
-          Text(
-            l10n.desktopMoviesCastCrew.toUpperCase(),
-            style: TextStyle(
-              fontSize: AppTypography.labelSmall,
-              letterSpacing: 1.4,
-              fontWeight: FontWeight.w700,
-              color: env.inkMuted,
-            ),
+        if (widget.includeCast &&
+            (detail.cast.isNotEmpty || detail.crew.isNotEmpty))
+          _SeriesCastSection(detail: detail),
+      ],
+    );
+  }
+}
+
+class _SeriesCastSection extends StatelessWidget {
+  const _SeriesCastSection({required this.detail});
+
+  final MovieSeriesDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.desktopMoviesCastCrew.toUpperCase(),
+          style: TextStyle(
+            fontSize: AppTypography.labelSmall,
+            letterSpacing: 1.4,
+            fontWeight: FontWeight.w700,
+            color: env.inkMuted,
           ),
-          const SizedBox(height: 4),
-          Text(
-            l10n.desktopMoviesCastVoices,
-            style: TextStyle(
-              fontFamily: AppTypography.serifFamily,
-              fontFamilyFallback: AppTypography.serifFamilyFallback,
-              fontSize: AppTypography.sectionHeadingLarge,
-              color: env.ink,
-            ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          l10n.desktopMoviesCastVoices,
+          style: TextStyle(
+            fontFamily: AppTypography.serifFamily,
+            fontFamilyFallback: AppTypography.serifFamilyFallback,
+            fontSize: AppTypography.sectionHeadingLarge,
+            color: env.ink,
           ),
-          const SizedBox(height: 10),
-          _SeriesCastGrid(cast: detail.cast, crew: detail.crew),
-        ],
+        ),
+        const SizedBox(height: 10),
+        _SeriesCastGrid(cast: detail.cast, crew: detail.crew),
       ],
     );
   }

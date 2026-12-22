@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
@@ -31,31 +32,30 @@ class MusicScanPage extends ConsumerWidget {
 
     return MobilePageSurface(
       backdropOpacity: 0.92,
-      child: MobileConstrainedContent(
-        child: Column(
-          children: [
-            MobileModuleHeader(
-              title: l10n.musicDeckLocalManagement,
-              subtitle: l10n.musicLocalManagementSubtitle,
-              backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onBack: () => Navigator.of(context).maybePop(),
-              actions: [
-                MobileGlassIconButton(
-                  tooltip: l10n.musicStartScan,
-                  icon: Icons.radar_rounded,
-                  // 轮询中重复点由控制器幂等处理，这里不做禁用态：
-                  // 壳层玻璃圆钮的 onPressed 非空，禁用要换整套控件。
-                  onPressed: () => unawaited(_confirmStartScan(context, ref)),
-                ),
-                MobileGlassIconButton(
-                  tooltip: l10n.musicScrapeLibrary,
-                  icon: Icons.travel_explore_rounded,
-                  onPressed:
-                      () => unawaited(_confirmScrapeLibrary(context, ref)),
-                ),
-              ],
-            ),
-            Expanded(
+      child: Column(
+        children: [
+          MobileModuleHeader(
+            title: l10n.musicDeckLocalManagement,
+            subtitle: l10n.musicLocalManagementSubtitle,
+            backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onBack: () => Navigator.of(context).maybePop(),
+            actions: [
+              MobileGlassIconButton(
+                tooltip: l10n.musicStartScan,
+                icon: Icons.radar_rounded,
+                // 轮询中重复点由控制器幂等处理，这里不做禁用态：
+                // 壳层玻璃圆钮的 onPressed 非空，禁用要换整套控件。
+                onPressed: () => unawaited(_confirmStartScan(context, ref)),
+              ),
+              MobileGlassIconButton(
+                tooltip: l10n.musicScrapeLibrary,
+                icon: Icons.travel_explore_rounded,
+                onPressed: () => unawaited(_confirmScrapeLibrary(context, ref)),
+              ),
+            ],
+          ),
+          Expanded(
+            child: MobileConstrainedContent(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 96),
                 children: [
@@ -90,7 +90,7 @@ class MusicScanPage extends ConsumerWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 9, // ignore: font_size_whitelist
+                            fontSize: AppTypography.labelSmall,
                             height: 1.4,
                             color: context.env.inkMuted,
                           ),
@@ -102,7 +102,7 @@ class MusicScanPage extends ConsumerWidget {
                         child: Text(
                           l10n.musicScanPollTimeout,
                           style: TextStyle(
-                            fontSize: 9, // ignore: font_size_whitelist
+                            fontSize: AppTypography.labelSmall,
                             height: 1.4,
                             color: context.env.inkMuted,
                           ),
@@ -112,8 +112,8 @@ class MusicScanPage extends ConsumerWidget {
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

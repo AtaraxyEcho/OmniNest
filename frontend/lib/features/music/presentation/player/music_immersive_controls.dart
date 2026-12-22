@@ -185,98 +185,106 @@ class _DigitalImmersiveGlassPlayerControls extends ConsumerWidget {
       ),
       child: ClipRRect(
         borderRadius: pill,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: chrome.blurSigma,
-            sigmaY: chrome.blurSigma,
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // 样例 `.specular-border` 的均匀 1px 描边必须画在模糊之后：
-              // 挂在 BackdropFilter 之下时描边会被一起采进模糊背景，1px 白线
-              // 被 sigma 30 抹平，暗背景下只剩顶部内高光可见。
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: pill,
-                      border: Border.all(
-                        color: chrome.border,
-                        width: 1 * scale,
+        child: Builder(
+          builder: (context) {
+            final content = Stack(
+              fit: StackFit.expand,
+              children: [
+                // 样例 `.specular-border` 的均匀 1px 描边必须画在模糊之后：
+                // 挂在 BackdropFilter 之下时描边会被一起采进模糊背景，1px 白线
+                // 被 sigma 30 抹平，暗背景下只剩顶部内高光可见。
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: pill,
+                        border: Border.all(
+                          color: chrome.border,
+                          width: 1 * scale,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              // 样例 `.specular-border` 的顶部 1px 内高光。
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 1 * scale,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: chrome.topHighlight),
+                // 样例 `.specular-border` 的顶部 1px 内高光。
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 1 * scale,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: chrome.topHighlight),
+                  ),
                 ),
-              ),
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: paddingX * scale,
-                  vertical: paddingY * scale,
-                ),
-                // 紧凑判定由舞台按可用宽度算好传入：这里不放 LayoutBuilder，
-                // 否则悬停回调触发的重排会在 MouseTracker 更新期间再入布局。
-                child: Builder(
-                  builder: (context) {
-                    final compact = width < (compactBreakpoint * scale);
-                    return Row(
-                      children: [
-                        if (!compact)
-                          _buildTrackSection(
-                            context,
-                            l10n,
-                            ref,
-                            chrome,
-                            canFavorite: canFavorite,
-                          ),
-                        SizedBox(width: sectionGap * scale),
-                        Expanded(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: centerMaxWidth * scale,
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: paddingX * scale,
+                    vertical: paddingY * scale,
+                  ),
+                  // 紧凑判定由舞台按可用宽度算好传入：这里不放 LayoutBuilder，
+                  // 否则悬停回调触发的重排会在 MouseTracker 更新期间再入布局。
+                  child: Builder(
+                    builder: (context) {
+                      final compact = width < (compactBreakpoint * scale);
+                      return Row(
+                        children: [
+                          if (!compact)
+                            _buildTrackSection(
+                              context,
+                              l10n,
+                              ref,
+                              chrome,
+                              canFavorite: canFavorite,
                             ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _buildTransportRow(
-                                  ref,
-                                  l10n,
-                                  chrome,
-                                  playMode: playMode,
-                                  compact: compact,
-                                ),
-                                SizedBox(height: rowGap * scale),
-                                if (settings.progressEnabled)
-                                  _GlassMusicProgress(
-                                    chrome: chrome,
-                                    player: player,
-                                    onSeek: onSeek,
-                                    scale: scale,
-                                    enabled: track != null,
+                          SizedBox(width: sectionGap * scale),
+                          Expanded(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: centerMaxWidth * scale,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _buildTransportRow(
+                                    ref,
+                                    l10n,
+                                    chrome,
+                                    playMode: playMode,
+                                    compact: compact,
                                   ),
-                              ],
+                                  SizedBox(height: rowGap * scale),
+                                  if (settings.progressEnabled)
+                                    _GlassMusicProgress(
+                                      chrome: chrome,
+                                      player: player,
+                                      onSeek: onSeek,
+                                      scale: scale,
+                                      enabled: track != null,
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        SizedBox(width: sectionGap * scale),
-                        _buildActionSection(context, ref, l10n, chrome),
-                      ],
-                    );
-                  },
+                          SizedBox(width: sectionGap * scale),
+                          _buildActionSection(context, ref, l10n, chrome),
+                        ],
+                      );
+                    },
+                  ),
                 ),
+              ],
+            );
+            if (LowPerfScope.disablesBlur(context)) {
+              return content;
+            }
+            return BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: chrome.blurSigma,
+                sigmaY: chrome.blurSigma,
               ),
-            ],
-          ),
+              child: content,
+            );
+          },
         ),
       ),
     );

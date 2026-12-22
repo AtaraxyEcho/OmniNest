@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
@@ -87,104 +88,122 @@ class DesktopReaderPopover extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: sheetRadius,
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: Material(
-                  color: ReaderReadingPalette.desktopPopoverGlass.withValues(
-                    alpha: 0.96,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: sheetRadius,
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.12),
-                    ),
-                  ),
-                  child: ReaderPanelSurfaceScope(
-                    darkGlass: true,
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        brightness: Brightness.dark,
-                        colorScheme: Theme.of(context).colorScheme.copyWith(
-                          brightness: Brightness.dark,
-                          onSurface:
-                              ReaderReadingPalette.desktopPopoverOnSurface,
-                        ),
+              child: Builder(
+                builder: (context) {
+                  final disablesBlur = LowPerfScope.disablesBlur(context);
+                  final surface = Material(
+                    color:
+                        disablesBlur
+                            ? ReaderReadingPalette.desktopPopoverGlass
+                            : ReaderReadingPalette.desktopPopoverGlass
+                                .withValues(alpha: 0.96),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: sheetRadius,
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.12),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 14, 10, 10),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: AnimatedSwitcher(
-                                    duration: MotionToken.reduced(
-                                      context,
-                                      const Duration(milliseconds: 140),
-                                    ),
-                                    layoutBuilder:
-                                        (current, previous) =>
-                                            excludeExitingSemanticsStack(
-                                              current,
-                                              previous,
-                                              alignment: Alignment.centerLeft,
-                                            ),
-                                    transitionBuilder:
-                                        semanticsSafeFadeTransition,
-                                    child: Text(
-                                      eyebrow,
-                                      key: ValueKey(eyebrow),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.78,
+                    ),
+                    child: ReaderPanelSurfaceScope(
+                      darkGlass: true,
+                      child: Theme(
+                        data: Theme.of(context).copyWith(
+                          brightness: Brightness.dark,
+                          colorScheme: Theme.of(context).colorScheme.copyWith(
+                            brightness: Brightness.dark,
+                            onSurface:
+                                ReaderReadingPalette.desktopPopoverOnSurface,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                20,
+                                14,
+                                10,
+                                10,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: AnimatedSwitcher(
+                                      duration: MotionToken.reduced(
+                                        context,
+                                        const Duration(milliseconds: 140),
+                                      ),
+                                      layoutBuilder:
+                                          (current, previous) =>
+                                              excludeExitingSemanticsStack(
+                                                current,
+                                                previous,
+                                                alignment: Alignment.centerLeft,
+                                              ),
+                                      transitionBuilder:
+                                          semanticsSafeFadeTransition,
+                                      child: Text(
+                                        eyebrow,
+                                        key: ValueKey(eyebrow),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.78,
+                                          ),
+                                          fontSize: AppTypography.bodyLarge,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: 0.6,
                                         ),
-                                        fontSize: AppTypography.bodyLarge,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.6,
                                       ),
                                     ),
                                   ),
-                                ),
-                                IconButton(
-                                  onPressed: onDismissOutside,
-                                  visualDensity: VisualDensity.compact,
-                                  splashRadius: 16,
-                                  icon: Icon(
-                                    Icons.close_rounded,
-                                    size: 18,
-                                    color: Colors.white.withValues(alpha: 0.68),
+                                  IconButton(
+                                    onPressed: onDismissOutside,
+                                    visualDensity: VisualDensity.compact,
+                                    splashRadius: 16,
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.68,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: Colors.white.withValues(alpha: 0.09),
-                          ),
-                          Flexible(
-                            child: AnimatedSwitcher(
-                              duration: MotionToken.reduced(
-                                context,
-                                const Duration(milliseconds: 150),
+                                ],
                               ),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              layoutBuilder: excludeExitingSemanticsStack,
-                              transitionBuilder: semanticsSafeFadeTransition,
-                              child: child,
                             ),
-                          ),
-                        ],
+                            Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: Colors.white.withValues(alpha: 0.09),
+                            ),
+                            Flexible(
+                              child: AnimatedSwitcher(
+                                duration: MotionToken.reduced(
+                                  context,
+                                  const Duration(milliseconds: 150),
+                                ),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                layoutBuilder: excludeExitingSemanticsStack,
+                                transitionBuilder: semanticsSafeFadeTransition,
+                                child: child,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                  if (disablesBlur) {
+                    return surface;
+                  }
+                  return BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    child: surface,
+                  );
+                },
               ),
             ),
           ),

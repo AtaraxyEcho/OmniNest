@@ -12,6 +12,7 @@ import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo_timeline.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
@@ -53,18 +54,21 @@ class _PhotoGroupsPageState extends ConsumerState<PhotoGroupsPage> {
 
     return MobilePageSurface(
       backdropOpacity: 0.92,
-      child: MobileConstrainedContent(
-        child: Column(
-          children: [
-            MobileModuleHeader(
-              title: l10n.photosGroupsTitle,
-              subtitle: l10n.photosGroupsSubtitle,
-              backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onBack: () => Navigator.of(context).maybePop(),
+      child: Column(
+        children: [
+          MobileModuleHeader(
+            title: l10n.photosGroupsTitle,
+            subtitle: l10n.photosGroupsSubtitle,
+            backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: MobileConstrainedContent(
+              maxWidth: 1120,
+              child: _body(l10n, data: data, timeline: timeline),
             ),
-            Expanded(child: _body(l10n, data: data, timeline: timeline)),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -112,6 +116,10 @@ class _YearList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final languageCode = Localizations.localeOf(context).languageCode;
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+    final monthCols =
+        isTablet ? (size.width >= ResponsiveBreakpoints.tabletRail ? 6 : 5) : 4;
     // 单滚动容器 + 多段 SliverGrid：年份可能有几十年，外层一次性构建全部年份与月份
     // 的盒式 GridView（shrinkWrap + NeverScrollable）会让首帧构建所有砖块。
     return CustomScrollView(
@@ -145,7 +153,7 @@ class _YearList extends StatelessWidget {
                       ).photosAlbumPhotoCountLabel(_yearPhotoCount(year)),
                       textAlign: TextAlign.right,
                       style: TextStyle(
-                        fontSize: 9, // ignore: font_size_whitelist
+                        fontSize: AppTypography.labelSmall,
                         color: context.env.inkMuted,
                       ),
                     ),
@@ -157,10 +165,10 @@ class _YearList extends StatelessWidget {
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 4,
-                mainAxisSpacing: 5,
-                crossAxisSpacing: 5,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: monthCols,
+                mainAxisSpacing: isTablet ? 8 : 5,
+                crossAxisSpacing: isTablet ? 8 : 5,
               ),
               delegate: SliverChildBuilderDelegate((context, index) {
                 final month = year.months[index];
@@ -238,7 +246,7 @@ class _MonthTile extends StatelessWidget {
                     Text(
                       label,
                       style: const TextStyle(
-                        fontSize: 8, // ignore: font_size_whitelist
+                        fontSize: AppTypography.labelMicro,
                         fontWeight: FontWeight.w700,
                         // polarity-stable：压在封面图的黑渐变遮罩上，两极性同值
                         color: Colors.white,
@@ -247,7 +255,7 @@ class _MonthTile extends StatelessWidget {
                     Text(
                       '${month.photoCount}',
                       style: const TextStyle(
-                        fontSize: 8, // ignore: font_size_whitelist
+                        fontSize: AppTypography.labelMicro,
                         fontWeight: FontWeight.w700,
                         // polarity-stable：压在封面图的黑渐变遮罩上，两极性同值
                         color: Colors.white,

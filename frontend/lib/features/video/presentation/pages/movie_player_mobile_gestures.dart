@@ -29,7 +29,7 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
 
   /// 触屏手势识别层：仅在既有移动播放器分支挂载纵向亮度/音量、横向拖进度与长按 2x 倍速。
   Widget _buildSurfaceGestureLayer(BuildContext context, PlaybackPlan plan) {
-    final enableTouchGestures = isMobilePlatform;
+    final enableTouchGestures = _useMobilePlayerChrome(context);
     return Positioned.fill(
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -288,7 +288,9 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
 
   /// 移动端左侧浮动防误触锁屏按钮。
   Widget _buildScreenLockOverlay(BuildContext context) {
-    if (!isMobilePlatform || _isInPipMode || _playbackError != null) {
+    if (!_useMobilePlayerChrome(context) ||
+        _isInPipMode ||
+        _playbackError != null) {
       return const SizedBox.shrink();
     }
     final visible = _showControls;
@@ -303,16 +305,13 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
         curve: MotionToken.curve,
         alwaysIncludeSemantics: true,
         child: MoviePlayerIconButton(
-          icon:
-              _screenLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+          icon: _screenLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
           iconSize: 22,
           size: 46,
           filled: true,
           selected: _screenLocked,
           tooltip:
-              _screenLocked
-                  ? l10n.videoScreenLocked
-                  : l10n.videoScreenUnlocked,
+              _screenLocked ? l10n.videoScreenLocked : l10n.videoScreenUnlocked,
           onPressed: _toggleScreenLock,
         ),
       ),
@@ -392,31 +391,29 @@ class _PlayerEpisodesSheet extends ConsumerWidget {
     );
     final maxHeight = MediaQuery.sizeOf(context).height * 0.65;
 
+    final tabletModal = isMobileTabletModal(context);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: 620),
       child: Container(
         decoration: BoxDecoration(
           color: env.sheetSolid,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(top: BorderSide(color: env.line13)),
+          borderRadius: mobileSheetBorderRadius(context),
+          border:
+              tabletModal
+                  ? Border.all(color: env.line13)
+                  : Border(top: BorderSide(color: env.line13)),
         ),
         child: SafeArea(
           top: false,
+          bottom: !tabletModal,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(top: 10, bottom: 10),
-                  decoration: BoxDecoration(
-                    color: env.line25,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
+              if (tabletModal)
+                const SizedBox(height: 16)
+              else
+                const MobileSheetDragHandle(topMargin: 10, bottomMargin: 10),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
                 child: Text(

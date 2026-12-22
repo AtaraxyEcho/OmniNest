@@ -5,14 +5,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
+import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
-import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
+
+export 'package:omninest/app/desktop/widgets/desktop_phrase_confirm_dialog.dart';
 
 part 'desktop_dialogs_scope.dart';
 
@@ -142,87 +146,90 @@ class DesktopDialog extends StatelessWidget {
             namesRoute: true,
             explicitChildNodes: true,
             label: title,
-            child: Container(
-              decoration: BoxDecoration(
-                color: skin.panelSolid,
-                borderRadius: BorderRadius.circular(
-                  DesktopMetrics.radiusDialog,
+            child: DesktopSurfaceContext(
+              onCardSurface: true,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: skin.panelSolid,
+                  borderRadius: BorderRadius.circular(
+                    DesktopMetrics.radiusDialog,
+                  ),
+                  border: Border.all(color: skin.line2),
+                  boxShadow: skin.shadow,
                 ),
-                border: Border.all(color: skin.line2),
-                boxShadow: skin.shadow,
-              ),
-              clipBehavior: Clip.antiAlias,
-              // 样例 `desktop.css:144-145` 的三段内距：头 22/24/4、主体
-              // 14/24/24（有动作时底部让给动作区）、动作区上边距 20。
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 22, 24, 4),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (lead != null) ...[
-                            lead!,
-                            const SizedBox(width: 12),
-                          ],
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (eyebrow != null) ...[
+                clipBehavior: Clip.antiAlias,
+                // 样例 `desktop.css:144-145` 的三段内距：头 22/24/4、主体
+                // 14/24/24（有动作时底部让给动作区）、动作区上边距 20。
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 22, 24, 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (lead != null) ...[
+                              lead!,
+                              const SizedBox(width: 12),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (eyebrow != null) ...[
+                                    Text(
+                                      eyebrow!.toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                    const SizedBox(height: 6),
+                                  ],
                                   Text(
-                                    eyebrow!.toUpperCase(),
-                                    style: DesktopType.eyebrow(skin.text3),
+                                    title,
+                                    style: DesktopType.displaySm(skin.text),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  const SizedBox(height: 6),
                                 ],
-                                Text(
-                                  title,
-                                  style: DesktopType.displaySm(skin.text),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          DesktopIconButton(
-                            icon: DesktopIcons.close,
-                            tooltip:
-                                MaterialLocalizations.of(
-                                  context,
-                                ).closeButtonTooltip,
-                            onPressed: () => closeDesktopModal(context),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (content != null)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          24,
-                          14,
-                          24,
-                          actions.isEmpty ? 24 : 0,
-                        ),
-                        child: content!,
-                      ),
-                    if (actions.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-                        child: Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: actions,
+                            const SizedBox(width: 8),
+                            DesktopIconButton(
+                              icon: DesktopIcons.close,
+                              tooltip:
+                                  MaterialLocalizations.of(
+                                    context,
+                                  ).closeButtonTooltip,
+                              onPressed: () => closeDesktopModal(context),
+                            ),
+                          ],
                         ),
                       ),
-                    if (content == null && actions.isEmpty)
-                      const SizedBox(height: 18),
-                  ],
+                      if (content != null)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            24,
+                            14,
+                            24,
+                            actions.isEmpty ? 24 : 0,
+                          ),
+                          child: content!,
+                        ),
+                      if (actions.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: actions,
+                          ),
+                        ),
+                      if (content == null && actions.isEmpty)
+                        const SizedBox(height: 18),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -259,6 +266,163 @@ Future<T?> showResponsiveDialog<T>({
     dismissible: dismissible,
     builder: builder,
   );
+}
+
+/// 桌面优先确认弹窗：处于桌面壳层时渲染 `showDesktopConfirm`，否则回退旧工位确认窗。
+Future<bool> showDesktopOrWorkstationConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String? cancelLabel,
+  bool destructive = false,
+}) {
+  if (DesktopShellScope.isHosted(context) &&
+      DesktopSkin.maybeOf(context) != null) {
+    return showDesktopConfirm(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      destructive: destructive,
+    );
+  }
+  return showWorkstationConfirmDialog(
+    context,
+    title: title,
+    message: message,
+    confirmLabel: confirmLabel,
+    destructive: destructive,
+  );
+}
+
+/// 桌面端破坏性短语输入确认弹窗（对齐原型危险二次确认）。
+Future<bool> showDesktopDestructiveConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmPhrase,
+  required String confirmLabel,
+  String? cancelLabel,
+}) async {
+  final result = await showDesktopDialog<bool>(
+    context,
+    builder:
+        (_) => _DesktopDestructiveConfirmDialog(
+          title: title,
+          message: message,
+          confirmPhrase: confirmPhrase,
+          confirmLabel: confirmLabel,
+          cancelLabel: cancelLabel,
+        ),
+  );
+  return result ?? false;
+}
+
+/// 桌面优先破坏性短语确认弹窗：处于桌面壳层时走 `showDesktopDestructiveConfirm`。
+Future<bool> showDesktopOrWorkstationDestructiveConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmPhrase,
+  required String confirmLabel,
+  String? cancelLabel,
+}) {
+  if (DesktopShellScope.isHosted(context) &&
+      DesktopSkin.maybeOf(context) != null) {
+    return showDesktopDestructiveConfirm(
+      context,
+      title: title,
+      message: message,
+      confirmPhrase: confirmPhrase,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+    );
+  }
+  return showWorkstationDestructiveConfirm(
+    context,
+    title: title,
+    message: message,
+    confirmPhrase: confirmPhrase,
+    confirmLabel: confirmLabel,
+  );
+}
+
+class _DesktopDestructiveConfirmDialog extends StatefulWidget {
+  const _DesktopDestructiveConfirmDialog({
+    required this.title,
+    required this.message,
+    required this.confirmPhrase,
+    required this.confirmLabel,
+    this.cancelLabel,
+  });
+
+  final String title;
+  final String message;
+  final String confirmPhrase;
+  final String confirmLabel;
+  final String? cancelLabel;
+
+  @override
+  State<_DesktopDestructiveConfirmDialog> createState() =>
+      _DesktopDestructiveConfirmDialogState();
+}
+
+class _DesktopDestructiveConfirmDialogState
+    extends State<_DesktopDestructiveConfirmDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final l10n = AppLocalizations.of(context);
+    final matched = _controller.text.trim() == widget.confirmPhrase;
+    return DesktopDialog(
+      title: widget.title,
+      width: 440,
+      actions: [
+        DesktopButton(
+          label: widget.cancelLabel ?? l10n.coreCancel,
+          variant: DesktopButtonVariant.ghost,
+          onPressed: () => closeDesktopModal(context, false),
+        ),
+        DesktopButton(
+          label: widget.confirmLabel,
+          variant: DesktopButtonVariant.danger,
+          onPressed: matched ? () => closeDesktopModal(context, true) : null,
+        ),
+      ],
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.message,
+            style: DesktopType.body(skin.text2).copyWith(height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _controller,
+            hint: widget.confirmPhrase,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) {
+              if (_controller.text.trim() == widget.confirmPhrase) {
+                closeDesktopModal(context, true);
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 右侧抽屉（样例 `ui.tsx:239` 的 `Drawer` + `Portal`）：全窗口 scrim，
@@ -298,7 +462,10 @@ Future<T?> showDesktopDrawer<T>(
                   ),
                 ],
               ),
-              child: builder(drawerContext),
+              child: DesktopSurfaceContext(
+                onCardSurface: true,
+                child: builder(drawerContext),
+              ),
             ),
           ),
         ),

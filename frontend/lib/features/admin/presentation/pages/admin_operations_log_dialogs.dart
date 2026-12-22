@@ -11,10 +11,105 @@ class _AuditDetailDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final skin = DesktopSkin.maybeOf(context);
     final hasChangeSnapshot =
         item.payload.containsKey('oldValue') &&
         item.payload.containsKey('newValue');
+    if (skin != null) {
+      return DesktopDialog(
+        title: l10n.adminAuditDetailTitle,
+        eyebrow: item.action,
+        width: 620,
+        actions: [
+          DesktopButton(
+            label: l10n.coreClose,
+            variant: DesktopButtonVariant.soft,
+            onPressed: () => closeDesktopModal(context),
+          ),
+        ],
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _DetailKeyValueRow(
+              label: l10n.adminAuditFieldAction,
+              value: adminAuditActionLabel(l10n, item.action),
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminAuditFieldTime,
+              value: item.createdAt,
+              mono: true,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminAuditFieldActor,
+              value: item.actorUserId ?? '-',
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminAuditFieldIp,
+              value: item.ipAddress,
+              mono: true,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminResourceType,
+              value: item.resourceType,
+            ),
+            if (hasChangeSnapshot) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.adminAuditChangeSnapshot.toUpperCase(),
+                style: DesktopType.eyebrow(skin.text3),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _SnapshotValueBlock(
+                      label: l10n.adminAuditOldValue,
+                      text: _formatPayloadValue(item.payload['oldValue']),
+                      tone: _SnapshotTone.oldValue,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _SnapshotValueBlock(
+                      label: l10n.adminAuditNewValue,
+                      text: _formatPayloadValue(item.payload['newValue']),
+                      tone: _SnapshotTone.newValue,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              l10n.adminAuditPayload.toUpperCase(),
+              style: DesktopType.eyebrow(skin.text3),
+            ),
+            const SizedBox(height: 8),
+            if (item.payload.isEmpty)
+              Text(
+                l10n.adminAuditPayloadEmpty,
+                style: DesktopType.caption(skin.text3),
+              )
+            else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: skin.raise,
+                  borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+                  border: Border.all(color: skin.line),
+                ),
+                child: SelectableText(
+                  _prettyPayloadJson(item.payload),
+                  style: DesktopType.mono(skin.text),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
     return WorkstationDialogFrame(
       title: l10n.adminAuditDetailTitle,
       headerLabel: item.action,

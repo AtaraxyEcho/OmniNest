@@ -3,11 +3,11 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
-/// 移动端弹窗在平板尺寸下转为居中全圆角弹窗的统一判定（对齐原型 `tablet.css:3, 117`）。
+/// 移动端弹窗在平板尺寸下转为居中全圆角弹窗的统一判定（对齐原型 `useLayout.ts:8` & `tablet.css:3, 117`）。
 bool isMobileTabletModal(BuildContext context) {
-  final size = MediaQuery.sizeOf(context);
-  return size.width >= 700 && size.height >= 540;
+  return ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context));
 }
 
 /// 移动端抽屉/弹窗外框圆角：平板全圆角 `32`，手机顶部圆角 `28`（`tablet.css:120` / `detail.css:346`）。
@@ -35,8 +35,8 @@ class MobileSheetDragHandle extends StatelessWidget {
     }
     return Center(
       child: Container(
-        width: 36,
-        height: 4,
+        width: 40,
+        height: 5,
         margin: EdgeInsets.only(top: topMargin, bottom: bottomMargin),
         decoration: BoxDecoration(
           color: context.env.line25,

@@ -14,8 +14,10 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
@@ -220,13 +222,16 @@ class _AccountSheetHostState extends State<_AccountSheetHost> {
 
   @override
   Widget build(BuildContext context) {
-    return MobileEnvironmentScope(
-      photographic: false,
-      brightness: _brightnessOverride,
-      child: MobileSheetSemantics(
-        child: _OmniAccountSheet(
-          ownerContext: widget.ownerContext,
-          onThemeModeSelected: _onThemeModeSelected,
+    return BackdropVisualScope(
+      data: BackdropVisualData.inactive,
+      child: MobileEnvironmentScope(
+        photographic: false,
+        brightness: _brightnessOverride,
+        child: MobileSheetSemantics(
+          child: _OmniAccountSheet(
+            ownerContext: widget.ownerContext,
+            onThemeModeSelected: _onThemeModeSelected,
+          ),
         ),
       ),
     );
@@ -267,47 +272,55 @@ class _OmniAccountSheet extends ConsumerWidget {
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.env.sheetSolid,
-              borderRadius: radius,
-              border:
-                  isTablet
-                      ? Border.all(color: context.env.line13)
-                      : Border(top: BorderSide(color: context.env.line13)),
-              boxShadow: [
-                BoxShadow(
-                  color: context.env.sheetGlow,
-                  blurRadius: 50,
-                  offset: Offset(0, isTablet ? 20 : -20),
-                ),
-              ],
-            ),
-            child: SafeArea(
-              top: false,
-              bottom: !isTablet,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  isTablet ? 18 : 10,
-                  16,
-                  isTablet ? 18 : 14,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!isTablet) const _SheetHandle(),
-                    _AccountSheetHeader(isTablet: isTablet),
-                    const _AccountProfileRow(),
-                    _AccountQuickThemeRow(
-                      onThemeModeSelected: onThemeModeSelected,
-                    ),
-                    const _AccountQuickSurfaceRow(),
-                    const _AccountQuickLanguageRow(),
-                    const _AccountStatusRow(),
-                    _AccountNavRows(ownerContext: ownerContext),
-                  ],
+          child: MobileEnvBlur(
+            sigma: 30,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color:
+                    LowPerfScope.isSolidSurface(context)
+                        ? context.env.sheetSolid
+                        : (context.env.brightness == Brightness.light
+                            ? MobileSurfaceTokens.g3SheetLight
+                            : MobileSurfaceTokens.g3SheetDark),
+                borderRadius: radius,
+                border:
+                    isTablet
+                        ? Border.all(color: context.env.line13)
+                        : Border(top: BorderSide(color: context.env.line13)),
+                boxShadow: [
+                  BoxShadow(
+                    color: context.env.sheetGlow,
+                    blurRadius: 50,
+                    offset: Offset(0, isTablet ? 20 : -20),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                bottom: !isTablet,
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    isTablet ? 18 : 10,
+                    16,
+                    isTablet ? 18 : 14,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!isTablet) const _SheetHandle(),
+                      _AccountSheetHeader(isTablet: isTablet),
+                      const _AccountProfileRow(),
+                      _AccountQuickThemeRow(
+                        onThemeModeSelected: onThemeModeSelected,
+                      ),
+                      const _AccountQuickSurfaceRow(),
+                      const _AccountQuickLanguageRow(),
+                      const _AccountStatusRow(),
+                      _AccountNavRows(ownerContext: ownerContext),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -593,17 +606,18 @@ class _AccountQuickSegmentedRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final narrow = MediaQuery.sizeOf(context).width <= 380;
     final pillHorizontalPadding = narrow ? 9.0 : 12.0;
-    // 对齐原型 `index.css:927-932`：左侧图标(accent)+标签，右侧切换胶囊贴齐右缘，
-    // 三行统一 13dp 上间距。
+    // 对齐原型 `index.css:927-932` & `surface.css:129-134`：
+    // Solid 模式下卡片用 surfaceRaised（暗 #242426 / 浅 #FFFFFF），轨道用 segmentBg（暗 #121214 / 浅 #E5E5EA）。
     return Container(
       margin: const EdgeInsets.only(top: 13),
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
-        color: env.surfaceTint,
+        color: solidSurface ? env.surfaceRaised : env.surfaceTint,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: env.line07),
+        border: Border.all(color: solidSurface ? env.line09 : env.line07),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -632,7 +646,7 @@ class _AccountQuickSegmentedRow<T> extends StatelessWidget {
           const SizedBox(width: 12),
           DecoratedBox(
             decoration: BoxDecoration(
-              color: env.line07,
+              color: solidSurface ? env.segmentBg : env.line07,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Padding(
@@ -661,7 +675,17 @@ class _AccountQuickSegmentedRow<T> extends StatelessWidget {
                         decoration: BoxDecoration(
                           color:
                               current == items[index].$1
-                                  ? env.accent
+                                  ? (LowPerfScope.isSolidSurface(context)
+                                      ? (env.brightness == Brightness.light
+                                          ? MobileSurfaceTokens
+                                              .segSelectedLightSolid
+                                          : MobileSurfaceTokens
+                                              .segSelectedDarkSolid)
+                                      : (env.brightness == Brightness.light
+                                          ? MobileSurfaceTokens
+                                              .segSelectedLightGlass
+                                          : MobileSurfaceTokens
+                                              .segSelectedDarkGlass))
                                   : Colors.transparent,
                           borderRadius: BorderRadius.circular(9),
                         ),
@@ -672,7 +696,7 @@ class _AccountQuickSegmentedRow<T> extends StatelessWidget {
                           style: TextStyle(
                             color:
                                 current == items[index].$1
-                                    ? env.onAccent
+                                    ? env.ink
                                     : env.inkMuted,
                             fontSize: AppTypography.bodySmall,
                             fontWeight: FontWeight.w600,
@@ -819,6 +843,15 @@ class _AccountNavRows extends ConsumerWidget {
                   () => _closeAnd(context, (router) => router.push('/admin')),
             ),
           _AccountSheetRow(
+            icon: OmniIcons.image,
+            label: l10n.desktopBackdropLibrary,
+            onTap:
+                () => _closeAnd(
+                  context,
+                  (router) => router.push('/profile?section=backdrop'),
+                ),
+          ),
+          _AccountSheetRow(
             icon: OmniIcons.settings,
             label: l10n.accountEntrySettings,
             subtitle: l10n.accountEntrySettingsSub,
@@ -925,20 +958,35 @@ class _AccountSheetRow extends StatelessWidget {
                 : null,
         child: Row(
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: context.env.surfaceTint,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: OmniIcon(
-                  icon: icon,
-                  size: 20,
-                  color: context.env.accentInk,
-                ),
-              ),
+            Builder(
+              builder: (context) {
+                final env = context.env;
+                final solidSurface = LowPerfScope.isSolidSurface(context);
+                final isLight = env.brightness == Brightness.light;
+                final wellBg =
+                    solidSurface
+                        ? (isLight ? env.surfaceGlass : env.surfaceTint)
+                        : env.settingIconBg;
+                return Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: wellBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border:
+                        solidSurface && isLight
+                            ? Border.all(color: env.line09)
+                            : null,
+                  ),
+                  child: Center(
+                    child: OmniIcon(
+                      icon: icon,
+                      size: 20,
+                      color: isLight ? env.accentInk : env.accent,
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(width: 11),
             Expanded(

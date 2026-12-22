@@ -249,6 +249,17 @@ class MusicApi {
     return MusicPlaylist.fromJson(parseData(response.data));
   }
 
+  Future<MusicPlaylist> reorderPlaylistItems(
+    String playlistId,
+    List<String> trackIds,
+  ) async {
+    final response = await apiClient.dio.put<Map<String, dynamic>>(
+      '/music/playlists/${Uri.encodeComponent(playlistId)}/items/order',
+      data: {'trackIds': trackIds},
+    );
+    return MusicPlaylist.fromJson(parseData(response.data));
+  }
+
   Future<MusicPlaybackPlan> playbackPlan(String trackId) async {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/music/tracks/${Uri.encodeComponent(trackId)}/playback-plan',

@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_code_l10n.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/download_url_opener.dart';
 import 'package:omninest/core/utils/file_saver.dart';
@@ -466,14 +467,16 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
       return scaffold;
     }
     final baseTheme = Theme.of(context);
-    final accent = ref.watch(
-      desktopAppearanceProvider.select((value) => value.accent),
+    final appearance = ref.watch(desktopAppearanceProvider);
+    final palette = mobileEnvPaletteFor(
+      baseTheme,
+      accent: appearance.accent,
+      solidSurface: appearance.mobileChromeSolid,
     );
-    final palette = mobileEnvPaletteFor(baseTheme, accent: accent);
-    final shellTheme = (palette.brightness == Brightness.light
-            ? MobileAppTheme.resolve(baseTheme, envPalette: palette)
-            : baseTheme)
-        .withEnvPalette(palette);
+    final shellTheme = MobileAppTheme.resolve(
+      baseTheme,
+      envPalette: palette,
+    ).withEnvPalette(palette);
     final mobileFiles = FilesColors.of(context).copyWith(
       surface: palette.stage,
       surfaceContainerHighest: Colors.transparent,

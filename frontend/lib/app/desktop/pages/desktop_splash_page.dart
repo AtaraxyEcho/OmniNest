@@ -5,9 +5,9 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/app/desktop/desktop_brand.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart' show DesktopFormSwitch;
 import 'package:omninest/app/route/boot_page.dart';
-import 'package:omninest/core/widgets/brand_logo.dart';
 
 /// 启动页（样例 `Auth.tsx` 的 `Splash`）：品牌标 + 衬线字标 + 一条走线。
 ///
@@ -59,7 +59,7 @@ class _DesktopSplashPageState extends State<DesktopSplashPage>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const BrandLogo(size: 72, radius: 20),
+              const DesktopBrandMark(height: 68),
               const SizedBox(height: 22),
               DesktopRise(
                 child: Text(
@@ -74,21 +74,36 @@ class _DesktopSplashPageState extends State<DesktopSplashPage>
                 height: 2,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(2),
-                  child:
-                      reduceMotion
-                          ? ColoredBox(color: skin.accent)
-                          : RepaintBoundary(
-                            child: AnimatedBuilder(
-                              animation: _line,
-                              builder:
-                                  (context, _) => LinearProgressIndicator(
-                                    value: 0.15 + _line.value * 0.7,
-                                    backgroundColor: trackColor,
-                                    color: skin.accent,
-                                    minHeight: 2,
-                                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: trackColor),
+                    child:
+                        reduceMotion
+                            ? ColoredBox(color: skin.accent)
+                            : RepaintBoundary(
+                              child: AnimatedBuilder(
+                                animation: _line,
+                                builder:
+                                    (context, _) => Align(
+                                      alignment: Alignment(
+                                        -1.0 + _line.value * 2.0,
+                                        0,
+                                      ),
+                                      child: FractionallySizedBox(
+                                        widthFactor: 0.42,
+                                        heightFactor: 1,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: skin.accent,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                              ),
                             ),
-                          ),
+                  ),
                 ),
               ),
             ],

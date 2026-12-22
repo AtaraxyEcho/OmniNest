@@ -79,11 +79,30 @@ class _MovieMetadataSheetBodyState
   bool get _canRestoreOriginal =>
       widget.item.metadata['manualMetadataOriginal'] is Map;
 
-  bool get _isDirty =>
-      _pickedPoster != null ||
-      _clearPoster ||
-      _title.text.trim() != widget.item.title ||
-      _posterUrl.text.trim() != _initialPosterUrl;
+  bool get _isDirty {
+    final item = widget.item;
+    final initialYear = item.releaseDate?.year.toString() ?? '';
+    final initialRuntime =
+        item.runtimeSeconds != null && item.runtimeSeconds! > 0
+            ? _formatRuntime(item.runtimeSeconds!)
+            : '';
+    final initialGenre = item.genres.join(', ');
+    final initialRating = item.rating?.toStringAsFixed(1) ?? '';
+    final initialCast = item.castMembers
+        .map((member) => member.name)
+        .join(', ');
+    final initialOverview = item.overview ?? '';
+    return _pickedPoster != null ||
+        _clearPoster ||
+        _title.text.trim() != item.title ||
+        _year.text.trim() != initialYear ||
+        _runtime.text.trim() != initialRuntime ||
+        _genre.text.trim() != initialGenre ||
+        _rating.text.trim() != initialRating ||
+        _cast.text.trim() != initialCast ||
+        _overview.text.trim() != initialOverview ||
+        _posterUrl.text.trim() != _initialPosterUrl;
+  }
 
   Future<void> _handleClose() async {
     if (_saving) return;
@@ -404,10 +423,7 @@ class _MovieMetadataSheetBodyState
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const MobileSheetDragHandle(
-                      topMargin: 10,
-                      bottomMargin: 8,
-                    ),
+                    const MobileSheetDragHandle(topMargin: 10, bottomMargin: 8),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                       child: Row(
@@ -445,7 +461,10 @@ class _MovieMetadataSheetBodyState
                           const SizedBox(width: 6),
                           IconButton(
                             tooltip: l10n.coreClose,
-                            onPressed: _saving ? null : () => unawaited(_handleClose()),
+                            onPressed:
+                                _saving
+                                    ? null
+                                    : () => unawaited(_handleClose()),
                             style: IconButton.styleFrom(
                               backgroundColor: env.surfaceTint,
                               foregroundColor: env.ink,
@@ -461,35 +480,33 @@ class _MovieMetadataSheetBodyState
                     Flexible(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            VideoPosterPickerSection(
-                              previewUrl: widget.item.posterImageUrl,
-                              cacheKey: 'movie-poster:${widget.item.id}',
-                              pickedPoster: _pickedPoster,
-                              cleared: _clearPoster,
-                              picking: _pickingPoster,
-                              enabled: !_saving,
-                              urlController: _posterUrl,
-                              posterError: _posterError,
-                              onPick: _pickPoster,
-                              onClear: () {
-                                setState(() {
-                                  _pickedPoster = null;
-                                  _clearPoster = true;
-                                  _posterError = null;
-                                });
-                              },
-                              onUrlChanged: (_) {
-                                setState(() {
-                                  _pickedPoster = null;
-                                  _clearPoster = false;
-                                  _posterError = null;
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 16),
+                        child: MobileMetaForm(
+                          coverAside: VideoPosterPickerSection(
+                            previewUrl: widget.item.posterImageUrl,
+                            cacheKey: 'movie-poster:${widget.item.id}',
+                            pickedPoster: _pickedPoster,
+                            cleared: _clearPoster,
+                            picking: _pickingPoster,
+                            enabled: !_saving,
+                            urlController: _posterUrl,
+                            posterError: _posterError,
+                            onPick: _pickPoster,
+                            onClear: () {
+                              setState(() {
+                                _pickedPoster = null;
+                                _clearPoster = true;
+                                _posterError = null;
+                              });
+                            },
+                            onUrlChanged: (_) {
+                              setState(() {
+                                _pickedPoster = null;
+                                _clearPoster = false;
+                                _posterError = null;
+                              });
+                            },
+                          ),
+                          fields: [
                             VideoMetadataSheetField(
                               controller: _title,
                               label: l10n.videoMetaFieldTitle,
@@ -603,7 +620,7 @@ class _MovieMetadataSheetBodyState
                               onPressed:
                                   _saving
                                       ? null
-                                      : () => Navigator.of(context).pop(false),
+                                      : () => unawaited(_handleClose()),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: env.ink,
                                 side: BorderSide(color: env.line15),

@@ -13,10 +13,12 @@ import 'package:omninest/core/search/scoped_search_registry.dart';
 import 'package:omninest/core/search/scoped_search_source.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/top_bar_search_focus.dart';
 import 'package:omninest/features/search/application/recent_search_queries_provider.dart';
 import 'package:omninest/features/search/application/scoped_search_controller.dart';
@@ -110,11 +112,17 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
     final selectedScope = ref.watch(scopedSearchSelectionProvider)?.scope;
     final hasQuery = query.trim().isNotEmpty;
     final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final disableBlur = LowPerfScope.disablesBlur(context);
+    final isLight = env.brightness == Brightness.light;
     final overlayColor =
-        disableBlur
+        solidSurface
             ? env.stageSolid
-            : env.searchOverlayBg.withValues(alpha: 0.94);
+            : (disableBlur
+                ? env.stageSolid
+                : (isLight
+                    ? MobileSurfaceTokens.gOverlayLight
+                    : MobileSurfaceTokens.gOverlayDark));
     return Scaffold(
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: true,
@@ -124,9 +132,10 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
           fit: StackFit.expand,
           children: [
             ColoredBox(color: overlayColor),
-            SafeArea(
-              bottom: false,
-              child: MobileConstrainedContent(
+            BackdropVisualScope(
+              data: BackdropVisualData.inactive,
+              child: SafeArea(
+                bottom: false,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -148,20 +157,32 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
                         ref.read(searchQueryProvider.notifier).clear();
                       },
                     ),
-                    if (hasQuery)
-                      _ScopePillBar(
-                        selected: selectedScope,
-                        onScopeSelected: (scope) {
-                          ref
-                              .read(scopedSearchSelectionProvider.notifier)
-                              .select(scope);
-                        },
-                      ),
                     Expanded(
-                      child:
-                          hasQuery
-                              ? _buildResults(l10n, results)
-                              : _buildIdle(l10n),
+                      child: MobileConstrainedContent(
+                        maxWidth: ResponsiveBreakpoints.moduleMainMaxWidth,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (hasQuery)
+                              _ScopePillBar(
+                                selected: selectedScope,
+                                onScopeSelected: (scope) {
+                                  ref
+                                      .read(
+                                        scopedSearchSelectionProvider.notifier,
+                                      )
+                                      .select(scope);
+                                },
+                              ),
+                            Expanded(
+                              child:
+                                  hasQuery
+                                      ? _buildResults(l10n, results)
+                                      : _buildIdle(l10n),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),

@@ -79,6 +79,18 @@ class _SpaceSwitchItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final solid = LowPerfScope.isSolidSurface(context);
+    final backdropVisual = BackdropVisualScope.of(context);
+    final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solid,
+    );
+    final idleColor = backdropVisual.l1CardMutedInk(env, solidSurface: solid);
+    final activeInk = crystal ? MobileSurfaceTokens.crystalGlassInk : env.ink;
+    final activeIcon =
+        crystal
+            ? MobileEnvPalette.dark.accent
+            : (env.brightness == Brightness.light ? env.accentInk : env.accent);
     return Semantics(
       button: true,
       selected: selected,
@@ -93,7 +105,7 @@ class _SpaceSwitchItem extends StatelessWidget {
               OmniIcon(
                 icon: icon,
                 size: 16,
-                color: selected ? env.accent : env.inkMuted,
+                color: selected ? activeIcon : idleColor,
               ),
               const SizedBox(width: 8),
               Flexible(
@@ -102,7 +114,7 @@ class _SpaceSwitchItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: selected ? env.ink : env.inkMuted,
+                    color: selected ? activeInk : idleColor,
                     fontSize: AppTypography.bodyMedium,
                     fontWeight: FontWeight.w600,
                   ),
@@ -116,19 +128,17 @@ class _SpaceSwitchItem extends StatelessWidget {
   }
 }
 
-/// 文件工具栏方形图标钮（对齐原型 `.mf-tools` 40×40 r12 按钮）。
+/// 文件工具栏方形图标钮（对齐原型 `.mf-tools` 40×40 r13 统一中性按钮）。
 class _FilesToolSquareButton extends StatelessWidget {
   const _FilesToolSquareButton({
     required this.tooltip,
     required this.onTap,
     required this.child,
-    this.accent = false,
   });
 
   final String tooltip;
   final VoidCallback onTap;
   final Widget child;
-  final bool accent;
 
   @override
   Widget build(BuildContext context) {
@@ -143,14 +153,11 @@ class _FilesToolSquareButton extends StatelessWidget {
           height: 40,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: accent ? env.accent : backdropVisual.toolControlFill(env),
-            borderRadius: BorderRadius.circular(12),
-            border:
-                accent
-                    ? null
-                    : Border.all(
-                      color: backdropVisual.active ? env.line10 : env.line09,
-                    ),
+            color: backdropVisual.toolControlFill(env),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: backdropVisual.active ? env.line10 : env.line09,
+            ),
           ),
           child: child,
         ),

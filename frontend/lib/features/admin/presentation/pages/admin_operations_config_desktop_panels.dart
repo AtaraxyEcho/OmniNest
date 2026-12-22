@@ -88,7 +88,7 @@ class _ConfigFieldState extends State<_ConfigField> {
         if (widget.obscure) ...[
           const SizedBox(width: 4),
           DesktopIconButton(
-            icon: _revealed ? Icons.visibility_off_outlined : DesktopIcons.eye,
+            icon: _revealed ? DesktopIcons.eyeOff : DesktopIcons.eye,
             size: 28,
             iconSize: 14,
             tooltip:
@@ -241,6 +241,7 @@ class _ConfigRolesField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final selected =
         value
             .split(',')
@@ -256,7 +257,7 @@ class _ConfigRolesField extends StatelessWidget {
         children: [
           for (final role in AdminRoles.allRoles)
             DesktopChipButton(
-              label: role,
+              label: _adminRoleName(l10n, role),
               selected: selected.contains(role),
               onTap: () {
                 final next = Set<String>.from(selected);
@@ -297,6 +298,16 @@ bool _isNumericConfigEntry(AdminConfigEntry entry) {
       type == 'LONG' ||
       type == 'DOUBLE' ||
       type == 'NUMBER';
+}
+
+bool _isInvalidConfigValue(AdminConfigEntry entry, String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return false;
+  if (_isBytesConfigEntry(entry) || _isNumericConfigEntry(entry)) {
+    final parsed = num.tryParse(trimmed);
+    return parsed == null || parsed < 0;
+  }
+  return false;
 }
 
 String? _configNumericUnit(AdminConfigEntry entry) {
@@ -495,6 +506,8 @@ extension _DesktopConfigPanels on _DesktopConfigPanelState {
             AdminPager(
               page: page,
               totalPages: totalPages,
+              totalItems: _history.length,
+              pageSize: _DesktopConfigPanelState._historyPageSize,
               summary: l10n.desktopConfigHistoryTotal(_history.length),
               onPageChanged: (next) => _rebuild(() => _historyPage = next),
             ),
@@ -620,6 +633,7 @@ class _DesktopConfigSaveBar extends StatelessWidget {
   const _DesktopConfigSaveBar({
     required this.dirtyCount,
     required this.hasRestartRequired,
+    this.hasInvalid = false,
     required this.saving,
     required this.onDiscard,
     required this.onReview,
@@ -628,6 +642,7 @@ class _DesktopConfigSaveBar extends StatelessWidget {
 
   final int dirtyCount;
   final bool hasRestartRequired;
+  final bool hasInvalid;
   final bool saving;
   final VoidCallback onDiscard;
   final VoidCallback onReview;
@@ -637,66 +652,79 @@ class _DesktopConfigSaveBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
-      decoration: BoxDecoration(
-        color: skin.pop,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-        border: Border.all(color: skin.line2),
-        boxShadow: skin.shadow,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: skin.warm,
-              boxShadow: [
-                BoxShadow(
-                  color: skin.warm.withValues(alpha: 0.25),
-                  blurRadius: 0,
-                  spreadRadius: 4,
-                ),
-              ],
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final blocked = saving || hasInvalid;
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+        decoration: BoxDecoration(
+          color: solidSurface ? skin.panelSolid : skin.pop,
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+          border: Border.all(
+            color: hasInvalid ? skin.bad.withValues(alpha: 0.65) : skin.line2,
+          ),
+          boxShadow: skin.shadow,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: hasInvalid ? skin.bad : skin.warm,
+                boxShadow: [
+                  BoxShadow(
+                    color: (hasInvalid ? skin.bad : skin.warm).withValues(
+                      alpha: 0.25,
+                    ),
+                    blurRadius: 0,
+                    spreadRadius: 4,
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l10n.desktopConfigUnsaved(dirtyCount),
-                  style: DesktopType.denseStrong(skin.text),
-                ),
-                if (hasRestartRequired)
-                  DesktopChip(l10n.adminRestartRequired, tone: skin.warm),
-              ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    hasInvalid
+                        ? l10n.adminConfigInvalidBanner
+                        : l10n.desktopConfigUnsaved(dirtyCount),
+                    style: DesktopType.denseStrong(
+                      hasInvalid ? skin.bad : skin.text,
+                    ),
+                  ),
+                  if (hasRestartRequired)
+                    DesktopChip(l10n.adminRestartRequired, tone: skin.warm),
+                ],
+              ),
             ),
-          ),
-          DesktopButton(
-            label: l10n.desktopConfigDiscard,
-            variant: DesktopButtonVariant.ghost,
-            onPressed: saving ? null : onDiscard,
-          ),
-          const SizedBox(width: 8),
-          DesktopButton(
-            label: l10n.desktopConfigReview,
-            variant: DesktopButtonVariant.soft,
-            onPressed: saving ? null : onReview,
-          ),
-          const SizedBox(width: 8),
-          DesktopButton(
-            label: l10n.desktopConfigSaveChanges,
-            variant: DesktopButtonVariant.primary,
-            busy: saving,
-            onPressed: saving ? null : onSave,
-          ),
-        ],
+            DesktopButton(
+              label: l10n.desktopConfigDiscard,
+              variant: DesktopButtonVariant.ghost,
+              onPressed: saving ? null : onDiscard,
+            ),
+            const SizedBox(width: 8),
+            DesktopButton(
+              label: l10n.desktopConfigReview,
+              variant: DesktopButtonVariant.soft,
+              onPressed: blocked ? null : onReview,
+            ),
+            const SizedBox(width: 8),
+            DesktopButton(
+              label: l10n.desktopConfigSaveChanges,
+              variant: DesktopButtonVariant.primary,
+              busy: saving,
+              onPressed: blocked ? null : onSave,
+            ),
+          ],
+        ),
       ),
     );
   }

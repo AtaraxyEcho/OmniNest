@@ -631,8 +631,9 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
           onDismissOutside: _closeReaderPanel,
           child: KeyedSubtree(key: ValueKey(active), child: child),
         );
-      } else if (sampleChrome && MediaQuery.sizeOf(context).width >= 700) {
-        // 平板端（>=700dp）按原型 `.mr-aside` 呈现右侧 360dp 悬浮毛玻璃抽屉，不重排正文。
+      } else if (sampleChrome &&
+          ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
+        // 平板端（短边 >= 700dp）按原型 `.mr-aside` 呈现右侧 360dp 悬浮毛玻璃抽屉，不重排正文。
         overlay = _MobileTabletAsideDrawer(
           key: ValueKey('mobile-aside-$active'),
           title: title,

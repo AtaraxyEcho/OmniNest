@@ -225,10 +225,8 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
                               controller: _scrollController,
                               itemCount: _folders.length,
                               separatorBuilder:
-                                  (_, _) => Divider(
-                                    height: 1,
-                                    color: env.line07,
-                                  ),
+                                  (_, _) =>
+                                      Divider(height: 1, color: env.line07),
                               itemBuilder: (context, index) {
                                 final folder = _folders[index];
                                 final excluded = widget.excludeIds.contains(
@@ -266,7 +264,8 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
                                                   excluded
                                                       ? env.inkFaint
                                                       : env.ink,
-                                              fontSize: AppTypography.bodyMedium,
+                                              fontSize:
+                                                  AppTypography.bodyMedium,
                                             ),
                                           ),
                                         ),
@@ -307,8 +306,10 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
                       Expanded(
                         child: FilledButton(
                           onPressed:
-                              () =>
-                                  Navigator.pop(context, _currentParentId ?? ''),
+                              () => Navigator.pop(
+                                context,
+                                _currentParentId ?? '',
+                              ),
                           style: FilledButton.styleFrom(
                             backgroundColor: env.accent,
                             foregroundColor: env.onAccent,

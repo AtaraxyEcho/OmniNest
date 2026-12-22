@@ -32,10 +32,11 @@ ThemeData photoEditorTheme(MobileEnvPalette env) {
 /// 滤镜名为专有名词，保留英文原名；其余用户可见文案统一来自 ARB。
 ProImageEditorConfigs buildPhotoEditorConfigs(
   AppLocalizations l10n,
-  MobileEnvPalette env,
-) {
+  MobileEnvPalette env, {
+  ThemeData? themeOverride,
+}) {
   return ProImageEditorConfigs(
-    theme: photoEditorTheme(env),
+    theme: themeOverride ?? photoEditorTheme(env),
     mainEditor: MainEditorConfigs(
       // 底栏铺满含手势导航区：外层纯黑 Scaffold 兜底，SafeArea 只避让内容，
       // 避免系统手势区出现 Portal 背景空隙。

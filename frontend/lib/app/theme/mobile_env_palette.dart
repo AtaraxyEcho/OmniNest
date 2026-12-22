@@ -3,6 +3,7 @@ import 'package:omninest/app/appearance/domain/appearance_accent.dart';
 import 'package:omninest/app/theme/mobile_env_accent.dart';
 
 part 'mobile_env_palette_ops.dart';
+part 'mobile_env_solid_palettes.dart';
 
 /// 移动环境配色的两极性表。
 ///
@@ -415,7 +416,7 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
     inkMuted: Color(0xFF56625B),
     inkFaint: Color(0x9E121814),
     groupLabelInk: Color(0x9E121814),
-    eyebrowInk: Color(0xFF3D6B2A),
+    eyebrowInk: Color(0xFF4B633C),
     ink40: Color(0x66121814),
     white52: Color(0xB3121814),
     white46: Color(0xFF5A665F),
@@ -429,24 +430,24 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
     line15: Color(0x26121814),
     line25: Color(0x40121814),
     line12: Color(0x1F121814),
-    accent: Color(0xFFA6C183),
-    accentInk: Color(0xFF3D6B2A),
-    onAccent: Color(0xFF14210F),
-    onAccentDeep: Color(0xFF14210F),
+    accent: Color(0xFF4B633C),
+    accentInk: Color(0xFF4B633C),
+    onAccent: Color(0xFFFFFFFF),
+    onAccentDeep: Color(0xFFFFFFFF),
     statusWarning: Color(0xFF7A5200),
     statusDanger: Color(0xFFBA1A1A),
     segmentBg: Color(0x12121814),
-    actionFill: Color(0xFFA6C183),
-    actionFillInk: Color(0xFF14210F),
-    segmentActiveBg: Color(0xFFA6C183),
+    actionFill: Color(0xFF4B633C),
+    actionFillInk: Color(0xFFFFFFFF),
+    segmentActiveBg: Color(0xEBFFFFFF),
     appearanceOptionBg: Color(0xDBFFFFFF),
     appearanceOptionBorder: Color(0x12121814),
     appearanceOptionInk: Color(0xB8121814),
     microLabelInk: Color(0xFF56625B),
-    settingIconBg: Color(0x38A6C183),
-    segmentActiveInk: Color(0xFF14210F),
+    settingIconBg: Color(0x1F4B633C),
+    segmentActiveInk: Color(0xFF121814),
     segmentBorder: Color(0x12121814),
-    switchOn: Color(0xFFA6C183),
+    switchOn: Color(0xFF4B633C),
     switchOff: Color(0xFFCDD3CC),
     switchKnobOff: Color(0xFFFFFFFF),
     switchKnobOn: Color(0xFFFFFFFF),
@@ -471,10 +472,10 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
     sceneVeilTop: Color(0x00F4F5F1),
     sceneVeilBottom: Color(0x99F4F5F1),
     heroGlow: Color(0x2E121814),
-    featureHeroStart: Color(0x1AA6C183),
+    featureHeroStart: Color(0x1A4B633C),
     featureHeroEnd: Color(0x0A121814),
-    featureHeroLine: Color(0x293D6B2A),
-    featureHeroIconBg: Color(0x17A6C183),
+    featureHeroLine: Color(0x294B633C),
+    featureHeroIconBg: Color(0x174B633C),
     metricCell: Color(0xFFFCFCF9),
     avatarBg: Color(0xFFD6C0A9),
     avatarFg: Color(0xFF2C211A),
@@ -489,8 +490,8 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
     readerCoverBg: Color(0xFFD5CCAD),
     readerCoverSpine: Color(0xFF827D6C),
     readerCoverFg: Color(0xFF121814),
-    selectionBar: Color(0xFFA6C183),
-    onSelectionBar: Color(0xFF14210F),
+    selectionBar: Color(0xFF4B633C),
+    onSelectionBar: Color(0xFFFFFFFF),
     buttonInk: Color(0xFFFFFFFF),
     onButtonInk: Color(0xFF121814),
   );
@@ -499,23 +500,35 @@ class MobileEnvPalette extends ThemeExtension<MobileEnvPalette> {
   /// 仅叠加照片本体的影像压暗遮罩（如相册拼贴与封面英雄区）在局部保持白字。
   static const MobileEnvPalette lightPhotographic = light;
 
-  /// 按极性、强调色与「是否摄影面」取表。摄影面只在浅态需要偏离，暗态两极同表。
+  /// 纯中性 Apple/iOS Solid 双极性色板（对齐 `src/mobile/surface.css`）。
+  static const MobileEnvPalette darkSolid = _mobileDarkSolidPalette;
+  static const MobileEnvPalette lightSolid = _mobileLightSolidPalette;
+
+  /// 按极性、强调色、材质模式与「是否摄影面」取表。
   static MobileEnvPalette resolveFor({
     required Brightness brightness,
     bool photographic = false,
     DesktopAccent accent = DesktopAccent.sage,
+    bool solidSurface = false,
   }) {
     final base =
-        brightness != Brightness.light
-            ? dark
-            : (photographic ? lightPhotographic : light);
+        solidSurface
+            ? (brightness != Brightness.light ? darkSolid : lightSolid)
+            : (brightness != Brightness.light
+                ? dark
+                : (photographic ? lightPhotographic : light));
     return applyMobileEnvAccent(base, accent, photographic: photographic);
   }
 
   static MobileEnvPalette resolve(
     Brightness brightness, {
     DesktopAccent accent = DesktopAccent.sage,
-  }) => resolveFor(brightness: brightness, accent: accent);
+    bool solidSurface = false,
+  }) => resolveFor(
+    brightness: brightness,
+    accent: accent,
+    solidSurface: solidSurface,
+  );
 
   /// 只认宿主显式注册的实例；未注册一律取暗基准。
   ///

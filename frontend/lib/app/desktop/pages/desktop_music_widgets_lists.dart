@@ -252,12 +252,16 @@ class _PlaylistCard extends ConsumerWidget {
                     playlist.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.bodyStrong(tone.text),
+                    style: DesktopType.bodyStrong(
+                      tone.text,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     l10n.musicDeckTrackCount(playlist.trackCount),
-                    style: DesktopType.caption(tone.text3),
+                    style: DesktopType.caption(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                 ],
               ),
@@ -317,6 +321,7 @@ class _NewPlaylistCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     return DesktopHoverLift(
       onTap: onCreate,
       child: Column(
@@ -327,12 +332,14 @@ class _NewPlaylistCard extends StatelessWidget {
             aspectRatio: 1,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: skin.raise,
+                color: tone.onDarkBackdrop ? tone.hoverFill : skin.raise,
                 borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-                border: Border.all(color: skin.line2),
+                border: Border.all(
+                  color: tone.onDarkBackdrop ? tone.hairline : skin.line2,
+                ),
               ),
               child: Center(
-                child: Icon(DesktopIcons.plus, size: 28, color: skin.accent),
+                child: Icon(DesktopIcons.plus, size: 28, color: tone.accent),
               ),
             ),
           ),
@@ -341,7 +348,9 @@ class _NewPlaylistCard extends StatelessWidget {
             l10n.musicCreatePlaylist,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: DesktopType.bodyStrong(skin.text),
+            style: DesktopType.bodyStrong(
+              tone.text,
+            ).copyWith(shadows: tone.textShadows),
           ),
         ],
       ),
@@ -364,6 +373,7 @@ class _PlaylistDetail extends StatelessWidget {
     required this.onDelete,
     required this.onTrackPlay,
     this.onRemoveTrack,
+    this.onReorderTracks,
     this.onBrowseTracks,
   });
 
@@ -380,6 +390,7 @@ class _PlaylistDetail extends StatelessWidget {
   final VoidCallback onDelete;
   final ValueChanged<MusicTrack> onTrackPlay;
   final ValueChanged<MusicTrack>? onRemoveTrack;
+  final void Function(int oldIndex, int newIndex)? onReorderTracks;
   final VoidCallback? onBrowseTracks;
 
   List<String> _collageCovers() {
@@ -542,6 +553,7 @@ class _PlaylistDetail extends StatelessWidget {
             playing: playing,
             onPlay: onTrackPlay,
             onRemoveFromPlaylist: onRemoveTrack,
+            onReorder: onReorderTracks,
           ),
         if (loadingMore)
           const Padding(

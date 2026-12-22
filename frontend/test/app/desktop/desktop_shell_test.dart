@@ -436,8 +436,8 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump(const Duration(milliseconds: 320));
     expect(container.read(desktopShellProvider).dockOpen, isTrue);
-    // 方案 C：检查器零空态，未选中条目时自动回落为当前播放曲目速览或上下文概览。
-    expect(find.text('Open Now Playing'), findsOneWidget);
+    // 严格按原型收敛为 Queue-only 队列坞，打开后展示 Queue 标题与空态或队列项。
+    expect(find.text('Queue'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump(const Duration(milliseconds: 320));

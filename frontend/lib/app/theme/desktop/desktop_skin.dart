@@ -188,8 +188,61 @@ class DesktopSkin extends ThemeExtension<DesktopSkin> {
     return DesktopPalette.sageDark;
   }
 
-  /// 主区卡片底色：实底模式（`surface.css:20-21`）或浅色模式（`motion.css:98`）均用不透明 `panelSolid`。
+  /// 当前强调色在亮底上的深饱和对应色（保留用户所选色相，用于深色主题叠亮壁纸时）。
+  Color get deepAccent {
+    if (!isDark) {
+      return accent;
+    }
+    if (accent == DesktopPalette.mistDark) {
+      return DesktopPalette.mistLight;
+    }
+    if (accent == DesktopPalette.copperDark) {
+      return DesktopPalette.copperLight;
+    }
+    if (accent == DesktopPalette.irisDark) {
+      return DesktopPalette.irisLight;
+    }
+    return DesktopPalette.sageLight;
+  }
+
+  /// 主区卡片底色：实底模式（`surface.css:20-21`）或无壁纸浅色模式（`motion.css:98`）均用不透明 `panelSolid`。
   Color cardSurfaceFor({required bool solid}) => solid ? panelSolid : card;
+
+  /// 主区卡片容器装饰：对齐 `legible.css:112-118`，浅色 + 玻璃 + 壁纸启用时
+  /// 使用半透水晶白玻璃渐变与 1px 高光边，不再退化成不透明实底白板。
+  BoxDecoration cardDecorationFor({
+    required bool solid,
+    required bool backdropActive,
+    required BorderRadius borderRadius,
+  }) {
+    if (!solid && !isDark && backdropActive) {
+      return BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            DesktopPalette.lightGlassCardTop,
+            DesktopPalette.lightGlassCardBottom,
+          ],
+        ),
+        borderRadius: borderRadius,
+        border: Border.all(color: DesktopPalette.lightGlassCardBorder),
+        boxShadow: const [
+          BoxShadow(
+            color: DesktopPalette.lightGlassCardShadow,
+            blurRadius: 36,
+            spreadRadius: -22,
+            offset: Offset(0, 16),
+          ),
+        ],
+      );
+    }
+    return BoxDecoration(
+      color: cardSurfaceFor(solid: solid),
+      borderRadius: borderRadius,
+      border: Border.all(color: line),
+    );
+  }
 
   /// 浮动播放条玻璃表面色：深色 56% / 浅色 62% 透底磨砂（对齐 `glassbar.css` v2）。
   Color get playerBarSurface => playerBarSurfaceFor(solid: false);
@@ -388,12 +441,37 @@ abstract final class DesktopMetrics {
     return sidebarWidth;
   }
 
-  /// `.dock.open` 宽度（常规 348，2K 344，4K 372）。
-  static const double dockWidth = 348;
+  /// `.dock.open` 宽度（strictly per prototype: 280 / 304 / 344 / 372）。
+  static const double dockNarrowWidth = 280;
+  static const double dockWidth = 304;
+  static const double dock2kWidth = 344;
   static const double dock4kWidth = 372;
 
-  static double dockWidthFor(double width) =>
-      width >= tier4kBreakpoint ? dock4kWidth : dockWidth;
+  static double dockWidthFor(double width) {
+    if (width >= tier4kBreakpoint) return dock4kWidth;
+    if (width >= tier2kBreakpoint) return dock2kWidth;
+    if (width <= 1280) return dockNarrowWidth;
+    return dockWidth;
+  }
+
+  /// 编辑感页面限宽梯级（`motion.css:138-156`：影视详情 1180/1380/1520，书籍 1080/1260/1380，设置 1120/1280/1360）。
+  static double filmDetailMaxWidthFor(double width) {
+    if (width >= tier4kBreakpoint) return 1520;
+    if (width >= tier2kBreakpoint) return 1380;
+    return 1180;
+  }
+
+  static double bookDetailMaxWidthFor(double width) {
+    if (width >= tier4kBreakpoint) return 1380;
+    if (width >= tier2kBreakpoint) return 1260;
+    return 1080;
+  }
+
+  static double settingsMaxWidthFor(double width) {
+    if (width >= tier4kBreakpoint) return 1360;
+    if (width >= tier2kBreakpoint) return 1280;
+    return 1120;
+  }
 
   /// `.playerbar`（`playerctl.css:41-59, 671-711`）雕塑感 900×84 悬浮岛几何令牌。
   static const double playerBarHeight = 84;
@@ -622,14 +700,14 @@ class DesktopChromeGlassStyle {
 
     final blur = isDock ? 14.0 : 12.0;
     if (!backdropActive) {
-      // 无壁纸时沿用 `quiet.css` 原生 var(--glass) 磨砂色，避免叠加壁纸水晶渐变。
+      // 无壁纸时沿用 `quiet.css:17,24` 与 `motion.css:91-94` 不透明实底 var(--bg)，零多余模糊。
       return DesktopChromeGlassStyle(
-        useGlass: true,
+        useGlass: false,
         lightInkOnDarkBackdrop: false,
-        blur: blur,
-        saturation: 1.2,
+        blur: 0,
+        saturation: 1,
         gradient: null,
-        solidColor: skin.shellChromeSurfaceFor(solid: false),
+        solidColor: skin.bg,
         edgeLine: skin.line,
         text: skin.text,
         text2: skin.text2,
@@ -801,6 +879,7 @@ class DesktopCanvasTextTone {
     required this.accent,
     required this.hoverFill,
     required this.hairline,
+    this.textShadows,
   });
 
   final bool onDarkBackdrop;
@@ -810,6 +889,20 @@ class DesktopCanvasTextTone {
   final Color accent;
   final Color hoverFill;
   final Color hairline;
+  final List<Shadow>? textShadows;
+
+  static const List<Shadow> _wallpaperShadows = [
+    Shadow(
+      color: DesktopPalette.wallpaperTextShadowNear,
+      offset: Offset(0, 1),
+      blurRadius: 2,
+    ),
+    Shadow(
+      color: DesktopPalette.wallpaperTextShadowFar,
+      offset: Offset.zero,
+      blurRadius: 12,
+    ),
+  ];
 
   factory DesktopCanvasTextTone.of(
     BuildContext context, {
@@ -817,14 +910,8 @@ class DesktopCanvasTextTone {
     bool onLightSurface = false,
   }) {
     final skin = DesktopSkin.of(context);
-    final flipped =
-        !onLightSurface &&
-        DesktopShellScope.isLightOnDarkBackdrop(
-          context,
-          isDarkTheme: skin.isDark,
-          topZone: topZone,
-        );
-    if (!flipped) {
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    if (onLightSurface || !backdropActive) {
       return DesktopCanvasTextTone(
         onDarkBackdrop: false,
         text: skin.text,
@@ -835,14 +922,54 @@ class DesktopCanvasTextTone {
         hairline: skin.line,
       );
     }
+    final useLightInk = DesktopShellScope.resolvedBackdropInkIsLight(
+      context,
+      isDarkTheme: skin.isDark,
+      topZone: topZone,
+    );
+    if (useLightInk) {
+      if (!skin.isDark) {
+        return DesktopCanvasTextTone(
+          onDarkBackdrop: true,
+          text: DesktopPalette.quietWindowInk,
+          text2: DesktopPalette.quietWindowInk.withValues(alpha: 0.88),
+          text3: DesktopPalette.quietWindowInk.withValues(alpha: 0.78),
+          accent: skin.brightAccent,
+          hoverFill: Colors.white.withValues(alpha: 0.12),
+          hairline: Colors.white.withValues(alpha: 0.18),
+          textShadows: _wallpaperShadows,
+        );
+      }
+      return DesktopCanvasTextTone(
+        onDarkBackdrop: true,
+        text: skin.text,
+        text2: skin.text2,
+        text3: skin.text3,
+        accent: skin.accent,
+        hoverFill: skin.raise2,
+        hairline: skin.line,
+        textShadows: _wallpaperShadows,
+      );
+    }
+    if (skin.isDark) {
+      return DesktopCanvasTextTone(
+        onDarkBackdrop: false,
+        text: DesktopPalette.canvasDarkText,
+        text2: DesktopPalette.canvasDarkText2,
+        text3: DesktopPalette.canvasDarkText3,
+        accent: skin.deepAccent,
+        hoverFill: DesktopPalette.raiseBaseLight.withValues(alpha: 0.10),
+        hairline: DesktopPalette.raiseBaseLight.withValues(alpha: 0.16),
+      );
+    }
     return DesktopCanvasTextTone(
-      onDarkBackdrop: true,
-      text: DesktopPalette.quietWindowInk,
-      text2: DesktopPalette.quietWindowInk.withValues(alpha: 0.80),
-      text3: DesktopPalette.quietWindowInk.withValues(alpha: 0.64),
-      accent: skin.brightAccent,
-      hoverFill: Colors.white.withValues(alpha: 0.10),
-      hairline: Colors.white.withValues(alpha: 0.16),
+      onDarkBackdrop: false,
+      text: skin.text,
+      text2: skin.text2,
+      text3: skin.text3,
+      accent: skin.accent,
+      hoverFill: skin.raise2,
+      hairline: skin.line,
     );
   }
 }

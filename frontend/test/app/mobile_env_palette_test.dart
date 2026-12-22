@@ -160,10 +160,11 @@ void main() {
 
   test('填充与其上的字成对定义，两极性都不出现同色相叠', () {
     for (final palette in [MobileEnvPalette.dark, MobileEnvPalette.light]) {
+      final accentFloor = palette.brightness == Brightness.dark ? 7.0 : 5.0;
       expect(
         _contrast(palette.onAccent, palette.accent),
-        greaterThan(7),
-        reason: '酸绿填充 + 深字',
+        greaterThan(accentFloor),
+        reason: '强调填充 + 成对前景字色',
       );
       expect(
         _contrast(palette.onButtonInk, palette.buttonInk),
@@ -172,7 +173,7 @@ void main() {
       );
       expect(
         _contrast(palette.onSelectionBar, palette.selectionBar),
-        greaterThan(7),
+        greaterThan(accentFloor),
         reason: '多选条',
       );
       expect(
@@ -278,17 +279,18 @@ void main() {
     }
   });
 
-  test('浅态的强调色只能当填充，当文字或图标对比度不足必须用 accentInk', () {
+  test('浅态强调色采用 light.css 统一深调并与 accentInk 共同满足 AA 对比度', () {
     const light = MobileEnvPalette.light;
+    expect(light.accent, light.accentInk);
     expect(
       _contrast(light.accent, light.stage),
-      lessThan(2.0),
-      reason: '这就是 accent 当字色必须换成 accentInk 的量依据',
+      greaterThan(4.5),
+      reason: 'light.css:157 浅态深森绿强调色在浅画布上直接过 AA',
     );
     expect(
-      _contrast(light.accentInk, light.stage),
-      greaterThan(4.5),
-      reason: '同一位置换成墨用法后要过 AA',
+      _contrast(light.onAccent, light.accent),
+      greaterThan(5.0),
+      reason: '浅态深强调填充配纯白前景过 AA+',
     );
     // 暗态两者同值，所以这条换用不会动暗基线。
     expect(MobileEnvPalette.dark.accent, MobileEnvPalette.dark.accentInk);
@@ -353,19 +355,20 @@ void main() {
       }
 
       for (final p in [dark, light, lightPhoto]) {
+        final accentFloor = p.brightness == Brightness.dark ? 7.0 : 5.0;
         expect(
           _contrast(p.onAccent, p.accent),
-          greaterThan(7),
+          greaterThan(accentFloor),
           reason: '${p.brightness} $accent onAccent',
         );
         expect(
           _contrast(p.actionFillInk, p.actionFill),
-          greaterThan(7),
+          greaterThan(accentFloor),
           reason: '${p.brightness} $accent actionFillInk',
         );
         expect(
           _contrast(p.onSelectionBar, p.selectionBar),
-          greaterThan(7),
+          greaterThan(accentFloor),
           reason: '${p.brightness} $accent onSelectionBar',
         );
         expect(

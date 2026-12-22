@@ -211,6 +211,13 @@ class _ManageHead extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          MobileGlassIconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            vector: OmniIcons.close,
+            iconSize: 18,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
         ],
       ),
     );

@@ -6,9 +6,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/boot_gate.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
+import 'package:omninest/app/desktop/pages/desktop_activity_pages.dart';
+import 'package:omninest/app/desktop/pages/desktop_comic_import_page.dart';
+import 'package:omninest/app/desktop/pages/desktop_file_preview_page.dart';
+import 'package:omninest/app/desktop/pages/desktop_file_share_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_home_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_login_page.dart';
+import 'package:omninest/app/desktop/pages/desktop_music_scan_page.dart';
+import 'package:omninest/app/desktop/pages/desktop_photo_secondary_pages.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_secondary_pages.dart';
 import 'package:omninest/app/desktop/pages/desktop_server_setup_page.dart';
+import 'package:omninest/app/desktop/pages/desktop_shared_photo_pages.dart';
+import 'package:omninest/app/desktop/pages/desktop_tools_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_movie_detail_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_series_detail_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_movies_page.dart';
@@ -201,18 +210,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/settings',
         redirect: (context, state) => '/profile?section=appearance',
       ),
-      _animatedRoute(
-        '/shared/photos/:token',
-        (state) => MobileHostedRoute(
-          child: PhotoSharedAlbumPage(token: state.pathParameters['token']!),
-        ),
-      ),
-      _animatedRoute(
-        '/shared/photos/item/:token',
-        (state) => MobileHostedRoute(
-          child: PhotoSharedItemPage(token: state.pathParameters['token']!),
-        ),
-      ),
+      _animatedRoute('/shared/photos/:token', (state) {
+        final token = state.pathParameters['token']!;
+        return DesktopFormSwitch(
+          desktop: DesktopSharedPhotoAlbumPage(token: token),
+          mobile: MobileHostedRoute(child: PhotoSharedAlbumPage(token: token)),
+        );
+      }),
+      _animatedRoute('/shared/photos/item/:token', (state) {
+        final token = state.pathParameters['token']!;
+        return DesktopFormSwitch(
+          desktop: DesktopSharedPhotoItemPage(token: token),
+          mobile: MobileHostedRoute(child: PhotoSharedItemPage(token: token)),
+        );
+      }),
       GoRoute(
         path: '/s/:token',
         pageBuilder: (context, state) {
@@ -224,8 +235,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               owner: 'route:file-share',
               policy: AppBackdropPolicy.work,
               routePath: '/s',
-              child: MobileHostedRoute(
-                child: FileSharePreviewPage(token: token),
+              child: DesktopFormSwitch(
+                desktop: DesktopFileSharePreviewPage(token: token),
+                mobile: MobileHostedRoute(
+                  child: FileSharePreviewPage(token: token),
+                ),
               ),
             ),
           );
@@ -253,15 +267,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // scope，页面分叉移动形态且页内弹窗走底部面板。极性随外观设置。
           _animatedRoute(
             '/tasks',
-            (state) => const MobileHostedRoute(child: MobileTasksPage()),
+            (state) => const DesktopFormSwitch(
+              desktop: DesktopTasksPage(),
+              mobile: MobileHostedRoute(child: MobileTasksPage()),
+            ),
           ),
           _animatedRoute(
             '/notifications',
-            (state) => const MobileHostedRoute(child: NotificationPage()),
+            (state) => const DesktopFormSwitch(
+              desktop: DesktopNotificationsPage(),
+              mobile: MobileHostedRoute(child: NotificationPage()),
+            ),
           ),
           _animatedRoute(
             '/tools',
-            (_) => const MobileHostedRoute(child: WorkspaceToolsPage()),
+            (_) => const DesktopFormSwitch(
+              desktop: DesktopToolsPage(),
+              mobile: MobileHostedRoute(child: WorkspaceToolsPage()),
+            ),
           ),
           _animatedRoute(
             '/profile',
@@ -307,7 +330,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 routes: [
                   _animatedRoute(
                     '/library',
-                    (state) => const LibrarySpacePage(),
+                    (state) => const DesktopFormSwitch(
+                      desktop: DesktopHomePage(),
+                      mobile: LibrarySpacePage(),
+                    ),
                     routes: [_libraryPhotoViewerRoute()],
                   ),
                 ],
@@ -361,9 +387,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // 搜索结果直接打开文件预览：命中项只有文件 ID，先回源节点再渲染。
           _desktopDetailRoute(
             '/files/preview/:fileId',
-            (state) => MobileHostedRoute(
-              child: FilePreviewRoutePage(
+            (state) => DesktopFormSwitch(
+              desktop: DesktopFilePreviewPage(
                 fileId: state.pathParameters['fileId']!,
+              ),
+              mobile: MobileHostedRoute(
+                child: FilePreviewRoutePage(
+                  fileId: state.pathParameters['fileId']!,
+                ),
               ),
             ),
             mobileKind: _MobileRouteTransitionKind.push,
@@ -371,17 +402,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // 全局搜索：跨内容类型的统一查找覆盖层，不属于一级导航。
           // 覆盖层自带近乎实底的深色底，因此包 hosted 作用域并列入壳层自有路径，
           // 不接路由级环境档；`scope` 查询参数决定预选的内容档。
-          _animatedRoute(
-            '/search',
-            (state) => MobileHostedRoute(
-              child: MobileSearchPage(
-                initialScope: _searchScopeFromQuery(
-                  state.uri.queryParameters['scope'],
-                ),
+          _animatedRoute('/search', (state) {
+            final scope = _searchScopeFromQuery(
+              state.uri.queryParameters['scope'],
+            );
+            return DesktopFormSwitch(
+              desktop: DesktopSearchRoutePage(initialScope: scope),
+              mobile: MobileHostedRoute(
+                child: MobileSearchPage(initialScope: scope),
               ),
-            ),
-            mobileKind: _MobileRouteTransitionKind.soft,
-          ),
+            );
+          }, mobileKind: _MobileRouteTransitionKind.soft),
           // 音乐/照片/影视不再占据一级导航，作为全屏模块页从 Library 或
           // 深链进入；移动壳层启用时经 MobileHostedRoute 补挂 scope，模块
           // 页分叉移动形态（样例 module-overlay）且页内弹窗走底部面板。
@@ -455,57 +486,79 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           }),
           _desktopDetailRoute(
             '/music/history',
-            (_) => const MobileHostedRoute(child: MusicHistoryPage()),
+            (_) => const DesktopFormSwitch(
+              desktop: DesktopMusicPage(initialTab: DesktopMusicTab.history),
+              mobile: MobileHostedRoute(child: MusicHistoryPage()),
+            ),
             mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
             '/music/scan',
-            (_) => const MobileHostedRoute(child: MusicScanPage()),
+            (_) => const DesktopFormSwitch(
+              desktop: DesktopMusicScanPage(),
+              mobile: MobileHostedRoute(child: MusicScanPage()),
+            ),
             mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
             '/photos/albums/:albumId',
-            (state) => MobileHostedRoute(
-              child: PhotoAlbumDetailPage(
-                albumId: state.pathParameters['albumId']!,
+            (state) => DesktopFormSwitch(
+              desktop: DesktopPhotosPage(
+                initialTab: DesktopPhotosTab.albums,
+                initialAlbumId: state.pathParameters['albumId']!,
+              ),
+              mobile: MobileHostedRoute(
+                child: PhotoAlbumDetailPage(
+                  albumId: state.pathParameters['albumId']!,
+                ),
               ),
             ),
             mobileKind: _MobileRouteTransitionKind.push,
           ),
-          _desktopDetailRoute(
-            '/photos/albums/:albumId/add',
-            (state) => MobileHostedRoute(
-              child: PhotoAlbumPhotoPickerPage(
-                albumId: state.pathParameters['albumId']!,
+          _desktopDetailRoute('/photos/albums/:albumId/add', (state) {
+            final albumId = state.pathParameters['albumId']!;
+            return DesktopFormSwitch(
+              desktop: DesktopPhotoAlbumPickerPage(albumId: albumId),
+              mobile: MobileHostedRoute(
+                child: PhotoAlbumPhotoPickerPage(albumId: albumId),
               ),
-            ),
-            mobileKind: _MobileRouteTransitionKind.push,
-          ),
+            );
+          }, mobileKind: _MobileRouteTransitionKind.push),
           _desktopDetailRoute(
             '/photos/groups',
-            (_) => const MobileHostedRoute(child: PhotoGroupsPage()),
-            mobileKind: _MobileRouteTransitionKind.push,
-          ),
-          _desktopDetailRoute(
-            '/photos/period/:year/:month',
-            (state) => MobileHostedRoute(
-              child: PhotoPeriodPage(
-                year: int.tryParse(state.pathParameters['year'] ?? '') ?? 0,
-                month: int.tryParse(state.pathParameters['month'] ?? '') ?? 0,
-              ),
+            (_) => const DesktopFormSwitch(
+              desktop: DesktopPhotosPage(initialTab: DesktopPhotosTab.albums),
+              mobile: MobileHostedRoute(child: PhotoGroupsPage()),
             ),
             mobileKind: _MobileRouteTransitionKind.push,
           ),
-          // 书本详情、统计与管理：桌面端走工作区路由（保持 ReaderPageScaffold 侧栏导航），
+          _desktopDetailRoute('/photos/period/:year/:month', (state) {
+            final year = int.tryParse(state.pathParameters['year'] ?? '') ?? 0;
+            final month =
+                int.tryParse(state.pathParameters['month'] ?? '') ?? 0;
+            return DesktopFormSwitch(
+              desktop: DesktopPhotoPeriodPage(year: year, month: month),
+              mobile: MobileHostedRoute(
+                child: PhotoPeriodPage(year: year, month: month),
+              ),
+            );
+          }, mobileKind: _MobileRouteTransitionKind.push),
+          // 书本详情、统计与管理：桌面端走 Quiet Space 原生页，
           // 移动端挂 MobileHostedRoute 作为顶层二级页，避免叠入壳层顶/底栏。
           _desktopDetailRoute(
             '/reader/stats',
-            (_) => const MobileHostedRoute(child: ReaderStatsPage()),
+            (_) => const DesktopFormSwitch(
+              desktop: DesktopReaderStatsPage(),
+              mobile: MobileHostedRoute(child: ReaderStatsPage()),
+            ),
             mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
             '/reader/admin',
-            (_) => const MobileHostedRoute(child: ReaderAdminPage()),
+            (_) => const DesktopFormSwitch(
+              desktop: DesktopReaderAdminPage(),
+              mobile: MobileHostedRoute(child: ReaderAdminPage()),
+            ),
             mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(
@@ -516,19 +569,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _desktopDetailRoute('/reader/items/:itemId/import-status', (state) {
             final args = state.extra as ComicImportConfirmArgs?;
             final itemId = state.pathParameters['itemId']!;
-            return MobileHostedRoute(
-              child: ComicImportConfirmPage(
+            final manifest =
+                args?.manifest ??
+                ComicManifest(
+                  itemId: itemId,
+                  sources: const [],
+                  catalog: const [],
+                  pages: const [],
+                  importStatus: 'PARSING',
+                );
+            final fileName = args?.fileName ?? '';
+            return DesktopFormSwitch(
+              desktop: DesktopComicImportPage(
                 itemId: itemId,
-                manifest:
-                    args?.manifest ??
-                    ComicManifest(
-                      itemId: itemId,
-                      sources: const [],
-                      catalog: const [],
-                      pages: const [],
-                      importStatus: 'PARSING',
-                    ),
-                fileName: args?.fileName ?? '',
+                manifest: manifest,
+                fileName: fileName,
+              ),
+              mobile: MobileHostedRoute(
+                child: ComicImportConfirmPage(
+                  itemId: itemId,
+                  manifest: manifest,
+                  fileName: fileName,
+                ),
               ),
             );
           }),
@@ -651,9 +713,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       _desktopViewerRoute(
         '/photos/:photoId/edit',
-        (state) => MobileHostedRoute(
-          child: PhotoEditorPage(photoId: state.pathParameters['photoId']!),
-        ),
+        (state) {
+          final photoId = state.pathParameters['photoId']!;
+          return DesktopFormSwitch(
+            desktop: DesktopPhotoEditorPage(photoId: photoId),
+            mobile: MobileHostedRoute(child: PhotoEditorPage(photoId: photoId)),
+          );
+        },
         duration: DesktopMotion.immersiveViewerEnter,
         parentNavigatorKey: rootNavigatorKey,
       ),

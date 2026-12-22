@@ -49,9 +49,7 @@ Widget _wrap(Widget child) {
         body: RefreshIndicator(
           strokeWidth: 2.5,
           onRefresh: () async {},
-          child: CustomScrollView(
-            slivers: [SliverToBoxAdapter(child: child)],
-          ),
+          child: CustomScrollView(slivers: [SliverToBoxAdapter(child: child)]),
         ),
       ),
     ),
@@ -91,9 +89,7 @@ void main() {
 
   testWidgets('清单占位切换为详情内容不触发语义断言', (tester) async {
     final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(
-      _wrap(const Center(child: AppLoading())),
-    );
+    await tester.pumpWidget(_wrap(const Center(child: AppLoading())));
     await tester.pump();
     await tester.pumpWidget(_wrap(_catalog()));
     await tester.pumpAndSettle();

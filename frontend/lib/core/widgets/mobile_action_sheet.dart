@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -85,15 +86,22 @@ Future<int?> showMobileActionSheet(
   if (actions.isEmpty && quickTiles.isEmpty) return null;
   final ambience = MobileSheetAmbience.capture(context);
   final env = context.env;
+  final solidSurface = LowPerfScope.isSolidSurface(context);
+  final sheetBg =
+      solidSurface
+          ? env.sheetSolid
+          : (env.brightness == Brightness.light
+              ? MobileSurfaceTokens.g3SheetLight
+              : MobileSurfaceTokens.g3SheetDark);
   return showMobileModalSheet<int>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: env.sheetSolid,
+    backgroundColor: sheetBg,
     builder: (sheetContext) {
       final isTablet = isMobileTabletModal(sheetContext);
       // 始终使用宿主捕获的 env（避免 rootNavigator 未包 ambience 前读回暗色基准导致浅色变灰板）。
-      final cardBg = env.surfaceTint;
+      final cardBg = solidSurface ? env.surfaceRaised : env.surfaceTint;
 
       // 按 group 拆分动作分组；危险项若未显式分组且存在普通项则自动独立成底组，贴合原型视觉节奏。
       final grouped = <List<({int index, MobileActionItem item})>>[];
@@ -128,12 +136,7 @@ Future<int?> showMobileActionSheet(
           SafeArea(
             top: false,
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                isTablet ? 12 : 0,
-                16,
-                16,
-              ),
+              padding: EdgeInsets.fromLTRB(16, isTablet ? 12 : 0, 16, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,10 +166,7 @@ Future<int?> showMobileActionSheet(
                         ),
                       ),
                     ),
-                  if (hero != null) ...[
-                    hero,
-                    const SizedBox(height: 14),
-                  ],
+                  if (hero != null) ...[hero, const SizedBox(height: 14)],
                   if (quickTiles.isNotEmpty) ...[
                     Row(
                       children: [
@@ -210,9 +210,9 @@ Future<int?> showMobileActionSheet(
                             _ActionSheetRow(
                               action: grouped[g][r].item,
                               onTap: () {
-                                Navigator.of(sheetContext).pop(
-                                  grouped[g][r].index,
-                                );
+                                Navigator.of(
+                                  sheetContext,
+                                ).pop(grouped[g][r].index);
                                 grouped[g][r].item.onTap();
                               },
                             ),
@@ -271,9 +271,7 @@ class _ActionQuickTileButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color:
-                  tile.active
-                      ? env.accent.withValues(alpha: 0.32)
-                      : env.line07,
+                  tile.active ? env.accent.withValues(alpha: 0.32) : env.line07,
             ),
           ),
           child: Column(

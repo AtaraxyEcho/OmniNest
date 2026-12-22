@@ -742,22 +742,22 @@ class DesktopTaskRow extends ConsumerWidget {
 }
 
 /// 后端任务 result 经常返回 JSON 负载，桌面后台任务浮层统一展示本地化任务名与可读时间。
-String _desktopTaskTypeLabel(String rawType, bool isZh) {
+String _desktopTaskTypeLabel(String rawType, AppLocalizations l10n) {
   final type = rawType.trim().toUpperCase();
   return switch (type) {
-    'PHOTO_AI_ANALYSIS' => isZh ? '照片 AI 分析' : 'Photo AI Analysis',
-    'THUMBNAIL' => isZh ? '缩略图生成' : 'Thumbnail Generation',
-    'MEDIA_AUTO_IMPORT' => isZh ? '媒体自动导入' : 'Media Auto Import',
-    'FILE_SECURITY_SCAN' => isZh ? '文件安全扫描' : 'File Security Scan',
-    'COMIC_PARSE' => isZh ? '漫画解析' : 'Comic Parse',
-    'MUSIC_SCAN' => isZh ? '音乐库扫描' : 'Music Library Scan',
-    'VIDEO_SCAN' => isZh ? '影视库扫描' : 'Video Library Scan',
-    'VIDEO_TRANSCODE' => isZh ? '视频转码' : 'Video Transcode',
-    'BOOK_PARSE' => isZh ? '电子书解析' : 'Book Parse',
-    'STORAGE_RECALCULATE' => isZh ? '存储用量重算' : 'Storage Recalculation',
+    'PHOTO_AI_ANALYSIS' => l10n.taskTypePhotoAiAnalysis,
+    'THUMBNAIL' => l10n.taskTypeThumbnail,
+    'MEDIA_AUTO_IMPORT' => l10n.taskTypeMediaAutoImport,
+    'FILE_SECURITY_SCAN' => l10n.taskTypeFileSecurityScan,
+    'COMIC_PARSE' => l10n.taskTypeComicParse,
+    'MUSIC_SCAN' => l10n.taskTypeMusicScan,
+    'VIDEO_SCAN' => l10n.taskTypeVideoScan,
+    'VIDEO_TRANSCODE' => l10n.taskTypeVideoTranscode,
+    'BOOK_PARSE' => l10n.taskTypeBookParse,
+    'STORAGE_RECALCULATE' => l10n.taskTypeStorageRecalculate,
     _ =>
       type.isEmpty
-          ? (isZh ? '后台任务' : 'Background Task')
+          ? l10n.taskTypeBackgroundDefault
           : type
               .toLowerCase()
               .split('_')
@@ -768,12 +768,12 @@ String _desktopTaskTypeLabel(String rawType, bool isZh) {
 }
 
 String _desktopTaskTitle(TaskRecord task, BuildContext context) {
-  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  final l10n = AppLocalizations.of(context);
   final raw = task.result?.trim() ?? '';
   if (raw.isNotEmpty && !raw.startsWith('{') && !raw.startsWith('[')) {
     return raw;
   }
-  return _desktopTaskTypeLabel(task.taskType, isZh);
+  return _desktopTaskTypeLabel(task.taskType, l10n);
 }
 
 String _desktopTaskSubtitle(TaskRecord task, BuildContext context) {
@@ -790,8 +790,7 @@ String _desktopTaskSubtitle(TaskRecord task, BuildContext context) {
         ? l10n.errorOperationFailed
         : userFacingErrorText(err, l10n: l10n);
   }
-  final isZh = Localizations.localeOf(context).languageCode == 'zh';
-  final typeLabel = _desktopTaskTypeLabel(task.taskType, isZh);
+  final typeLabel = _desktopTaskTypeLabel(task.taskType, l10n);
   final created = _notifTime(context, task.createdAt);
   if (_desktopTaskTitle(task, context) == typeLabel) {
     return created;

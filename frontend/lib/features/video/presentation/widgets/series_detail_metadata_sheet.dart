@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -182,6 +184,12 @@ class _SeriesMetadataSheetBodyState
   late final TextEditingController _cast;
   late final TextEditingController _posterUrl;
   late final String _initialPosterUrl;
+  late final String _initialGenre;
+  late final String _initialYear;
+  late final String _initialRuntime;
+  late final String _initialRating;
+  late final String _initialCast;
+  late final String _initialOverview;
   late final TextEditingController _overview;
 
   PickedVideoPoster? _pickedPoster;
@@ -210,6 +218,46 @@ class _SeriesMetadataSheetBodyState
     _posterUrl = TextEditingController(text: _initialExternalPosterUrl(s));
     _initialPosterUrl = _posterUrl.text;
     _overview = TextEditingController(text: s.overview ?? '');
+    _initialGenre = _genre.text;
+    _initialYear = _year.text;
+    _initialRuntime = _runtime.text;
+    _initialRating = _rating.text;
+    _initialCast = _cast.text;
+    _initialOverview = _overview.text;
+  }
+
+  bool get _isDirty =>
+      _pickedPoster != null ||
+      _clearPoster ||
+      _title.text.trim() != widget.series.title.trim() ||
+      _posterUrl.text.trim() != _initialPosterUrl.trim() ||
+      _genre.text.trim() != _initialGenre.trim() ||
+      _year.text.trim() != _initialYear.trim() ||
+      _runtime.text.trim() != _initialRuntime.trim() ||
+      _rating.text.trim() != _initialRating.trim() ||
+      _cast.text.trim() != _initialCast.trim() ||
+      _overview.text.trim() != _initialOverview.trim();
+
+  Future<void> _handleClose() async {
+    if (_isDirty) {
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      final discard = await showMobileConfirmSheet(
+        context,
+        title: isZh ? '放弃未保存的修改？' : 'Discard unsaved changes?',
+        message:
+            isZh
+                ? '当前编辑的元数据尚未保存，离开后修改将会丢失。'
+                : 'Your metadata edits have not been saved yet.',
+        confirmLabel: isZh ? '放弃' : 'Discard',
+        destructive: true,
+      );
+      if (!discard || !mounted) {
+        return;
+      }
+    }
+    if (mounted) {
+      Navigator.of(context).pop(false);
+    }
   }
 
   @override
@@ -514,41 +562,7 @@ class _SeriesMetadataSheetBodyState
                               onPressed:
                                   _saving
                                       ? null
-                                      : () async {
-                                        final dirty =
-                                            _pickedPoster != null ||
-                                            _clearPoster ||
-                                            _title.text.trim() !=
-                                                widget.series.title ||
-                                            _posterUrl.text.trim() !=
-                                                _initialPosterUrl;
-                                        if (dirty) {
-                                          final isZh =
-                                              Localizations.localeOf(
-                                                context,
-                                              ).languageCode ==
-                                              'zh';
-                                          final discard =
-                                              await showMobileConfirmSheet(
-                                                context,
-                                                title:
-                                                    isZh
-                                                        ? '放弃未保存的修改？'
-                                                        : 'Discard unsaved changes?',
-                                                message:
-                                                    isZh
-                                                        ? '当前编辑的元数据尚未保存，离开后修改将会丢失。'
-                                                        : 'Your metadata edits have not been saved yet.',
-                                                confirmLabel:
-                                                    isZh ? '放弃' : 'Discard',
-                                                destructive: true,
-                                              );
-                                          if (!discard || !context.mounted) {
-                                            return;
-                                          }
-                                        }
-                                        Navigator.of(context).pop(false);
-                                      },
+                                      : () => unawaited(_handleClose()),
                               style: IconButton.styleFrom(
                                 backgroundColor: env.surfaceTint,
                                 foregroundColor: env.ink,
@@ -564,36 +578,34 @@ class _SeriesMetadataSheetBodyState
                       Flexible(
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              VideoPosterPickerSection(
-                                previewUrl: widget.series.posterImageUrl,
-                                cacheKey:
-                                    'movie-series-poster:${widget.series.id}',
-                                pickedPoster: _pickedPoster,
-                                cleared: _clearPoster,
-                                picking: _pickingPoster,
-                                enabled: !_saving,
-                                urlController: _posterUrl,
-                                posterError: _posterError,
-                                onPick: _pickPoster,
-                                onClear: () {
-                                  setState(() {
-                                    _pickedPoster = null;
-                                    _clearPoster = true;
-                                    _posterError = null;
-                                  });
-                                },
-                                onUrlChanged: (_) {
-                                  setState(() {
-                                    _pickedPoster = null;
-                                    _clearPoster = false;
-                                    _posterError = null;
-                                  });
-                                },
-                              ),
-                              const SizedBox(height: 16),
+                          child: MobileMetaForm(
+                            coverAside: VideoPosterPickerSection(
+                              previewUrl: widget.series.posterImageUrl,
+                              cacheKey:
+                                  'movie-series-poster:${widget.series.id}',
+                              pickedPoster: _pickedPoster,
+                              cleared: _clearPoster,
+                              picking: _pickingPoster,
+                              enabled: !_saving,
+                              urlController: _posterUrl,
+                              posterError: _posterError,
+                              onPick: _pickPoster,
+                              onClear: () {
+                                setState(() {
+                                  _pickedPoster = null;
+                                  _clearPoster = true;
+                                  _posterError = null;
+                                });
+                              },
+                              onUrlChanged: (_) {
+                                setState(() {
+                                  _pickedPoster = null;
+                                  _clearPoster = false;
+                                  _posterError = null;
+                                });
+                              },
+                            ),
+                            fields: [
                               VideoMetadataSheetField(
                                 controller: _title,
                                 label: l10n.videoMetaFieldTitle,
@@ -709,8 +721,7 @@ class _SeriesMetadataSheetBodyState
                                 onPressed:
                                     _saving
                                         ? null
-                                        : () =>
-                                            Navigator.of(context).pop(false),
+                                        : () => unawaited(_handleClose()),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: env.ink,
                                   side: BorderSide(color: env.line15),

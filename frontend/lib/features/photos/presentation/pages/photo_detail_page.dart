@@ -8,12 +8,15 @@ import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_accent.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -93,76 +96,83 @@ class PhotoDetailPage extends ConsumerWidget {
     final hosted = photosHostedForm(context);
     final inTransitionScope =
         PhotoViewerTransitionScope.maybeOf(context) != null;
-    // 查看器为沉浸暗色场景（与幻灯片一致）：整页子树强制暗色主题并保留用户选择的强调色。
+    // 查看器为沉浸暗色场景（与幻灯片一致）：整页子树强制暗色主题并保留用户选择的强调色与表面模式。
+    final appearanceAccent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final darkEnv =
         context.env.brightness == Brightness.dark
             ? context.env
-            : MobileEnvPalette.dark;
+            : applyMobileEnvAccent(
+              solidSurface ? MobileEnvPalette.darkSolid : MobileEnvPalette.dark,
+              appearanceAccent,
+            );
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Theme(
         data: OmniNestTheme.from(AppThemePalette.dark).withEnvPalette(darkEnv),
         child: PhotoHostedScope(
-        child: Scaffold(
-          backgroundColor:
-              inTransitionScope
-                  ? Colors.transparent
-                  : hosted
-                  ? photoViewerHostedStageColor
-                  : context.photosColors.surface,
-          body:
-              photo != null
-                  ? Column(
-                    children: [
-                      if (photoAsync.hasError)
-                        MaterialBanner(
-                          content: Text(errorReason(photoAsync.error!, l10n)),
-                          actions: [
-                            TextButton(
-                              onPressed:
-                                  () => ref.invalidate(
-                                    photoDetailProvider(photoId),
-                                  ),
-                              child: Text(l10n.coreRetry),
-                            ),
-                          ],
-                        ),
-                      Expanded(child: _PhotoDetailBody(photo: photo)),
-                    ],
-                  )
-                  : photoAsync.when(
-                    data: (resolved) => _PhotoDetailBody(photo: resolved),
-                    error:
-                        (error, stackTrace) => Column(
-                          children: [
-                            SafeArea(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: IconButton(
-                                  tooltip:
-                                      AppLocalizations.of(
-                                        context,
-                                      ).photosBackToPhotos,
-                                  onPressed: () => context.popOrGo('/photos'),
-                                  icon: const Icon(Icons.arrow_back_rounded),
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: AppErrorView(
-                                message: errorReason(error, l10n),
-                                onRetry:
+          child: Scaffold(
+            backgroundColor:
+                inTransitionScope
+                    ? Colors.transparent
+                    : hosted
+                    ? photoViewerHostedStageColor
+                    : context.photosColors.surface,
+            body:
+                photo != null
+                    ? Column(
+                      children: [
+                        if (photoAsync.hasError)
+                          MaterialBanner(
+                            content: Text(errorReason(photoAsync.error!, l10n)),
+                            actions: [
+                              TextButton(
+                                onPressed:
                                     () => ref.invalidate(
                                       photoDetailProvider(photoId),
                                     ),
+                                child: Text(l10n.coreRetry),
                               ),
-                            ),
-                          ],
-                        ),
-                    loading: () => const AppLoading(),
-                  ),
+                            ],
+                          ),
+                        Expanded(child: _PhotoDetailBody(photo: photo)),
+                      ],
+                    )
+                    : photoAsync.when(
+                      data: (resolved) => _PhotoDetailBody(photo: resolved),
+                      error:
+                          (error, stackTrace) => Column(
+                            children: [
+                              SafeArea(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: IconButton(
+                                    tooltip:
+                                        AppLocalizations.of(
+                                          context,
+                                        ).photosBackToPhotos,
+                                    onPressed: () => context.popOrGo('/photos'),
+                                    icon: const Icon(Icons.arrow_back_rounded),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: AppErrorView(
+                                  message: errorReason(error, l10n),
+                                  onRetry:
+                                      () => ref.invalidate(
+                                        photoDetailProvider(photoId),
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                      loading: () => const AppLoading(),
+                    ),
+          ),
         ),
-      ),
       ),
     );
   }
@@ -611,13 +621,9 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
     final actionsVisible = !_showInfo && (hosted || compact);
     // 对齐原型 photos.css:130-139：托管态舞台铺满全屏（零硬留白），顶底控栏以渐变浮在上方。
     final stagePadding =
-        hosted
-            ? EdgeInsets.zero
-            : const EdgeInsets.fromLTRB(40, 56, 40, 24);
+        hosted ? EdgeInsets.zero : const EdgeInsets.fromLTRB(40, 56, 40, 24);
     final badgeBottom =
-        hosted
-            ? (actionsVisible ? 126.0 : 24.0) + safeBottom
-            : 24 + safeBottom;
+        hosted ? (actionsVisible ? 126.0 : 24.0) + safeBottom : 24 + safeBottom;
     final stageImageRadius = hosted ? 4.0 : 0.0;
     final date = currentFresh.dateTaken ?? currentFresh.createdAt;
     final viewerTitle =

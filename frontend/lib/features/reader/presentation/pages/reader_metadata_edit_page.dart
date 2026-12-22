@@ -540,156 +540,164 @@ class _ReaderMetadataEditPageState
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildCoverSection(item),
-                if (MobileShellScope.isHosted(context)) ...[
-                  // 移动端托管抽屉按原型 `MetaSheets.tsx` `BookMetaSheet` 渲染完整核心字段（含类型与封面链接）。
-                  const SizedBox(height: 18),
-                  _buildReaderTypeDropdown(),
-                  const SizedBox(height: 12),
-                  _buildTextField(
-                    controller: _coverImageUrlCtrl,
-                    label: l10n.readerLabelCoverUrl,
-                    validator: _validateCoverImageUrl,
-                  ),
-                  const SizedBox(height: 12),
-                  _buildTextField(
-                    controller: _titleCtrl,
-                    label: l10n.readerLabelTitle,
-                    required: true,
-                  ),
-                  const SizedBox(height: 12),
-                  _buildTextField(
-                    controller: _authorCtrl,
-                    label: l10n.readerLabelAuthor,
-                  ),
-                  const SizedBox(height: 12),
-                  MobileMetaRow(
-                    children: [
-                      _buildTextField(
-                        controller: _seriesCtrl,
-                        label: l10n.readerLabelSeries,
-                      ),
-                      _buildTextField(
-                        controller: _volumeCtrl,
-                        label: l10n.readerLabelVolume,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(3),
+            child:
+                MobileShellScope.isHosted(context)
+                    ? MobileMetaForm(
+                      coverAside: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildCoverSection(item),
+                          const SizedBox(height: 12),
+                          _buildTextField(
+                            controller: _coverImageUrlCtrl,
+                            label: l10n.readerLabelCoverUrl,
+                            validator: _validateCoverImageUrl,
+                          ),
                         ],
-                        validator: _validateVolume,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _buildTextField(
-                    controller: _genresCtrl,
-                    label: l10n.readerLabelGenres,
-                  ),
-                  const SizedBox(height: 12),
-                  _buildTextField(
-                    controller: _descriptionCtrl,
-                    label: l10n.readerLabelDescription,
-                    maxLines: 4,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    l10n.videoMetadataScopeNote,
-                    style: TextStyle(
-                      fontSize: AppTypography.bodySmall,
-                      color: context.env.inkMuted,
-                    ),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 32),
-                  _buildReaderTypeDropdown(),
-                  const SizedBox(height: 16),
-                  _buildFieldPair(
-                    first: _buildTextField(
-                      controller: _seriesCtrl,
-                      label: l10n.readerLabelSeries,
-                    ),
-                    second: _buildTextField(
-                      controller: _volumeCtrl,
-                      label: l10n.readerLabelVolume,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(3),
+                      fields: [
+                        // 移动端托管抽屉按原型 `MetaSheets.tsx` `BookMetaSheet` 渲染完整核心字段（含类型与封面链接）。
+                        _buildReaderTypeDropdown(),
+                        const SizedBox(height: 12),
+                        _buildTextField(
+                          controller: _titleCtrl,
+                          label: l10n.readerLabelTitle,
+                          required: true,
+                        ),
+                        const SizedBox(height: 12),
+                        _buildTextField(
+                          controller: _authorCtrl,
+                          label: l10n.readerLabelAuthor,
+                        ),
+                        const SizedBox(height: 12),
+                        MobileMetaRow(
+                          children: [
+                            _buildTextField(
+                              controller: _seriesCtrl,
+                              label: l10n.readerLabelSeries,
+                            ),
+                            _buildTextField(
+                              controller: _volumeCtrl,
+                              label: l10n.readerLabelVolume,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(3),
+                              ],
+                              validator: _validateVolume,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _buildTextField(
+                          controller: _genresCtrl,
+                          label: l10n.readerLabelGenres,
+                        ),
+                        const SizedBox(height: 12),
+                        _buildTextField(
+                          controller: _descriptionCtrl,
+                          label: l10n.readerLabelDescription,
+                          maxLines: 4,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          l10n.videoMetadataScopeNote,
+                          style: TextStyle(
+                            fontSize: AppTypography.bodySmall,
+                            color: context.env.inkMuted,
+                          ),
+                        ),
                       ],
-                      validator: _validateVolume,
+                    )
+                    : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildCoverSection(item),
+                        const SizedBox(height: 32),
+                        _buildReaderTypeDropdown(),
+                        const SizedBox(height: 16),
+                        _buildFieldPair(
+                          first: _buildTextField(
+                            controller: _seriesCtrl,
+                            label: l10n.readerLabelSeries,
+                          ),
+                          second: _buildTextField(
+                            controller: _volumeCtrl,
+                            label: l10n.readerLabelVolume,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(3),
+                            ],
+                            validator: _validateVolume,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _buildTextField(
+                          controller: _titleCtrl,
+                          label: l10n.readerLabelTitle,
+                          required: true,
+                        ),
+                        const SizedBox(height: 16),
+                        _buildTextField(
+                          controller: _authorCtrl,
+                          label: l10n.readerLabelAuthor,
+                        ),
+                        const SizedBox(height: 16),
+                        _buildTextField(
+                          controller: _descriptionCtrl,
+                          label: l10n.readerLabelDescription,
+                          maxLines: 5,
+                        ),
+                        const SizedBox(height: 16),
+                        _buildFieldPair(
+                          first: _buildTextField(
+                            controller: _publisherCtrl,
+                            label: l10n.readerLabelPublisher,
+                          ),
+                          second: _buildTextField(
+                            controller: _releaseDateCtrl,
+                            label: l10n.readerLabelReleaseDate,
+                            validator: _validateReleaseDate,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _buildFieldPair(
+                          first: _buildTextField(
+                            controller: _ratingCtrl,
+                            label: l10n.readerLabelRating,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            validator: _validateRating,
+                          ),
+                          second: _buildSerialStatusDropdown(),
+                        ),
+                        const SizedBox(height: 16),
+                        _buildTextField(
+                          controller: _genresCtrl,
+                          label: l10n.readerLabelGenres,
+                        ),
+                        const SizedBox(height: 16),
+                        _buildTextField(controller: _isbnCtrl, label: 'ISBN'),
+                        const SizedBox(height: 16),
+                        _buildTextField(
+                          controller: _coverImageUrlCtrl,
+                          label: l10n.readerLabelCoverUrl,
+                          validator: _validateCoverImageUrl,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, left: 14),
+                          child: Text(
+                            l10n.readerLabelCoverUrlHint,
+                            style: TextStyle(
+                              color: context.env.inkMuted,
+                              fontSize: AppTypography.bodySmall,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    controller: _titleCtrl,
-                    label: l10n.readerLabelTitle,
-                    required: true,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    controller: _authorCtrl,
-                    label: l10n.readerLabelAuthor,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    controller: _descriptionCtrl,
-                    label: l10n.readerLabelDescription,
-                    maxLines: 5,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildFieldPair(
-                    first: _buildTextField(
-                      controller: _publisherCtrl,
-                      label: l10n.readerLabelPublisher,
-                    ),
-                    second: _buildTextField(
-                      controller: _releaseDateCtrl,
-                      label: l10n.readerLabelReleaseDate,
-                      validator: _validateReleaseDate,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildFieldPair(
-                    first: _buildTextField(
-                      controller: _ratingCtrl,
-                      label: l10n.readerLabelRating,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      validator: _validateRating,
-                    ),
-                    second: _buildSerialStatusDropdown(),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    controller: _genresCtrl,
-                    label: l10n.readerLabelGenres,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTextField(controller: _isbnCtrl, label: 'ISBN'),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    controller: _coverImageUrlCtrl,
-                    label: l10n.readerLabelCoverUrl,
-                    validator: _validateCoverImageUrl,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, left: 14),
-                    child: Text(
-                      l10n.readerLabelCoverUrlHint,
-                      style: TextStyle(
-                        color: context.env.inkMuted,
-                        fontSize: AppTypography.bodySmall,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
           ),
         ),
       ),
@@ -782,10 +790,7 @@ class _ReaderMetadataEditPageState
           maxLines: maxLines,
           keyboardType: keyboardType,
           inputFormatters: inputFormatters,
-          style: TextStyle(
-            color: env.ink,
-            fontSize: AppTypography.bodyMedium,
-          ),
+          style: TextStyle(color: env.ink, fontSize: AppTypography.bodyMedium),
           decoration: InputDecoration(
             isDense: true,
             filled: true,

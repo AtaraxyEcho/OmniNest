@@ -30,7 +30,7 @@ Page<void> _mobileSecondaryTransitionPage(
       }
       final size = MediaQuery.sizeOf(context);
       final isWideOrLandscape =
-          size.width >= ResponsiveBreakpoints.tabletRailStart ||
+          ResponsiveBreakpoints.isTabletViewport(size) ||
           (size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
               size.width > size.height);
       final merged = Listenable.merge([animation, secondaryAnimation]);
@@ -145,7 +145,7 @@ class _MobileBranchTransitionContainerState
 
   bool _isRailMode(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    return size.width >= ResponsiveBreakpoints.tabletRailStart ||
+    return ResponsiveBreakpoints.isTabletViewport(size) ||
         (size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
             size.width > size.height);
   }

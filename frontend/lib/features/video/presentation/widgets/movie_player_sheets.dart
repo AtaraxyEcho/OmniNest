@@ -9,7 +9,6 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/status_labels.dart';
-import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/video/domain/movie_models.dart'
     hide SubtitleTrack;
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
@@ -103,13 +102,23 @@ void showSubtitleSheet({
       emptyMessage: items.length == 1 ? l10n.videoNoSubtitlesAvailable : null,
       headerAction: Builder(
         builder:
-            (panelContext) => IconButton(
-              tooltip: l10n.videoImportSubtitle,
-              onPressed: () {
-                Navigator.pop(panelContext);
-                unawaited(onImport());
-              },
-              icon: const Icon(Icons.file_open_rounded),
+            (panelContext) => Tooltip(
+              message: l10n.videoImportSubtitle,
+              child: InkWell(
+                onTap: () {
+                  Navigator.pop(panelContext);
+                  unawaited(onImport());
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox.square(
+                  dimension: 32,
+                  child: Icon(
+                    Icons.file_open_rounded,
+                    size: 16,
+                    color: context.videoColors.playerControlMuted,
+                  ),
+                ),
+              ),
             ),
       ),
       footer:
@@ -424,8 +433,9 @@ Future<void> _showPlayerPanel({
     return;
   }
   // 桌面端轻量贴底 Popover：无全屏暗遮罩（barrierColor: transparent），紧贴底栏上方弹出。
-  await showWorkstationGeneralDialog<void>(
+  await showGeneralDialog<void>(
     context: context,
+    barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.transparent,
     transitionDuration:
@@ -440,7 +450,7 @@ Future<void> _showPlayerPanel({
             ),
           ),
         ),
-    transitionsBuilder:
+    transitionBuilder:
         (context, animation, secondaryAnimation, child) => FadeTransition(
           opacity: CurvedAnimation(
             parent: animation,
@@ -660,11 +670,20 @@ class _PlayerPanelFrame extends StatelessWidget {
                       ),
                     ),
                     if (headerAction != null) headerAction!,
-                    IconButton(
-                      tooltip: AppLocalizations.of(context).videoClose,
-                      onPressed: () => Navigator.pop(context),
-                      iconSize: bottomSheet ? 22 : 18,
-                      icon: const Icon(Icons.close_rounded),
+                    Tooltip(
+                      message: AppLocalizations.of(context).videoClose,
+                      child: InkWell(
+                        onTap: () => Navigator.pop(context),
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox.square(
+                          dimension: bottomSheet ? 38 : 30,
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: bottomSheet ? 20 : 16,
+                            color: colors.playerControlMuted,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -723,44 +742,68 @@ class _PlayerChoiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.videoColors;
-    return ListTile(
-      minTileHeight: 56,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      leading: Icon(
-        selected ? Icons.check_circle_rounded : icon,
+    return InkWell(
+      onTap: () => onTap(context),
+      hoverColor: colors.playerControlForeground.withValues(alpha: 0.08),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 46),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         color:
             selected
-                ? colors.playerControlForeground
-                : colors.playerControlMuted,
-      ),
-      title: Text(
-        title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color:
-              selected
-                  ? colors.playerControlForeground
-                  : colors.playerControlMuted,
-          fontSize: AppTypography.bodyLarge,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ? colors.playerControlForeground.withValues(alpha: 0.09)
+                : Colors.transparent,
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.check_rounded : icon,
+              size: 18,
+              color:
+                  selected
+                      ? colors.playerControlForeground
+                      : colors.playerControlMuted,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color:
+                          selected
+                              ? colors.playerControlForeground
+                              : colors.playerControlMuted,
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                  if (metadata != null) ...[
+                    const SizedBox(height: 2),
+                    _TrackMetadataLine(metadata: metadata!),
+                  ] else if (description != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      description!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.playerControlMuted.withValues(
+                          alpha: 0.72,
+                        ),
+                        fontSize: AppTypography.labelSmall,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      subtitle:
-          metadata != null
-              ? _TrackMetadataLine(metadata: metadata!)
-              : description != null
-              ? Text(
-                description!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.playerControlMuted.withValues(alpha: 0.72),
-                  fontSize: AppTypography.bodySmall,
-                ),
-              )
-              : null,
-      onTap: () => onTap(context),
     );
   }
 }
@@ -781,39 +824,58 @@ class _PlayerNavigationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.videoColors;
-    return ListTile(
-      minTileHeight: 54,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-      leading: Icon(icon, color: colors.playerControlMuted),
-      title: Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: colors.playerControlForeground,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      trailing: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 150),
+    return InkWell(
+      onTap: () => onTap(context),
+      hoverColor: colors.playerControlForeground.withValues(alpha: 0.08),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 46),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            if (value != null)
-              Flexible(
-                child: Text(
-                  value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.playerControlMuted),
+            Icon(icon, size: 18, color: colors.playerControlMuted),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.playerControlForeground,
+                  fontSize: AppTypography.bodyMedium,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right_rounded, color: colors.playerControlMuted),
+            ),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (value != null)
+                    Flexible(
+                      child: Text(
+                        value!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.playerControlMuted,
+                          fontSize: AppTypography.bodySmall,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: colors.playerControlMuted,
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
-      onTap: () => onTap(context),
     );
   }
 }

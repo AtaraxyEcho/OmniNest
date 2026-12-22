@@ -31,6 +31,7 @@ Future<bool?> showMusicMetadataEditMobileSheet({
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    sheetSize: MobileSheetSize.wide,
     backgroundColor: Colors.transparent,
     barrierColor: env.modalScrim,
     builder: (sheetContext) {
@@ -163,6 +164,15 @@ class _MusicMetadataEditMobileSheetState
             ),
           ],
         ),
+      );
+    }
+    final tabletModal = isMobileTabletModal(context);
+    if (tabletModal) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+        ),
+        child: Material(color: env.sheetSolid, child: body),
       );
     }
     return Align(
@@ -383,8 +393,10 @@ class _MobileMetadataEditFormState
     return _titleController.text.trim() != widget.track.title.trim() ||
         _artistController.text.trim() != widget.track.artistName.trim() ||
         _albumController.text.trim() != widget.track.albumTitle.trim() ||
+        _genreController.text.trim() != (widget.track.genre ?? '').trim() ||
         _coverUrlController.text.trim() !=
-            (widget.track.coverUrl ?? '').trim() ||
+            (widget.track.manualCoverUrl ?? widget.track.coverUrl ?? '')
+                .trim() ||
         _lyricsEdited;
   }
 
@@ -487,9 +499,34 @@ class _MobileMetadataEditFormState
         Flexible(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+            child: MobileMetaForm(
+              coverAside: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: SizedBox.square(
+                      dimension: 156,
+                      child: MusicDeckArtwork(
+                        title: widget.track.title,
+                        imageUrl:
+                            _coverUrlController.text.trim().isNotEmpty
+                                ? _coverUrlController.text.trim()
+                                : (widget.track.coverUrl ??
+                                    widget.track.listCoverUrl),
+                        borderRadius: 16,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _EnvTextField(
+                    controller: _coverUrlController,
+                    label: l10n.musicCoverImageUrl,
+                    enabled: !_saving,
+                    keyboardType: TextInputType.url,
+                  ),
+                ],
+              ),
+              fields: [
                 _EnvTextField(
                   controller: _titleController,
                   label: l10n.musicFieldTitle,
@@ -512,13 +549,6 @@ class _MobileMetadataEditFormState
                   controller: _genreController,
                   label: l10n.musicFieldGenre,
                   enabled: !_saving,
-                ),
-                const SizedBox(height: 12),
-                _EnvTextField(
-                  controller: _coverUrlController,
-                  label: l10n.musicCoverImageUrl,
-                  enabled: !_saving,
-                  keyboardType: TextInputType.url,
                 ),
                 const SizedBox(height: 12),
                 _EnvTextField(
@@ -591,7 +621,7 @@ class _MobileMetadataEditFormState
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  onPressed: _saving ? null : _confirmClose,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: env.ink,
                     side: BorderSide(color: env.line15),
@@ -602,7 +632,12 @@ class _MobileMetadataEditFormState
               const SizedBox(width: 12),
               Expanded(
                 child: FilledButton(
-                  onPressed: _saving ? null : _save,
+                  onPressed:
+                      _saving ||
+                              !_isDirty ||
+                              _titleController.text.trim().isEmpty
+                          ? null
+                          : _save,
                   style: FilledButton.styleFrom(
                     backgroundColor: env.accent,
                     foregroundColor: env.onAccent,

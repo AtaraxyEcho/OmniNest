@@ -300,7 +300,11 @@ MusicLyricSpec resolveMusicLyricSpec(
             ),
     activeLineRadius: mobilePrototypeStyle ? 0 : px(12),
     activeLineScale:
-        mobilePrototypeStyle ? 1.06 : centerFixedWindow ? 1.04 : 1,
+        mobilePrototypeStyle
+            ? 1.06
+            : centerFixedWindow
+            ? 1.04
+            : 1,
     activeLineGlowAlpha:
         mobilePrototypeStyle
             ? (glowEnabled ? 0.45 : 0)
@@ -340,8 +344,10 @@ MusicLyricSpec resolveMusicLyricSpec(
     // 小窗的 0.22/0.78 放进通高视口会把上半段整片压暗。
     mask:
         mobilePrototypeStyle
-            ? (lyricFade.clamp(0.0, 0.4).toDouble(),
-                (1 - lyricFade.clamp(0.0, 0.4)).toDouble())
+            ? (
+              lyricFade.clamp(0.0, 0.4).toDouble(),
+              (1 - lyricFade.clamp(0.0, 0.4)).toDouble(),
+            )
             : isCenter
             ? centerFixedWindow
                 ? kMusicCenterLyricMask

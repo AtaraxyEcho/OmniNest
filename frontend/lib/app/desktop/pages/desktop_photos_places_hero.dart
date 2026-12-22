@@ -163,8 +163,9 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final isDark = skin.isDark;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
 
-    // 样例 polish.css:806-807 沉浸双态变量（深色黑底白字 / 浅色冷纸深字）。
+    // 样例 polish.css:806-807 + surface.css:70-84 沉浸双态变量（Solid 模式下改为不透明实底）。
     final bg =
         isDark ? DesktopPalette.placesHeroDark : DesktopPalette.placesHeroLight;
     final fg = isDark ? DesktopPalette.onStage : skin.text;
@@ -173,13 +174,19 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
     final fg3 =
         isDark ? DesktopPalette.onStage.withValues(alpha: 0.55) : skin.text3;
     final glass =
-        isDark
-            ? DesktopPalette.onStage.withValues(alpha: 0.08)
-            : DesktopPalette.onStage.withValues(alpha: 0.68);
+        solidSurface
+            ? (isDark
+                ? DesktopPalette.panelSolidDark
+                : DesktopPalette.panelSolidLight)
+            : (isDark
+                ? DesktopPalette.onStage.withValues(alpha: 0.08)
+                : DesktopPalette.onStage.withValues(alpha: 0.68));
     final glass2 =
-        isDark
-            ? DesktopPalette.onStage.withValues(alpha: 0.16)
-            : DesktopPalette.onStage;
+        solidSurface
+            ? (isDark ? DesktopPalette.panelSolidDark : DesktopPalette.onStage)
+            : (isDark
+                ? DesktopPalette.onStage.withValues(alpha: 0.16)
+                : DesktopPalette.onStage);
     final line =
         isDark ? DesktopPalette.onStage.withValues(alpha: 0.12) : skin.line;
     final line2 =

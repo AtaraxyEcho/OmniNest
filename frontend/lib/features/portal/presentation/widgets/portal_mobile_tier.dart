@@ -82,7 +82,7 @@ class PortalMobileTier {
         quickLineMaxWidth: 420,
       );
     }
-    if (width >= ResponsiveBreakpoints.stageFrame) {
+    if (width >= ResponsiveBreakpoints.tabletRailStart) {
       return PortalMobileTier(
         width: width,
         stageMaxWidth: ResponsiveBreakpoints.stageFrameMaxWidth,

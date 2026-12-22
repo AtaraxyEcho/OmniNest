@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
@@ -17,6 +18,7 @@ import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_detail_action_controller.dart';
@@ -83,10 +85,12 @@ class _DetailSurfaceScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hosted = MobileShellScope.isHosted(context);
-    final bg = context.env.stage.withValues(alpha: hosted ? 0.94 : 1.0);
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ColoredBox(color: bg, child: child),
+      body:
+          hosted
+              ? MobilePageSurface(child: child)
+              : ColoredBox(color: context.env.stage, child: child),
     );
   }
 }
@@ -835,7 +839,7 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
     }
 
     final viewport = MediaQuery.sizeOf(context);
-    final isTablet = viewport.width >= 700 && viewport.height >= 540;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
     final topInfoColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -879,11 +883,9 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
         ),
       ],
     );
-    // 对齐原型 Movies.tsx:224-228：剧情简介先于参数块展示。
+    // 对齐原型 Movies.tsx:224-228：剧情简介 → 参数块（Facts） → 演职员 → 相似推荐。
     final bodySections = <Widget>[
-      _OverviewTab(item: item),
-      const SizedBox(height: 20),
-      _DetailMetricsStrip(item: item),
+      _OverviewTab(item: item, factsStrip: _DetailMetricsStrip(item: item)),
       if (related.isNotEmpty) ...[
         const SizedBox(height: 28),
         _RelatedMoviesRail(
@@ -935,9 +937,7 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
             sliver: SliverToBoxAdapter(
               child: MobileConstrainedContent(
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: MobileShellScope.isHosted(context) ? 16 : 20,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

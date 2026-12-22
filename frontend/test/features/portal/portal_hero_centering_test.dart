@@ -192,9 +192,7 @@ void main() {
     expect(ink.center, lessThan(500.0), reason: '双栏档时间块不该跑到视口中央，右侧是焦点卡');
   });
 
-  testWidgets('首页随外观设置翻极性：暗态浅字配深玻璃，浅态遵循 light.css 深墨白纸', (
-    tester,
-  ) async {
+  testWidgets('首页随外观设置翻极性：暗态浅字配深玻璃，浅态遵循 light.css 深墨白纸', (tester) async {
     Color clockInk() =>
         tester.renderObject<RenderParagraph>(_clock).text.style!.color!;
     Color clockGlow() =>
@@ -224,9 +222,7 @@ void main() {
     expect(clockGlow(), MobileEnvPalette.light.heroGlow);
   });
 
-  testWidgets('浅态首页卡片使用 light.css 纸面近白与微描边，不落暗态深玻璃', (
-    tester,
-  ) async {
+  testWidgets('浅态首页卡片使用 light.css 纸面近白与微描边，不落暗态深玻璃', (tester) async {
     await _pumpHome(
       tester,
       width: 390,
@@ -248,11 +244,7 @@ void main() {
       dark.focusGradientEnd,
       dark.surfaceRaised,
     ]) {
-      expect(
-        painted,
-        isNot(contains(darkColor)),
-        reason: '浅态首页卡片不应残留暗态深玻璃色',
-      );
+      expect(painted, isNot(contains(darkColor)), reason: '浅态首页卡片不应残留暗态深玻璃色');
     }
   });
 }

@@ -519,7 +519,7 @@ class _AdminTasksPageState extends ConsumerState<AdminTasksPage>
     final tasks = ref.read(adminDlqProvider).asData?.value ?? const [];
     final ids = tasks.map((task) => task.id).toList(growable: false);
     if (ids.isEmpty) return;
-    final confirmed = await showWorkstationConfirmDialog(
+    final confirmed = await showDesktopOrWorkstationConfirm(
       context,
       title: l10n.adminDlqDiscardAll,
       message: l10n.adminBatchDiscardConfirmMessage('${ids.length}'),
@@ -563,7 +563,7 @@ class _AdminTasksPageState extends ConsumerState<AdminTasksPage>
   /// 打开任务详情弹窗。
   Future<void> _showTaskDetail(AdminTaskRecord item) async {
     if (!mounted) return;
-    await showWorkstationDialog<void>(
+    await showResponsiveDialog<void>(
       context: context,
       builder: (dialogContext) => _TaskDetailDialog(item: item),
     );
@@ -592,7 +592,7 @@ class _AdminTasksPageState extends ConsumerState<AdminTasksPage>
   /// 取消排队/等待重试的任务：确认后调用 cancelTask。
   Future<void> _cancelTask(String taskId) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showWorkstationConfirmDialog(
+    final confirmed = await showDesktopOrWorkstationConfirm(
       context,
       title: l10n.adminTaskCancelConfirmTitle,
       message: l10n.adminTaskCancelConfirmMessage,
@@ -634,7 +634,7 @@ class _AdminTasksPageState extends ConsumerState<AdminTasksPage>
   Future<void> _discardDlqTask(AdminDlqTask item) async {
     final l10n = AppLocalizations.of(context);
     final phrase = item.id.length >= 8 ? item.id.substring(0, 8) : item.id;
-    final confirmed = await showWorkstationDestructiveConfirm(
+    final confirmed = await showDesktopOrWorkstationDestructiveConfirm(
       context,
       title: l10n.adminTaskDiscardTitle,
       message: l10n.adminTaskDiscardMessage,

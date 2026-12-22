@@ -527,74 +527,117 @@ class _ReaderSampleBottomBar extends StatelessWidget {
             final viewport = MediaQuery.sizeOf(context);
             final shortLandscape =
                 viewport.height <= 480 && viewport.width > viewport.height;
+            final chapterDisplay =
+                (bar.chapterTitle?.trim().isNotEmpty == true)
+                    ? bar.chapterTitle!.trim()
+                    : (chapterLabel ??
+                        (bar.bookTitle?.isNotEmpty == true
+                            ? bar.bookTitle!
+                            : ''));
             return Padding(
-              // 稿子 `.mr-read footer`：padding 8 20 max(16, inset)，手机短横屏收紧纵距。
+              // 稿子 `.mr-read footer` + `reader.css:420-426`：手机矮横屏收为单行横向布局并隐藏书名副行。
               padding: EdgeInsets.fromLTRB(
                 20,
-                shortLandscape ? 4 : 8,
+                shortLandscape ? 6 : 8,
                 20,
                 shortLandscape ? 8 : 16,
               ),
-              child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // `.mr-meta`：章节名（左，600 称重、单行省略）+ 百分比
-              // （右，60% 不透明、等宽数字）。
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      (bar.chapterTitle?.trim().isNotEmpty == true)
-                          ? bar.chapterTitle!.trim()
-                          : (chapterLabel ??
-                              (bar.bookTitle?.isNotEmpty == true
-                                  ? bar.bookTitle!
-                                  : '')),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: settings.onSurfaceColor,
-                        fontSize: AppTypography.bodySmall,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
+              child:
+                  shortLandscape
+                      ? Row(
+                        children: [
+                          Flexible(
+                            flex: 2,
+                            child: Text(
+                              chapterDisplay,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: settings.onSurfaceColor,
+                                fontSize: AppTypography.bodySmall,
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 3,
+                            child: _ReaderSampleProgressTrack(
+                              settings: settings,
+                              progress: bar.progress,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            '$percent%',
+                            style: TextStyle(
+                              color: settings.onSurfaceVariantColor,
+                              fontSize: AppTypography.bodySmall,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                      : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // `.mr-meta`：章节名（左，600 称重、单行省略）+ 百分比
+                          // （右，60% 不透明、等宽数字）。
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  chapterDisplay,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: settings.onSurfaceColor,
+                                    fontSize: AppTypography.bodySmall,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                '$percent%',
+                                style: TextStyle(
+                                  color: settings.onSurfaceVariantColor,
+                                  fontSize: AppTypography.bodySmall,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _ReaderSampleProgressTrack(
+                            settings: settings,
+                            progress: bar.progress,
+                          ),
+                          // `.mr-sub`：书名，10px、60% 不透明、紧贴进度轨。
+                          if (bar.bookTitle != null &&
+                              bar.bookTitle!.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              bar.bookTitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: settings.onSurfaceVariantColor
+                                    .withValues(alpha: 0.6),
+                                fontSize: AppTypography.labelMicro,
+                                height: 1.2,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '$percent%',
-                    style: TextStyle(
-                      color: settings.onSurfaceVariantColor,
-                      fontSize: AppTypography.bodySmall,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              _ReaderSampleProgressTrack(
-                settings: settings,
-                progress: bar.progress,
-              ),
-              // `.mr-sub`：书名，10px、60% 不透明、紧贴进度轨。
-              if (bar.bookTitle != null && bar.bookTitle!.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  bar.bookTitle!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: settings.onSurfaceVariantColor.withValues(
-                      alpha: 0.6,
-                    ),
-                    fontSize: AppTypography.labelMicro,
-                    height: 1.2,
-                  ),
-                ),
-              ],
-            ],
-          ),
             );
           },
         ),

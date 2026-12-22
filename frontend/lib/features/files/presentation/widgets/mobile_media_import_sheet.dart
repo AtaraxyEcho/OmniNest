@@ -9,6 +9,7 @@ import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -56,15 +57,18 @@ Future<MobileMediaImportSelection?> showMobileMediaImportSheet(
           borderRadius: mobileSheetBorderRadius(sheetContext),
           child: ColoredBox(
             color: env.sheetSolid,
-            child: MobileSheetSemantics(
-              child: ambience.wrap(
-                _MobileMediaImportSheet(
-                  subsystemDirectory: subsystemDirectory,
-                  titleOverride: titleOverride,
-                  acceptedExtensions: acceptedExtensions,
-                  allowSharedSpace: allowSharedSpace,
-                  showMetadataMatching: showMetadataMatching,
-                  onChooseDeviceFiles: onChooseDeviceFiles,
+            child: BackdropVisualScope(
+              data: BackdropVisualData.inactive,
+              child: MobileSheetSemantics(
+                child: ambience.wrap(
+                  _MobileMediaImportSheet(
+                    subsystemDirectory: subsystemDirectory,
+                    titleOverride: titleOverride,
+                    acceptedExtensions: acceptedExtensions,
+                    allowSharedSpace: allowSharedSpace,
+                    showMetadataMatching: showMetadataMatching,
+                    onChooseDeviceFiles: onChooseDeviceFiles,
+                  ),
                 ),
               ),
             ),
@@ -424,34 +428,40 @@ class _MobileMediaImportSheetState
                 MobileLayoutTokens.itemGap,
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          l10n.filesImport,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.labelSmall?.copyWith(
+                          l10n.filesImport.toUpperCase(),
+                          style: TextStyle(
                             color: env.inkMuted,
-                            letterSpacing: 0.8,
+                            fontSize: AppTypography.labelNano,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.5,
                           ),
                         ),
                         const SizedBox(height: AppControlTokens.gapXs),
                         Text(
                           _title,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.titleLarge?.copyWith(color: env.ink),
+                          style: TextStyle(
+                            color: env.ink,
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
+                            fontSize: AppTypography.headlineSmall,
+                            height: 1.15,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
+                  MobileGlassIconButton(
+                    vector: OmniIcons.close,
                     tooltip: l10n.coreClose,
                     onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.close_rounded),
                   ),
                 ],
               ),
@@ -596,7 +606,8 @@ class _MobileMediaImportSheetState
                       MobileEnvSwitch(
                         value: _matchingMetadata,
                         onChanged:
-                            (value) => setState(() => _matchingMetadata = value),
+                            (value) =>
+                                setState(() => _matchingMetadata = value),
                       ),
                     ],
                   ),

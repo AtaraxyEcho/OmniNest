@@ -16,6 +16,7 @@ import 'package:omninest/app/desktop/pages/desktop_series_detail_page.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_hover_preview.dart';
 import 'package:omninest/app/desktop/widgets/desktop_media_import_dialog.dart'
@@ -625,6 +626,17 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                     onAction:
                         _tab == DesktopMoviesTab.history && history.isNotEmpty
                             ? () async {
+                              final confirmed = await showDesktopConfirm(
+                                context,
+                                title: l10n.videoClearHistory,
+                                message: l10n.videoClearHistoryConfirm,
+                                confirmLabel: l10n.videoClearHistory,
+                                cancelLabel: l10n.coreCancel,
+                                destructive: true,
+                              );
+                              if (!confirmed || !context.mounted) {
+                                return;
+                              }
                               final snapshot = List<MovieWatchHistory>.of(
                                 history,
                               );

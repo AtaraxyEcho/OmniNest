@@ -271,12 +271,22 @@ class _ContinueSection extends ConsumerWidget {
               : _heroSourceMovie(state, continueItem.id);
       final heroId = continueItem?.id ?? heroMovie?.id;
       final mediaSize = MediaQuery.sizeOf(context);
+      final isTablet = mediaSize.shortestSide >= 700;
       // 对齐原型 tablet.css:17-46：仅平板横屏采用 1.75fr : 1fr 左右分栏，
-      // 平板竖屏保持上方 Hero + 下方续播条，避免竖屏左右互挤。
+      // 平板竖屏保持上方 Hero + 下方 3 列续播栅格，避免竖屏左右互挤。
       final isTabletLandscapeStage =
-          mediaSize.shortestSide >= 700 && mediaSize.width > mediaSize.height;
+          isTablet && mediaSize.width > mediaSize.height;
+      final isTabletPortraitStage = isTablet && !isTabletLandscapeStage;
+      final double baseTabletPad = (mediaSize.width * 0.04).clamp(24.0, 52.0);
+      final double centeredPad = (mediaSize.width - 1320.0) / 2.0;
+      final double horizPad =
+          isTablet
+              ? (centeredPad > baseTabletPad ? centeredPad : baseTabletPad)
+              : 20.0;
       final sideContinueItems =
           state.continueWatching.where((e) => e.id != heroId).take(4).toList();
+      final portraitContinueItems =
+          state.continueWatching.where((e) => e.id != heroId).take(6).toList();
       final showTabletSplitStage =
           isTabletLandscapeStage &&
           heroId != null &&
@@ -317,7 +327,7 @@ class _ContinueSection extends ConsumerWidget {
         slivers: [
           if (showTabletSplitStage && heroWidget != null)
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+              padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 28),
               sliver: SliverToBoxAdapter(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,10 +380,111 @@ class _ContinueSection extends ConsumerWidget {
           else ...[
             if (heroWidget != null)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
+                padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
                 sliver: SliverToBoxAdapter(child: heroWidget),
               ),
-            if (state.continueWatching.length > 1)
+            if (isTabletPortraitStage && portraitContinueItems.isNotEmpty)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.videoSectionContinueWatching.toUpperCase(),
+                        style: TextStyle(
+                          color: context.env.eyebrowInk,
+                          fontSize: AppTypography.labelFloor,
+                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GridView.builder(
+                        padding: EdgeInsets.zero,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: portraitContinueItems.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 14,
+                              crossAxisSpacing: 14,
+                              childAspectRatio: 1.25,
+                            ),
+                        itemBuilder: (context, index) {
+                          final item = portraitContinueItems[index];
+                          final progress = (item.progressPercent / 100.0).clamp(
+                            0.0,
+                            1.0,
+                          );
+                          return MobilePressable(
+                            semanticLabel: item.title,
+                            pressedScale: 0.98,
+                            onTap: () => context.push(moviePlayRoute(item.id)),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        MoviePosterImage(
+                                          imageUrl: item.posterUrl,
+                                          fit: BoxFit.cover,
+                                        ),
+                                        if (progress > 0)
+                                          Positioned(
+                                            left: 8,
+                                            right: 8,
+                                            bottom: 8,
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(99),
+                                              child: Container(
+                                                height: 3.5,
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.45,
+                                                ),
+                                                alignment: Alignment.centerLeft,
+                                                child: FractionallySizedBox(
+                                                  widthFactor: progress,
+                                                  child: ColoredBox(
+                                                    color: context.env.accent,
+                                                    child:
+                                                        const SizedBox.expand(),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  item.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: context.env.ink,
+                                    fontSize: AppTypography.bodySmall,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (state.continueWatching.length > 1)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 0, 26),
                 sliver: SliverToBoxAdapter(

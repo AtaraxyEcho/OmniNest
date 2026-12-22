@@ -31,10 +31,7 @@ class SubtitleOverlay extends StatelessWidget {
               ? Duration.zero
               : const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
-      bottom:
-          isMobile
-              ? mobileBottom
-              : (controlsVisible ? 106 : 28),
+      bottom: isMobile ? mobileBottom : (controlsVisible ? 106 : 28),
       left: 40,
       right: 40,
       child: IgnorePointer(

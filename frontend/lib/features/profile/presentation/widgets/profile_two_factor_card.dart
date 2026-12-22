@@ -18,9 +18,12 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
+import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/app/theme/desktop/desktop_type.dart';
 
 part 'profile_two_factor_sheets.dart';
 
@@ -48,8 +51,8 @@ class ProfileTwoFactorCard extends ConsumerWidget {
             MediaQuery.sizeOf(context).width < 600);
   }
 
-  Widget _wrap({required Widget child}) {
-    if (!framed) {
+  Widget _wrap({required Widget child, required bool isDesktop}) {
+    if (!framed && !isDesktop) {
       return Padding(padding: const EdgeInsets.all(12), child: child);
     }
     return child;
@@ -58,9 +61,13 @@ class ProfileTwoFactorCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final desktopSkin = DesktopSkin.maybeOf(context);
+    final isDesktop =
+        desktopSkin != null || DesktopShellScope.isHosted(context);
     final scheme = Theme.of(context).colorScheme;
     final status = ref.watch(profileTwoFactorStatusProvider);
     return _wrap(
+      isDesktop: isDesktop,
       child: status.when(
         loading:
             () => SizedBox(
@@ -71,7 +78,11 @@ class ProfileTwoFactorCard extends ConsumerWidget {
                 child: Container(
                   width: 160,
                   height: 10,
-                  color: scheme.surfaceContainerHighest,
+                  decoration: BoxDecoration(
+                    color:
+                        desktopSkin?.raise2 ?? scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
                 ),
               ),
             ),
@@ -79,18 +90,34 @@ class ProfileTwoFactorCard extends ConsumerWidget {
             (_, _) => Row(
               children: [
                 Icon(
-                  Icons.error_outline_rounded,
+                  isDesktop ? DesktopIcons.info : Icons.error_outline_rounded,
                   size: 16,
-                  color: scheme.onSurfaceVariant,
+                  color: desktopSkin?.text3 ?? scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 10),
-                Expanded(child: Text(l10n.profileTwoFactorLoadFailed)),
-                WorkstationIconButton(
-                  tooltip: l10n.coreRetry,
-                  icon: Icons.refresh_rounded,
-                  onPressed:
-                      () => ref.invalidate(profileTwoFactorStatusProvider),
+                Expanded(
+                  child: Text(
+                    l10n.profileTwoFactorLoadFailed,
+                    style:
+                        desktopSkin != null
+                            ? DesktopType.dense(desktopSkin.text2)
+                            : null,
+                  ),
                 ),
+                if (isDesktop)
+                  DesktopIconButton(
+                    tooltip: l10n.coreRetry,
+                    icon: DesktopIcons.retry,
+                    onPressed:
+                        () => ref.invalidate(profileTwoFactorStatusProvider),
+                  )
+                else
+                  WorkstationIconButton(
+                    tooltip: l10n.coreRetry,
+                    icon: Icons.refresh_rounded,
+                    onPressed:
+                        () => ref.invalidate(profileTwoFactorStatusProvider),
+                  ),
               ],
             ),
         data: (value) {
@@ -109,25 +136,31 @@ class ProfileTwoFactorCard extends ConsumerWidget {
                     if (showTitle)
                       Text(
                         l10n.profileTwoFactorTitle,
-                        style: TextStyle(
-                          fontSize: AppTypography.bodyMedium,
-                          fontWeight: FontWeight.w500,
-                          color: scheme.onSurface,
-                        ),
+                        style:
+                            desktopSkin != null
+                                ? DesktopType.rowTitle(desktopSkin.text)
+                                : TextStyle(
+                                  fontSize: AppTypography.bodyMedium,
+                                  fontWeight: FontWeight.w500,
+                                  color: scheme.onSurface,
+                                ),
                       ),
                     if (showTitle) const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: TextStyle(
-                        fontSize: AppTypography.labelSmall,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style:
+                          desktopSkin != null
+                              ? DesktopType.caption(desktopSkin.text3)
+                              : TextStyle(
+                                fontSize: AppTypography.labelSmall,
+                                color: scheme.onSurfaceVariant,
+                              ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 16),
-              if (DesktopShellScope.isHosted(context))
+              if (isDesktop)
                 DesktopButton(
                   label:
                       value.enabled
@@ -282,6 +315,8 @@ class _TwoFactorEnableDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final desktopSkin =
+        widget.mobileSheet ? null : DesktopSkin.maybeOf(context);
     final body = SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -290,34 +325,63 @@ class _TwoFactorEnableDialogState
           if (_error != null) ...[
             Text(
               _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style:
+                  desktopSkin != null
+                      ? DesktopType.dense(desktopSkin.bad)
+                      : TextStyle(color: Theme.of(context).colorScheme.error),
             ),
             const SizedBox(height: 12),
           ],
           switch (_step) {
-            _EnableStep.password => TextFormField(
-              key: const Key('profileTwoFactorPasswordField'),
-              controller: _passwordController,
-              obscureText: _obscurePassword,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: l10n.twoFactorEnrollPasswordLabel,
-                prefixIcon: const Icon(Icons.lock_outline_rounded),
-                suffixIcon: IconButton(
-                  tooltip: l10n.loginShowPassword,
-                  onPressed:
-                      () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                  icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
+            _EnableStep.password =>
+              desktopSkin != null
+                  ? DesktopTextField(
+                    key: const Key('profileTwoFactorPasswordField'),
+                    controller: _passwordController,
+                    label: l10n.twoFactorEnrollPasswordLabel,
+                    obscure: _obscurePassword,
+                    autofocus: true,
+                    onSubmitted: (_) => _submitting ? null : _submitPassword(),
+                    trailing: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: DesktopIconButton(
+                        icon:
+                            _obscurePassword
+                                ? DesktopIcons.eye
+                                : DesktopIcons.eyeOff,
+                        size: 28,
+                        tooltip: l10n.loginShowPassword,
+                        onPressed:
+                            () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                      ),
+                    ),
+                  )
+                  : TextFormField(
+                    key: const Key('profileTwoFactorPasswordField'),
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: l10n.twoFactorEnrollPasswordLabel,
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        tooltip: l10n.loginShowPassword,
+                        onPressed:
+                            () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
-            _EnableStep.scan => _buildScanStep(l10n),
-            _EnableStep.codes => _buildCodesStep(l10n),
+            _EnableStep.scan => _buildScanStep(l10n, desktopSkin),
+            _EnableStep.codes => _buildCodesStep(l10n, desktopSkin),
           },
         ],
       ),
@@ -427,7 +491,7 @@ class _TwoFactorEnableDialogState
     );
   }
 
-  Widget _buildScanStep(AppLocalizations l10n) {
+  Widget _buildScanStep(AppLocalizations l10n, DesktopSkin? desktopSkin) {
     final setup = _setup;
     if (setup == null) {
       return const SizedBox.shrink();
@@ -449,57 +513,140 @@ class _TwoFactorEnableDialogState
         Text(
           l10n.twoFactorEnrollScanHint,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
+          style:
+              desktopSkin != null
+                  ? DesktopType.caption(desktopSkin.text2)
+                  : Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: () => _copy(setup.secret, l10n),
-          icon: const Icon(Icons.copy_rounded, size: 18),
-          label: Text(l10n.twoFactorEnrollSecretLabel),
-        ),
-        const SizedBox(height: 14),
-        TextFormField(
-          key: const Key('profileTwoFactorCodeField'),
-          controller: _codeController,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            labelText: l10n.loginTwoFactorCodeLabel,
-            hintText: l10n.loginTwoFactorCodeHint,
-            prefixIcon: const Icon(Icons.pin_outlined),
+        if (desktopSkin != null)
+          DesktopButton(
+            label: l10n.twoFactorEnrollSecretLabel,
+            icon: DesktopIcons.copy,
+            variant: DesktopButtonVariant.soft,
+            fullWidth: true,
+            onPressed: () => _copy(setup.secret, l10n),
+          )
+        else
+          OutlinedButton.icon(
+            onPressed: () => _copy(setup.secret, l10n),
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            label: Text(l10n.twoFactorEnrollSecretLabel),
           ),
-        ),
+        const SizedBox(height: 14),
+        if (desktopSkin != null)
+          DesktopTextField(
+            key: const Key('profileTwoFactorCodeField'),
+            controller: _codeController,
+            label: l10n.loginTwoFactorCodeLabel,
+            hint: l10n.loginTwoFactorCodeHint,
+            autofocus: true,
+            onSubmitted: (_) => _submitting ? null : _submitCode(),
+          )
+        else
+          TextFormField(
+            key: const Key('profileTwoFactorCodeField'),
+            controller: _codeController,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: l10n.loginTwoFactorCodeLabel,
+              hintText: l10n.loginTwoFactorCodeHint,
+              prefixIcon: const Icon(Icons.pin_outlined),
+            ),
+          ),
       ],
     );
   }
 
-  Widget _buildCodesStep(AppLocalizations l10n) {
+  Widget _buildCodesStep(AppLocalizations l10n, DesktopSkin? desktopSkin) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.twoFactorEnrollBackupTitle),
+        Text(
+          l10n.twoFactorEnrollBackupTitle,
+          style:
+              desktopSkin != null
+                  ? DesktopType.cardTitle(desktopSkin.text)
+                  : null,
+        ),
         const SizedBox(height: 6),
-        Text(l10n.twoFactorEnrollBackupHint),
+        Text(
+          l10n.twoFactorEnrollBackupHint,
+          style:
+              desktopSkin != null
+                  ? DesktopType.caption(desktopSkin.text2)
+                  : null,
+        ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [for (final code in _codes) SelectableText(code)],
-        ),
+        if (desktopSkin != null)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: desktopSkin.raise,
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusButton),
+              border: Border.all(color: desktopSkin.line),
+            ),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                for (final code in _codes)
+                  SelectableText(
+                    code,
+                    style: DesktopType.mono(desktopSkin.text),
+                  ),
+              ],
+            ),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [for (final code in _codes) SelectableText(code)],
+          ),
         const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: () => _copy(_codes.join('\n'), l10n),
-          icon: const Icon(Icons.copy_all_rounded, size: 18),
-          label: Text(l10n.twoFactorCopyCodes),
-        ),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          value: _codesSaved,
-          onChanged: (value) => setState(() => _codesSaved = value ?? false),
-          title: Text(l10n.twoFactorEnrollBackupSavedCheck),
-        ),
+        if (desktopSkin != null)
+          DesktopButton(
+            label: l10n.twoFactorCopyCodes,
+            icon: DesktopIcons.copy,
+            variant: DesktopButtonVariant.soft,
+            fullWidth: true,
+            onPressed: () => _copy(_codes.join('\n'), l10n),
+          )
+        else
+          OutlinedButton.icon(
+            onPressed: () => _copy(_codes.join('\n'), l10n),
+            icon: const Icon(Icons.copy_all_rounded, size: 18),
+            label: Text(l10n.twoFactorCopyCodes),
+          ),
+        const SizedBox(height: 12),
+        if (desktopSkin != null)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.twoFactorEnrollBackupSavedCheck,
+                  style: DesktopType.dense(desktopSkin.text2),
+                ),
+              ),
+              const SizedBox(width: 12),
+              DesktopToggle(
+                value: _codesSaved,
+                label: l10n.twoFactorEnrollBackupSavedCheck,
+                onChanged: (value) => setState(() => _codesSaved = value),
+              ),
+            ],
+          )
+        else
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _codesSaved,
+            onChanged: (value) => setState(() => _codesSaved = value ?? false),
+            title: Text(l10n.twoFactorEnrollBackupSavedCheck),
+          ),
       ],
     );
   }

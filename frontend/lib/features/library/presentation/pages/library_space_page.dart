@@ -4,7 +4,9 @@ import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/module_entry_refresh_listener.dart';
@@ -154,15 +156,15 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
         const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildTopPicksRail(l10n, movies),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMoviesWatchlistRail(l10n),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
+        _buildMoviesFavoritesRail(l10n),
+        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.film),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.series),
         const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.anime),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesWatchlistRail(l10n),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesFavoritesRail(l10n),
       ],
       LibrarySegment.music => <Widget>[
         _buildMusicSection(l10n, musicCenter, _segment),
@@ -201,74 +203,76 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
             child: RefreshIndicator(
               color: context.env.accent,
               onRefresh: () => _refreshDashboardSections(_segment),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: tier.contentMaxWidth),
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
-                    ),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: shellInsets.top + 8),
+              child: MobileContentTopFade(
+                enabled: shellInsets.top > 0,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: tier.contentMaxWidth),
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
                       ),
-                      // 对齐原型 index.css:90 `.segmented { position: sticky; top: 0 }`：
-                      // 滚动媒体库长列表时分段条常驻吸顶，便于随时切换全/照/影/音。
-                      SliverPersistentHeader(
-                        pinned: true,
-                        delegate: LibraryStickySegmentDelegate(
-                          horizontalPadding: padding,
-                          child: LibrarySegmentBar(
-                            segment: _segment,
-                            onChanged: _selectSegment,
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            padding,
+                            shellInsets.top > 0
+                                ? MobileContentTopFade.scrollTopPadding(
+                                  context,
+                                  isHome: false,
+                                )
+                                : 8,
+                            padding,
+                            shellInsets.bottom + 28,
                           ),
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          padding,
-                          14,
-                          padding,
-                          shellInsets.bottom + 28,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              AnimatedBuilder(
-                                animation: _contentController,
-                                child: Column(
-                                  key: ValueKey<LibrarySegment>(_segment),
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: content,
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                MobilePageScrollHead(
+                                  title: l10n.mobileNavLibrary,
+                                  subtitle: l10n.mobileSpaceLibrarySubtitle,
                                 ),
-                                builder: (context, child) {
-                                  final progress = MobileLayoutTokens
-                                      .motionCurve
-                                      .transform(
-                                        _contentController.value.clamp(
-                                          0.0,
-                                          1.0,
-                                        ),
-                                      )
-                                      .clamp(0.0, 1.0);
-                                  return Opacity(
-                                    opacity: progress,
-                                    alwaysIncludeSemantics: true,
-                                    child: Transform.translate(
-                                      offset: Offset(0, 10 * (1 - progress)),
-                                      child: child,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
+                                LibrarySegmentBar(
+                                  segment: _segment,
+                                  onChanged: _selectSegment,
+                                ),
+                                const SizedBox(height: 16),
+                                AnimatedBuilder(
+                                  animation: _contentController,
+                                  child: Column(
+                                    key: ValueKey<LibrarySegment>(_segment),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: content,
+                                  ),
+                                  builder: (context, child) {
+                                    final progress = MobileLayoutTokens
+                                        .motionCurve
+                                        .transform(
+                                          _contentController.value.clamp(
+                                            0.0,
+                                            1.0,
+                                          ),
+                                        )
+                                        .clamp(0.0, 1.0);
+                                    return Opacity(
+                                      opacity: progress,
+                                      alwaysIncludeSemantics: true,
+                                      child: Transform.translate(
+                                        offset: Offset(0, 10 * (1 - progress)),
+                                        child: child,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -328,62 +332,92 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
                 OmniHaptic.tap();
                 _selectSegment(entries[i].$1);
               },
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: isLight ? env.surfaceGlass : env.surfaceTint,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: isLight ? env.line07 : env.line09),
-                  boxShadow:
-                      isLight
-                          ? [
-                            BoxShadow(
-                              color: env.cardGlow,
-                              blurRadius: 20,
-                              spreadRadius: -14,
-                              offset: const Offset(0, 8),
-                            ),
-                            BoxShadow(
-                              color: env.line07,
-                              blurRadius: 2,
-                              offset: const Offset(0, 1),
-                            ),
-                          ]
-                          : null,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 13,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entries[i].$4,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: env.ink,
-                          fontFamily: AppTypography.serifFamily,
-                          fontFamilyFallback: AppTypography.serifFamilyFallback,
-                          fontSize: AppTypography.headlineSmall,
-                          height: 1.05,
+              child: Builder(
+                builder: (context) {
+                  final solid = LowPerfScope.isSolidSurface(context);
+                  final bv = BackdropVisualScope.of(context);
+                  final crystal = bv.isLightGlassOverDarkWallpaper(
+                    env,
+                    solidSurface: solid,
+                  );
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: MobileEnvBlur(
+                      sigma: 14,
+                      child: DecoratedBox(
+                        decoration:
+                            crystal
+                                ? bv.l1CardDecoration(
+                                  env,
+                                  solidSurface: solid,
+                                  borderRadius: BorderRadius.circular(18),
+                                )
+                                : BoxDecoration(
+                                  color:
+                                      solid || isLight
+                                          ? env.surfaceGlass
+                                          : env.surfaceTint,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color:
+                                        solid || !isLight
+                                            ? env.line09
+                                            : env.line07,
+                                  ),
+                                  boxShadow:
+                                      !solid && isLight
+                                          ? [
+                                            BoxShadow(
+                                              color: env.cardGlow,
+                                              blurRadius: 20,
+                                              spreadRadius: -14,
+                                              offset: const Offset(0, 8),
+                                            ),
+                                          ]
+                                          : null,
+                                ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entries[i].$4,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: bv.l1CardInk(env, solidSurface: solid),
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  fontSize: AppTypography.headlineSmall,
+                                  height: 1.05,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                entries[i].$3,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: bv.l1CardMutedInk(
+                                    env,
+                                    solidSurface: solid,
+                                  ),
+                                  fontSize: AppTypography.labelMicro,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        entries[i].$3,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: env.inkMuted,
-                          fontSize: AppTypography.labelMicro,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -1184,40 +1218,48 @@ class _LibraryTrackRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: env.ink,
-                      fontSize: AppTypography.bodyMedium,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (artistName.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      artistName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: env.inkMuted,
-                        fontSize: AppTypography.labelSmall,
+              child: Builder(
+                builder: (context) {
+                  final visual = BackdropVisualScope.of(context);
+                  final shadows = visual.floatingShadows(env);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: visual.floatingInk(env),
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w600,
+                          shadows: shadows,
+                        ),
                       ),
-                    ),
-                  ],
-                ],
+                      if (artistName.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          artistName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: visual.floatingMutedInk(env),
+                            fontSize: AppTypography.labelSmall,
+                            shadows: shadows,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(width: 8),
             OmniIcon(
               icon: OmniIcons.play,
               size: 15,
-              color: env.inkFaint,
+              color: BackdropVisualScope.of(context).floatingMutedInk(env),
               filled: true,
             ),
           ],

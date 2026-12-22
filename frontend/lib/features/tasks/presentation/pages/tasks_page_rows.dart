@@ -169,6 +169,7 @@ class MobileTaskRow extends StatelessWidget {
       'THUMBNAIL' => isZh ? '缩略图生成' : 'Thumbnail Generation',
       'MEDIA_AUTO_IMPORT' => isZh ? '媒体自动导入' : 'Media Auto Import',
       'FILE_SECURITY_SCAN' => isZh ? '文件安全扫描' : 'File Security Scan',
+      'BACKDROP_SECURITY_SCAN' => isZh ? '背景安全扫描' : 'Backdrop Security Scan',
       'COMIC_PARSE' => isZh ? '漫画解析' : 'Comic Parse',
       'MUSIC_SCAN' => isZh ? '音乐库扫描' : 'Music Library Scan',
       'VIDEO_SCAN' => isZh ? '影视库扫描' : 'Video Library Scan',
@@ -250,11 +251,11 @@ class MobileTaskRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 34,
-            height: 34,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: tone.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Center(
               child: OmniIcon(
@@ -360,7 +361,7 @@ class MobileTaskRow extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: env.accent,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   l10n.desktopRetry,
@@ -387,7 +388,7 @@ class MobileTaskRow extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: env.line09,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   l10n.adminTaskCancel,
@@ -482,11 +483,11 @@ class MobileMediaImportTaskRow extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 34,
-            height: 34,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: tone.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Center(
               child: OmniIcon(

@@ -441,130 +441,132 @@ class _PdfMobileBottomBarState extends State<_PdfMobileBottomBar> {
           color: bottomColor,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: widget.settings.lineColor),
-              ),
+              border: Border(top: BorderSide(color: widget.settings.lineColor)),
             ),
             child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (total > 1)
-                  Row(
-                    children: [
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: l10n.readerPreviousPage,
-                        icon: Icon(
-                          Icons.chevron_left_rounded,
-                          color: foreground,
-                        ),
-                        onPressed:
-                            widget.viewerReady && widget.currentPage > 1
-                                ? () =>
-                                    widget.onJumpToPage(widget.currentPage - 1)
-                                : null,
-                      ),
-                      Expanded(
-                        child: Semantics(
-                          label: l10n.readerPdfJumpToPage,
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              activeTrackColor: accent,
-                              inactiveTrackColor: foreground.withValues(
-                                alpha: 0.2,
-                              ),
-                              thumbColor: accent,
-                              overlayColor: accent.withValues(alpha: 0.16),
-                              trackHeight: 3,
-                            ),
-                            child: AppSlider(
-                              value: displayPage.toDouble(),
-                              min: 1,
-                              max: total.toDouble(),
-                              divisions: total - 1,
-                              onChanged:
-                                  widget.viewerReady
-                                      ? (value) =>
-                                          setState(() => _dragPage = value)
-                                      : null,
-                              onChangeEnd:
-                                  widget.viewerReady
-                                      ? (value) {
-                                        final target = value.round();
-                                        setState(() => _dragPage = null);
-                                        widget.onJumpToPage(target);
-                                      }
-                                      : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: l10n.readerNextPage,
-                        icon: Icon(
-                          Icons.chevron_right_rounded,
-                          color: foreground,
-                        ),
-                        onPressed:
-                            widget.viewerReady && widget.currentPage < total
-                                ? () =>
-                                    widget.onJumpToPage(widget.currentPage + 1)
-                                : null,
-                      ),
-                      SizedBox(
-                        width: 64,
-                        child: Text(
-                          '$displayPage / $total',
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: AppTypography.labelSmall,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _MobileBarAction(
-                      icon: Icons.toc_rounded,
-                      label: l10n.readerPdfOutline,
-                      color: foreground,
-                      onPressed: widget.onShowOutline,
-                    ),
-                    _MobileBarAction(
-                      icon: Icons.bookmarks_outlined,
-                      label: l10n.readerBookmarksTab(widget.bookmarkCount),
-                      color: foreground,
-                      onPressed: widget.onShowBookmarks,
-                    ),
-                    _MobileBarAction(
-                      icon: Icons.search_rounded,
-                      label: l10n.readerSearchInBook,
-                      color: foreground,
-                      onPressed: widget.onShowSearch,
-                    ),
-                    _MobileBarAction(
-                      icon: Icons.tune_rounded,
-                      label: l10n.readerSettingsTitle,
-                      color: foreground,
-                      onPressed: widget.onShowComfort,
+                    if (total > 1)
+                      Row(
+                        children: [
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: l10n.readerPreviousPage,
+                            icon: Icon(
+                              Icons.chevron_left_rounded,
+                              color: foreground,
+                            ),
+                            onPressed:
+                                widget.viewerReady && widget.currentPage > 1
+                                    ? () => widget.onJumpToPage(
+                                      widget.currentPage - 1,
+                                    )
+                                    : null,
+                          ),
+                          Expanded(
+                            child: Semantics(
+                              label: l10n.readerPdfJumpToPage,
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  activeTrackColor: accent,
+                                  inactiveTrackColor: foreground.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                  thumbColor: accent,
+                                  overlayColor: accent.withValues(alpha: 0.16),
+                                  trackHeight: 3,
+                                ),
+                                child: AppSlider(
+                                  value: displayPage.toDouble(),
+                                  min: 1,
+                                  max: total.toDouble(),
+                                  divisions: total - 1,
+                                  onChanged:
+                                      widget.viewerReady
+                                          ? (value) =>
+                                              setState(() => _dragPage = value)
+                                          : null,
+                                  onChangeEnd:
+                                      widget.viewerReady
+                                          ? (value) {
+                                            final target = value.round();
+                                            setState(() => _dragPage = null);
+                                            widget.onJumpToPage(target);
+                                          }
+                                          : null,
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: l10n.readerNextPage,
+                            icon: Icon(
+                              Icons.chevron_right_rounded,
+                              color: foreground,
+                            ),
+                            onPressed:
+                                widget.viewerReady && widget.currentPage < total
+                                    ? () => widget.onJumpToPage(
+                                      widget.currentPage + 1,
+                                    )
+                                    : null,
+                          ),
+                          SizedBox(
+                            width: 64,
+                            child: Text(
+                              '$displayPage / $total',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: AppTypography.labelSmall,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        _MobileBarAction(
+                          icon: Icons.toc_rounded,
+                          label: l10n.readerPdfOutline,
+                          color: foreground,
+                          onPressed: widget.onShowOutline,
+                        ),
+                        _MobileBarAction(
+                          icon: Icons.bookmarks_outlined,
+                          label: l10n.readerBookmarksTab(widget.bookmarkCount),
+                          color: foreground,
+                          onPressed: widget.onShowBookmarks,
+                        ),
+                        _MobileBarAction(
+                          icon: Icons.search_rounded,
+                          label: l10n.readerSearchInBook,
+                          color: foreground,
+                          onPressed: widget.onShowSearch,
+                        ),
+                        _MobileBarAction(
+                          icon: Icons.tune_rounded,
+                          label: l10n.readerSettingsTitle,
+                          color: foreground,
+                          onPressed: widget.onShowComfort,
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
         ),
       ),
     );

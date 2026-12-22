@@ -276,227 +276,229 @@ class LibraryMovieHeroCard extends StatelessWidget {
       child: SizedBox(
         height: heroHeight,
         child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          boxShadow: [
-            BoxShadow(
-              // polarity-stable：Hero 卡压底投影
-              color: Colors.black.withValues(alpha: 0.28),
-              blurRadius: 42,
-              offset: const Offset(0, 18),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(26),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              MobileKenBurns(
-                child:
-                    imageUrl != null && imageUrl!.isNotEmpty
-                        ? PortalMediaThumbnail(
-                          imageUrl: imageUrl!,
-                          cacheHeight: 680,
-                          fit: BoxFit.cover,
-                          borderRadius: BorderRadius.zero,
-                          fallback: ColoredBox(color: env.surfaceTint),
-                        )
-                        : ColoredBox(color: env.surfaceTint),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: [
+              BoxShadow(
+                // polarity-stable：Hero 卡压底投影
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 42,
+                offset: const Offset(0, 18),
               ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [
-                      LibrarySpaceColors.bannerBottomStart,
-                      LibrarySpaceColors.bannerGradientEnd,
-                    ],
-                    stops: [0.1, 0.85],
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(26),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                MobileKenBurns(
+                  child:
+                      imageUrl != null && imageUrl!.isNotEmpty
+                          ? PortalMediaThumbnail(
+                            imageUrl: imageUrl!,
+                            cacheHeight: 680,
+                            fit: BoxFit.cover,
+                            borderRadius: BorderRadius.zero,
+                            fallback: ColoredBox(color: env.surfaceTint),
+                          )
+                          : ColoredBox(color: env.surfaceTint),
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        LibrarySpaceColors.bannerBottomStart,
+                        LibrarySpaceColors.bannerGradientEnd,
+                      ],
+                      stops: [0.1, 0.85],
+                    ),
                   ),
                 ),
-              ),
-              if (badgeLabel != null && badgeLabel!.isNotEmpty)
+                if (badgeLabel != null && badgeLabel!.isNotEmpty)
+                  Positioned(
+                    top: 14,
+                    right: 14,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: MobileEnvBlur(
+                        sigma: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: LibrarySpaceColors.panelScrim,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              // polarity-stable：压在影像上
+                              color: Colors.white.withValues(alpha: 0.18),
+                            ),
+                          ),
+                          child: Text(
+                            badgeLabel!,
+                            style: const TextStyle(
+                              // polarity-stable：压在影像上
+                              color: Colors.white,
+                              fontSize: AppTypography.labelNano,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
-                  top: 14,
-                  right: 14,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: MobileEnvBlur(
-                      sigma: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: LibrarySpaceColors.panelScrim,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            // polarity-stable：压在影像上
-                            color: Colors.white.withValues(alpha: 0.18),
-                          ),
-                        ),
-                        child: Text(
-                          badgeLabel!,
-                          style: const TextStyle(
-                            // polarity-stable：压在影像上
-                            color: Colors.white,
-                            fontSize: AppTypography.labelNano,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
-                          ),
+                  left: 20,
+                  right: 20,
+                  bottom: 20,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        eyebrow.toUpperCase(),
+                        style: const TextStyle(
+                          // polarity-stable：压在影像上
+                          color: LibrarySpaceColors.eyebrowOnImage,
+                          fontSize: AppTypography.labelMicro,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.4,
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              Positioned(
-                left: 20,
-                right: 20,
-                bottom: 20,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      eyebrow.toUpperCase(),
-                      style: const TextStyle(
-                        // polarity-stable：压在影像上
-                        color: LibrarySpaceColors.eyebrowOnImage,
-                        fontSize: AppTypography.labelMicro,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        // polarity-stable：压在影像上
-                        color: Colors.white,
-                        fontFamily: AppTypography.serifFamily,
-                        fontFamilyFallback: AppTypography.serifFamilyFallback,
-                        fontSize: AppTypography.displaySmall,
-                        height: 0.98,
-                      ),
-                    ),
-                    if (metaLine.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      _HeroMetaLine(metaLine: metaLine),
-                    ],
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        MobilePressable(
-                          semanticLabel: primaryLabel,
-                          onTap: onPrimary,
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            decoration: const ShapeDecoration(
-                              color: LibrarySpaceColors.heroPrimaryBg,
-                              shape: StadiumBorder(),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const OmniIcon(
-                                  icon: OmniIcons.play,
-                                  size: 15,
-                                  color: LibrarySpaceColors.heroPrimaryInk,
-                                  filled: true,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  primaryLabel,
-                                  style: const TextStyle(
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          // polarity-stable：压在影像上
+                          color: Colors.white,
+                          fontFamily: AppTypography.serifFamily,
+                          fontFamilyFallback: AppTypography.serifFamilyFallback,
+                          fontSize: AppTypography.displaySmall,
+                          height: 0.98,
+                        ),
+                      ),
+                      if (metaLine.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        _HeroMetaLine(metaLine: metaLine),
+                      ],
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        children: [
+                          MobilePressable(
+                            semanticLabel: primaryLabel,
+                            onTap: onPrimary,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              decoration: const ShapeDecoration(
+                                color: LibrarySpaceColors.heroPrimaryBg,
+                                shape: StadiumBorder(),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const OmniIcon(
+                                    icon: OmniIcons.play,
+                                    size: 15,
                                     color: LibrarySpaceColors.heroPrimaryInk,
-                                    fontSize: AppTypography.bodySmall,
-                                    fontWeight: FontWeight.w700,
+                                    filled: true,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    primaryLabel,
+                                    style: const TextStyle(
+                                      color: LibrarySpaceColors.heroPrimaryInk,
+                                      fontSize: AppTypography.bodySmall,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: MobileEnvBlur(
-                            sigma: 14,
-                            child: MobilePressable(
-                              semanticLabel: secondaryLabel,
-                              onTap: onSecondary,
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  minHeight: 44,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                decoration: ShapeDecoration(
-                                  color: LibrarySpaceColors.controlFill,
-                                  shape: StadiumBorder(
-                                    side: BorderSide(
-                                      // polarity-stable：压在影像上
-                                      color: Colors.white.withValues(
-                                        alpha: 0.24,
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: MobileEnvBlur(
+                              sigma: 14,
+                              child: MobilePressable(
+                                semanticLabel: secondaryLabel,
+                                onTap: onSecondary,
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  decoration: ShapeDecoration(
+                                    color: LibrarySpaceColors.controlFill,
+                                    shape: StadiumBorder(
+                                      side: BorderSide(
+                                        // polarity-stable：压在影像上
+                                        color: Colors.white.withValues(
+                                          alpha: 0.24,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const OmniIcon(
-                                      icon: OmniIcons.film,
-                                      size: 16,
-                                      // polarity-stable：压在影像上
-                                      color: Colors.white,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      secondaryLabel,
-                                      style: const TextStyle(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const OmniIcon(
+                                        icon: OmniIcons.film,
+                                        size: 16,
                                         // polarity-stable：压在影像上
                                         color: Colors.white,
-                                        fontSize: AppTypography.bodyMedium,
-                                        fontWeight: FontWeight.w600,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        secondaryLabel,
+                                        style: const TextStyle(
+                                          // polarity-stable：压在影像上
+                                          color: Colors.white,
+                                          fontSize: AppTypography.bodyMedium,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (progress != null && progress! > 0)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: LinearProgressIndicator(
-                    value: progress!.clamp(0.0, 1.0),
-                    minHeight: 3,
-                    color: env.accent,
-                    backgroundColor: LibrarySpaceColors.controlFill,
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-            ],
+                if (progress != null && progress! > 0)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: LinearProgressIndicator(
+                      value: progress!.clamp(0.0, 1.0),
+                      minHeight: 3,
+                      color: env.accent,
+                      backgroundColor: LibrarySpaceColors.controlFill,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }

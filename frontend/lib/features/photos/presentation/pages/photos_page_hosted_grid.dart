@@ -234,7 +234,18 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final photo = widget.photos[index];
                       final selected = selectedIds.contains(photo.id);
-                      return _HostedSquarePhotoTile(
+                      final total = widget.photos.length;
+                      final cols = widget.crossAxisCount;
+                      final lastRow = (total - 1) ~/ cols;
+                      final row = index ~/ cols;
+                      final col = index % cols;
+                      final isTopLeft = index == 0;
+                      final isTopRight =
+                          index == cols - 1 ||
+                          (total < cols && index == total - 1);
+                      final isBottomLeft = row == lastRow && col == 0;
+                      final isBottomRight = index == total - 1;
+                      final tile = _HostedSquarePhotoTile(
                         key: _keyFor(photo.id),
                         photo: photo,
                         isSelectionMode: isSelectionMode,
@@ -249,6 +260,22 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
                         },
                         onLongPressStart:
                             () => _startDragSelect(photo, selectedIds),
+                      );
+                      if (!isTopLeft &&
+                          !isTopRight &&
+                          !isBottomLeft &&
+                          !isBottomRight) {
+                        return tile;
+                      }
+                      final corner = Radius.circular(gridRadius);
+                      return ClipRRect(
+                        borderRadius: BorderRadius.only(
+                          topLeft: isTopLeft ? corner : Radius.zero,
+                          topRight: isTopRight ? corner : Radius.zero,
+                          bottomLeft: isBottomLeft ? corner : Radius.zero,
+                          bottomRight: isBottomRight ? corner : Radius.zero,
+                        ),
+                        child: tile,
                       );
                     }, childCount: widget.photos.length),
                   ),

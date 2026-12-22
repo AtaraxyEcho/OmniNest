@@ -17,6 +17,7 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 
 /// 顶栏浮层的共同外壳（样例 `.pop`）：不透明玻璃 + 描边 + 投影。
@@ -126,7 +127,10 @@ class _DesktopPopoverState extends State<DesktopPopover>
                   borderRadius: radius,
                   border: Border.all(color: skin.line2),
                 ),
-                child: widget.child,
+                child: DesktopSurfaceContext(
+                  onCardSurface: true,
+                  child: widget.child,
+                ),
               ),
             ),
           ),
@@ -161,11 +165,7 @@ class DesktopPanelLayer extends ConsumerWidget {
       DesktopPanel.tasks => 420.0,
       DesktopPanel.none => 270.0,
     };
-    final topOffset =
-        (screenWidth <= 700
-            ? DesktopMetrics.titleBarNarrowHeight
-            : DesktopMetrics.titleBarHeight) +
-        2;
+    final topOffset = DesktopMetrics.titleBarHeightFor(screenWidth) + 2;
     return DesktopPresence(
       show: panel != DesktopPanel.none,
       pop: true,

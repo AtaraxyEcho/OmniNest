@@ -244,7 +244,7 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
               color: DesktopSkin.of(context).bad,
             ),
             content: Text(
-              detail,
+              l10n.profileSessionRevokeConfirmMessage(detail),
               style: DesktopType.dense(DesktopSkin.of(context).text2),
             ),
             actions: [
@@ -349,12 +349,10 @@ class _SecuritySectionState extends ConsumerState<_SecuritySection> {
             ],
           ),
         ),
-        const SizedBox(height: 18),
         _Card(
           title: l10n.profileTwoFactorTitle,
           child: const ProfileTwoFactorCard(framed: false, showTitle: false),
         ),
-        const SizedBox(height: 18),
         _Card(
           title: l10n.profileActiveSessions,
           subtitle: l10n.profileSessionManagementSubtitle,
@@ -602,6 +600,7 @@ class _ServicesSection extends ConsumerWidget {
               _ServiceRow(
                 title: l10n.filesLocalLibrary,
                 detail: '$localTracks · $scanDetail',
+                last: true,
                 trailing: DesktopButton(
                   label:
                       scan.polling
@@ -616,12 +615,12 @@ class _ServicesSection extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 16),
         _Card(
           title: l10n.desktopServicesOther,
           child: _ServiceRow(
             title: l10n.desktopLastFmScrobbling,
             detail: l10n.desktopLastFmUnavailable,
+            last: true,
             trailing: DesktopChip(l10n.adminNotConfigured),
           ),
         ),
@@ -718,21 +717,33 @@ Future<void> _startMusicScan(BuildContext context, WidgetRef ref) async {
   }
 }
 
-class _ServiceRow extends StatelessWidget {
-  const _ServiceRow({required this.title, required this.detail, this.trailing});
+class _ServiceRow extends ConsumerWidget {
+  const _ServiceRow({
+    required this.title,
+    required this.detail,
+    this.trailing,
+    this.last = false,
+  });
 
   final String title;
   final String detail;
   final Widget? trailing;
+  final bool last;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
+    final compact = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.compact),
+    );
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: skin.line)),
-      ),
+      padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
+      decoration:
+          last
+              ? null
+              : BoxDecoration(
+                border: Border(bottom: BorderSide(color: skin.line)),
+              ),
       child: Row(
         children: [
           Expanded(

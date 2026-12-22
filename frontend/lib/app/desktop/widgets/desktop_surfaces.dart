@@ -74,11 +74,19 @@ class DesktopPageWidthScope extends InheritedWidget {
 }
 
 double _desktopResolvedPageMaxWidth(BuildContext context, double baseMaxWidth) {
-  if (baseMaxWidth == DesktopMetrics.pageMaxWidth &&
-      DesktopPageWidthScope.isSidebarSlim(context)) {
-    return DesktopMetrics.pageMaxWidthSlim;
+  if (baseMaxWidth != DesktopMetrics.pageMaxWidth) {
+    return baseMaxWidth;
   }
-  return baseMaxWidth;
+  final slim = DesktopPageWidthScope.isSidebarSlim(context);
+  final windowWidth = MediaQuery.sizeOf(context).width;
+  // 对齐原型 motion.css:142-156：2K/4K 视口放宽 .page 最大宽度梯级。
+  if (windowWidth >= 2800) {
+    return slim ? 2340.0 : 2160.0;
+  }
+  if (windowWidth >= 2200) {
+    return slim ? 2040.0 : 1880.0;
+  }
+  return slim ? DesktopMetrics.pageMaxWidthSlim : DesktopMetrics.pageMaxWidth;
 }
 
 double _desktopHorizontalPadding(double windowWidth) {
@@ -914,48 +922,51 @@ class DesktopCard extends StatelessWidget {
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
     Widget inner = Container(
-      decoration: BoxDecoration(
-        color: skin.cardSurfaceFor(solid: solidSurface),
+      decoration: skin.cardDecorationFor(
+        solid: solidSurface,
+        backdropActive: backdropActive,
         borderRadius: radius,
-        border: Border.all(color: skin.line),
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: padding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (title != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title!,
-                          style: DesktopType.cardTitle(skin.text),
+      child: DesktopSurfaceContext(
+        onCardSurface: true,
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (title != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title!,
+                            style: DesktopType.cardTitle(skin.text),
+                          ),
                         ),
-                      ),
-                      if (action != null) action!,
-                    ],
+                        if (action != null) action!,
+                      ],
+                    ),
                   ),
-                ),
-              child,
-            ],
+                child,
+              ],
+            ),
           ),
         ),
       ),
     );
-    if (backdropActive && skin.isDark && !solidSurface) {
+    if (backdropActive && !solidSurface) {
       inner = ClipRRect(
         borderRadius: radius,
         child: BackdropFilter.grouped(
           filterConfig: ImageFilterConfig(
-            desktopGlassFilter(blur: 22, saturation: 1.3),
+            desktopGlassFilter(blur: 22, saturation: skin.isDark ? 1.3 : 1.36),
           ),
           child: RepaintBoundary(child: inner),
         ),

@@ -43,9 +43,9 @@ class _DetailSliverBackdropBar extends StatelessWidget {
       leading: Center(
         child: Padding(
           padding: const EdgeInsets.only(left: 12),
-          child: MobileGlassIconButton(
+          child: MovieDetailHeroScrimButton(
             tooltip: l10n.videoDetailBack,
-            vector: OmniIcons.chevronLeft,
+            icon: OmniIcons.chevronLeft,
             onPressed: onBack,
           ),
         ),
@@ -53,9 +53,9 @@ class _DetailSliverBackdropBar extends StatelessWidget {
       actions: [
         if (canEdit)
           Center(
-            child: MobileGlassIconButton(
+            child: MovieDetailHeroScrimButton(
               tooltip: l10n.videoDetailEdit,
-              vector: OmniIcons.edit,
+              icon: OmniIcons.edit,
               iconSize: 18,
               onPressed: onEdit,
             ),
@@ -148,7 +148,7 @@ class _PosterIdentityBlock extends StatelessWidget {
                 filledIcon: true,
                 foreground:
                     env.brightness == Brightness.light
-                        ? env.accentInk
+                        ? MovieOverlayColors.ratingAmberLight
                         : MovieOverlayColors.ratingGold,
               ),
             if (item.year.isNotEmpty) _MetaBadge(label: item.year),
@@ -279,7 +279,10 @@ class _PlayAndEngagementStrip extends StatelessWidget {
                         ? l10n.desktopMoviesInWatchlist
                         : l10n.desktopMoviesAddWatchlist,
                 child: Material(
-                  color: Colors.transparent,
+                  color:
+                      LowPerfScope.isSolidSurface(context)
+                          ? env.surfaceGlass
+                          : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   child: InkWell(
                     onTap: engaging ? null : onToggleWatchlist,
@@ -380,7 +383,10 @@ class _DetailSquareAction extends StatelessWidget {
         toggled: toggled,
         label: tooltip,
         child: Material(
-          color: Colors.transparent,
+          color:
+              LowPerfScope.isSolidSurface(context)
+                  ? env.surfaceGlass
+                  : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             onTap: onTap,

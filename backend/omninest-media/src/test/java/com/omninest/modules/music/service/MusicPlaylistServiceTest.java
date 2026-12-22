@@ -237,6 +237,43 @@ class MusicPlaylistServiceTest {
         assertThat(result.coverUrl()).isEqualTo("https://example.com/second.jpg");
     }
 
+    @Test
+    void reorderItemsUpdatesSortOrderAndAppendsUnmentionedTracks() {
+        UUID thirdTrackId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        MusicPlaylist playlist = new MusicPlaylist();
+        playlist.setId(PLAYLIST_ID);
+        playlist.setOwnerUserId(OWNER_ID);
+        playlist.setName("Road Trip");
+        MusicPlaylistItem first = item(FIRST_TRACK_ID, 0);
+        MusicPlaylistItem second = item(SECOND_TRACK_ID, 1);
+        MusicPlaylistItem third = item(thirdTrackId, 2);
+
+        when(playlistRepository.findByIdAndOwnerUserId(PLAYLIST_ID, OWNER_ID))
+                .thenReturn(Optional.of(playlist));
+        when(playlistItemRepository.findByOwnerUserIdAndPlaylistIdOrderBySortOrderAscCreatedAtAsc(
+                OWNER_ID, PLAYLIST_ID))
+                .thenReturn(List.of(first, second, third));
+        when(playlistItemRepository.findTopByOwnerUserIdAndPlaylistIdOrderBySortOrderAscCreatedAtAsc(
+                OWNER_ID, PLAYLIST_ID))
+                .thenReturn(Optional.of(second));
+        when(trackRepository.findTracksVisibleToUserByIds(OWNER_ID, SpaceType.SHARED, List.of(SECOND_TRACK_ID)))
+                .thenReturn(List.of(track(SECOND_TRACK_ID, "Second")));
+        when(musicLibraryService.toTrackSummaryDto(any(MusicTrack.class), eq(false)))
+                .thenReturn(dto(SECOND_TRACK_ID, "Second", "https://example.com/second.jpg"));
+
+        var result = playlistService.reorderItems(
+                OWNER_ID,
+                PLAYLIST_ID,
+                new PlaylistItemsRequest(List.of(SECOND_TRACK_ID, FIRST_TRACK_ID))
+        );
+
+        assertThat(second.getSortOrder()).isEqualTo(0);
+        assertThat(first.getSortOrder()).isEqualTo(1);
+        assertThat(third.getSortOrder()).isEqualTo(2);
+        assertThat(result.trackCount()).isEqualTo(3);
+        assertThat(result.coverUrl()).isEqualTo("https://example.com/second.jpg");
+    }
+
     private MusicPlaylistItem item(UUID trackId, int sortOrder) {
         MusicPlaylistItem item = new MusicPlaylistItem();
         item.setOwnerUserId(OWNER_ID);

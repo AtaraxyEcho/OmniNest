@@ -297,10 +297,11 @@ void main() {
     await _pumpHostedDetail(tester);
 
     // 身份区标题是 `.rd-hero h1`（400 / 32）；顶栏标题是另一份 13px 文案。
-    final titles = tester
-        .widgetList<Text>(find.text('The Art of Stillness'))
-        .where((text) => text.style?.fontSize == 32)
-        .toList();
+    final titles =
+        tester
+            .widgetList<Text>(find.text('The Art of Stillness'))
+            .where((text) => text.style?.fontSize == 32)
+            .toList();
     expect(titles, hasLength(1));
     expect(titles.single.style?.fontWeight, FontWeight.w400);
     expect(tester.takeException(), isNull);

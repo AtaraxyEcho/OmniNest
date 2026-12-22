@@ -1,57 +1,135 @@
 part of 'admin_operations_pages.dart';
 
 class _DesktopMaintenancePage extends ConsumerWidget {
-  const _DesktopMaintenancePage();
+  const _DesktopMaintenancePage({this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
     final permissions =
         ref.watch(authSessionProvider).value?.user?.permissions ??
         const <String>{};
     final canManageGeo = permissions.contains('photo:admin');
     final canManageMedia = permissions.contains('media:library:manage');
     final canViewShares = permissions.contains('system:user:manage');
+    final noPermBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'photo:admin · media:library:manage',
+          style: DesktopType.numeric(skin.text3),
+        ),
+        if (canViewShares) ...[
+          const SizedBox(height: 12),
+          DesktopLink(
+            label: l10n.adminMaintenanceSharesTitle,
+            onPressed: () => context.go(AdminOpsView.shareLinks.location),
+          ),
+        ],
+      ],
+    );
     return _PageEntrance(
       children: [
         if (!canManageGeo && !canManageMedia)
-          AdminCard(
-            title: l10n.adminNavMaintenance,
-            subtitle: l10n.adminMaintenanceNoPermission,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'photo:admin · media:library:manage',
-                  style: DesktopType.numeric(DesktopSkin.of(context).text3),
-                ),
-                if (canViewShares) ...[
-                  const SizedBox(height: 12),
-                  DesktopLink(
-                    label: l10n.adminMaintenanceSharesTitle,
-                    onPressed:
-                        () => context.go(AdminOpsView.shareLinks.location),
-                  ),
-                ],
-              ],
-            ),
-          )
+          embedded
+              ? _EmbeddedSection(
+                title: l10n.adminNavMaintenance,
+                subtitle: l10n.adminMaintenanceNoPermission,
+                first: true,
+                child: noPermBody,
+              )
+              : AdminCard(
+                title: l10n.adminNavMaintenance,
+                subtitle: l10n.adminMaintenanceNoPermission,
+                child: noPermBody,
+              )
         else ...[
-          const _DesktopMaintenanceMetrics(),
-          const SizedBox(height: 20),
+          _DesktopMaintenanceMetrics(embedded: embedded),
+          SizedBox(height: embedded ? 18 : 20),
           if (canManageGeo) ...[
-            const _DesktopGeoPanel(),
-            const SizedBox(height: 20),
+            _DesktopGeoPanel(embedded: embedded),
+            SizedBox(height: embedded ? 18 : 20),
           ],
-          if (canManageMedia) const _DesktopUnavailableMediaPanel(),
+          if (canManageMedia) _DesktopUnavailableMediaPanel(embedded: embedded),
         ],
       ],
     );
   }
 }
 
+class _EmbeddedSection extends StatelessWidget {
+  const _EmbeddedSection({
+    required this.title,
+    required this.child,
+    this.count,
+    this.subtitle,
+    this.action,
+    this.first = false,
+  });
+
+  final String title;
+  final int? count;
+  final String? subtitle;
+  final Widget? action;
+  final Widget child;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return Container(
+      padding: EdgeInsets.only(top: first ? 0 : 18),
+      decoration:
+          first
+              ? null
+              : BoxDecoration(
+                border: Border(top: BorderSide(color: skin.line)),
+              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: title,
+                    style: DesktopType.cardTitle(skin.text),
+                    children: [
+                      if (count != null)
+                        TextSpan(
+                          text: ' · $count',
+                          style: DesktopType.caption(skin.text3),
+                        ),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (action != null) ...[const SizedBox(width: 12), action!],
+            ],
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(subtitle!, style: DesktopType.body(skin.text2)),
+          ],
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
 class _DesktopMaintenanceMetrics extends ConsumerWidget {
-  const _DesktopMaintenanceMetrics();
+  const _DesktopMaintenanceMetrics({this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,38 +157,85 @@ class _DesktopMaintenanceMetrics extends ConsumerWidget {
     final running = summary?.tasks.running;
     final failed =
         summary == null ? null : summary.tasks.failed + summary.tasks.dlq;
+
+    Widget buildTile({
+      required String label,
+      required String value,
+      required String hint,
+      Color? valueColor,
+      Widget? footer,
+    }) {
+      if (!embedded) {
+        return AdminStatCard(
+          label: label,
+          value: value,
+          hint: hint,
+          valueColor: valueColor,
+          footer: footer,
+        );
+      }
+      return Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(
+          color: skin.raise,
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusMd),
+          border: Border.all(color: skin.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label.toUpperCase(),
+              style: DesktopType.eyebrow(skin.isDark ? skin.text3 : skin.text2),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              value,
+              style: DesktopType.adminStatValue(valueColor ?? skin.text),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              hint,
+              style: DesktopType.secondary(skin.text3),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (footer != null) ...[const SizedBox(height: 6), footer],
+          ],
+        ),
+      );
+    }
+
     final cards = <Widget>[
-      AdminMetricCard(
-        title: l10n.adminMaintenanceUnavailableTitle,
+      buildTile(
+        label: l10n.adminMaintenanceUnavailableTitle,
         value: unavailable?.toString() ?? '—',
-        detail: l10n.adminMaintenanceUnavailableSubtitle,
-        icon: Icons.video_library_outlined,
-        accent: (unavailable ?? 0) > 0 ? skin.bad : skin.ok,
+        hint: l10n.adminMaintenanceUnavailableSubtitle,
+        valueColor: (unavailable ?? 0) > 0 ? skin.bad : skin.ok,
       ),
-      AdminMetricCard(
-        title: l10n.adminRunningTasksStat,
+      buildTile(
+        label: l10n.adminRunningTasksStat,
         value: running?.toString() ?? '—',
-        detail:
+        hint:
             summary == null
                 ? l10n.adminNotConfigured
                 : '${l10n.adminQueued}: ${summary.tasks.queued}',
-        icon: DesktopIcons.tasks,
-        accent: skin.accent,
         footer: DesktopLink(
           label: l10n.adminMaintenanceViewTask,
           onPressed:
               () => context.go(AdminOpsView.tasksLocation(filter: 'running')),
         ),
       ),
-      AdminMetricCard(
-        title: l10n.adminFailedTasks,
+      buildTile(
+        label: l10n.adminFailedTasks,
         value: failed?.toString() ?? '—',
-        detail:
+        hint:
             summary == null
                 ? l10n.adminNotConfigured
                 : '${l10n.adminTaskStatusDlq}: ${summary.tasks.dlq}',
-        icon: Icons.error_outline_rounded,
-        accent: (failed ?? 0) > 0 ? skin.bad : skin.text3,
+        valueColor: (failed ?? 0) > 0 ? skin.bad : null,
         footer: DesktopLink(
           label: l10n.adminMaintenanceViewTask,
           onPressed:
@@ -125,9 +250,9 @@ class _DesktopMaintenanceMetrics extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns =
-            constraints.maxWidth >= 960
+            constraints.maxWidth >= 820
                 ? 3
-                : constraints.maxWidth >= 600
+                : constraints.maxWidth >= 560
                 ? 2
                 : 1;
         final textScale =
@@ -136,9 +261,9 @@ class _DesktopMaintenanceMetrics extends ConsumerWidget {
             ).scale(1).clamp(1.0, 1.3).toDouble();
         return GridView.count(
           crossAxisCount: columns,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-          mainAxisExtent: 132 * textScale,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 14,
+          mainAxisExtent: (embedded ? 152 : 168) * textScale,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: cards,
@@ -166,15 +291,17 @@ extension on _GeoAction {
   };
 
   IconData get icon => switch (this) {
-    _GeoAction.import => Icons.upload_file_outlined,
-    _GeoAction.reload => Icons.sync_outlined,
-    _GeoAction.backfill => Icons.place_outlined,
-    _GeoAction.motion => Icons.motion_photos_on_outlined,
+    _GeoAction.import => DesktopIcons.upload,
+    _GeoAction.reload => DesktopIcons.retry,
+    _GeoAction.backfill => DesktopIcons.pin,
+    _GeoAction.motion => DesktopIcons.sparkle,
   };
 }
 
 class _DesktopGeoPanel extends ConsumerStatefulWidget {
-  const _DesktopGeoPanel();
+  const _DesktopGeoPanel({this.embedded = false});
+
+  final bool embedded;
 
   @override
   ConsumerState<_DesktopGeoPanel> createState() => _DesktopGeoPanelState();
@@ -347,338 +474,94 @@ class _DesktopGeoPanelState extends ConsumerState<_DesktopGeoPanel> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < _GeoAction.values.length; i++)
+          Builder(
+            builder: (context) {
+              final action = _GeoAction.values[i];
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final details = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        action.title(l10n),
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        action.description(l10n),
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                      if (_lastResults[action] != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _lastResults[action]!,
+                          style: DesktopType.caption(skin.text2),
+                        ),
+                      ],
+                      if (_lastTaskIds[action] != null) ...[
+                        const SizedBox(height: 4),
+                        DesktopLink(
+                          label: l10n.adminMaintenanceViewTask,
+                          onPressed:
+                              () => context.go(
+                                AdminOpsView.tasksLocation(filter: 'running'),
+                              ),
+                        ),
+                      ],
+                    ],
+                  );
+                  final button = DesktopButton(
+                    label: action.title(l10n),
+                    icon: action.icon,
+                    variant: DesktopButtonVariant.soft,
+                    busy: _busyAction == action,
+                    onPressed: _busyAction == null ? () => _open(action) : null,
+                  );
+                  final border =
+                      i == 0 ? null : Border(top: BorderSide(color: skin.line));
+                  if (constraints.maxWidth < 720) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      decoration: BoxDecoration(border: border),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [details, const SizedBox(height: 12), button],
+                      ),
+                    );
+                  }
+                  return Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(border: border),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(child: details),
+                        const SizedBox(width: 20),
+                        button,
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+      ],
+    );
+    if (widget.embedded) {
+      return _EmbeddedSection(
+        title: l10n.adminMaintenancePhotoTitle,
+        subtitle: l10n.adminMaintenancePhotoSubtitle,
+        child: rows,
+      );
+    }
     return AdminCard(
       title: l10n.adminMaintenancePhotoTitle,
       subtitle: l10n.adminMaintenancePhotoSubtitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final action in _GeoAction.values)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final details = Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      action.title(l10n),
-                      style: DesktopType.rowTitle(skin.text),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      action.description(l10n),
-                      style: DesktopType.caption(skin.text3),
-                    ),
-                    if (_lastResults[action] != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        _lastResults[action]!,
-                        style: DesktopType.caption(skin.text2),
-                      ),
-                    ],
-                    if (_lastTaskIds[action] != null) ...[
-                      const SizedBox(height: 4),
-                      DesktopLink(
-                        label: l10n.adminMaintenanceViewTask,
-                        onPressed:
-                            () => context.go(
-                              AdminOpsView.tasksLocation(filter: 'running'),
-                            ),
-                      ),
-                    ],
-                  ],
-                );
-                final button = DesktopButton(
-                  label: action.title(l10n),
-                  icon: action.icon,
-                  variant: DesktopButtonVariant.soft,
-                  busy: _busyAction == action,
-                  onPressed: _busyAction == null ? () => _open(action) : null,
-                );
-                if (constraints.maxWidth < 720) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: skin.line)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [details, const SizedBox(height: 12), button],
-                    ),
-                  );
-                }
-                return Container(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: skin.line)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(child: details),
-                      const SizedBox(width: 20),
-                      button,
-                    ],
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DesktopUnavailableMediaPanel extends ConsumerStatefulWidget {
-  const _DesktopUnavailableMediaPanel();
-
-  @override
-  ConsumerState<_DesktopUnavailableMediaPanel> createState() =>
-      _DesktopUnavailableMediaPanelState();
-}
-
-class _DesktopUnavailableMediaPanelState
-    extends ConsumerState<_DesktopUnavailableMediaPanel> {
-  int _page = 0;
-  final int _size = 20;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final query = (page: _page, size: _size);
-    final pageAsync = ref.watch(adminUnavailableMediaProvider(query));
-    return AdminCard(
-      title: l10n.adminMaintenanceUnavailableTitle,
-      subtitle: l10n.adminMaintenanceUnavailableSubtitle,
-      count: pageAsync.asData?.value.totalElements,
-      action: DesktopButton.iconOnly(
-        icon: Icons.refresh_rounded,
-        tooltip: l10n.adminRefresh,
-        onPressed: () => ref.invalidate(adminUnavailableMediaProvider(query)),
-      ),
-      child: pageAsync.when(
-        loading: () => const AdminListSkeleton(),
-        error:
-            (error, _) => DesktopErrorView(
-              message:
-                  describeUserFacingError(error, l10n: l10n).displayMessage,
-              onRetry:
-                  () => ref.invalidate(adminUnavailableMediaProvider(query)),
-              minHeightFactor: 0.15,
-            ),
-        data:
-            (page) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AdminDataTable(
-                  minTableWidth: 820,
-                  rowCount: page.items.length,
-                  emptyState: _DesktopMaintenanceEmpty(
-                    message: l10n.adminMaintenanceUnavailableEmpty,
-                  ),
-                  columns: [
-                    AdminListColumn(
-                      key: 'title',
-                      label: l10n.adminMaintenanceUnavailableName,
-                      flex: 3,
-                    ),
-                    AdminListColumn(
-                      key: 'source',
-                      label: l10n.adminMaintenanceUnavailableSource,
-                      minWidth: 180,
-                    ),
-                    AdminListColumn(
-                      key: 'status',
-                      label: l10n.adminMaintenanceUnavailableStatus,
-                      minWidth: 120,
-                    ),
-                    AdminListColumn(
-                      key: 'since',
-                      label: l10n.adminMaintenanceUnavailableSince,
-                      minWidth: 150,
-                    ),
-                    AdminListColumn(
-                      key: 'confirmations',
-                      label: l10n.adminMaintenanceUnavailableConfirmations,
-                      minWidth: 130,
-                      numeric: true,
-                    ),
-                  ],
-                  rowCellsBuilder: (context, index) {
-                    final item = page.items[index];
-                    return [
-                      AdminCellText(
-                        item.title,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      AdminCellText(item.librarySourceId),
-                      AdminStatusTag(
-                        label: item.availabilityStatus,
-                        tone: AdminTagTone.error,
-                      ),
-                      AdminCellText(
-                        _maintenanceDate(context, item.missingSince),
-                      ),
-                      AdminCellText('${item.missingConfirmations}'),
-                    ];
-                  },
-                ),
-                if (page.items.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  AdminPager(
-                    page: page.page,
-                    totalPages: page.totalPages,
-                    summary: l10n.adminMaintenanceUnavailableTitle,
-                    onPageChanged: (value) => setState(() => _page = value),
-                  ),
-                ],
-              ],
-            ),
-      ),
-    );
-  }
-}
-
-class _DesktopShareAuditPanel extends ConsumerStatefulWidget {
-  const _DesktopShareAuditPanel();
-
-  @override
-  ConsumerState<_DesktopShareAuditPanel> createState() =>
-      _DesktopShareAuditPanelState();
-}
-
-class _DesktopShareAuditPanelState
-    extends ConsumerState<_DesktopShareAuditPanel> {
-  int _page = 0;
-  final int _size = 20;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final query = (page: _page, size: _size);
-    final pageAsync = ref.watch(adminShareLinksProvider(query));
-    return AdminCard(
-      title: l10n.adminMaintenanceSharesTitle,
-      subtitle: l10n.adminMaintenanceSharesSubtitle,
-      count: pageAsync.asData?.value.totalElements,
-      action: DesktopButton.iconOnly(
-        icon: Icons.refresh_rounded,
-        tooltip: l10n.adminRefresh,
-        onPressed: () => ref.invalidate(adminShareLinksProvider(query)),
-      ),
-      child: pageAsync.when(
-        loading: () => const AdminListSkeleton(),
-        error:
-            (error, _) => DesktopErrorView(
-              message:
-                  describeUserFacingError(error, l10n: l10n).displayMessage,
-              onRetry: () => ref.invalidate(adminShareLinksProvider(query)),
-              minHeightFactor: 0.15,
-            ),
-        data:
-            (page) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AdminDataTable(
-                  minTableWidth: 1040,
-                  rowCount: page.items.length,
-                  emptyState: _DesktopMaintenanceEmpty(
-                    message: l10n.adminMaintenanceSharesEmpty,
-                  ),
-                  columns: [
-                    AdminListColumn(
-                      key: 'resource',
-                      label: l10n.adminMaintenanceSharesResource,
-                      flex: 3,
-                    ),
-                    AdminListColumn(
-                      key: 'owner',
-                      label: l10n.adminMaintenanceSharesOwner,
-                      minWidth: 150,
-                    ),
-                    AdminListColumn(
-                      key: 'status',
-                      label: l10n.adminMaintenanceSharesStatus,
-                      minWidth: 120,
-                    ),
-                    AdminListColumn(
-                      key: 'access',
-                      label: l10n.adminMaintenanceSharesAccess,
-                      minWidth: 110,
-                      numeric: true,
-                    ),
-                    AdminListColumn(
-                      key: 'created',
-                      label: l10n.adminMaintenanceSharesCreated,
-                      minWidth: 150,
-                    ),
-                    AdminListColumn(
-                      key: 'expires',
-                      label: l10n.adminMaintenanceSharesExpires,
-                      minWidth: 150,
-                    ),
-                  ],
-                  rowCellsBuilder: (context, index) {
-                    final item = page.items[index];
-                    final tone = switch (item.status) {
-                      'ACTIVE' => AdminTagTone.success,
-                      'DISABLED' => AdminTagTone.neutral,
-                      'EXPIRED' => AdminTagTone.error,
-                      _ => AdminTagTone.neutral,
-                    };
-                    return [
-                      AdminCellText(
-                        item.resourceName,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      AdminCellText(item.ownerUsername),
-                      AdminStatusTag(
-                        label: _shareStatusLabel(l10n, item.status),
-                        tone: tone,
-                      ),
-                      AdminCellText(
-                        item.maxAccessCount == null
-                            ? '${item.accessCount}'
-                            : '${item.accessCount}/${item.maxAccessCount}',
-                      ),
-                      AdminCellText(_maintenanceDate(context, item.createdAt)),
-                      AdminCellText(_maintenanceDate(context, item.expiresAt)),
-                    ];
-                  },
-                ),
-                if (page.items.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  AdminPager(
-                    page: page.page,
-                    totalPages: page.totalPages,
-                    summary: l10n.adminMaintenanceSharesTitle,
-                    onPageChanged: (value) => setState(() => _page = value),
-                  ),
-                ],
-              ],
-            ),
-      ),
-    );
-  }
-}
-
-class _DesktopMaintenanceEmpty extends StatelessWidget {
-  const _DesktopMaintenanceEmpty({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 36),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(DesktopIcons.check, size: 22, color: skin.ok),
-          const SizedBox(height: 10),
-          Text(message, style: DesktopType.caption(skin.text3)),
-        ],
-      ),
+      child: rows,
     );
   }
 }

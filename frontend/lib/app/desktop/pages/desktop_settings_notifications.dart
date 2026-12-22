@@ -121,6 +121,7 @@ class _NotificationsSection extends ConsumerWidget {
                 label: l10n.notificationQuietHours,
                 hint: l10n.notificationQuietHoursHint,
                 value: prefs.quietHours.enabled,
+                last: !prefs.quietHours.enabled,
                 onChanged:
                     (value) => save(
                       prefs.copyWith(
@@ -153,7 +154,6 @@ class _NotificationsSection extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 18),
         _Card(
           title: l10n.notificationTypesHeader,
           child: IgnorePointer(
@@ -164,14 +164,18 @@ class _NotificationsSection extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final code in typeCodes)
+                  for (var i = 0; i < typeCodes.length; i++)
                     _SettingToggleRow(
-                      label: _desktopNotificationTypeLabel(code, l10n),
-                      hint: _desktopNotificationTypeDescription(code, l10n),
-                      value: prefs.isTypeEnabled(code),
+                      label: _desktopNotificationTypeLabel(typeCodes[i], l10n),
+                      hint: _desktopNotificationTypeDescription(
+                        typeCodes[i],
+                        l10n,
+                      ),
+                      value: prefs.isTypeEnabled(typeCodes[i]),
+                      last: i == typeCodes.length - 1,
                       onChanged: (value) {
                         final nextTypes = Map<String, bool>.from(prefs.types)
-                          ..[code] = value;
+                          ..[typeCodes[i]] = value;
                         unawaited(save(prefs.copyWith(types: nextTypes)));
                       },
                     ),
@@ -221,9 +225,18 @@ class _DesktopQuietHoursFields extends StatelessWidget {
   }
 
   Future<void> _pick(BuildContext context, {required bool isStart}) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _parseQuietHoursTime(isStart ? start : end),
+    final l10n = AppLocalizations.of(context);
+    final initial = _parseQuietHoursTime(isStart ? start : end);
+    final picked = await showDesktopDialog<TimeOfDay>(
+      context,
+      builder:
+          (_) => _DesktopQuietTimeDialog(
+            title:
+                isStart
+                    ? l10n.notificationQuietHoursStart
+                    : l10n.notificationQuietHoursEnd,
+            initial: initial,
+          ),
     );
     if (!context.mounted || picked == null) {
       return;
@@ -238,6 +251,79 @@ class _DesktopQuietHoursFields extends StatelessWidget {
         onChanged(start, formatted);
       }
     }
+  }
+}
+
+class _DesktopQuietTimeDialog extends StatefulWidget {
+  const _DesktopQuietTimeDialog({required this.title, required this.initial});
+
+  final String title;
+  final TimeOfDay initial;
+
+  @override
+  State<_DesktopQuietTimeDialog> createState() =>
+      _DesktopQuietTimeDialogState();
+}
+
+class _DesktopQuietTimeDialogState extends State<_DesktopQuietTimeDialog> {
+  late int _hour = widget.initial.hour;
+  late int _minute = (widget.initial.minute ~/ 5) * 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final hours = [
+      for (var h = 0; h < 24; h++)
+        DesktopSelectOption<int>(value: h, label: h.toString().padLeft(2, '0')),
+    ];
+    final minutes = [
+      for (var m = 0; m < 60; m += 5)
+        DesktopSelectOption<int>(value: m, label: m.toString().padLeft(2, '0')),
+    ];
+    return DesktopDialog(
+      eyebrow: l10n.notificationQuietHours,
+      title: widget.title,
+      width: 340,
+      actions: [
+        DesktopButton(
+          label: l10n.coreCancel,
+          variant: DesktopButtonVariant.ghost,
+          onPressed: () => closeDesktopModal(context),
+        ),
+        DesktopButton(
+          label: l10n.coreSave,
+          variant: DesktopButtonVariant.primary,
+          onPressed:
+              () => closeDesktopModal(
+                context,
+                TimeOfDay(hour: _hour, minute: _minute),
+              ),
+        ),
+      ],
+      content: Row(
+        children: [
+          Expanded(
+            child: DesktopSelect<int>(
+              value: _hour,
+              options: hours,
+              onChanged: (v) => setState(() => _hour = v),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(':', style: DesktopType.panelTitle(skin.text2)),
+          ),
+          Expanded(
+            child: DesktopSelect<int>(
+              value: _minute,
+              options: minutes,
+              onChanged: (v) => setState(() => _minute = v),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -357,27 +443,35 @@ String _desktopNotificationTypeDescription(
   };
 }
 
-class _SettingToggleRow extends StatelessWidget {
+class _SettingToggleRow extends ConsumerWidget {
   const _SettingToggleRow({
     required this.label,
     required this.hint,
     required this.value,
     required this.onChanged,
+    this.last = false,
   });
 
   final String label;
   final String hint;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final bool last;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
+    final compact = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.compact),
+    );
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: skin.line)),
-      ),
+      padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
+      decoration:
+          last
+              ? null
+              : BoxDecoration(
+                border: Border(bottom: BorderSide(color: skin.line)),
+              ),
       child: Row(
         children: [
           Expanded(

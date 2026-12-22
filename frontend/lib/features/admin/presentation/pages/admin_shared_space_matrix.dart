@@ -236,7 +236,6 @@ class _SharedSpacePermissionSectionState
     List<_SharedSpaceCapability> capabilities,
   ) {
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final loadedPermissions = permissionsAsync.asData?.value;
     if (loadedPermissions != null) {
       _syncDraft(loadedPermissions);
@@ -269,7 +268,7 @@ class _SharedSpacePermissionSectionState
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  isZh ? '${changed.length} 项未保存' : '${changed.length} unsaved',
+                  l10n.adminMatrixUnsavedCount(changed.length),
                   style: DesktopType.caption(skin.accent),
                 ),
               ],
@@ -278,7 +277,7 @@ class _SharedSpacePermissionSectionState
           const SizedBox(width: 8),
         ],
         DesktopButton(
-          label: isZh ? '还原' : 'Revert',
+          label: l10n.adminMatrixRevert,
           icon: DesktopIcons.undo,
           variant: DesktopButtonVariant.ghost,
           onPressed: _saving || !hasChanges ? null : _resetDraft,
@@ -334,7 +333,6 @@ class _SharedSpacePermissionSectionState
                       roleName: _adminRoleName(l10n, permission.roleCode),
                       capabilities: capabilities,
                       saving: _saving,
-                      isZh: isZh,
                       readOnly: widget.readOnly,
                       highlighted:
                           widget.highlightRoleCode != null &&
@@ -460,7 +458,6 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
     required this.roleName,
     required this.capabilities,
     required this.saving,
-    required this.isZh,
     required this.onToggleCapability,
     required this.onSetAll,
     this.readOnly = false,
@@ -472,7 +469,6 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
   final String roleName;
   final List<_SharedSpaceCapability> capabilities;
   final bool saving;
-  final bool isZh;
   final bool readOnly;
   final bool highlighted;
   final ValueChanged<_SharedSpaceCapability> onToggleCapability;
@@ -480,6 +476,7 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final enabledCount =
         capabilities.where((cap) => cap.read(permission)).length;
@@ -541,8 +538,8 @@ class _DesktopSharedSpaceRoleCard extends StatelessWidget {
                 DesktopLink(
                   label:
                       allEnabled
-                          ? (isZh ? '清空' : 'Clear')
-                          : (isZh ? '全选' : 'Select all'),
+                          ? l10n.adminPermissionClear
+                          : l10n.adminPermissionSelectAll,
                   trailing: false,
                   onPressed: saving ? null : () => onSetAll(!allEnabled),
                 ),

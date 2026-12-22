@@ -12,6 +12,7 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/video/domain/movie_playback_models.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
@@ -540,42 +541,61 @@ class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
                             borderRadius: BorderRadius.circular(
                               DesktopMetrics.radiusPill,
                             ),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                color: Colors.black.withValues(alpha: 0.56),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (hasDynamicPreview) ...[
-                                      Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          color: skin.accent,
-                                          shape: BoxShape.circle,
+                            child: Builder(
+                              builder: (context) {
+                                final solid = LowPerfScope.disablesBlur(
+                                  context,
+                                );
+                                final badge = Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  color:
+                                      solid
+                                          ? DesktopPalette.solidGlassFill
+                                          : Colors.black.withValues(
+                                            alpha: 0.56,
+                                          ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (hasDynamicPreview) ...[
+                                        Container(
+                                          width: 6,
+                                          height: 6,
+                                          decoration: BoxDecoration(
+                                            color: skin.accent,
+                                            shape: BoxShape.circle,
+                                          ),
                                         ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Text(
+                                        badgeText,
+                                        style:
+                                            hasDynamicPreview
+                                                ? DesktopType.mono(
+                                                  DesktopPalette.onStage,
+                                                )
+                                                : DesktopType.eyebrow(
+                                                  DesktopPalette.onStage,
+                                                ).copyWith(letterSpacing: 0.84),
                                       ),
-                                      const SizedBox(width: 6),
                                     ],
-                                    Text(
-                                      badgeText,
-                                      style:
-                                          hasDynamicPreview
-                                              ? DesktopType.mono(
-                                                DesktopPalette.onStage,
-                                              )
-                                              : DesktopType.eyebrow(
-                                                DesktopPalette.onStage,
-                                              ).copyWith(letterSpacing: 0.84),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                                  ),
+                                );
+                                if (solid) {
+                                  return badge;
+                                }
+                                return BackdropFilter(
+                                  filter: ImageFilter.blur(
+                                    sigmaX: 8,
+                                    sigmaY: 8,
+                                  ),
+                                  child: badge,
+                                );
+                              },
                             ),
                           ),
                         ),

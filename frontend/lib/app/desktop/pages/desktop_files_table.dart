@@ -380,47 +380,50 @@ class _SectionNotices extends StatelessWidget {
           usage.isUnlimited
               ? l10n.filesSharedSpaceUnlimited
               : formatFileSize(usage.maxBytes);
-      return Container(
-        margin: EdgeInsets.zero,
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: skin.line),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: skin.accentWash(0.12),
-                borderRadius: BorderRadius.circular(10),
+      return DesktopSurfaceContext(
+        onCardSurface: true,
+        child: Container(
+          margin: EdgeInsets.zero,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: skin.panel,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: skin.line),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: skin.accentWash(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(DesktopIcons.users, size: 17, color: skin.accent),
               ),
-              child: Icon(DesktopIcons.users, size: 17, color: skin.accent),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.filesSharedSpaceInfoTitle,
-                    style: DesktopType.bodyStrong(skin.text),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    l10n.filesSharedSpaceInfo(
-                      formatFileSize(usage.usedBytes),
-                      capacity,
-                      usage.fileCount,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.filesSharedSpaceInfoTitle,
+                      style: DesktopType.bodyStrong(skin.text),
                     ),
-                    style: DesktopType.caption(skin.text3),
-                  ),
-                ],
+                    const SizedBox(height: 3),
+                    Text(
+                      l10n.filesSharedSpaceInfo(
+                        formatFileSize(usage.usedBytes),
+                        capacity,
+                        usage.fileCount,
+                      ),
+                      style: DesktopType.caption(skin.text3),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -759,10 +762,14 @@ class _FileTableHead extends StatelessWidget {
     }
 
     // 吸顶表头：Solid 模式使用不透明 panelSolid 零模糊；Glass 模式深色沿用 70% 底色，
-    // 浅色对齐样例 `polish.css:524, 552` 使用柔白磨砂面 `rgba(247,249,246,.92)` 与底线分隔。
+    // 浅色无壁纸使用柔白面 `filesHeadSurfaceLight`，浅色壁纸玻璃态改用半透 `skin.raise` 融入磨砂卡片。
     final solidSurface = LowPerfScope.isSolidSurface(context);
+    final lightBackdropGlass =
+        !solidSurface &&
+        !skin.isDark &&
+        DesktopShellScope.isBackdropActive(context);
     final radius =
-        skin.isDark
+        skin.isDark || lightBackdropGlass
             ? BorderRadius.circular(DesktopMetrics.radiusButton)
             : BorderRadius.zero;
     final head = Container(
@@ -774,10 +781,14 @@ class _FileTableHead extends StatelessWidget {
                 ? skin.panelSolid
                 : skin.isDark
                 ? skin.bg.withValues(alpha: 0.7)
+                : lightBackdropGlass
+                ? skin.raise
                 : DesktopPalette.filesHeadSurfaceLight,
         borderRadius: radius,
         border:
-            skin.isDark ? null : Border(bottom: BorderSide(color: skin.line2)),
+            skin.isDark || lightBackdropGlass
+                ? null
+                : Border(bottom: BorderSide(color: skin.line2)),
       ),
       child: Row(
         children: [

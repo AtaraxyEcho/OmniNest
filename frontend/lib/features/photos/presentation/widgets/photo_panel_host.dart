@@ -6,9 +6,11 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
 /// 照片详情/幻灯片信息与分享面板的宿主。
 ///
@@ -37,7 +39,7 @@ class PhotoPanelHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    if (!desktopStyle && size.width >= 700 && size.height >= 540) {
+    if (!desktopStyle && ResponsiveBreakpoints.isTabletViewport(size)) {
       // 平板居中圆角 32 弹窗（对齐原型 tablet.css:117-124），替代 320px 纯黑右侧栏。
       return Positioned.fill(
         child: IgnorePointer(
@@ -52,7 +54,9 @@ class PhotoPanelHost extends StatelessWidget {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: onClose,
-                  child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.45),
+                  ),
                 ),
                 Center(
                   child: Padding(
@@ -242,19 +246,29 @@ BoxDecoration photoPanelContainerDecoration(
 }) {
   final size = MediaQuery.sizeOf(context);
   final compact = size.width < photoPanelCompactBreakpoint;
-  final isTabletDialog = !desktopStyle && size.width >= 700 && size.height >= 540;
+  final isTabletDialog =
+      !desktopStyle && ResponsiveBreakpoints.isTabletViewport(size);
+  final solidSurface = LowPerfScope.isSolidSurface(context);
+  final darkSheet =
+      context.env.brightness == Brightness.dark
+          ? context.env
+          : (solidSurface ? MobileEnvPalette.darkSolid : MobileEnvPalette.dark);
+  final sheetColor =
+      solidSurface
+          ? darkSheet.sheetSolid
+          : darkSheet.sheetSolid.withValues(alpha: 0.94);
   if (isTabletDialog) {
     return BoxDecoration(
-      color: MobileEnvPalette.dark.sheetSolid.withValues(alpha: 0.94),
+      color: sheetColor,
       borderRadius: BorderRadius.circular(32),
-      border: Border.all(color: MobileEnvPalette.dark.line12),
+      border: Border.all(color: darkSheet.line12),
     );
   }
   if (compact && !desktopStyle) {
     return BoxDecoration(
-      color: MobileEnvPalette.dark.sheetSolid.withValues(alpha: 0.94),
+      color: sheetColor,
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      border: Border(top: BorderSide(color: MobileEnvPalette.dark.line12)),
+      border: Border(top: BorderSide(color: darkSheet.line12)),
     );
   }
   if (desktopStyle) {

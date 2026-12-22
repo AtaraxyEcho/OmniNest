@@ -8599,5 +8599,169 @@
   "videoPromoteToManaged": "Copy to OmniNest",
   "videoSaveToPersonalDrive": "Save to Personal Drive",
   "videoPromoteQueued": "Copy task submitted. Track progress in Tasks.",
-  "videoExternalTranscodeHint": "External reference media streams directly without server transcoding. Copy to OmniNest first if transcoding is needed."
+  "videoExternalTranscodeHint": "External reference media streams directly without server transcoding. Copy to OmniNest first if transcoding is needed.",
+  "desktopBackdropTextOnWallpaper": "Text on wallpaper",
+  "desktopBackdropTextOnWallpaperDesc": "Pick one ink tone across the page to match bright or dark wallpapers",
+  "desktopBackdropInkAuto": "Auto",
+  "desktopBackdropInkLight": "Light",
+  "desktopBackdropInkDark": "Dark",
+  "adminRoleColorLabel": "Role color",
+  "videoMetadataStatusManual": "Manual",
+  "videoMetadataStatusFailed": "Failed",
+  "taskTypePhotoAiAnalysis": "Photo AI Analysis",
+  "taskTypeThumbnail": "Thumbnail Generation",
+  "taskTypeMediaAutoImport": "Media Auto Import",
+  "taskTypeFileSecurityScan": "File Security Scan",
+  "taskTypeComicParse": "Comic Parse",
+  "taskTypeMusicScan": "Music Library Scan",
+  "taskTypeVideoScan": "Video Library Scan",
+  "taskTypeVideoTranscode": "Video Transcode",
+  "taskTypeBookParse": "Book Parse",
+  "taskTypeStorageRecalculate": "Storage Recalculation",
+  "taskTypeBackgroundDefault": "Background Task",
+  "weekdayShortMon": "Mon",
+  "weekdayShortTue": "Tue",
+  "weekdayShortWed": "Wed",
+  "weekdayShortThu": "Thu",
+  "weekdayShortFri": "Fri",
+  "weekdayShortSat": "Sat",
+  "weekdayShortSun": "Sun",
+  "desktopPhraseConfirmPrompt": "Type \"{phrase}\" to confirm",
+  "@desktopPhraseConfirmPrompt": {
+    "placeholders": {
+      "phrase": {
+        "type": "String"
+      }
+    }
+  },
+  "videoClearHistoryConfirm": "Clear your watch history? You can still undo immediately afterward.",
+  "adminRolePermissionAutoReadHint": "Write, admin and manage permissions automatically include read access to the same area.",
+  "adminRoleBuiltinEditHint": "Built-in roles keep their name. You can fine-tune their module permissions and shared space capabilities here.",
+  "adminMatrixUnsavedCount": "{count} unsaved",
+  "@adminMatrixUnsavedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminMatrixRevert": "Revert",
+  "adminOtherLibraryMusicSummary": "{tracks} tracks · {albums} albums · {artists} artists",
+  "@adminOtherLibraryMusicSummary": {
+    "placeholders": {
+      "tracks": {
+        "type": "int"
+      },
+      "albums": {
+        "type": "int"
+      },
+      "artists": {
+        "type": "int"
+      }
+    }
+  },
+  "adminOtherLibraryPhotoSummary": "{photos} photos · {videos} videos · {albums} albums",
+  "@adminOtherLibraryPhotoSummary": {
+    "placeholders": {
+      "photos": {
+        "type": "int"
+      },
+      "videos": {
+        "type": "int"
+      },
+      "albums": {
+        "type": "int"
+      }
+    }
+  },
+  "adminOtherLibraryReaderSummary": "{total} indexed · {reading} reading",
+  "@adminOtherLibraryReaderSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "reading": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBackdropPreview": "Preview",
+  "desktopBackdropUseAsBackdrop": "Use as backdrop",
+  "desktopBackdropQuotaUsed": "{used} / {limit} used",
+  "@desktopBackdropQuotaUsed": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopBackdropPlayVideoSound": "Play video sound",
+  "desktopBackdropPlayVideoSoundDesc": "Unmute ambient audio for motion video backdrops",
+  "desktopBackdropFitDesc": "Fill crops to cover the frame; Contain keeps the whole image visible",
+  "desktopBackdropAlignDesc": "Focal anchor used when the backdrop is cropped",
+  "desktopBackdropDimDesc": "Adjusts scrim opacity so foreground text stays readable",
+  "desktopBackdropBlurDesc": "Softens wallpaper detail behind cards and chrome",
+  "weatherSettingsStopDeviceLocation": "Stop",
+  "profileRemoveAvatarConfirmMessage": "Your custom avatar will be removed and replaced with your initials.",
+  "profileSessionRevokeConfirmMessage": "Sign out \"{device}\"? That device will need to sign in again.",
+  "@profileSessionRevokeConfirmMessage": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "adminConfigInvalidBanner": "Fix invalid numeric or size values before saving.",
+  "adminConfigDependsOnParent": "Inactive while its parent setting is disabled.",
+  "adminRoleCreateCustomCard": "Create custom role",
+  "adminRoleRestoreDefaults": "Restore defaults",
+  "adminLibraryViewLastScan": "View last scan",
+  "adminLibraryDisableSource": "Disable source",
+  "adminLibraryEnableSource": "Enable source",
+  "adminStorageProbeAction": "Probe",
+  "adminStorageProbeDone": "Storage health refreshed",
+  "adminStorageProbeReachable": "Reachable ({latencyMs} ms)",
+  "@adminStorageProbeReachable": {
+    "placeholders": {
+      "latencyMs": {
+        "type": "int"
+      }
+    }
+  },
+  "adminStorageProbeUnreachable": "Unreachable: {reason}",
+  "@adminStorageProbeUnreachable": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "adminOAuthDeleteTitle": "Remove {provider} OAuth app?",
+  "@adminOAuthDeleteTitle": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "adminOAuthDeleteMessage": "Removes stored client credentials for {provider}. New OAuth authorizations will be unavailable until configured again.",
+  "@adminOAuthDeleteMessage": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "adminOAuthDeleted": "{provider} OAuth app removed",
+  "@adminOAuthDeleted": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopSetupDoneBanner": "Setup complete. Sign in with your new administrator account."
 }

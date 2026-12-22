@@ -586,56 +586,63 @@ class PhotoViewerHostedActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final isTablet = MediaQuery.sizeOf(context).width >= 700;
-    // 原型 photos.css:204-208：平板与手机底部胶囊内的按钮均为无独立圆框的透明按钮。
+    // 原型 photos.css:204-208 & PhotoViewer.tsx:169-203：统一使用线性矢量 OmniIcons，矮横屏收缩 44px 并避让刘海。
+    final vp = MediaQuery.sizeOf(context);
+    final shortLandscape = vp.height <= 480 && vp.width > vp.height;
     final actions = <Widget>[
       _HostedViewerActionButton(
-        icon:
-            photo.favorite
-                ? Icons.favorite_rounded
-                : Icons.favorite_border_rounded,
+        vector: OmniIcons.heart,
+        filled: photo.favorite,
         tooltip: photo.favorite ? l10n.photosUnfavorite : l10n.photosFavorite,
         active: photo.favorite,
         activeColor: PhotosChromeColors.likedCoral,
         borderless: true,
+        compact: shortLandscape,
         onTap: onToggleFavorite,
       ),
       _HostedViewerActionButton(
-        icon: Icons.share_outlined,
+        vector: OmniIcons.share,
         tooltip: l10n.photosSharePhoto,
         borderless: true,
+        compact: shortLandscape,
         onTap: onShare,
       ),
       _HostedViewerActionButton(
-        icon: Icons.download_outlined,
+        vector: OmniIcons.download,
         tooltip: l10n.photosDownloadPhoto,
         borderless: true,
+        compact: shortLandscape,
         onTap: onDownload,
       ),
       _HostedViewerActionButton(
-        icon: Icons.add_rounded,
+        vector: OmniIcons.plus,
         tooltip: l10n.photosAddToAlbum,
         borderless: true,
+        compact: shortLandscape,
         onTap: onAddToAlbum,
       ),
       if (!photo.isVideo && onRotate != null)
         _HostedViewerActionButton(
-          icon: Icons.rotate_right_rounded,
+          vector: OmniIcons.rotate,
           tooltip: l10n.photosRotate,
           borderless: true,
+          compact: shortLandscape,
           onTap: onRotate!,
         ),
       _HostedViewerActionButton(
-        icon: Icons.info_outline_rounded,
+        vector: OmniIcons.info,
         tooltip: showInfo ? l10n.photosHideInfo : l10n.photosShowInfo,
         active: showInfo,
         borderless: true,
+        compact: shortLandscape,
         onTap: onToggleInfo,
       ),
       _HostedViewerActionButton(
-        icon: Icons.delete_outline_rounded,
+        vector: OmniIcons.trash,
         tooltip: l10n.photosDelete,
         isDanger: true,
         borderless: true,
+        compact: shortLandscape,
         onTap: onDelete,
       ),
     ];
@@ -702,25 +709,29 @@ class PhotoViewerHostedActions extends StatelessWidget {
   }
 }
 
-/// 托管动作行圆钮：样例 `.icon-button` 48 圆 + 白 10% 描边；激活项与危险项按原型着色。
+/// 托管动作行圆钮：样例 `.icon-button` 48 圆（矮横屏 44）+ 线性矢量图标；激活项与危险项按原型着色。
 class _HostedViewerActionButton extends StatelessWidget {
   const _HostedViewerActionButton({
-    required this.icon,
+    required this.vector,
     required this.tooltip,
     required this.onTap,
+    this.filled = false,
     this.active = false,
     this.activeColor,
     this.isDanger = false,
     this.borderless = false,
+    this.compact = false,
   });
 
-  final IconData icon;
+  final OmniIconsData vector;
+  final bool filled;
   final String tooltip;
   final VoidCallback onTap;
   final bool active;
   final Color? activeColor;
   final bool isDanger;
   final bool borderless;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -732,7 +743,7 @@ class _HostedViewerActionButton extends StatelessWidget {
             ? resolvedActive
             : MobileEnvPalette.dark.ink;
     final isTablet = MediaQuery.sizeOf(context).width >= 700;
-    final buttonSize = isTablet ? 52.0 : 48.0;
+    final buttonSize = compact ? 44.0 : (isTablet ? 52.0 : 48.0);
     return SizedBox.square(
       dimension: buttonSize,
       child: Tooltip(
@@ -741,7 +752,12 @@ class _HostedViewerActionButton extends StatelessWidget {
           onPressed: onTap,
           // 激活态（已收藏/面板展开）必须进入无障碍语义，仅换颜色读屏用户无法感知。
           isSelected: active,
-          icon: Icon(icon, size: 21, color: foreground),
+          icon: OmniIcon(
+            icon: vector,
+            size: 21,
+            color: foreground,
+            filled: filled,
+          ),
           style: IconButton.styleFrom(
             backgroundColor:
                 borderless

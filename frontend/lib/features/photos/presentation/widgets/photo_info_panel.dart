@@ -86,7 +86,7 @@ class PhotoInfoPanel extends ConsumerWidget {
                       style:
                           photosHostedForm(context)
                               ? TextStyle(
-                                color: MobileEnvPalette.dark.accent,
+                                color: context.env.accent,
                                 fontSize: AppTypography.labelFloor,
                                 letterSpacing: 1.4,
                                 fontWeight: FontWeight.w700,
@@ -133,36 +133,63 @@ class PhotoInfoPanel extends ConsumerWidget {
                   ),
                 )
               else if (photosHostedForm(context))
-                for (final row in rows)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                // 对齐原型 photos.css:164-171 `.mph-exif`：2 列 r14 圆角表面卡网格。
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const gap = 8.0;
+                    final cardWidth = ((constraints.maxWidth - gap) / 2).clamp(
+                      110.0,
+                      double.infinity,
+                    );
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
                       children: [
-                        SizedBox(
-                          width: 96,
-                          child: Text(
-                            row.label,
-                            style: TextStyle(
-                              color: MobileEnvPalette.dark.inkMuted,
-                              fontSize: AppTypography.labelSmall,
+                        for (final row in rows)
+                          SizedBox(
+                            width: cardWidth,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: context.env.surfaceTint,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: context.env.line07),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    row.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: context.env.inkMuted,
+                                      fontSize: AppTypography.labelMicro,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    row.value,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: context.env.ink,
+                                      fontSize: AppTypography.bodySmall,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            row.value,
-                            style: TextStyle(
-                              color: MobileEnvPalette.dark.ink,
-                              fontSize: AppTypography.bodySmall,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
                       ],
-                    ),
-                  )
+                    );
+                  },
+                )
               else
                 for (final row in rows)
                   PhotoInfoRow(label: row.label, value: row.value),

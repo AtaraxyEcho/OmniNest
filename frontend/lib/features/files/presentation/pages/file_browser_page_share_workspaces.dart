@@ -116,8 +116,7 @@ Future<void> _showSharedWithMeActions(
         label: l10n.filesSaveToMyFiles,
         icon: Icons.drive_file_move_outlined,
         enabled: item.canTransfer,
-        onTap:
-            () => unawaited(_transferSharedItem(context, controller, item)),
+        onTap: () => unawaited(_transferSharedItem(context, controller, item)),
       ),
     ],
   );

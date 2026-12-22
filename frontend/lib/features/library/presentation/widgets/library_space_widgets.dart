@@ -4,14 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
-import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/library/presentation/theme/library_space_colors.dart';
 import 'package:omninest/features/library/presentation/widgets/library_space_tier.dart';
 import 'package:omninest/features/photos/application/photo_browse_scope.dart';
@@ -25,9 +24,9 @@ part 'library_photo_mosaic.dart';
 /// Library 分段（All/Photos/Movies/Music）。
 enum LibrarySegment { all, photos, movies, music }
 
-/// 分段切换条（对齐原型 `.lb .segmented.ink` + `kit.tsx:useInk`）：
-/// 外层圆角 16dp 玻璃/实底容器包裹横向滚动，选中项变化时自动平滑居中。
-class LibrarySegmentBar extends StatefulWidget {
+/// 分段切换条（对齐原型 `polish.css:231-232 .lb .mx-tabs { width: 100% }`）：
+/// 外层圆角 16dp 玻璃/实底容器包裹 4 项等分铺满宽度的滑动胶囊分段。
+class LibrarySegmentBar extends StatelessWidget {
   const LibrarySegmentBar({
     required this.segment,
     required this.onChanged,
@@ -41,37 +40,6 @@ class LibrarySegmentBar extends StatefulWidget {
   /// 可选连续页码，供明确需要跟手滑块的其他场景使用；普通点选采用隐式补间。
   final double? page;
 
-  @override
-  State<LibrarySegmentBar> createState() => _LibrarySegmentBarState();
-}
-
-class _LibrarySegmentBarState extends State<LibrarySegmentBar> {
-  final ScrollController _scrollController = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scrollActiveIntoCenter(animate: false);
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant LibrarySegmentBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.segment != widget.segment) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollActiveIntoCenter(animate: true);
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
   List<String> _labels(AppLocalizations l10n) => [
     l10n.librarySegmentAll,
     l10n.portalDockPhotos,
@@ -79,95 +47,100 @@ class _LibrarySegmentBarState extends State<LibrarySegmentBar> {
     l10n.mobileNavMusic,
   ];
 
-  void _scrollActiveIntoCenter({required bool animate}) {
-    if (!mounted || !_scrollController.hasClients) return;
-    final position = _scrollController.position;
-    if (position.maxScrollExtent <= 1.0) return;
-    final labels = _labels(AppLocalizations.of(context));
-    final centerX = MobileSlidingSegmentRow.segmentCenterOffset(
-      context: context,
-      labels: labels,
-      selectedIndex: widget.segment.index,
-      gap: 4,
-      containerPadding: 4,
-      minimumSegmentWidth: 66,
-      labelPadding: 14,
-      labelSize: AppTypography.bodySmall,
-    );
-    final target = (centerX - position.viewportDimension / 2).clamp(
-      0.0,
-      position.maxScrollExtent,
-    );
-    if ((target - position.pixels).abs() < 1.0) return;
-    final duration = MotionToken.reduced(context, MotionToken.pageSwitch);
-    if (!animate || duration == Duration.zero) {
-      _scrollController.jumpTo(target);
-    } else {
-      _scrollController.animateTo(
-        target,
-        duration: duration,
-        curve: MobileLayoutTokens.motionCurve,
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
     final solidSurface = LowPerfScope.isSolidSurface(context);
+    final visual = BackdropVisualScope.of(context);
+    final crystal = visual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solidSurface,
+    );
     final labels = _labels(l10n);
     final containerBg =
         solidSurface
-            ? env.sheetSolid
-            : (isLight
-                ? env.sheetSolid.withValues(alpha: 0.86)
-                : env.stage.withValues(alpha: 0.72));
-    final containerBorder = solidSurface ? env.line12 : env.line09;
+            ? env.segmentBg
+            : (crystal
+                ? MobileSurfaceTokens.crystalGlassFill
+                : (isLight
+                    ? env.sheetSolid.withValues(alpha: 0.86)
+                    : env.stage.withValues(alpha: 0.72)));
+    final containerBorder =
+        solidSurface
+            ? env.line12
+            : (crystal ? MobileSurfaceTokens.crystalGlassBorder : env.line09);
+    final activeInk = crystal ? MobileSurfaceTokens.crystalGlassInk : env.ink;
+    final idleInk =
+        crystal ? MobileSurfaceTokens.crystalGlassMuted : env.inkMuted;
 
-    // 对齐原型 `.lb .segmented { width: max-content; max-width: 100%; }`：
-    // 左对齐自然包裹 4 项标签宽度，不在 ListView 紧约束下铺满屏宽。
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: MobileEnvBlur(
-          sigma: 22,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: containerBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: containerBorder),
-            ),
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: MobileSlidingSegmentRow(
+    // 对齐原型 polish.css:231-232 `.omninest :is(.rl-seg, .lb .mx-tabs, .mu .mx-tabs, .mph-segs) { width: 100%; }`：
+    // 4 项分段等分铺满可用宽度（不再左对齐缩成窄条）。
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: MobileEnvBlur(
+        sigma: 22,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: containerBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: containerBorder),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final count = labels.length;
+              final equalWidth =
+                  constraints.maxWidth.isFinite && count > 0
+                      ? ((constraints.maxWidth - 8 - (count - 1) * 4) / count)
+                          .clamp(0.0, double.infinity)
+                      : null;
+              return MobileSlidingSegmentRow(
                 labels: labels,
-                selectedIndex: widget.segment.index,
-                page: widget.page,
-                onTap:
-                    (index) => widget.onChanged(LibrarySegment.values[index]),
-                activeInk: env.onAccentDeep,
-                idleInk: env.inkMuted,
+                selectedIndex: segment.index,
+                page: page,
+                onTap: (index) => onChanged(LibrarySegment.values[index]),
+                activeInk: activeInk,
+                idleInk: idleInk,
+                equalSegmentWidth: equalWidth,
                 gap: 4,
-                segmentHeight:
-                    MediaQuery.sizeOf(context).width >= 700 ? 44 : 40,
-                minimumSegmentWidth:
-                    MediaQuery.sizeOf(context).width >= 700 ? 78 : 66,
-                labelPadding: MediaQuery.sizeOf(context).width >= 700 ? 18 : 14,
+                segmentHeight: isTablet ? 44 : 40,
+                minimumSegmentWidth: isTablet ? 78 : 66,
+                labelPadding: isTablet ? 12 : 6,
                 labelSize:
-                    MediaQuery.sizeOf(context).width >= 700
+                    isTablet
                         ? AppTypography.labelMedium
                         : AppTypography.bodySmall,
                 pill: BoxDecoration(
-                  color: env.accent,
+                  color:
+                      solidSurface
+                          ? (isLight
+                              ? MobileSurfaceTokens.segSelectedLightSolid
+                              : MobileSurfaceTokens.segSelectedDarkSolid)
+                          : (crystal || !isLight
+                              ? MobileSurfaceTokens.segSelectedDarkGlass
+                              : MobileSurfaceTokens.segSelectedLightGlass),
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color:
+                        solidSurface
+                            ? env.line09
+                            : (crystal
+                                ? MobileSurfaceTokens.crystalGlassBorder
+                                : (isLight ? env.line09 : env.line15)),
+                  ),
                   boxShadow:
                       solidSurface
-                          ? null
+                          ? [
+                            BoxShadow(
+                              color: env.elevShadow,
+                              offset: const Offset(0, 1),
+                              blurRadius: 3,
+                            ),
+                          ]
                           : [
                             BoxShadow(
                               color: env.pillGlow,
@@ -176,8 +149,8 @@ class _LibrarySegmentBarState extends State<LibrarySegmentBar> {
                             ),
                           ],
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -202,11 +175,16 @@ class LibrarySectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = size.width >= 700 && size.height > 480;
     final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropVisual = BackdropVisualScope.of(context);
     final shadows = backdropVisual.floatingShadows(env);
-    final pillInk = backdropVisual.actionPillInk(env);
+    final pillInk = backdropVisual.actionPillInk(
+      env,
+      solidSurface: solidSurface,
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -254,8 +232,17 @@ class LibrarySectionHeader extends StatelessWidget {
             onPressed: onAction,
             style: TextButton.styleFrom(
               // 样例 `.mx-sect-head > button` 胶囊浅底 + 柔和墨色（detail.css:157 / tablet.css:51）。
-              backgroundColor: backdropVisual.actionPillFill(env),
+              backgroundColor: backdropVisual.actionPillFill(
+                env,
+                solidSurface: solidSurface,
+              ),
               foregroundColor: pillInk,
+              side: BorderSide(
+                color: backdropVisual.actionPillBorder(
+                  env,
+                  solidSurface: solidSurface,
+                ),
+              ),
               minimumSize: Size(48, isTablet ? 36 : 32),
               padding: EdgeInsets.symmetric(horizontal: isTablet ? 14 : 11),
               shape: const StadiumBorder(),
@@ -653,29 +640,43 @@ class LibraryPosterCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 9),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: context.env.ink,
-                fontSize: AppTypography.bodySmall,
-                fontWeight: FontWeight.w600,
-              ),
+            Builder(
+              builder: (context) {
+                final visual = BackdropVisualScope.of(context);
+                final env = context.env;
+                final shadows = visual.floatingShadows(env);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: visual.floatingInk(env),
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w600,
+                        shadows: shadows,
+                      ),
+                    ),
+                    if (detail != null && detail!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          detail!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: visual.floatingMutedInk(env),
+                            fontSize: AppTypography.labelMicro,
+                            shadows: shadows,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
-            if (detail != null && detail!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  detail!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.env.inkMuted,
-                    fontSize: AppTypography.labelMicro,
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -850,29 +851,43 @@ class LibraryAlbumCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 9),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: context.env.ink,
-                fontSize: AppTypography.bodySmall,
-                fontWeight: FontWeight.w600,
-              ),
+            Builder(
+              builder: (context) {
+                final visual = BackdropVisualScope.of(context);
+                final env = context.env;
+                final shadows = visual.floatingShadows(env);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: visual.floatingInk(env),
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w600,
+                        shadows: shadows,
+                      ),
+                    ),
+                    if (detail != null && detail!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          detail!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: visual.floatingMutedInk(env),
+                            fontSize: AppTypography.labelMicro,
+                            shadows: shadows,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
-            if (detail != null && detail!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  detail!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.env.inkMuted,
-                    fontSize: AppTypography.labelMicro,
-                  ),
-                ),
-              ),
           ],
         ),
       ),

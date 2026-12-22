@@ -219,6 +219,8 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
           AdminPager(
             page: state.page,
             totalPages: state.totalPages,
+            totalItems: state.totalElements,
+            pageSize: state.pageSize,
             summary: l10n.adminUsersTotal(state.totalElements),
             onPageChanged: controller.setPage,
           ),
@@ -310,25 +312,26 @@ class _DesktopUserRow extends ConsumerWidget {
           ),
     );
     final actions = SizedBox(
-      width: user.isSuperAdmin ? 132 : 108,
+      width: user.isSuperAdmin ? 156 : 108,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          if (user.isSuperAdmin)
-            DesktopChip(l10n.adminUserProtected)
-          else ...[
-            DesktopIconButton(
-              icon: DesktopIcons.edit,
-              size: 28,
-              iconSize: 14,
-              tooltip: l10n.adminEditUser,
-              onPressed:
-                  () => showDesktopDrawer<bool>(
-                    context,
-                    width: 480,
-                    builder: (_) => _EditUserDrawer(user: user),
-                  ),
-            ),
+          DesktopIconButton(
+            icon: DesktopIcons.edit,
+            size: 28,
+            iconSize: 14,
+            tooltip: l10n.adminEditUser,
+            onPressed:
+                () => showDesktopDrawer<bool>(
+                  context,
+                  width: 480,
+                  builder: (_) => _EditUserDrawer(user: user),
+                ),
+          ),
+          if (user.isSuperAdmin) ...[
+            const SizedBox(width: 4),
+            DesktopChip(l10n.adminUserProtected),
+          ] else ...[
             if (user.twoFactorEnabled)
               DesktopIconButton(
                 icon: DesktopIcons.lock,
@@ -363,54 +366,58 @@ class _DesktopUserRow extends ConsumerWidget {
                 ),
       ),
     );
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      decoration: BoxDecoration(
-        border: first ? null : Border(top: BorderSide(color: skin.line)),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 600) {
+    return Opacity(
+      opacity: active ? 1.0 : 0.56,
+      alwaysIncludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          border: first ? null : Border(top: BorderSide(color: skin.line)),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < 600) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  avatar,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        identity,
+                        const SizedBox(height: 6),
+                        roles,
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: SizedBox(width: 168, child: quota),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  actions,
+                  const SizedBox(width: 8),
+                  toggle,
+                ],
+              );
+            }
             return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 avatar,
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      identity,
-                      const SizedBox(height: 6),
-                      roles,
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: SizedBox(width: 168, child: quota),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
+                Expanded(child: identity),
+                SizedBox(width: 168, child: roles),
+                SizedBox(width: 150, child: quota),
                 actions,
-                const SizedBox(width: 8),
+                const SizedBox(width: 14),
                 toggle,
               ],
             );
-          }
-          return Row(
-            children: [
-              avatar,
-              const SizedBox(width: 12),
-              Expanded(child: identity),
-              SizedBox(width: 168, child: roles),
-              SizedBox(width: 150, child: quota),
-              actions,
-              const SizedBox(width: 14),
-              toggle,
-            ],
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -569,7 +576,7 @@ Future<void> _confirmDeleteUser(
   AdminUser user,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final confirmed = await showWorkstationDestructiveConfirm(
+  final confirmed = await showDesktopPhraseConfirm(
     context,
     title: l10n.adminDeleteUser,
     message: l10n.adminDeleteUserConfirmMessage(user.title),

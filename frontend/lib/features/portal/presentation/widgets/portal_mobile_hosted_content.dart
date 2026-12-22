@@ -18,11 +18,10 @@ class _HostedPortalContent extends ConsumerStatefulWidget {
 class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
   final GlobalKey _stageKey = GlobalKey();
   final GlobalKey _heroClockKey = GlobalKey();
+  final GlobalKey _weatherLineKey = GlobalKey();
   Timer? _ticker;
   DateTime _now = DateTime.now();
   bool _compactSent = false;
-  String _lastTimeSent = '';
-  String _lastWeatherSent = '';
 
   @override
   void initState() {
@@ -42,57 +41,39 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
   void _syncCompactHeader({
     required bool shortLandscape,
     required double safeTop,
-    required String timeLabel,
-    required String weatherLabel,
   }) {
     var nextCompact = false;
     if (!shortLandscape) {
-      final clockRender = _heroClockKey.currentContext?.findRenderObject();
+      // 对齐原型 App.tsx:454-457：优先以 `.weather-line`（缺省回退 `.hero-time`）底缘
+      // 滚到距顶部 `< 92 + safeTop` 触发左上角无框日期/天气标头淡入。
+      final anchorRender =
+          _weatherLineKey.currentContext?.findRenderObject() ??
+          _heroClockKey.currentContext?.findRenderObject();
       final stageRender = _stageKey.currentContext?.findRenderObject();
-      if (clockRender is RenderBox &&
+      if (anchorRender is RenderBox &&
           stageRender is RenderBox &&
-          clockRender.attached &&
+          anchorRender.attached &&
           stageRender.attached) {
-        final clockBottom =
-            clockRender
+        final anchorBottom =
+            anchorRender
                 .localToGlobal(
-                  Offset(0, clockRender.size.height),
+                  Offset(0, anchorRender.size.height),
                   ancestor: stageRender,
                 )
                 .dy;
-        nextCompact = clockBottom < safeTop + 72.0;
+        final threshold = 92.0 + math.max(0.0, safeTop - 20.0);
+        nextCompact = anchorBottom < threshold;
       }
     }
-    if (nextCompact == _compactSent &&
-        timeLabel == _lastTimeSent &&
-        weatherLabel == _lastWeatherSent) {
+    if (nextCompact == _compactSent) {
       return;
     }
     _compactSent = nextCompact;
-    _lastTimeSent = timeLabel;
-    _lastWeatherSent = weatherLabel;
-    MobileHomeCompactHeaderNotification(
-      compact: nextCompact,
-      timeLabel: timeLabel,
-      weatherLabel: weatherLabel,
-    ).dispatch(context);
+    MobileHomeCompactHeaderNotification(compact: nextCompact).dispatch(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    final localizations = MaterialLocalizations.of(context);
-    final timeLabel = localizations.formatTimeOfDay(
-      TimeOfDay.fromDateTime(_now),
-      alwaysUse24HourFormat: true,
-    );
-    final weather = ref.watch(realtimeWeatherProvider).asData?.value;
-    final fahrenheit = ref.watch(
-      desktopAppearanceProvider.select((value) => value.weatherFahrenheit),
-    );
-    final weatherLabel =
-        weather != null && weather.updateTime.isNotEmpty
-            ? '${formatWeatherTempValue(weather.temp, fahrenheit: fahrenheit)}° · ${weather.text}'
-            : '';
     final shellInsets = MobileShellScope.overlayInsetsOf(context);
     final safeTop = MediaQuery.paddingOf(context).top;
 
@@ -115,7 +96,10 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
               shellInsets.top > 0
                   ? (shortLandscape
                       ? shellInsets.top + 4.0
-                      : shellInsets.top + 12.0)
+                      : MobileContentTopFade.scrollTopPadding(
+                        context,
+                        isHome: true,
+                      ))
                   : 0.0;
           final headerTop =
               shellInsets.top > 0 || shortLandscape
@@ -123,23 +107,10 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
                   : (viewport * 0.05).clamp(20.0, 48.0);
           final horizontal = tier.homeHorizontalPadding;
 
-          if (_compactSent &&
-              (timeLabel != _lastTimeSent ||
-                  weatherLabel != _lastWeatherSent)) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted) return;
-              _syncCompactHeader(
-                shortLandscape: shortLandscape,
-                safeTop: safeTop,
-                timeLabel: timeLabel,
-                weatherLabel: weatherLabel,
-              );
-            });
-          }
-
           final header = _SpatialEnvironmentHeader(
             now: _now,
             heroClockKey: _heroClockKey,
+            weatherLineKey: _weatherLineKey,
             topPadding: headerTop,
             leftAligned: twoColumn,
             hideGreeting: shortLandscape,
@@ -350,38 +321,11 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
                     ),
                   );
 
-          final maskedScroll =
-              shellInsets.top > 0 && !shortLandscape
-                  ? ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (bounds) {
-                      final h = bounds.height;
-                      if (h <= 0) {
-                        return const LinearGradient(
-                          colors: [Colors.black, Colors.black],
-                        ).createShader(bounds);
-                      }
-                      // 对齐原型 polish.css:119-123：顶栏全高度渐隐遮罩，避免滚动时大时钟与紧凑时钟重叠。
-                      final start = ((safeTop + 20.0) / h).clamp(0.0, 0.25);
-                      final end = ((safeTop + 84.0) / h).clamp(
-                        start + 0.01,
-                        0.40,
-                      );
-                      return LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: const [
-                          Colors.transparent,
-                          Colors.transparent,
-                          Colors.black,
-                          Colors.black,
-                        ],
-                        stops: <double>[0.0, start, end, 1.0],
-                      ).createShader(bounds);
-                    },
-                    child: constrainedScroll,
-                  )
-                  : constrainedScroll;
+          final maskedScroll = MobileContentTopFade(
+            isHome: true,
+            enabled: shellInsets.top > 0 && !shortLandscape,
+            child: constrainedScroll,
+          );
 
           // 对齐原型 foundation.css:319：平板与手机端均不显示底部 environment-note。
           final body = RefreshIndicator(
@@ -398,8 +342,6 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
                   _syncCompactHeader(
                     shortLandscape: shortLandscape,
                     safeTop: safeTop,
-                    timeLabel: timeLabel,
-                    weatherLabel: weatherLabel,
                   );
                 }
                 return false;
@@ -421,6 +363,7 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
   const _SpatialEnvironmentHeader({
     required this.now,
     required this.heroClockKey,
+    required this.weatherLineKey,
     required this.topPadding,
     required this.leftAligned,
     required this.heroMaxFontSize,
@@ -429,6 +372,7 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
 
   final DateTime now;
   final GlobalKey heroClockKey;
+  final GlobalKey weatherLineKey;
 
   /// 顶部内边距（样例 5vh 折算，由宿主按视口高度计算）。
   final double topPadding;
@@ -560,116 +504,49 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 5),
-          weather.when(
-            data: (value) {
-              // 原型 `weather-line` 在无天气数据时仍显示「太阳图标 + `--` + 分隔点 +
-              // Reading the sky…」，点击打开天气详情；不静默消失也不改跳设置。
-              if (value.updateTime.isEmpty) {
-                final l10n = AppLocalizations.of(context);
-                return _WeatherLinePill(
-                  key: const ValueKey<String>('portal-weather-setup-pill'),
-                  onTap: () => showWeatherDetailSheet(context, weather: value),
-                  semanticLabel: l10n.desktopWeatherReading,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OmniIcon(
-                        icon: OmniIcons.sun,
-                        size: 19,
-                        color: heroWeatherColor,
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        '--',
-                        style: TextStyle(
-                          color: heroWeatherColor,
-                          fontSize: AppTypography.bodyMedium,
-                          shadows: heroShadows,
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Container(
-                        width: 3,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: heroDotColor,
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          l10n.desktopWeatherReading,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: heroWeatherColor,
-                            fontSize: AppTypography.bodyMedium,
-                            shadows: heroShadows,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      OmniIcon(
-                        icon: OmniIcons.chevron,
-                        size: 15,
-                        color: heroWeatherColor,
-                      ),
-                    ],
-                  ),
-                );
-              }
-              final location =
-                  value.locationName.isNotEmpty
-                      ? ' · ${value.locationName}'
-                      : '';
-              return _WeatherLinePill(
-                onTap: () => showWeatherDetailSheet(context, weather: value),
-                semanticLabel: AppLocalizations.of(context).portalWeatherTitle,
-                // 样例 `.weather-line` 是 `justify-content:center` 的内容组：
-                // 图标、温度、天况与箭头作为一个整体居中，只有文本在超出时截断。
-                // Row 里放 Flexible 会让整行摊满可用宽度（有可伸缩子项时
-                // mainAxisSize.min 不生效），所以改用带预算的 ConstrainedBox，
-                // 让行按内容收缩后由外层 Column 居中。
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    const fixedChrome = 102.0;
-                    final textBudget = (constraints.maxWidth - fixedChrome)
-                        .clamp(60.0, double.infinity);
-                    return Row(
+          KeyedSubtree(
+            key: weatherLineKey,
+            child: weather.when(
+              data: (value) {
+                // 原型 `weather-line` 在无天气数据时仍显示「太阳图标 + `--` + 分隔点 +
+                // Reading the sky…」，点击打开天气详情；不静默消失也不改跳设置。
+                if (value.updateTime.isEmpty) {
+                  final l10n = AppLocalizations.of(context);
+                  return _WeatherLinePill(
+                    key: const ValueKey<String>('portal-weather-setup-pill'),
+                    onTap:
+                        () => showWeatherDetailSheet(context, weather: value),
+                    semanticLabel: l10n.desktopWeatherReading,
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         OmniIcon(
-                          icon: OmniIcons.weatherFor(
-                            int.tryParse(value.icon) ?? -1,
-                          ),
+                          icon: OmniIcons.sun,
                           size: 19,
                           color: heroWeatherColor,
                         ),
                         const SizedBox(width: 7),
                         Text(
-                          '${formatWeatherTempValue(value.temp, fahrenheit: fahrenheit)}°${fahrenheit ? 'F' : ''}',
+                          '--',
                           style: TextStyle(
                             color: heroWeatherColor,
                             fontSize: AppTypography.bodyMedium,
-                            fontWeight: FontWeight.w400,
                             shadows: heroShadows,
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 7),
                         Container(
                           width: 3,
                           height: 3,
                           decoration: BoxDecoration(
-                            color: heroDotColor,
                             shape: BoxShape.circle,
+                            color: heroDotColor,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: textBudget),
+                        const SizedBox(width: 7),
+                        Flexible(
                           child: Text(
-                            '${value.text}$location',
+                            l10n.desktopWeatherReading,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -680,48 +557,122 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        // 箭头随 `.weather-line` 的字色继承（.88），圆点另有 .70。
                         OmniIcon(
                           icon: OmniIcons.chevron,
                           size: 15,
                           color: heroWeatherColor,
                         ),
                       ],
-                    );
-                  },
-                ),
-              );
-            },
-            loading: () => const MobileSkeletonBlock(width: 168, height: 16),
-            error:
-                (_, _) => MobilePressable(
-                  semanticLabel: AppLocalizations.of(context).coreRetry,
-                  onTap:
-                      () => unawaited(
-                        ref
-                            .read(portalDashboardActionsProvider)
-                            .retry(PortalDashboardSection.weather),
-                      ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OmniIcon(
-                        icon: OmniIcons.cloud,
-                        size: 18,
-                        color: heroWeatherColor,
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        AppLocalizations.of(context).portalWeatherDisconnected,
-                        style: TextStyle(
-                          color: heroWeatherColor,
-                          fontSize: AppTypography.bodyMedium,
-                          shadows: heroShadows,
-                        ),
-                      ),
-                    ],
+                    ),
+                  );
+                }
+                final location =
+                    value.locationName.isNotEmpty
+                        ? ' · ${value.locationName}'
+                        : '';
+                return _WeatherLinePill(
+                  onTap: () => showWeatherDetailSheet(context, weather: value),
+                  semanticLabel:
+                      AppLocalizations.of(context).portalWeatherTitle,
+                  // 样例 `.weather-line` 是 `justify-content:center` 的内容组：
+                  // 图标、温度、天况与箭头作为一个整体居中，只有文本在超出时截断。
+                  // Row 里放 Flexible 会让整行摊满可用宽度（有可伸缩子项时
+                  // mainAxisSize.min 不生效），所以改用带预算的 ConstrainedBox，
+                  // 让行按内容收缩后由外层 Column 居中。
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      const fixedChrome = 102.0;
+                      final textBudget = (constraints.maxWidth - fixedChrome)
+                          .clamp(60.0, double.infinity);
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OmniIcon(
+                            icon: OmniIcons.weatherFor(
+                              int.tryParse(value.icon) ?? -1,
+                            ),
+                            size: 19,
+                            color: heroWeatherColor,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            '${formatWeatherTempValue(value.temp, fahrenheit: fahrenheit)}°',
+                            style: TextStyle(
+                              color: heroWeatherColor,
+                              fontSize: AppTypography.bodyMedium,
+                              fontWeight: FontWeight.w400,
+                              shadows: heroShadows,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            width: 3,
+                            height: 3,
+                            decoration: BoxDecoration(
+                              color: heroDotColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: textBudget),
+                            child: Text(
+                              '${value.text}$location',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: heroWeatherColor,
+                                fontSize: AppTypography.bodyMedium,
+                                shadows: heroShadows,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          // 箭头随 `.weather-line` 的字色继承（.88），圆点另有 .70。
+                          OmniIcon(
+                            icon: OmniIcons.chevron,
+                            size: 15,
+                            color: heroWeatherColor,
+                          ),
+                        ],
+                      );
+                    },
                   ),
-                ),
+                );
+              },
+              loading: () => const MobileSkeletonBlock(width: 168, height: 16),
+              error:
+                  (_, _) => MobilePressable(
+                    semanticLabel: AppLocalizations.of(context).coreRetry,
+                    onTap:
+                        () => unawaited(
+                          ref
+                              .read(portalDashboardActionsProvider)
+                              .retry(PortalDashboardSection.weather),
+                        ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OmniIcon(
+                          icon: OmniIcons.cloud,
+                          size: 18,
+                          color: heroWeatherColor,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          AppLocalizations.of(
+                            context,
+                          ).portalWeatherDisconnected,
+                          style: TextStyle(
+                            color: heroWeatherColor,
+                            fontSize: AppTypography.bodyMedium,
+                            shadows: heroShadows,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+            ),
           ),
         ],
       ),
@@ -774,7 +725,9 @@ class _SpatialFocusCard extends ConsumerWidget {
                 ? (activeTrack.albumTitle.isNotEmpty
                     ? l10n.spatialPlayingFrom(activeTrack.albumTitle)
                     : l10n.spatialNowPlaying)
-                : l10n.spatialResume,
+                : (activeTrack.albumTitle.isNotEmpty
+                    ? '${l10n.spatialResume} · ${activeTrack.albumTitle}'
+                    : l10n.spatialResume),
         onAction:
             () => unawaited(
               ref.read(portalMusicActionsProvider).togglePlayback(),
@@ -887,55 +840,73 @@ class _SpatialFocusTile extends StatelessWidget {
       art = artFallback;
     }
     final solidSurface = LowPerfScope.isSolidSurface(context);
-    final isLight = context.env.brightness == Brightness.light;
+    final env = context.env;
+    final isLight = env.brightness == Brightness.light;
+    final backdropVisual = BackdropVisualScope.of(context);
+    final crystalLightOnDark = backdropVisual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solidSurface,
+    );
+    final cardInk = backdropVisual.l1CardInk(env, solidSurface: solidSurface);
+    final cardMuted = backdropVisual.l1CardMutedInk(
+      env,
+      solidSurface: solidSurface,
+    );
     final innerCard = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 92),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          color:
-              solidSurface
-                  ? context.env.sheetSolid
-                  : isLight
-                  ? context.env.surfaceGlass
-                  : null,
-          gradient:
-              solidSurface || isLight
-                  ? null
-                  : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      context.env.focusGradientStart,
-                      context.env.focusGradientEnd,
-                    ],
-                  ),
-          border: Border.all(
-            color: isLight ? context.env.line07 : context.env.line15,
-          ),
-          boxShadow:
-              isLight
-                  ? [
-                    BoxShadow(
-                      color: context.env.cardGlow,
-                      blurRadius: 20,
-                      spreadRadius: -14,
-                      offset: const Offset(0, 8),
-                    ),
-                    BoxShadow(
-                      color: context.env.line07,
-                      blurRadius: 2,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                  : [
-                    BoxShadow(
-                      color: context.env.cardGlow,
-                      blurRadius: 35,
-                      offset: const Offset(0, 14),
-                    ),
-                  ],
-        ),
+        decoration:
+            crystalLightOnDark
+                ? backdropVisual.l1CardDecoration(
+                  env,
+                  solidSurface: solidSurface,
+                  borderRadius: BorderRadius.circular(22),
+                )
+                : BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  color:
+                      solidSurface
+                          ? env.sheetSolid
+                          : isLight
+                          ? env.surfaceGlass
+                          : null,
+                  gradient:
+                      solidSurface || isLight
+                          ? null
+                          : LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              env.focusGradientStart,
+                              env.focusGradientEnd,
+                            ],
+                          ),
+                  border: Border.all(color: isLight ? env.line07 : env.line15),
+                  boxShadow:
+                      solidSurface
+                          ? null
+                          : isLight
+                          ? [
+                            BoxShadow(
+                              color: env.cardGlow,
+                              blurRadius: 20,
+                              spreadRadius: -14,
+                              offset: const Offset(0, 8),
+                            ),
+                            BoxShadow(
+                              color: env.line07,
+                              blurRadius: 2,
+                              offset: const Offset(0, 1),
+                            ),
+                          ]
+                          : [
+                            BoxShadow(
+                              color: env.cardGlow,
+                              blurRadius: 35,
+                              offset: const Offset(0, 14),
+                            ),
+                          ],
+                ),
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Row(
@@ -959,7 +930,7 @@ class _SpatialFocusTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.env.inkMuted,
+                        color: cardMuted,
                         fontSize: AppTypography.labelMicro,
                       ),
                     ),
@@ -969,7 +940,7 @@ class _SpatialFocusTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.env.ink,
+                        color: cardInk,
                         // ignore: font_size_whitelist
                         fontSize: 19,
                         fontWeight: FontWeight.w700,
@@ -982,7 +953,7 @@ class _SpatialFocusTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.env.white52,
+                        color: crystalLightOnDark ? cardMuted : env.white52,
                         fontSize: AppTypography.labelSmall,
                       ),
                     ),

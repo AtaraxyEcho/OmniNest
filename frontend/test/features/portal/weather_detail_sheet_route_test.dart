@@ -350,11 +350,7 @@ void main() {
         MobileEnvPalette.light.microLabelInk,
         reason: '$slot 属于 10px 微型标签档',
       );
-      expect(
-        inkOf(slot).a,
-        1.0,
-        reason: '浅态微型标签保持满不透明高对比墨色（#56625B）',
-      );
+      expect(inkOf(slot).a, 1.0, reason: '浅态微型标签保持满不透明高对比墨色（#56625B）');
     }
   });
 

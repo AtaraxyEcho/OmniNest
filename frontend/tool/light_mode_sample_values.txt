@@ -2,8 +2,8 @@
 # 刷新方式：随 OmniNest_Mobile.zip 原型基线同步；角色映射见 tool/light_sample_roles.json。
 # 改浅态或暗态配色必须同步改这里。
 # 格式：角色<TAB>暗值<TAB>浅值<TAB>#来源选择器；'-' 表示样例该极性未声明这一项。
-accent	#b8c4a6	#a6c183	# .eyebrow
-accentInk	-	#3d6b2a	# .eyebrow
+accent	#b8c4a6	#4b633c	# .eyebrow
+accentInk	-	#4b633c	# .eyebrow
 ink	#f6f6f2	#121814	# .hero-time
 inkMuted	rgba(246, 246, 242, 0.62)	#56625b	# .text-button
 line13	rgba(255, 255, 255, 0.13)	rgba(18, 24, 20, 0.13)	# .appearance-setting
@@ -14,12 +14,12 @@ sheetSolid	#171e1c	#fbfbf8	# .glass-sheet
 navGlass	rgba(14, 20, 19, .40)	rgba(255, 255, 255, 0.52)	# .bottom-nav
 miniPlayer	rgba(18, 24, 23, .34)	rgba(255, 255, 255, 0.46)	# .mini-player
 segmentBg	rgba(20, 28, 26, .72)	rgba(18, 24, 20, 0.07)	# .segmented
-segmentActiveBg	#b8c4a6	#a6c183	# .segmented button.active
-segmentActiveInk	#151c13	#14210f	# .segmented button.active
-actionFill	#b8c4a6	#a6c183	# .focus-play
-actionFillInk	#172014	#14210f	# .focus-play
-switchOn	#b8c4a6	#a6c183	# .env-switch.on
-selectionBar	#b8c4a6	#a6c183	# .selection-bar
+segmentActiveBg	#b8c4a6	rgba(255, 255, 255, 0.92)	# .segmented button.active
+segmentActiveInk	#151c13	#121814	# .segmented button.active
+actionFill	#b8c4a6	#4b633c	# .focus-play
+actionFillInk	#172014	#ffffff	# .focus-play
+switchOn	#b8c4a6	#4b633c	# .env-switch.on
+selectionBar	#b8c4a6	#4b633c	# .selection-bar
 modalScrim	rgba(0,0,0,.45)	rgba(18, 24, 20, 0.28)	# .modal-layer
 metricCell	-	#fcfcf9	# .weather-metrics > div
 searchOverlayBg	rgba(10, 15, 14, .94)	#f4f5f1	# .search-overlay
@@ -42,29 +42,29 @@ homeHeroInk	-	#121814	# .home-space .hero-time
 homeCardGlass	-	rgba(255, 255, 255, 0.86)	# .home-space .focus-feature
 homeCardBorder	-	rgba(18, 24, 20, 0.07)	# .home-space .focus-feature
 weatherSceneVeil	-	rgba(244, 245, 241, 0.6)	# .weather-scene span
-appearanceActive	#b8c4a6	#a6c183	# .appearance-options button.active
-appearanceActiveInk	#172014	#14210f	# .appearance-options button.active
+appearanceActive	#b8c4a6	#4b633c	# .appearance-options button.active
+appearanceActiveInk	#172014	#ffffff	# .appearance-options button.active
 segmentBorder	rgba(255, 255, 255, .09)	rgba(18, 24, 20, 0.07)	# .segmented
 appearanceOptionBg	rgba(255, 255, 255, .05)	rgba(255, 255, 255, 0.86)	# .appearance-options
 appearanceOptionBorder	rgba(255, 255, 255, 0.13)	rgba(18, 24, 20, 0.07)	# .appearance-options
 appearanceOptionInk	rgba(246, 246, 242, 0.62)	rgba(18, 24, 20, 0.72)	# .appearance-options button
 settingBorder	-	rgba(18, 24, 20, 0.07)	# .appearance-setting
-settingIconBg	rgba(184, 196, 166, .08)	rgba(166, 193, 131, 0.22)	# .notif-icon
-settingIconInk	#b8c4a6	#3d6b2a	# .notif-icon
-controlFocus	#b8c4a6	#3d6b2a	# .appearance-setting
+settingIconBg	rgba(184, 196, 166, .08)	rgba(75, 99, 60, 0.12)	# .notif-icon
+settingIconInk	#b8c4a6	#4b633c	# .notif-icon
+controlFocus	#b8c4a6	#4b633c	# .appearance-setting
 warningInk	#e9bd7c	#7a5200	# .appearance-setting
 dangerInk	#e69696	#ba1a1a	# .appearance-setting
 borderSubtle	rgba(255, 255, 255, 0.13)	rgba(18, 24, 20, 0.13)	# .appearance-setting
-homeEyebrowInk	-	#3d6b2a	# .home-space .eyebrow
+homeEyebrowInk	-	#4b633c	# .home-space .eyebrow
 homeWeatherLineInk	-	rgba(18, 24, 20, 0.78)	# .home-space .weather-line
 homeIconButtonGlass	-	rgba(255, 255, 255, 0.88)	# .home-space .icon-button
 homeIconButtonBorder	-	rgba(18, 24, 20, 0.10)	# .home-space .icon-button
 homeIconButtonInk	-	#121814	# .home-space .icon-button
 homeCardInk	-	#121814	# .home-space .focus-feature
 homeCardMutedInk	-	#56625b	# .home-space .focus-copy small
-homePlayFill	-	#a6c183	# .home-space .focus-play
-homePlayInk	-	#14210f	# .home-space .focus-play
-eyebrowInk	rgba(246, 246, 242, .58)	#3d6b2a	# .eyebrow
+homePlayFill	-	#4b633c	# .home-space .focus-play
+homePlayInk	-	#ffffff	# .home-space .focus-play
+eyebrowInk	rgba(246, 246, 242, .58)	#4b633c	# .eyebrow
 notifGroupInk	rgba(246, 246, 242, .43)	rgba(18, 24, 20, 0.62)	# .notif-group
 notifGroupLabelInk	rgba(246, 246, 242, .43)	rgba(18, 24, 20, 0.62)	# .notif-group-label
 platformNoteInk	rgba(246, 246, 242, 0.62)	#56625b	# .platform-note
@@ -74,7 +74,7 @@ homeCardLine	-	rgba(18, 24, 20, 0.10)	# .home-space .recent-folder
 homeQuickLineBorder	-	rgba(18, 24, 20, 0.07)	# .home-space .quick-line button
 homeFocusStart	-	rgba(255, 255, 255, 0.86)	# .home-space .focus-feature
 homeFocusEnd	-	rgba(255, 255, 255, 0.86)	# .home-space .focus-feature
-featureHeroStart	rgba(184,196,166,.1)	rgba(166,193,131,.1)	# .feature-hero
+featureHeroStart	rgba(184,196,166,.1)	rgba(75,99,60,.1)	# .feature-hero
 featureHeroEnd	rgba(255,255,255,.035)	rgba(18,24,20,0.04)	# .feature-hero
-featureHeroLine	rgba(184,196,166,.16)	rgba(61,107,42,0.16)	# .feature-hero
-featureHeroIconBg	rgba(184,196,166,.09)	rgba(166,193,131,.09)	# .feature-hero-icon
+featureHeroLine	rgba(184,196,166,.16)	rgba(75,99,60,0.16)	# .feature-hero
+featureHeroIconBg	rgba(184,196,166,.09)	rgba(75,99,60,.09)	# .feature-hero-icon

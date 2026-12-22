@@ -28,6 +28,7 @@ class AppBackdropSurface extends ConsumerStatefulWidget {
     required this.environmentBlurSigma,
     required this.active,
     this.darkDimOnly = false,
+    this.dimColorOverride,
     super.key,
   });
 
@@ -47,6 +48,9 @@ class AppBackdropSurface extends ConsumerStatefulWidget {
   ///
   /// 启用本项后浅色主题下调节暗度滑块只压暗背景而不再叠白雾，避免冲淡壁纸黑位与通透感。
   final bool darkDimOnly;
+
+  /// 由桌面壁纸文字极性（`data-bd-ink`）指定的 Dim 基色覆盖；为空时回落默认规则。
+  final Color? dimColorOverride;
 
   @override
   ConsumerState<AppBackdropSurface> createState() => _AppBackdropSurfaceState();
@@ -153,9 +157,10 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
             : animatedMedia;
     final isLight = Theme.of(context).brightness == Brightness.light;
     final dimBase =
-        !widget.darkDimOnly && isLight
+        widget.dimColorOverride ??
+        (!widget.darkDimOnly && isLight
             ? DesktopPalette.backdropDimLight
-            : Colors.black;
+            : Colors.black);
     return ExcludeSemantics(
       child: IgnorePointer(
         child: RepaintBoundary(

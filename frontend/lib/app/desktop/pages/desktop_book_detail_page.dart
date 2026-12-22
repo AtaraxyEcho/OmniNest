@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,6 +23,7 @@ import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart'
     show readerApiProvider;
+import 'package:omninest/features/reader/application/reader_favorite_provider.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
 
 import 'desktop_book_detail_sections.dart';
@@ -201,97 +204,81 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                       : skin.line2,
             ),
           ),
-          child: LayoutBuilder(
-            builder: (context, heroConstraints) {
-              final stacked = heroConstraints.maxWidth < 860;
-              return Flex(
-                direction: stacked ? Axis.vertical : Axis.horizontal,
-                crossAxisAlignment:
-                    stacked
-                        ? CrossAxisAlignment.start
-                        : CrossAxisAlignment.center,
-                children: [
-                  // 样例 `.bp-cover`：200×300，静止 -14deg，hover 收到 -4deg。
-                  DesktopBookTilt(child: _BookCover(item: item, large: true)),
-                  SizedBox(width: stacked ? 0 : 40, height: stacked ? 24 : 0),
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            DesktopChip(formatLabel, solid: true),
-                            if (item.rating != null)
-                              DesktopChip(
-                                '★ ${item.rating!.toStringAsFixed(1)}',
-                              ),
-                            if (percent >= 90)
-                              DesktopChip(l10n.readerStatusCompleted),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          item.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.displayXl(
-                            skin.text,
-                            MediaQuery.sizeOf(context).width,
+          child: DesktopSurfaceContext(
+            onCardSurface: true,
+            child: LayoutBuilder(
+              builder: (context, heroConstraints) {
+                final stacked = heroConstraints.maxWidth < 860;
+                return Flex(
+                  direction: stacked ? Axis.vertical : Axis.horizontal,
+                  crossAxisAlignment:
+                      stacked
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.center,
+                  children: [
+                    // 样例 `.bp-cover`：200×300，静止 -14deg，hover 收到 -4deg。
+                    DesktopBookTilt(child: _BookCover(item: item, large: true)),
+                    SizedBox(width: stacked ? 0 : 40, height: stacked ? 24 : 0),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              DesktopChip(formatLabel, solid: true),
+                              if (item.rating != null)
+                                DesktopChip(
+                                  '★ ${item.rating!.toStringAsFixed(1)}',
+                                ),
+                              if (percent >= 90)
+                                DesktopChip(l10n.readerStatusCompleted),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          item.authorName ?? '',
-                          style: DesktopType.medium(skin.text2),
-                        ),
-                        const SizedBox(height: 18),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420),
-                          child: _ProgressBar(value: percent / 100),
-                        ),
-                        const SizedBox(height: 6),
-                        _HeroDurationLine(
-                          progressLabel: progressLabel,
-                          percent: percent,
-                          chaptersCount: chapters.length,
-                          isComic: item.isComic,
-                          totalMinutesThisWeek: stats?.totalMinutesThisWeek,
-                        ),
-                        const SizedBox(height: 22),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            DesktopButton(
-                              label:
-                                  hasProgress
-                                      ? l10n.readerContinueReading
-                                      : l10n.readerStartReading,
-                              icon: DesktopIcons.book,
-                              variant: DesktopButtonVariant.primary,
-                              large: true,
-                              onPressed:
-                                  !canOpenReader
-                                      ? null
-                                      : () => _openReading(
-                                        context,
-                                        item,
-                                        itemId,
-                                        chapters,
-                                        progress,
-                                        resume: hasProgress,
-                                      ),
+                          const SizedBox(height: 10),
+                          Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesktopType.displayXl(
+                              skin.text,
+                              MediaQuery.sizeOf(context).width,
                             ),
-                            if (hasProgress)
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            item.authorName ?? '',
+                            style: DesktopType.medium(skin.text2),
+                          ),
+                          const SizedBox(height: 18),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 420),
+                            child: _ProgressBar(value: percent / 100),
+                          ),
+                          const SizedBox(height: 6),
+                          _HeroDurationLine(
+                            progressLabel: progressLabel,
+                            percent: percent,
+                            chaptersCount: chapters.length,
+                            isComic: item.isComic,
+                            totalMinutesThisWeek: stats?.totalMinutesThisWeek,
+                          ),
+                          const SizedBox(height: 22),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
                               DesktopButton(
-                                label: l10n.desktopMoviesFromStart,
-                                icon: DesktopIcons.retry,
-                                variant: DesktopButtonVariant.soft,
+                                label:
+                                    hasProgress
+                                        ? l10n.readerContinueReading
+                                        : l10n.readerStartReading,
+                                icon: DesktopIcons.book,
+                                variant: DesktopButtonVariant.primary,
                                 large: true,
                                 onPressed:
                                     !canOpenReader
@@ -301,29 +288,54 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                                           item,
                                           itemId,
                                           chapters,
-                                          null,
-                                          resume: false,
+                                          progress,
+                                          resume: hasProgress,
                                         ),
                               ),
-                            _DesktopBookShelfButton(item: item),
-                            _DesktopBookReadToggleButton(
-                              item: item,
-                              isCompleted: percent >= 90,
-                              chapters: chapters,
-                            ),
-                          ],
-                        ),
-                      ],
+                              if (hasProgress)
+                                DesktopButton(
+                                  label: l10n.desktopMoviesFromStart,
+                                  icon: DesktopIcons.retry,
+                                  variant: DesktopButtonVariant.soft,
+                                  large: true,
+                                  onPressed:
+                                      !canOpenReader
+                                          ? null
+                                          : () => _openReading(
+                                            context,
+                                            item,
+                                            itemId,
+                                            chapters,
+                                            null,
+                                            resume: false,
+                                          ),
+                                ),
+                              _DesktopBookShelfButton(item: item),
+                              _DesktopBookReadToggleButton(
+                                item: item,
+                                isCompleted: percent >= 90,
+                                chapters: chapters,
+                              ),
+                              if (item.fileNodeId != null &&
+                                  item.fileNodeId!.isNotEmpty)
+                                _DesktopBookFavoriteButton(item: item),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         );
 
         return SingleChildScrollView(
           child: DesktopPage(
+            maxWidth: DesktopMetrics.bookDetailMaxWidthFor(
+              MediaQuery.sizeOf(context).width,
+            ),
             topPadding: DesktopMetrics.pageTopPaddingCompact,
             children: [
               Align(
@@ -814,6 +826,67 @@ class _DesktopBookReadToggleButtonState
       large: true,
       busy: _busy,
       onPressed: _busy ? null : _toggleReadStatus,
+    );
+  }
+}
+
+class _DesktopBookFavoriteButton extends ConsumerStatefulWidget {
+  const _DesktopBookFavoriteButton({required this.item});
+
+  final ReaderItem item;
+
+  @override
+  ConsumerState<_DesktopBookFavoriteButton> createState() =>
+      _DesktopBookFavoriteButtonState();
+}
+
+class _DesktopBookFavoriteButtonState
+    extends ConsumerState<_DesktopBookFavoriteButton> {
+  bool _busy = false;
+
+  Future<void> _toggle(bool current) async {
+    final fileNodeId = widget.item.fileNodeId;
+    if (_busy || fileNodeId == null || fileNodeId.isEmpty) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    try {
+      await setReaderItemFavorited(
+        ref,
+        itemId: widget.item.id,
+        fileNodeId: fileNodeId,
+        favorited: !current,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          errorReason(error, l10n),
+          kind: DesktopToastKind.error,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final l10n = AppLocalizations.of(context);
+    final favorited =
+        ref.watch(readerItemFavoriteProvider(widget.item.id)).asData?.value ??
+        false;
+    return DesktopIconButton(
+      icon: favorited ? DesktopIcons.heartFilled : DesktopIcons.heart,
+      size: 40,
+      iconSize: 18,
+      color: favorited ? skin.accent : skin.text2,
+      tooltip: l10n.filesFavorites,
+      onPressed: _busy ? null : () => unawaited(_toggle(favorited)),
     );
   }
 }

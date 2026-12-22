@@ -339,31 +339,47 @@ class _PhotoTile extends StatelessWidget {
                                       behavior: HitTestBehavior.opaque,
                                       onTap: () => onInspect!(photo),
                                       child: ClipOval(
-                                        child: BackdropFilter(
-                                          filter: ImageFilter.blur(
-                                            sigmaX: 8,
-                                            sigmaY: 8,
-                                          ),
-                                          child: Container(
-                                            width: 26,
-                                            height: 26,
-                                            decoration: BoxDecoration(
-                                              color: Colors.black.withValues(
-                                                alpha: 0.46,
-                                              ),
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.28,
+                                        child: Builder(
+                                          builder: (context) {
+                                            final solid =
+                                                LowPerfScope.disablesBlur(
+                                                  context,
+                                                );
+                                            final dot = Container(
+                                              width: 26,
+                                              height: 26,
+                                              decoration: BoxDecoration(
+                                                color:
+                                                    solid
+                                                        ? DesktopPalette
+                                                            .solidGlassFill
+                                                        : Colors.black
+                                                            .withValues(
+                                                              alpha: 0.46,
+                                                            ),
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.28),
                                                 ),
                                               ),
-                                            ),
-                                            child: const Icon(
-                                              DesktopIcons.info,
-                                              size: 13,
-                                              color: Colors.white,
-                                            ),
-                                          ),
+                                              child: const Icon(
+                                                DesktopIcons.info,
+                                                size: 13,
+                                                color: Colors.white,
+                                              ),
+                                            );
+                                            if (solid) {
+                                              return dot;
+                                            }
+                                            return BackdropFilter(
+                                              filter: ImageFilter.blur(
+                                                sigmaX: 8,
+                                                sigmaY: 8,
+                                              ),
+                                              child: dot,
+                                            );
+                                          },
                                         ),
                                       ),
                                     ),

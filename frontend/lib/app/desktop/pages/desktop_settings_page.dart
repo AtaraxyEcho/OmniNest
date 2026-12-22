@@ -25,6 +25,7 @@ import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_focus_outline.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
@@ -198,10 +199,12 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
     );
 
     final backdropLive = ref.watch(
-      appBackdropControllerProvider.select(
-        (async) =>
-            (async.asData?.value.selectedBackdropId ?? '').trim().isNotEmpty,
-      ),
+      appBackdropControllerProvider.select((async) {
+        final value = async.asData?.value;
+        return value != null &&
+            value.settings.enabled &&
+            (value.selectedBackdropId ?? '').trim().isNotEmpty;
+      }),
     );
 
     final pageMaxWidth =
@@ -226,7 +229,9 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
             child: Align(
               alignment: Alignment.topLeft,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1120),
+                constraints: BoxConstraints(
+                  maxWidth: DesktopMetrics.settingsMaxWidthFor(width),
+                ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final narrow = constraints.maxWidth < 900;
@@ -440,6 +445,7 @@ class _AppearanceSection extends ConsumerWidget {
           child: Column(
             children: [
               _SettingsPreferenceRow(
+                first: true,
                 title: l10n.mobileChromeSurfaceLabel,
                 hint: l10n.mobileChromeSurfaceHint,
                 child: DesktopSeg<bool>(
@@ -538,11 +544,13 @@ class _SettingsPreferenceRow extends ConsumerWidget {
     required this.title,
     required this.hint,
     required this.child,
+    this.first = false,
   });
 
   final String title;
   final String hint;
   final Widget child;
+  final bool first;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -554,9 +562,12 @@ class _SettingsPreferenceRow extends ConsumerWidget {
       duration: DesktopMotion.of(context, DesktopMotion.soft),
       curve: DesktopMotion.ease,
       padding: EdgeInsets.symmetric(vertical: compact ? 8 : 12),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: skin.line)),
-      ),
+      decoration:
+          first
+              ? null
+              : BoxDecoration(
+                border: Border(top: BorderSide(color: skin.line)),
+              ),
       child: Row(
         children: [
           Expanded(

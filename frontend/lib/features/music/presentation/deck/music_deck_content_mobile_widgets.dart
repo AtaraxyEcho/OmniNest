@@ -62,27 +62,30 @@ class _MusicSectionAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: context.env.inkMuted,
-                fontSize: AppTypography.labelSmall,
+    final env = context.env;
+    return Material(
+      color: env.line07,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: env.ink,
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(width: 2),
-            OmniIcon(
-              icon: OmniIcons.chevron,
-              size: 14,
-              color: context.env.inkMuted,
-            ),
-          ],
+              const SizedBox(width: 2),
+              OmniIcon(icon: OmniIcons.chevron, size: 14, color: env.ink),
+            ],
+          ),
         ),
       ),
     );
@@ -405,123 +408,128 @@ class _HostedFavoritesBanner extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 720),
         child: Container(
           padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            MusicChromeColors.favoriteBannerStart,
-            env.brightness == Brightness.light
-                ? env.ink.withValues(alpha: 0.05)
-                : Colors.white.withValues(alpha: 0.05),
-          ],
-        ),
-        border: Border.all(color: env.line09),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  MusicChromeColors.favoriteBadgeStart,
-                  MusicChromeColors.favoriteBadgeEnd,
-                ],
-              ),
-            ),
-            alignment: Alignment.center,
-            child: const OmniIcon(
-              icon: OmniIcons.heart,
-              size: 22,
-              filled: true,
-              // polarity-stable
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: env.ink,
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    // ignore: font_size_whitelist
-                    fontSize: 22,
-                    height: 1.1,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  countLabel,
-                  style: TextStyle(
-                    color: env.inkMuted,
-                    fontSize: AppTypography.bodySmall,
-                  ),
-                ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                MusicChromeColors.favoriteBannerStart,
+                env.brightness == Brightness.light
+                    ? env.ink.withValues(alpha: 0.05)
+                    : Colors.white.withValues(alpha: 0.05),
               ],
             ),
+            border: Border.all(color: env.line09),
           ),
-          const SizedBox(width: 10),
-          Semantics(
-            button: true,
-            enabled: onPlay != null,
-            label: playLabel,
-            child: Material(
-              color: onPlay != null ? env.accent : env.surfaceRaised,
-              borderRadius: BorderRadius.circular(999),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap:
-                    onPlay == null
-                        ? null
-                        : () {
-                          OmniHaptic.tap();
-                          onPlay!();
-                        },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 9,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OmniIcon(
-                        icon: OmniIcons.play,
-                        size: 13,
-                        filled: true,
-                        color: onPlay != null ? env.onAccentDeep : env.inkMuted,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        playLabel,
-                        style: TextStyle(
-                          color:
-                              onPlay != null ? env.onAccentDeep : env.inkMuted,
-                          fontSize: AppTypography.bodySmall,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      MusicChromeColors.favoriteBadgeStart,
+                      MusicChromeColors.favoriteBadgeEnd,
                     ],
                   ),
                 ),
+                alignment: Alignment.center,
+                child: const OmniIcon(
+                  icon: OmniIcons.heart,
+                  size: 22,
+                  filled: true,
+                  // polarity-stable
+                  color: Colors.white,
+                ),
               ),
-            ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: env.ink,
+                        fontFamily: AppTypography.serifFamily,
+                        fontFamilyFallback: AppTypography.serifFamilyFallback,
+                        // ignore: font_size_whitelist
+                        fontSize: 22,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      countLabel,
+                      style: TextStyle(
+                        color: env.inkMuted,
+                        fontSize: AppTypography.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Semantics(
+                button: true,
+                enabled: onPlay != null,
+                label: playLabel,
+                child: Material(
+                  color: onPlay != null ? env.accent : env.surfaceRaised,
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap:
+                        onPlay == null
+                            ? null
+                            : () {
+                              OmniHaptic.tap();
+                              onPlay!();
+                            },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OmniIcon(
+                            icon: OmniIcons.play,
+                            size: 13,
+                            filled: true,
+                            color:
+                                onPlay != null
+                                    ? env.onAccentDeep
+                                    : env.inkMuted,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            playLabel,
+                            style: TextStyle(
+                              color:
+                                  onPlay != null
+                                      ? env.onAccentDeep
+                                      : env.inkMuted,
+                              fontSize: AppTypography.bodySmall,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
         ),
       ),
     );
@@ -560,4 +568,3 @@ class _MusicDashedRRectPainter extends CustomPainter {
   bool shouldRepaint(covariant _MusicDashedRRectPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.radius != radius;
 }
-

@@ -14,12 +14,14 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
 export 'package:omninest/app/desktop/widgets/desktop_chart_tooltip.dart';
 
 // 滑块与开关拆至 part 文件，保持主组件文件控制在预算行数内；public API 仍统一从本文件导出。
 part 'desktop_controls_slider.dart';
 part 'desktop_controls_toggle.dart';
+part 'desktop_controls_seg.dart';
 
 /// 悬停态包装：样例几乎所有控件都靠 `:hover` 换底色/抬升，
 /// Flutter 侧统一经此拿 hovered，避免每个控件各写一份 MouseRegion。
@@ -102,6 +104,25 @@ class DesktopButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final solid = LowPerfScope.isSolidSurface(context);
+    final onCard = DesktopSurfaceContext.isOnCardSurface(context);
+    final backdropActive =
+        !onCard && DesktopShellScope.isBackdropActive(context);
+    final overDarkBd =
+        !solid &&
+        backdropActive &&
+        DesktopShellScope.isLightOnDarkBackdrop(
+          context,
+          isDarkTheme: skin.isDark,
+        );
+    final overBrightBd =
+        !solid &&
+        backdropActive &&
+        !DesktopShellScope.resolvedBackdropInkIsLight(
+          context,
+          isDarkTheme: skin.isDark,
+        );
+    final solidOverBd = solid && backdropActive && !skin.isDark;
     final enabled = onPressed != null && !busy;
     final height =
         large ? DesktopMetrics.buttonLargeHeight : DesktopMetrics.buttonHeight;
@@ -114,18 +135,63 @@ class DesktopButton extends StatelessWidget {
         skin.accentInk,
         null,
       ),
-      DesktopButtonVariant.soft => (
-        active ? skin.raise3 : skin.raise2,
-        skin.raise3,
-        skin.text,
-        null,
-      ),
-      DesktopButtonVariant.ghost => (
-        active ? skin.raise3 : skin.raise2.withValues(alpha: 0),
-        skin.raise2,
-        skin.text,
-        null,
-      ),
+      DesktopButtonVariant.soft =>
+        overDarkBd
+            ? (
+              DesktopPalette.wallpaperControlGlassTop,
+              DesktopPalette.wallpaperControlGlassHover,
+              DesktopPalette.wallpaperControlInk,
+              DesktopPalette.wallpaperControlBorder,
+            )
+            : overBrightBd
+            ? (
+              DesktopPalette.brightWallpaperControlGlass,
+              DesktopPalette.brightWallpaperControlHover,
+              DesktopPalette.canvasDarkText,
+              DesktopPalette.brightWallpaperControlBorder,
+            )
+            : solidOverBd
+            ? (
+              active ? skin.raise3 : skin.panelSolid,
+              skin.raise2,
+              skin.text,
+              skin.line,
+            )
+            : (
+              active ? skin.raise3 : skin.raise2,
+              skin.raise3,
+              skin.text,
+              null,
+            ),
+      DesktopButtonVariant.ghost =>
+        overDarkBd
+            ? (
+              active
+                  ? DesktopPalette.wallpaperControlGlassHover
+                  : DesktopPalette.wallpaperControlGlassBottom.withValues(
+                    alpha: 0,
+                  ),
+              DesktopPalette.wallpaperControlGlassTop,
+              DesktopPalette.wallpaperControlInk,
+              null,
+            )
+            : overBrightBd
+            ? (
+              active
+                  ? DesktopPalette.brightWallpaperControlGlass
+                  : DesktopPalette.brightWallpaperControlGlass.withValues(
+                    alpha: 0,
+                  ),
+              DesktopPalette.brightWallpaperControlGlass,
+              DesktopPalette.canvasDarkText,
+              null,
+            )
+            : (
+              active ? skin.raise3 : skin.raise2.withValues(alpha: 0),
+              skin.raise2,
+              skin.text,
+              null,
+            ),
       DesktopButtonVariant.glass =>
         LowPerfScope.isSolidSurface(context)
             ? (
@@ -511,13 +577,68 @@ class DesktopChipButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final solid = LowPerfScope.isSolidSurface(context);
+    final onCard = DesktopSurfaceContext.isOnCardSurface(context);
+    final backdropActive =
+        !onCard && DesktopShellScope.isBackdropActive(context);
+    final overDarkBd =
+        !solid &&
+        backdropActive &&
+        DesktopShellScope.isLightOnDarkBackdrop(
+          context,
+          isDarkTheme: skin.isDark,
+        );
+    final overBrightBd =
+        !solid &&
+        backdropActive &&
+        !DesktopShellScope.resolvedBackdropInkIsLight(
+          context,
+          isDarkTheme: skin.isDark,
+        );
+    final solidOverBd = solid && backdropActive && !skin.isDark;
     final borderColor =
-        selected ? (soft ? skin.accentWash(0.45) : skin.accent) : skin.line;
+        selected
+            ? (soft ? skin.accentWash(0.45) : skin.accent)
+            : overDarkBd
+            ? DesktopPalette.wallpaperControlBorder
+            : overBrightBd
+            ? DesktopPalette.brightWallpaperControlBorder
+            : skin.line;
+    final idleFill =
+        overDarkBd
+            ? DesktopPalette.wallpaperControlGlassBottom
+            : overBrightBd
+            ? DesktopPalette.brightWallpaperControlGlass
+            : solidOverBd
+            ? skin.panelSolid
+            : skin.raise2.withValues(alpha: 0);
+    final hoverFill =
+        overDarkBd
+            ? DesktopPalette.wallpaperControlGlassHover
+            : overBrightBd
+            ? DesktopPalette.brightWallpaperControlHover
+            : skin.raise2;
     return DesktopPressScale(
       enabled: true,
       scale: 0.975,
       child: DesktopHover(
         builder: (context, hovered) {
+          final labelColor =
+              selected
+                  ? (soft
+                      ? (overDarkBd
+                          ? DesktopPalette.wallpaperControlInk
+                          : overBrightBd
+                          ? DesktopPalette.canvasDarkText
+                          : skin.text)
+                      : skin.accentInk)
+                  : overDarkBd
+                  ? DesktopPalette.wallpaperControlInk
+                  : overBrightBd
+                  ? DesktopPalette.canvasDarkText
+                  : hovered
+                  ? skin.text
+                  : skin.text2;
           Widget body = AnimatedContainer(
             duration: MotionToken.reduced(context, MotionToken.fast),
             curve: MotionToken.curve,
@@ -529,8 +650,8 @@ class DesktopChipButton extends StatelessWidget {
                           ? skin.accentWash(dashed ? 0.14 : 0.18)
                           : skin.accent)
                       : hovered
-                      ? skin.raise2
-                      : skin.raise2.withValues(alpha: 0),
+                      ? hoverFill
+                      : idleFill,
               borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
               border:
                   dashed && !selected ? null : Border.all(color: borderColor),
@@ -540,13 +661,7 @@ class DesktopChipButton extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: DesktopType.chipButton(
-                    selected
-                        ? (soft ? skin.text : skin.accentInk)
-                        : hovered
-                        ? skin.text
-                        : skin.text2,
-                  ).copyWith(
+                  style: DesktopType.chipButton(labelColor).copyWith(
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -557,6 +672,8 @@ class DesktopChipButton extends StatelessWidget {
                     style: DesktopType.micro(
                       selected && !soft
                           ? skin.accentInk.withValues(alpha: 0.78)
+                          : overDarkBd
+                          ? DesktopPalette.wallpaperControlInkMuted
                           : skin.text3,
                     ),
                   ),
@@ -567,7 +684,12 @@ class DesktopChipButton extends StatelessWidget {
           if (dashed && !selected) {
             body = CustomPaint(
               painter: _DashedPillBorderPainter(
-                color: hovered ? skin.line2 : skin.line,
+                color:
+                    overDarkBd
+                        ? DesktopPalette.wallpaperControlBorder
+                        : hovered
+                        ? skin.line2
+                        : skin.line,
               ),
               child: body,
             );
@@ -578,171 +700,6 @@ class DesktopChipButton extends StatelessWidget {
             child: body,
           );
         },
-      ),
-    );
-  }
-}
-
-/// 样例 `.seg`：分段控件，指示块按选中项实测宽度滑动。
-class DesktopSeg<T> extends StatefulWidget {
-  const DesktopSeg({
-    required this.options,
-    required this.value,
-    required this.onChanged,
-    required this.labelOf,
-    this.small = false,
-    super.key,
-  });
-
-  final List<T> options;
-  final T value;
-  final ValueChanged<T> onChanged;
-  final String Function(T) labelOf;
-  final bool small;
-
-  @override
-  State<DesktopSeg<T>> createState() => _DesktopSegState<T>();
-}
-
-class _DesktopSegState<T> extends State<DesktopSeg<T>> {
-  final Map<T, GlobalKey> _keys = <T, GlobalKey>{};
-  final GlobalKey _stackKey = GlobalKey();
-  Rect _indicator = Rect.zero;
-
-  GlobalKey _keyFor(T option) => _keys.putIfAbsent(option, GlobalKey.new);
-
-  void _measure() {
-    final box =
-        _keys[widget.value]?.currentContext?.findRenderObject() as RenderBox?;
-    final host = _stackKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || host == null || !box.attached || !host.attached) {
-      return;
-    }
-    final origin = box.localToGlobal(Offset.zero, ancestor: host);
-    final next = Rect.fromLTWH(
-      origin.dx,
-      origin.dy,
-      box.size.width,
-      box.size.height,
-    );
-    if (next != _indicator) {
-      setState(() => _indicator = next);
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _measure();
-      }
-    });
-  }
-
-  @override
-  void didUpdateWidget(DesktopSeg<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _measure();
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final vertical = widget.small ? 4.0 : 6.0;
-    final horizontal = widget.small ? 11.0 : 14.0;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: skin.raise,
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: skin.line),
-      ),
-      child: Stack(
-        key: _stackKey,
-        children: [
-          if (_indicator != Rect.zero)
-            AnimatedPositioned(
-              // 样例 `.seg i { transition: transform .45s var(--spring),
-              // width .45s var(--spring) }`。
-              duration: MotionToken.reduced(context, DesktopMotion.modal),
-              curve: DesktopMotion.spring,
-              left: _indicator.left,
-              top: _indicator.top,
-              width: _indicator.width,
-              height: _indicator.height,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: skin.raise3,
-                  borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusSmall,
-                  ),
-                  // 样例 `desktop.css:90`：指示块带一层 1px/6px 的投影。
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.18),
-                      blurRadius: 6,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final option in widget.options)
-                // 样例 `ui.tsx:28-30`：分段控件是 tablist，每段是带
-                // aria-selected 的 tab。
-                Semantics(
-                  button: true,
-                  selected: option == widget.value,
-                  inMutuallyExclusiveGroup: true,
-                  child: DesktopFocusOutline(
-                    radius: DesktopMetrics.radiusSmall,
-                    onActivate: () => widget.onChanged(option),
-                    child: DesktopPressScale(
-                      enabled: true,
-                      scale: 0.975,
-                      child: DesktopHover(
-                        builder:
-                            (context, hovered) => GestureDetector(
-                              key: _keyFor(option),
-                              onTap: () => widget.onChanged(option),
-                              behavior: HitTestBehavior.opaque,
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: horizontal,
-                                  vertical: vertical,
-                                ),
-                                child: Text(
-                                  widget.labelOf(option),
-                                  style: (widget.small
-                                          ? DesktopType.navItem(
-                                            option == widget.value || hovered
-                                                ? skin.text
-                                                : skin.text2,
-                                          )
-                                          : DesktopType.dense(
-                                            option == widget.value || hovered
-                                                ? skin.text
-                                                : skin.text2,
-                                          ))
-                                      .copyWith(fontWeight: FontWeight.w500),
-                                ),
-                              ),
-                            ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
       ),
     );
   }

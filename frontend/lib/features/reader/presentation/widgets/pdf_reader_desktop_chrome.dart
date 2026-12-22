@@ -8,6 +8,7 @@ import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/features/reader/domain/reader_bookmark.dart';
@@ -342,190 +343,190 @@ class PdfDesktopTopBar extends StatelessWidget {
     final muted = settings.onSurfaceVariantColor;
     final surface = settings.surfaceColor;
 
-    return SafeArea(
-      bottom: false,
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: surface.withValues(alpha: 0.88),
-              border: Border(
-                bottom: BorderSide(color: foreground.withValues(alpha: 0.08)),
-              ),
+    final disablesBlur = LowPerfScope.disablesBlur(context);
+    final bar = DecoratedBox(
+      decoration: BoxDecoration(
+        color: disablesBlur ? surface : surface.withValues(alpha: 0.88),
+        border: Border(
+          bottom: BorderSide(color: foreground.withValues(alpha: 0.08)),
+        ),
+      ),
+      child: SizedBox(
+        height: 64,
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: DesktopWindowDragRegion(child: SizedBox.expand()),
             ),
-            child: SizedBox(
-              height: 64,
-              child: Stack(
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
                 children: [
-                  const Positioned.fill(
-                    child: DesktopWindowDragRegion(child: SizedBox.expand()),
+                  const DesktopMacOsTrafficLightGap(),
+                  _PdfChromeIconButton(
+                    icon: DesktopIcons.left,
+                    tooltip: l10n.readerClose,
+                    foreground: foreground,
+                    onPressed: onBack,
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Row(
-                      children: [
-                        const DesktopMacOsTrafficLightGap(),
-                        _PdfChromeIconButton(
-                          icon: DesktopIcons.left,
-                          tooltip: l10n.readerClose,
-                          foreground: foreground,
-                          onPressed: onBack,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: IgnorePointer(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: foreground,
-                                    fontFamily: AppTypography.serifFamily,
-                                    fontFamilyFallback:
-                                        AppTypography.serifFamilyFallback,
-                                    fontSize: 17, // ignore: font_size_whitelist
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.25,
-                                  ),
-                                ),
-                                if (totalPages > 0)
-                                  Text(
-                                    l10n.readerPdfPageIndicator(
-                                      currentPage,
-                                      totalPages,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: muted,
-                                      fontSize: AppTypography.bodySmall,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: IgnorePointer(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: foreground,
+                              fontFamily: AppTypography.serifFamily,
+                              fontFamilyFallback:
+                                  AppTypography.serifFamilyFallback,
+                              fontSize: 17, // ignore: font_size_whitelist
+                              fontWeight: FontWeight.w400,
+                              height: 1.25,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        _PdfChromeIconButton(
-                          icon: Icons.zoom_out_rounded,
-                          tooltip: '-',
-                          foreground: foreground,
-                          onPressed: viewerReady ? onZoomOut : null,
-                        ),
-                        const SizedBox(width: 2),
-                        _PdfChromeIconButton(
-                          icon: Icons.fit_screen_rounded,
-                          tooltip: '100%',
-                          foreground: foreground,
-                          onPressed: viewerReady ? onZoomReset : null,
-                        ),
-                        const SizedBox(width: 2),
-                        _PdfChromeIconButton(
-                          icon: Icons.zoom_in_rounded,
-                          tooltip: '+',
-                          foreground: foreground,
-                          onPressed: viewerReady ? onZoomIn : null,
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 1,
-                          height: 18,
-                          color: foreground.withValues(alpha: 0.14),
-                        ),
-                        const SizedBox(width: 8),
-                        _PdfChromeIconButton(
-                          icon: Icons.toc_rounded,
-                          tooltip: '${l10n.readerTableOfContents} (T)',
-                          foreground: foreground,
-                          active: activePanel == ReaderPanelType.contents,
-                          accent: settings.accentColor,
-                          onPressed:
-                              () => onTogglePanel(ReaderPanelType.contents),
-                        ),
-                        const SizedBox(width: 2),
-                        _PdfChromeIconButton(
-                          icon: Icons.search_rounded,
-                          tooltip: '${l10n.readerSearchInBook} (Ctrl+F)',
-                          foreground: foreground,
-                          active: activePanel == ReaderPanelType.search,
-                          accent: settings.accentColor,
-                          onPressed:
-                              viewerReady
-                                  ? () => onTogglePanel(ReaderPanelType.search)
-                                  : null,
-                        ),
-                        const SizedBox(width: 2),
-                        _PdfChromeIconButton(
-                          icon:
-                              isBookmarked
-                                  ? Icons.bookmark_rounded
-                                  : Icons.bookmark_border_rounded,
-                          tooltip:
-                              isBookmarked
-                                  ? l10n.readerRemoveBookmark
-                                  : '${l10n.readerAddBookmark} (B)',
-                          foreground: foreground,
-                          active: isBookmarked,
-                          accent: settings.accentColor,
-                          onPressed: viewerReady ? onToggleBookmark : null,
-                        ),
-                        const SizedBox(width: 2),
-                        _PdfChromeIconButton(
-                          icon: Icons.bookmarks_outlined,
-                          tooltip:
-                              '${l10n.readerBookmarksTab(bookmarkCount)} (N)',
-                          foreground: foreground,
-                          active: activePanel == ReaderPanelType.annotations,
-                          accent: settings.accentColor,
-                          onPressed:
-                              () => onTogglePanel(ReaderPanelType.annotations),
-                        ),
-                        const SizedBox(width: 2),
-                        _PdfChromeIconButton(
-                          icon: Icons.tune_rounded,
-                          tooltip: l10n.readerSettingsTitle,
-                          foreground: foreground,
-                          active: activePanel == ReaderPanelType.settings,
-                          accent: settings.accentColor,
-                          onPressed:
-                              () => onTogglePanel(ReaderPanelType.settings),
-                        ),
-                        const SizedBox(width: 2),
-                        _PdfChromeIconButton(
-                          icon: Icons.keyboard_rounded,
-                          tooltip: '${l10n.readerShortcutsTitle} (?)',
-                          foreground: foreground,
-                          active: activePanel == ReaderPanelType.shortcuts,
-                          accent: settings.accentColor,
-                          onPressed:
-                              () => onTogglePanel(ReaderPanelType.shortcuts),
-                        ),
-                        const SizedBox(width: 2),
-                        _PdfChromeIconButton(
-                          icon:
-                              immersive
-                                  ? Icons.close_fullscreen_rounded
-                                  : DesktopIcons.expand,
-                          tooltip: l10n.readerShortcutImmersive,
-                          foreground: foreground,
-                          onPressed: onToggleImmersive,
-                        ),
-                      ],
+                          if (totalPages > 0)
+                            Text(
+                              l10n.readerPdfPageIndicator(
+                                currentPage,
+                                totalPages,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: AppTypography.bodySmall,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  _PdfChromeIconButton(
+                    icon: Icons.zoom_out_rounded,
+                    tooltip: '-',
+                    foreground: foreground,
+                    onPressed: viewerReady ? onZoomOut : null,
+                  ),
+                  const SizedBox(width: 2),
+                  _PdfChromeIconButton(
+                    icon: Icons.fit_screen_rounded,
+                    tooltip: '100%',
+                    foreground: foreground,
+                    onPressed: viewerReady ? onZoomReset : null,
+                  ),
+                  const SizedBox(width: 2),
+                  _PdfChromeIconButton(
+                    icon: Icons.zoom_in_rounded,
+                    tooltip: '+',
+                    foreground: foreground,
+                    onPressed: viewerReady ? onZoomIn : null,
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 1,
+                    height: 18,
+                    color: foreground.withValues(alpha: 0.14),
+                  ),
+                  const SizedBox(width: 8),
+                  _PdfChromeIconButton(
+                    icon: Icons.toc_rounded,
+                    tooltip: '${l10n.readerTableOfContents} (T)',
+                    foreground: foreground,
+                    active: activePanel == ReaderPanelType.contents,
+                    accent: settings.accentColor,
+                    onPressed: () => onTogglePanel(ReaderPanelType.contents),
+                  ),
+                  const SizedBox(width: 2),
+                  _PdfChromeIconButton(
+                    icon: Icons.search_rounded,
+                    tooltip: '${l10n.readerSearchInBook} (Ctrl+F)',
+                    foreground: foreground,
+                    active: activePanel == ReaderPanelType.search,
+                    accent: settings.accentColor,
+                    onPressed:
+                        viewerReady
+                            ? () => onTogglePanel(ReaderPanelType.search)
+                            : null,
+                  ),
+                  const SizedBox(width: 2),
+                  _PdfChromeIconButton(
+                    icon:
+                        isBookmarked
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                    tooltip:
+                        isBookmarked
+                            ? l10n.readerRemoveBookmark
+                            : '${l10n.readerAddBookmark} (B)',
+                    foreground: foreground,
+                    active: isBookmarked,
+                    accent: settings.accentColor,
+                    onPressed: viewerReady ? onToggleBookmark : null,
+                  ),
+                  const SizedBox(width: 2),
+                  _PdfChromeIconButton(
+                    icon: Icons.bookmarks_outlined,
+                    tooltip: '${l10n.readerBookmarksTab(bookmarkCount)} (N)',
+                    foreground: foreground,
+                    active: activePanel == ReaderPanelType.annotations,
+                    accent: settings.accentColor,
+                    onPressed: () => onTogglePanel(ReaderPanelType.annotations),
+                  ),
+                  const SizedBox(width: 2),
+                  _PdfChromeIconButton(
+                    icon: Icons.tune_rounded,
+                    tooltip: l10n.readerSettingsTitle,
+                    foreground: foreground,
+                    active: activePanel == ReaderPanelType.settings,
+                    accent: settings.accentColor,
+                    onPressed: () => onTogglePanel(ReaderPanelType.settings),
+                  ),
+                  const SizedBox(width: 2),
+                  _PdfChromeIconButton(
+                    icon: Icons.keyboard_rounded,
+                    tooltip: '${l10n.readerShortcutsTitle} (?)',
+                    foreground: foreground,
+                    active: activePanel == ReaderPanelType.shortcuts,
+                    accent: settings.accentColor,
+                    onPressed: () => onTogglePanel(ReaderPanelType.shortcuts),
+                  ),
+                  const SizedBox(width: 2),
+                  _PdfChromeIconButton(
+                    icon:
+                        immersive
+                            ? Icons.close_fullscreen_rounded
+                            : DesktopIcons.expand,
+                    tooltip: l10n.readerShortcutImmersive,
+                    foreground: foreground,
+                    onPressed: onToggleImmersive,
                   ),
                 ],
               ),
             ),
-          ),
+          ],
         ),
+      ),
+    );
+    return SafeArea(
+      bottom: false,
+      child: ClipRect(
+        child:
+            disablesBlur
+                ? bar
+                : BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: bar,
+                ),
       ),
     );
   }
@@ -559,93 +560,96 @@ class PdfDesktopBottomBar extends StatelessWidget {
     final percent = ((currentPage / totalPages) * 100).round().clamp(0, 100);
     final radius = BorderRadius.circular(999);
 
+    final disablesBlur = LowPerfScope.disablesBlur(context);
+    final pillBody = DecoratedBox(
+      decoration: BoxDecoration(
+        color:
+            disablesBlur
+                ? settings.surfaceColor
+                : settings.surfaceColor.withValues(alpha: 0.90),
+        borderRadius: radius,
+        border: Border.all(color: foreground.withValues(alpha: 0.12)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          children: [
+            _PdfChromeIconButton(
+              icon: DesktopIcons.left,
+              tooltip: '←',
+              foreground: foreground,
+              onPressed:
+                  viewerReady && currentPage > 1
+                      ? () => onJumpToPage(currentPage - 1)
+                      : null,
+            ),
+            Expanded(
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: accent,
+                  inactiveTrackColor: foreground.withValues(alpha: 0.16),
+                  thumbColor: accent,
+                  overlayColor: accent.withValues(alpha: 0.16),
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 6,
+                  ),
+                ),
+                child: AppSlider(
+                  value: currentPage.clamp(1, totalPages).toDouble(),
+                  min: 1,
+                  max: totalPages.toDouble(),
+                  divisions: totalPages - 1,
+                  onChanged:
+                      viewerReady
+                          ? (value) => onJumpToPage(value.round())
+                          : null,
+                ),
+              ),
+            ),
+            _PdfChromeIconButton(
+              icon: DesktopIcons.chevron,
+              tooltip: '→',
+              foreground: foreground,
+              onPressed:
+                  viewerReady && currentPage < totalPages
+                      ? () => onJumpToPage(currentPage + 1)
+                      : null,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$currentPage / $totalPages · $percent%',
+              style: TextStyle(
+                color: muted,
+                fontSize: AppTypography.bodySmall,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+        ),
+      ),
+    );
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540),
         child: ClipRRect(
           borderRadius: radius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: settings.surfaceColor.withValues(alpha: 0.90),
-                borderRadius: radius,
-                border: Border.all(color: foreground.withValues(alpha: 0.12)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.18),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
+          child:
+              disablesBlur
+                  ? pillBody
+                  : BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    child: pillBody,
                   ),
-                ],
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                child: Row(
-                  children: [
-                    _PdfChromeIconButton(
-                      icon: DesktopIcons.left,
-                      tooltip: '←',
-                      foreground: foreground,
-                      onPressed:
-                          viewerReady && currentPage > 1
-                              ? () => onJumpToPage(currentPage - 1)
-                              : null,
-                    ),
-                    Expanded(
-                      child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          activeTrackColor: accent,
-                          inactiveTrackColor: foreground.withValues(
-                            alpha: 0.16,
-                          ),
-                          thumbColor: accent,
-                          overlayColor: accent.withValues(alpha: 0.16),
-                          trackHeight: 3,
-                          thumbShape: const RoundSliderThumbShape(
-                            enabledThumbRadius: 6,
-                          ),
-                        ),
-                        child: AppSlider(
-                          value: currentPage.clamp(1, totalPages).toDouble(),
-                          min: 1,
-                          max: totalPages.toDouble(),
-                          divisions: totalPages - 1,
-                          onChanged:
-                              viewerReady
-                                  ? (value) => onJumpToPage(value.round())
-                                  : null,
-                        ),
-                      ),
-                    ),
-                    _PdfChromeIconButton(
-                      icon: DesktopIcons.chevron,
-                      tooltip: '→',
-                      foreground: foreground,
-                      onPressed:
-                          viewerReady && currentPage < totalPages
-                              ? () => onJumpToPage(currentPage + 1)
-                              : null,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '$currentPage / $totalPages · $percent%',
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: AppTypography.bodySmall,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

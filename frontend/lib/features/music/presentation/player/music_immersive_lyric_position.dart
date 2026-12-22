@@ -64,8 +64,7 @@ extension _MusicImmersiveLyricPosition on _MusicImmersiveLyricsState {
     final settings = widget.lyricSettings ?? PortalLyricVisualSettings.defaults;
     final lineSpan = _lineDurationFor(activeIndex);
     final supportsFill =
-        settings.wordFillEnabled &&
-        (line.words.isNotEmpty || lineSpan != null);
+        settings.wordFillEnabled && (line.words.isNotEmpty || lineSpan != null);
     if (!supportsFill) {
       if (_fillController.isAnimating) {
         _fillController.stop();

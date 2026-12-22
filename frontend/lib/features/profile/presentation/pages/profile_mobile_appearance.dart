@@ -427,10 +427,7 @@ class _PmAccentSwatchCard extends StatelessWidget {
       label: accent.label,
       excludeSemantics: true,
       child: Material(
-        color:
-            selected
-                ? env.accent.withValues(alpha: 0.12)
-                : env.surfaceTint,
+        color: selected ? env.accent.withValues(alpha: 0.12) : env.surfaceTint,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
           side: BorderSide(

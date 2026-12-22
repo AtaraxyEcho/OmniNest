@@ -42,12 +42,15 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
   _MobileProfileSection? _section;
   final ScrollController _nestedScrollController = ScrollController();
 
+  bool _openedDirectSection = false;
+
   @override
   void initState() {
     super.initState();
     final initial = widget.initialSection;
     if (initial != null && initial.isNotEmpty) {
       _section = _MobileProfileSection.parse(initial);
+      _openedDirectSection = true;
     }
   }
 
@@ -83,6 +86,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
     _resetScrollToTop();
     setState(() {
       _section = section;
+      _openedDirectSection = false;
     });
   }
 
@@ -90,6 +94,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
     _resetScrollToTop();
     setState(() {
       _section = null;
+      _openedDirectSection = false;
     });
   }
 
@@ -130,10 +135,8 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
       _ => l10n.profileRoleMember,
     };
     final size = MediaQuery.sizeOf(context);
-    // 对齐原型 settings.css `@media (min-width: 700px)` `.m-set-wide` 双栏布局。
-    final twoPane =
-        size.width >= 700 &&
-        size.height >= ResponsiveBreakpoints.shortLandscapeMaxHeight;
+    // 对齐原型 settings.css & useLayout.ts：仅平板（短边 >= 700）开启 `.m-set-wide` 双栏布局。
+    final twoPane = ResponsiveBreakpoints.isTabletViewport(size);
     final effectiveSection =
         twoPane ? (_section ?? _MobileProfileSection.appearance) : _section;
     final activeKey = ValueKey<String>(effectiveSection?.name ?? 'root');
@@ -146,9 +149,9 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
       modulePath: '/profile',
       onRefresh: _invalidateCachedFeeds,
       child: PopScope(
-        // 账户子视图（资料/通知/2FA/会话…）是页内状态不是路由：一次侧滑先关
-        // 子视图，再一次才离开账户页。判据与页头返回钮同一条。
-        canPop: twoPane || _section == null,
+        // 对齐原型 Settings.tsx:46-48：经深链直达（direct: true，如账户资料/天气设置）
+        // 时返回直接关闭设置层；从设置主列表点入子分区时先退回主列表。
+        canPop: twoPane || _section == null || _openedDirectSection,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
           _returnToRoot();
@@ -160,8 +163,12 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               title: headerTitle,
               subtitle: headerSubtitle,
               scrollResetKey: effectiveSection,
+              headerHorizontalPadding:
+                  twoPane
+                      ? ((size.width - 980.0) / 2.0 + 20.0).clamp(20.0, 400.0)
+                      : null,
               onBack: () {
-                if (!twoPane && _section != null) {
+                if (!twoPane && _section != null && !_openedDirectSection) {
                   _returnToRoot();
                   return;
                 }
@@ -515,11 +522,9 @@ class _PmIdentityCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    fontSize: AppTypography.headlineSection,
-                    fontWeight: FontWeight.w400,
-                    height: 1.15,
+                    fontSize: AppTypography.titleMedium,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
                     color: env.ink,
                   ),
                 ),
@@ -743,10 +748,8 @@ class _PmBackdropLiveDot extends ConsumerWidget {
     }
     final backdropState =
         ref.watch(appBackdropControllerProvider).asData?.value;
-    final selected = backdropState?.selectedBackdrop;
-    final isLive =
-        selected != null && selected.mediaType != AppBackdropMediaType.image;
-    if (!isLive) {
+    final enabled = backdropState?.settings.enabled == true;
+    if (!enabled) {
       return const SizedBox.shrink();
     }
     return Container(

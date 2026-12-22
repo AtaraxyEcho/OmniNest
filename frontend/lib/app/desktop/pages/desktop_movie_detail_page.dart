@@ -162,6 +162,9 @@ class _DesktopMovieDetailPageState
 
     return SingleChildScrollView(
       child: DesktopPage(
+        maxWidth: DesktopMetrics.filmDetailMaxWidthFor(
+          MediaQuery.sizeOf(context).width,
+        ),
         // 样例 `.film-page { padding-top: 14px }` + `.fd-hero { margin: 6px 0 22px }`。
         topPadding: DesktopMetrics.pageTopPaddingCompact,
         children: [

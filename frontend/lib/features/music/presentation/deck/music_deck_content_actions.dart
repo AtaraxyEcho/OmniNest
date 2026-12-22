@@ -112,9 +112,7 @@ class _MusicBatchActionBar extends ConsumerWidget {
         return MobileSheetSemantics(
           child: Material(
             color: Theme.of(sheetContext).colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(24),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             child: SafeArea(
               top: false,
               // 歌单数量无上限：弹窗高度封顶后再让列表滚动，短列表按内容贴合。

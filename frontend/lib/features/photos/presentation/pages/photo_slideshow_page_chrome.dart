@@ -182,7 +182,8 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
         Positioned(
           left: 24,
           right: 24,
-          bottom: (MediaQuery.sizeOf(context).height <= 480 ? 56 : 84) + safeBottom,
+          bottom:
+              (MediaQuery.sizeOf(context).height <= 480 ? 56 : 84) + safeBottom,
           child: IgnorePointer(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -206,7 +207,8 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
                     fontFamily: AppTypography.serifFamily,
                     fontFamilyFallback: AppTypography.serifFamilyFallback,
                     // ignore: font_size_whitelist
-                    fontSize: MediaQuery.sizeOf(context).height <= 480 ? 26 : 34,
+                    fontSize:
+                        MediaQuery.sizeOf(context).height <= 480 ? 26 : 34,
                     height: 1.0,
                     // polarity-stable
                     color: Colors.white,
@@ -265,10 +267,7 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  Colors.transparent,
-                  env.stage.withValues(alpha: 0.92),
-                ],
+                colors: [Colors.transparent, env.stage.withValues(alpha: 0.92)],
                 stops: const [0.0, 0.4],
               ),
             ),
@@ -341,10 +340,7 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
                         ),
                         Expanded(
                           child: _HostedDockBtn(
-                            icon:
-                                _isPlaying
-                                    ? OmniIcons.pause
-                                    : OmniIcons.play,
+                            icon: _isPlaying ? OmniIcons.pause : OmniIcons.play,
                             label:
                                 _isPlaying ? l10n.photosPause : l10n.photosPlay,
                             onTap: _togglePlay,

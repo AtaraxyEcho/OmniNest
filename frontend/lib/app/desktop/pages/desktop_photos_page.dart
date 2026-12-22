@@ -33,6 +33,7 @@ import 'package:omninest/app/providers.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
@@ -110,10 +111,12 @@ DesktopPhotosTab desktopPhotosTabFromSection(String? section) {
 class DesktopPhotosPage extends ConsumerStatefulWidget {
   const DesktopPhotosPage({
     this.initialTab = DesktopPhotosTab.library,
+    this.initialAlbumId,
     super.key,
   });
 
   final DesktopPhotosTab initialTab;
+  final String? initialAlbumId;
 
   @override
   ConsumerState<DesktopPhotosPage> createState() => _DesktopPhotosPageState();
@@ -141,7 +144,7 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
       GlobalKey<MediaImportButtonState>();
   bool _selectionBusy = false;
   bool _purgingTrash = false;
-  String? _selectedAlbumId;
+  late String? _selectedAlbumId = widget.initialAlbumId;
   DateTime? _lastLoadMoreAttemptAt;
   final Map<String, _PhotoDayHoverState> _dayHoverStates =
       <String, _PhotoDayHoverState>{};

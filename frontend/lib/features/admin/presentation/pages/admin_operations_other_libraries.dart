@@ -92,24 +92,22 @@ class _DesktopOtherMediaLibrariesCardState
     final musicSummary =
         musicDashboard == null
             ? '—'
-            : '${musicDashboard.trackCount} tracks · '
-                '${musicDashboard.albumCount} albums · '
-                '${musicDashboard.artistCount} artists'
+            : '${l10n.adminOtherLibraryMusicSummary(musicDashboard.trackCount, musicDashboard.albumCount, musicDashboard.artistCount)}'
                 '${_musicScanNote != null ? ' · $_musicScanNote' : ''}';
 
     final photoSummary =
         photoDashboard == null
             ? '—'
-            : '${photoDashboard.totalPhotos} photos · '
-                '${photoDashboard.totalVideos} videos · '
-                '${photoDashboard.totalAlbums} albums'
+            : '${l10n.adminOtherLibraryPhotoSummary(photoDashboard.totalPhotos, photoDashboard.totalVideos, photoDashboard.totalAlbums)}'
                 '${_photoScanNote != null ? ' · $_photoScanNote' : ''}';
 
     final readerSummary =
         readerOverview == null
             ? '—'
-            : '${readerOverview.totalItems} ${l10n.adminLibraryIndexedUnit} · '
-                '${readerOverview.continueCount} reading';
+            : l10n.adminOtherLibraryReaderSummary(
+              readerOverview.totalItems,
+              readerOverview.continueCount,
+            );
 
     return AdminCard(
       title: l10n.adminLibraryOtherMediaTitle,

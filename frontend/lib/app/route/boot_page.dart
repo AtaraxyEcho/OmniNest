@@ -22,10 +22,8 @@ class _BootPageState extends State<BootPage>
   @override
   void initState() {
     super.initState();
-    _pulse = AnimationController(
-      vsync: this,
-      duration: MotionToken.stagger,
-    )..repeat(reverse: true);
+    _pulse = AnimationController(vsync: this, duration: MotionToken.stagger)
+      ..repeat(reverse: true);
   }
 
   @override
@@ -43,9 +41,7 @@ class _BootPageState extends State<BootPage>
         builder: (scopedContext) {
           final env = scopedContext.env;
           final subtitle =
-              isZh
-                  ? '正在连接…'
-                  : (l10n != null ? 'Connecting…' : 'Connecting…');
+              isZh ? '正在连接…' : (l10n != null ? 'Connecting…' : 'Connecting…');
           return Scaffold(
             backgroundColor: env.stageSolid,
             body: Center(
@@ -65,7 +61,7 @@ class _BootPageState extends State<BootPage>
                         ),
                       );
                     },
-                    child: const MobileLoginBrandMark(size: 56),
+                    child: const MobileLoginBrandMark(size: 44),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -74,7 +70,7 @@ class _BootPageState extends State<BootPage>
                       fontFamily: AppTypography.serifFamily,
                       fontFamilyFallback: AppTypography.serifFamilyFallback,
                       color: env.ink,
-                      fontSize: AppTypography.headlineSection,
+                      fontSize: AppTypography.headlineSmall,
                       fontWeight: FontWeight.w400,
                       letterSpacing: -0.2,
                     ),

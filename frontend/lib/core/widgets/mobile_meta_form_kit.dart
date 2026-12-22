@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
@@ -29,13 +30,17 @@ class MobileSettingsGroupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final card = Container(
       decoration: BoxDecoration(
-        color: isLight ? env.surfaceGlass : env.surfaceTint,
+        color:
+            solidSurface
+                ? env.surfaceGlass
+                : (isLight ? env.surfaceGlass : env.surfaceTint),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: env.line09),
         boxShadow:
-            isLight
+            isLight && !solidSurface
                 ? [
                   BoxShadow(
                     color: env.elevShadow,
@@ -69,7 +74,8 @@ class MobileSettingsGroupCard extends StatelessWidget {
                 if (children.isNotEmpty) Divider(height: 1, color: env.line07),
               ],
               for (var i = 0; i < children.length; i++) ...[
-                if (i > 0 && showDividers) Divider(height: 1, color: env.line07),
+                if (i > 0 && showDividers)
+                  Divider(height: 1, color: env.line07),
                 children[i],
               ],
             ],
@@ -116,6 +122,10 @@ class MobileMetaForm extends StatelessWidget {
   final Widget coverAside;
   final List<Widget> fields;
 
+  static double maxWidthForSize(Size viewport) {
+    return ResponsiveBreakpoints.isTabletViewport(viewport) ? 720.0 : 520.0;
+  }
+
   static double maxWidthFor(double viewportWidth) {
     return viewportWidth >= ResponsiveBreakpoints.tabletRailStart
         ? 720.0
@@ -128,8 +138,7 @@ class MobileMetaForm extends StatelessWidget {
       builder: (context, constraints) {
         final wide =
             constraints.maxWidth >= 560 &&
-            MediaQuery.sizeOf(context).width >=
-                ResponsiveBreakpoints.tabletRailStart;
+            ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context));
         if (!wide) {
           return Column(
             mainAxisSize: MainAxisSize.min,

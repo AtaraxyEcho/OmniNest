@@ -18,11 +18,17 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/auth/login_page_controller.dart';
-import 'package:omninest/core/auth/login_two_factor_panel.dart';
 import 'package:omninest/core/auth/redirect_target.dart';
+import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+part 'desktop_login_challenge_cards.dart';
 
 /// 桌面登录（样例 `Auth.tsx`）：左侧环境画幅 + 右侧凭据卡。
 ///
@@ -107,17 +113,22 @@ class _DesktopLoginPageState extends ConsumerState<DesktopLoginPage> {
                 password: _password,
                 obscure: _obscure,
                 submitting: state.submitting,
+                setupDone:
+                    GoRouterState.of(
+                      context,
+                    ).uri.queryParameters['setupDone'] ==
+                    '1',
                 error: _localError ?? _errorText(state.error, l10n),
                 onToggleObscure: () => setState(() => _obscure = !_obscure),
                 onSubmit: _submit,
               )
               : challenge.isEnrollment || challenge.isPasswordChange
-              ? LoginTwoFactorPanel(
+              ? _DesktopChallengeCard(
                 key: ValueKey<String>(challenge.challengeToken),
                 challenge: challenge,
                 errorMessage: _errorText(state.error, l10n),
-                onLoginSucceeded: _succeeded,
-                onBackToLogin:
+                onSucceeded: _succeeded,
+                onBack:
                     () =>
                         ref
                             .read(loginPageControllerProvider.notifier)
@@ -306,6 +317,7 @@ class _CredentialsCard extends ConsumerWidget {
     required this.submitting,
     required this.onToggleObscure,
     required this.onSubmit,
+    this.setupDone = false,
     this.error,
   });
 
@@ -313,6 +325,7 @@ class _CredentialsCard extends ConsumerWidget {
   final TextEditingController password;
   final bool obscure;
   final bool submitting;
+  final bool setupDone;
   final String? error;
   final VoidCallback onToggleObscure;
   final VoidCallback onSubmit;
@@ -327,6 +340,33 @@ class _CredentialsCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (setupDone) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            margin: const EdgeInsets.only(bottom: 18),
+            decoration: BoxDecoration(
+              color: skin.ok.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusButton),
+              border: Border.all(color: skin.ok.withValues(alpha: 0.36)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(DesktopIcons.check, size: 15, color: skin.ok),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.desktopSetupDoneBanner,
+                    style: DesktopType.caption(skin.ok),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         DesktopEyebrow(l10n.desktopWelcomeBack),
         const SizedBox(height: 8),
         Text(l10n.desktopSignIn, style: DesktopType.authTitle(skin.text)),
@@ -484,13 +524,13 @@ class _TwoFactorCardState extends ConsumerState<_TwoFactorCard> {
         return;
       }
       widget.onSucceeded();
-    } on Exception {
+    } on Object catch (error) {
       if (!mounted) {
         return;
       }
       setState(() {
         _busy = false;
-        _error = AppLocalizations.of(context).loginFailed;
+        _error = errorReason(error, AppLocalizations.of(context));
       });
       for (final controller in _digits) {
         controller.clear();
@@ -519,13 +559,13 @@ class _TwoFactorCardState extends ConsumerState<_TwoFactorCard> {
         return;
       }
       widget.onSucceeded();
-    } on Exception {
+    } on Object catch (error) {
       if (!mounted) {
         return;
       }
       setState(() {
         _busy = false;
-        _error = AppLocalizations.of(context).loginFailed;
+        _error = errorReason(error, AppLocalizations.of(context));
       });
     }
   }

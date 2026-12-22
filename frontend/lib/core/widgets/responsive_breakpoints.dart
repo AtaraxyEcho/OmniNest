@@ -133,10 +133,10 @@ class ResponsiveBreakpoints {
     if (size.height <= shortLandscapeMaxHeight && size.width > size.height) {
       return MobileViewportTier.phoneShortLandscape;
     }
-    if (size.width >= tabletRailStart) {
+    if (size.shortestSide >= tabletRailStart) {
       return MobileViewportTier.tabletRail;
     }
-    if (size.width >= mobile) {
+    if (size.width >= mobile && size.shortestSide >= mobile) {
       return MobileViewportTier.tabletPortrait;
     }
     return MobileViewportTier.phonePortrait;

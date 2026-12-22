@@ -19,7 +19,6 @@ class _DesktopPermissionGroupsEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
     final groups = <String, List<AdminPermissionDetail>>{};
     for (final permission in permissions) {
@@ -34,16 +33,13 @@ class _DesktopPermissionGroupsEditor extends StatelessWidget {
             moduleLabel: adminPermissionModuleLabel(l10n, entry.key),
             items: entry.value,
             selected: selected,
-            isZh: isZh,
             onTogglePermission: onTogglePermission,
             onToggleModule: () => onToggleModule(entry.key),
           ),
           const SizedBox(height: 10),
         ],
         Text(
-          isZh
-              ? '写入、管理类权限会自动包含同域读取访问能力。'
-              : 'Write, admin and manage permissions automatically include read access to the same area.',
+          l10n.adminRolePermissionAutoReadHint,
           style: DesktopType.caption(skin.text3),
         ),
       ],
@@ -56,7 +52,6 @@ class _DesktopPermissionGroupCard extends StatelessWidget {
     required this.moduleLabel,
     required this.items,
     required this.selected,
-    required this.isZh,
     required this.onTogglePermission,
     required this.onToggleModule,
   });
@@ -64,7 +59,6 @@ class _DesktopPermissionGroupCard extends StatelessWidget {
   final String moduleLabel;
   final List<AdminPermissionDetail> items;
   final Set<String> selected;
-  final bool isZh;
   final ValueChanged<AdminPermissionDetail> onTogglePermission;
   final VoidCallback onToggleModule;
 
@@ -99,8 +93,10 @@ class _DesktopPermissionGroupCard extends StatelessWidget {
                 DesktopLink(
                   label:
                       allSelected
-                          ? (isZh ? '清空' : 'Clear')
-                          : (isZh ? '全选' : 'Select all'),
+                          ? AppLocalizations.of(context).adminPermissionClear
+                          : AppLocalizations.of(
+                            context,
+                          ).adminPermissionSelectAll,
                   trailing: false,
                   onPressed: onToggleModule,
                 ),
@@ -342,7 +338,6 @@ class _DesktopRolePermissionDrawerState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final perms =
         ref.watch(authSessionProvider).value?.user?.permissions ??
         const <String>{};
@@ -396,9 +391,7 @@ class _DesktopRolePermissionDrawerState
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      isZh
-                          ? '内置角色保留原有标识，你可以在此微调其业务模块权限与共享空间能力。'
-                          : 'Built-in roles keep their name. You can fine-tune their module permissions and shared space capabilities here.',
+                      l10n.adminRoleBuiltinEditHint,
                       style: DesktopType.caption(skin.text2),
                     ),
                   ),
@@ -463,7 +456,7 @@ class _DesktopRolePermissionDrawerState
               onToggleModule: _toggleModule,
             ),
           ] else
-            _buildSharedSpaceTab(context, l10n, skin, isZh, sharedAsync!),
+            _buildSharedSpaceTab(context, l10n, skin, sharedAsync!),
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(_error!, style: DesktopType.caption(skin.bad)),
@@ -477,7 +470,6 @@ class _DesktopRolePermissionDrawerState
     BuildContext context,
     AppLocalizations l10n,
     DesktopSkin skin,
-    bool isZh,
     AsyncValue<List<AdminSharedSpacePermission>> sharedAsync,
   ) {
     final capabilities = _sharedCapabilities(l10n);
@@ -524,8 +516,8 @@ class _DesktopRolePermissionDrawerState
                   DesktopLink(
                     label:
                         allEnabled
-                            ? (isZh ? '清空' : 'Clear')
-                            : (isZh ? '全选' : 'Select all'),
+                            ? l10n.adminPermissionClear
+                            : l10n.adminPermissionSelectAll,
                     trailing: false,
                     onPressed: () {
                       final next = !allEnabled;

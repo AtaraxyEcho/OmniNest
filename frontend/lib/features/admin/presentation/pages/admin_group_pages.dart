@@ -10,8 +10,10 @@ import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/features/admin/application/admin_console_controller.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
@@ -274,67 +276,81 @@ class _DesktopOperationsHub extends ConsumerWidget {
             (index) => context.go(AdminOpsView.logsViewForTab(index).location),
       ),
       AdminOpsView.sessions => const AdminSessionsPage(embedded: true),
-      AdminOpsView.maintenance => const AdminMaintenancePage(),
+      AdminOpsView.maintenance => const AdminMaintenancePage(embedded: true),
     };
-    return Container(
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
+    final card = Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-      decoration: BoxDecoration(
-        color: skin.card,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-        border: Border.all(color: skin.line),
+      decoration: skin.cardDecorationFor(
+        solid: solidSurface,
+        backdropActive: backdropActive,
+        borderRadius: radius,
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // 托管态由 AdminShell 统一套 SingleChildScrollView，这里拿到的是
-          // 无界高度，卡片随内容自然长；但被嵌进定高槽位（独立页面、测试、
-          // 未来不再外包滚动的宿主）时高度是有限的，整卡会直接溢出。
-          // 有限高度下把正文放进滚动槽，两种宿主都能完整浏览。
-          final bounded = constraints.maxHeight.isFinite;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                // 4 段文案在 1180px 内容槽里放得下，但窄窗口仍可能顶破行宽；
-                // 分段条不可折行，保留横向滚动容器作为兜底。
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DesktopSeg<AdminOpsSegment>(
-                    options: available,
-                    value: selectedSegment,
-                    small: true,
-                    labelOf:
-                        (segment) => switch (segment) {
-                          // 一级用侧栏分区名（后台任务 / 日志中心），二级才是
-                          // 任务列表 / 死信队列，避免两级同名。
-                          AdminOpsSegment.tasks => l10n.adminNavTasks,
-                          AdminOpsSegment.logs => l10n.adminNavLogs,
-                          AdminOpsSegment.sessions => l10n.adminNavSessions,
-                          AdminOpsSegment.maintenance =>
-                            l10n.adminNavMaintenance,
-                        },
-                    // 只导航不改本地状态：视图由 URL 反解，点完即收敛到规范地址。
-                    // 无路由上下文（内嵌预览）时无处可跳，保持原视图。
-                    onChanged: (segment) {
-                      if (router == null) {
-                        return;
-                      }
-                      context.go(segment.defaultView.location);
-                    },
+      child: DesktopSurfaceContext(
+        onCardSurface: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // 托管态由 AdminShell 统一套 SingleChildScrollView，这里拿到的是
+            // 无界高度，卡片随内容自然长；但被嵌进定高槽位（独立页面、测试、
+            // 未来不再外包滚动的宿主）时高度是有限的，整卡会直接溢出。
+            // 有限高度下把正文放进滚动槽，两种宿主都能完整浏览。
+            final bounded = constraints.maxHeight.isFinite;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  // 4 段文案在 1180px 内容槽里放得下，但窄窗口仍可能顶破行宽；
+                  // 分段条不可折行，保留横向滚动容器作为兜底。
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DesktopSeg<AdminOpsSegment>(
+                      options: available,
+                      value: selectedSegment,
+                      small: true,
+                      labelOf:
+                          (segment) => switch (segment) {
+                            // 一级用侧栏分区名（后台任务 / 日志中心），二级才是
+                            // 任务列表 / 死信队列，避免两级同名。
+                            AdminOpsSegment.tasks => l10n.adminNavTasks,
+                            AdminOpsSegment.logs => l10n.adminNavLogs,
+                            AdminOpsSegment.sessions => l10n.adminNavSessions,
+                            AdminOpsSegment.maintenance =>
+                              l10n.adminNavMaintenance,
+                          },
+                      // 只导航不改本地状态：视图由 URL 反解，点完即收敛到规范地址。
+                      // 无路由上下文（内嵌预览）时无处可跳，保持原视图。
+                      onChanged: (segment) {
+                        if (router == null) {
+                          return;
+                        }
+                        context.go(segment.defaultView.location);
+                      },
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              if (bounded)
-                Flexible(child: SingleChildScrollView(child: body))
-              else
-                body,
-            ],
-          );
-        },
+                const SizedBox(height: 16),
+                if (bounded)
+                  Flexible(child: SingleChildScrollView(child: body))
+                else
+                  body,
+              ],
+            );
+          },
+        ),
       ),
     );
+    return backdropActive && !solidSurface
+        ? DesktopGlassSurface(
+          borderRadius: radius,
+          blur: 22,
+          saturation: skin.isDark ? 1.3 : 1.36,
+          child: card,
+        )
+        : card;
   }
 }
 

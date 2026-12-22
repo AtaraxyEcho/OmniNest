@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
@@ -12,6 +13,8 @@ import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/reader/application/reader_book_provider.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
@@ -462,8 +465,26 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     // 保持句柄订阅：autoDispose provider 在无人监听时会释放句柄并删除明文会话文件，
     // 而查看器可能仍在按页映射该文件。
     ref.watch(pdfBookHandleProvider(widget.itemId));
+    final hostedMobile = MobileShellScope.isHosted(context);
     if (_loading) {
       // 加载态保留返回入口：慢网或卡住时用户不能被困在纯色页面里。
+      if (hostedMobile) {
+        return Scaffold(
+          backgroundColor: context.env.stage,
+          body: SafeArea(
+            child: Column(
+              children: [
+                MobileModuleHeader(
+                  title: l10n.readerPdfTitle,
+                  subtitle: '',
+                  onBack: () => unawaited(_handleExit()),
+                ),
+                const Expanded(child: Center(child: AppLoading())),
+              ],
+            ),
+          ),
+        );
+      }
       return Scaffold(
         appBar: AppBar(
           flexibleSpace: const DesktopWindowDragRegion(
@@ -481,6 +502,28 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       );
     }
     if (_error != null || (_sessionFilePath == null && _bytes == null)) {
+      if (hostedMobile) {
+        return Scaffold(
+          backgroundColor: context.env.stage,
+          body: SafeArea(
+            child: Column(
+              children: [
+                MobileModuleHeader(
+                  title: l10n.readerPdfTitle,
+                  subtitle: '',
+                  onBack: () => unawaited(_handleExit()),
+                ),
+                Expanded(
+                  child: AppErrorView(
+                    message: _error ?? l10n.readerPdfLoadFailed,
+                    onRetry: _load,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return Scaffold(
         appBar: AppBar(
           flexibleSpace: const DesktopWindowDragRegion(

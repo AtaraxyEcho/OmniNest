@@ -59,13 +59,29 @@ class _EditUserDrawerState extends ConsumerState<_EditUserDrawer> {
             ...widget.user.roles.where((role) => role != AdminRoles.superAdmin),
           }.toList()
           ..sort();
+    final locked = widget.user.isSuperAdmin;
+    final canDelete =
+        !locked && (currentUserId == null || currentUserId != widget.user.id);
     return DesktopDrawerFrame(
       eyebrow: l10n.adminEditUser,
       title: widget.user.title,
       subtitle: '@${widget.user.username}',
       footer: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
+          if (canDelete)
+            DesktopButton(
+              label: l10n.adminDeleteUser,
+              icon: DesktopIcons.trash,
+              variant: DesktopButtonVariant.danger,
+              onPressed:
+                  _saving
+                      ? null
+                      : () async {
+                        closeDesktopModal(context);
+                        await _confirmDeleteUser(context, ref, widget.user);
+                      },
+            ),
+          const Spacer(),
           DesktopButton(
             label: l10n.adminCancel,
             variant: DesktopButtonVariant.ghost,
@@ -110,25 +126,28 @@ class _EditUserDrawerState extends ConsumerState<_EditUserDrawer> {
           const SizedBox(height: 4),
           Text(l10n.adminEditRolesHint, style: DesktopType.caption(skin.text3)),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final role in selectable)
-                DesktopChipButton(
-                  label: labels[role] ?? adminRoleDisplayName(l10n, role),
-                  selected: _roles.contains(role),
-                  onTap:
-                      () => setState(() {
-                        if (_roles.contains(role)) {
-                          _roles.remove(role);
-                        } else {
-                          _roles.add(role);
-                        }
-                      }),
-                ),
-            ],
-          ),
+          if (locked)
+            DesktopChip(l10n.adminRoleSuperAdminLocked)
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final role in selectable)
+                  DesktopChipButton(
+                    label: labels[role] ?? adminRoleDisplayName(l10n, role),
+                    selected: _roles.contains(role),
+                    onTap:
+                        () => setState(() {
+                          if (_roles.contains(role)) {
+                            _roles.remove(role);
+                          } else {
+                            _roles.add(role);
+                          }
+                        }),
+                  ),
+              ],
+            ),
           const SizedBox(height: 26),
           Text(
             l10n.adminEditQuota(widget.user.title),
@@ -180,10 +199,17 @@ class _EditUserDrawerState extends ConsumerState<_EditUserDrawer> {
                     ],
                   ),
                 ),
-                DesktopToggle(
-                  value: _enabled,
-                  label: l10n.adminAccountEnabled,
-                  onChanged: (value) => setState(() => _enabled = value),
+                Opacity(
+                  opacity: locked ? 0.5 : 1.0,
+                  alwaysIncludeSemantics: true,
+                  child: IgnorePointer(
+                    ignoring: locked,
+                    child: DesktopToggle(
+                      value: _enabled,
+                      label: l10n.adminAccountEnabled,
+                      onChanged: (value) => setState(() => _enabled = value),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -258,7 +284,7 @@ class _EditUserDrawerState extends ConsumerState<_EditUserDrawer> {
           email: nextEmail.isEmpty ? null : nextEmail,
         );
       }
-      if (!_setEquals(_roles, widget.user.roles)) {
+      if (!widget.user.isSuperAdmin && !_setEquals(_roles, widget.user.roles)) {
         await controller.updateUserRoles(widget.user.id, _roles);
       }
       final targetBytes =
@@ -268,7 +294,7 @@ class _EditUserDrawerState extends ConsumerState<_EditUserDrawer> {
       }
       final nextStatus =
           _enabled ? AdminUserStatus.active : AdminUserStatus.disabled;
-      if (nextStatus != widget.user.status) {
+      if (!widget.user.isSuperAdmin && nextStatus != widget.user.status) {
         await controller.updateUserStatus(widget.user.id, nextStatus);
       }
       if (mounted) {

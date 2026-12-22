@@ -373,10 +373,8 @@ class _WeatherDetailSheet extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (!isTablet)
-                        const _WeatherSheetDragHandle()
-                      else
-                        const SizedBox(height: 12),
+                      // 原型 WeatherDetail 头部直接铺写真实景，不叠拖拽条；上方留 10px 呼吸距。
+                      const SizedBox(height: 10),
                       ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 86),
                         child: Padding(
@@ -395,10 +393,19 @@ class _WeatherDetailSheet extends ConsumerWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: context.env.white70,
+                                        color: MobileEnvPalette.dark.white70,
                                         fontSize: AppTypography.labelMicro,
                                         letterSpacing: 1.4,
                                         fontWeight: FontWeight.w700,
+                                        shadows: const [
+                                          Shadow(
+                                            color:
+                                                MobileSurfaceTokens
+                                                    .photoHeroTextShadow,
+                                            blurRadius: 3,
+                                            offset: Offset(0, 1),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                     const SizedBox(height: 3),
@@ -407,7 +414,7 @@ class _WeatherDetailSheet extends ConsumerWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: context.env.ink,
+                                        color: MobileEnvPalette.dark.ink,
                                         fontFamily: AppTypography.serifFamily,
                                         fontFamilyFallback:
                                             AppTypography.serifFamilyFallback,
@@ -415,20 +422,52 @@ class _WeatherDetailSheet extends ConsumerWidget {
                                         // ignore: font_size_whitelist
                                         fontSize: 27,
                                         height: 1.05,
+                                        shadows: const [
+                                          Shadow(
+                                            color:
+                                                MobileSurfaceTokens
+                                                    .photoHeroTextShadow,
+                                            blurRadius: 3,
+                                            offset: Offset(0, 1),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              MobileGlassIconButton(
+                              // 实景写真上方固定暗色半透圆钮 + 白叉，浅色模式也不被亮天空吞没。
+                              MobilePressable(
                                 key: const ValueKey<String>(
                                   'weather-sheet-close-button',
                                 ),
-                                vector: OmniIcons.close,
-                                iconSize: 20,
-                                tooltip: l10n.coreClose,
-                                onPressed: () => Navigator.of(context).pop(),
+                                semanticLabel: l10n.coreClose,
+                                pressedScale: 0.90,
+                                onTap: () => Navigator.of(context).pop(),
+                                child: ClipOval(
+                                  child: MobileEnvBlur(
+                                    sigma: 14,
+                                    child: Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: MobileEnvPalette.dark.stage
+                                            .withValues(alpha: 0.56),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: MobileEnvPalette.dark.line15,
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: OmniIcon(
+                                        icon: OmniIcons.close,
+                                        size: 20,
+                                        color: MobileEnvPalette.dark.ink,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -456,11 +495,10 @@ class _WeatherDetailSheet extends ConsumerWidget {
                           weather: weather,
                           fahrenheit: fahrenheit,
                         ),
-                        if (weather.daily.isNotEmpty)
-                          WeatherForecastSection(
-                            weather: weather,
-                            fahrenheit: fahrenheit,
-                          ),
+                        WeatherForecastSection(
+                          weather: weather,
+                          fahrenheit: fahrenheit,
+                        ),
                         const SizedBox(height: 20),
                         Row(
                           children: [
@@ -567,6 +605,8 @@ class _WeatherSceneBackdrop extends ConsumerWidget {
         tonedScene,
         DecoratedBox(
           decoration: BoxDecoration(
+            // 对齐原型 light.css:56-63：浅色模式下气象实景头图叠加暗色渐变 scrim + 纯白文字，
+            // 保持实景通透感与前景对比度。
             gradient:
                 isDark
                     ? LinearGradient(
@@ -580,11 +620,11 @@ class _WeatherSceneBackdrop extends ConsumerWidget {
                     : LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: const [0.0, 0.58, 1.0],
+                      stops: const [0.0, 0.52, 1.0],
                       colors: [
-                        context.env.sceneVeilTop,
-                        context.env.sheetSolid.withValues(alpha: 0.42),
-                        context.env.sheetSolid.withValues(alpha: 0.88),
+                        Colors.black.withValues(alpha: 0.22),
+                        Colors.black.withValues(alpha: 0.56),
+                        context.env.sheetSolid,
                       ],
                     ),
           ),
@@ -613,19 +653,27 @@ class _WeatherCurrent extends StatelessWidget {
               OmniIcon(
                 icon: OmniIcons.weatherFor(int.tryParse(weather.icon) ?? -1),
                 size: 35,
-                color: context.env.ink,
+                color: MobileEnvPalette.dark.ink,
               ),
               const SizedBox(width: 14),
               // 样例 weather-current strong：固定 74px 衬线，不随宽度缩放。
               Text(
                 '${formatWeatherTempValue(weather.temp, fahrenheit: fahrenheit)}°',
                 style: TextStyle(
-                  color: context.env.ink,
-                  fontFamily: 'InstrumentSerif',
+                  color: MobileEnvPalette.dark.ink,
+                  fontFamily: AppTypography.serifFamily,
+                  fontFamilyFallback: AppTypography.serifFamilyFallback,
                   // ignore: font_size_whitelist
                   fontSize: 74,
                   height: 0.9,
                   letterSpacing: -3,
+                  shadows: const [
+                    Shadow(
+                      color: MobileSurfaceTokens.photoHeroTextShadow,
+                      blurRadius: 4,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -636,8 +684,15 @@ class _WeatherCurrent extends StatelessWidget {
               formatWeatherTempValue(weather.feelsLike, fahrenheit: fahrenheit),
             ),
             style: TextStyle(
-              color: context.env.ink,
+              color: MobileEnvPalette.dark.inkMuted,
               fontSize: AppTypography.labelMicro,
+              shadows: const [
+                Shadow(
+                  color: MobileSurfaceTokens.photoHeroTextShadow,
+                  blurRadius: 3,
+                  offset: Offset(0, 1),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 3),
@@ -647,8 +702,15 @@ class _WeatherCurrent extends StatelessWidget {
             Text(
               range,
               style: TextStyle(
-                color: context.env.microLabelInk,
+                color: MobileEnvPalette.dark.inkMuted,
                 fontSize: AppTypography.labelSmall,
+                shadows: const [
+                  Shadow(
+                    color: MobileSurfaceTokens.photoHeroTextShadow,
+                    blurRadius: 3,
+                    offset: Offset(0, 1),
+                  ),
+                ],
               ),
             ),
         ],

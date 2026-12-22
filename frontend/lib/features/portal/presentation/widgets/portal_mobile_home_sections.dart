@@ -118,76 +118,117 @@ class _SpatialShortcutGrid extends ConsumerWidget {
           for (var index = 0; index < shortcuts.length; index++) ...[
             if (index > 0) const SizedBox(width: 8),
             Expanded(
-              child: MobilePressable(
-                semanticLabel:
-                    '${shortcuts[index].label} '
-                    '${shortcuts[index].count ?? '—'}',
-                onTap: () => context.go(shortcuts[index].route),
-                child: Container(
-                  padding:
-                      compactLandscape
-                          ? const EdgeInsets.fromLTRB(4, 10, 4, 8)
-                          : const EdgeInsets.fromLTRB(6, 12, 6, 10),
-                  decoration: BoxDecoration(
-                    // 样例 `.home-shortcuts button`：暗态 shade 56% 透底，
-                    // 浅态按 light.css 归入白纸卡片族。
-                    color:
-                        isLight
-                            ? env.surfaceGlass
-                            : env.stage.withValues(alpha: 0.56),
-                    borderRadius: BorderRadius.circular(19),
-                    border: Border.all(color: env.line10),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: compactLandscape ? 28 : 32,
-                        height: compactLandscape ? 28 : 32,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: env.line09,
-                          borderRadius: BorderRadius.circular(
-                            compactLandscape ? 9 : 11,
+              child: Builder(
+                builder: (context) {
+                  final solidSurface = LowPerfScope.isSolidSurface(context);
+                  final backdropVisual = BackdropVisualScope.of(context);
+                  final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
+                    env,
+                    solidSurface: solidSurface,
+                  );
+                  final cardInk = backdropVisual.l1CardInk(
+                    env,
+                    solidSurface: solidSurface,
+                  );
+                  final cardMuted = backdropVisual.l1CardMutedInk(
+                    env,
+                    solidSurface: solidSurface,
+                  );
+                  return MobilePressable(
+                    semanticLabel:
+                        '${shortcuts[index].label} '
+                        '${shortcuts[index].count ?? '—'}',
+                    onTap: () => context.go(shortcuts[index].route),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(19),
+                      child: MobileEnvBlur(
+                        sigma: 14,
+                        child: Container(
+                          padding:
+                              compactLandscape
+                                  ? const EdgeInsets.fromLTRB(4, 10, 4, 8)
+                                  : const EdgeInsets.fromLTRB(6, 12, 6, 10),
+                          decoration:
+                              crystal
+                                  ? backdropVisual.l1CardDecoration(
+                                    env,
+                                    solidSurface: solidSurface,
+                                    borderRadius: BorderRadius.circular(19),
+                                  )
+                                  : BoxDecoration(
+                                    color:
+                                        solidSurface
+                                            ? env.surfaceGlass
+                                            : isLight
+                                            ? env.surfaceGlass
+                                            : env.stage.withValues(alpha: 0.56),
+                                    borderRadius: BorderRadius.circular(19),
+                                    border: Border.all(
+                                      color:
+                                          solidSurface
+                                              ? env.line09
+                                              : env.line10,
+                                    ),
+                                  ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: compactLandscape ? 28 : 32,
+                                height: compactLandscape ? 28 : 32,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color:
+                                      crystal
+                                          ? MobileSurfaceTokens.crystalGlassFill
+                                          : env.line09,
+                                  borderRadius: BorderRadius.circular(
+                                    compactLandscape ? 9 : 11,
+                                  ),
+                                ),
+                                child: OmniIcon(
+                                  icon: shortcuts[index].icon,
+                                  size: compactLandscape ? 15 : 17,
+                                  color: cardInk,
+                                ),
+                              ),
+                              SizedBox(height: compactLandscape ? 3 : 6),
+                              Text(
+                                shortcuts[index].label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: cardMuted,
+                                  fontSize: AppTypography.labelSmall,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                shortcuts[index].count == null
+                                    ? '—'
+                                    : numberFormat.format(
+                                      shortcuts[index].count,
+                                    ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: cardInk,
+                                  // ignore: font_size_whitelist
+                                  fontSize: compactLandscape ? 18 : 15,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.15,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        child: OmniIcon(
-                          icon: shortcuts[index].icon,
-                          size: compactLandscape ? 15 : 17,
-                          color: env.ink,
-                        ),
                       ),
-                      SizedBox(height: compactLandscape ? 3 : 6),
-                      Text(
-                        shortcuts[index].label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: env.ink,
-                          fontSize: AppTypography.labelSmall,
-                          fontWeight: FontWeight.w500,
-                          height: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        shortcuts[index].count == null
-                            ? '—'
-                            : numberFormat.format(shortcuts[index].count),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: env.ink,
-                          // ignore: font_size_whitelist
-                          fontSize: compactLandscape ? 18 : 15,
-                          fontWeight: FontWeight.w500,
-                          height: 1.15,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -222,50 +263,56 @@ class _SpatialContinueSections extends ConsumerWidget {
           onAction: () => context.go('/library'),
         ),
         const SizedBox(height: 12),
-        SampleRail(
-          height: MediaQuery.sizeOf(context).width >= 700 ? 168 : 134,
-          children: [
-            for (final item in movies)
-              SampleWideCard(
-                imageUrl: item.posterUrl,
-                title: item.title,
-                subtitle: _continueDetailLabel(
-                  l10n,
-                  item.durationSeconds,
-                  item.positionSeconds,
-                  item.progressPercent,
-                ),
-                progress: item.progressPercent / 100,
-                imageBuilder: (url) => _authCoverBuilder(context, url),
-                onTap:
-                    () => context.push(
-                      movieDetailRouteFromIds(
-                        videoItemId: item.id,
-                        seriesId: item.seriesId,
-                      ),
+        Builder(
+          builder: (context) {
+            final size = MediaQuery.sizeOf(context);
+            final isTablet = size.width >= 700 && size.height > 480;
+            return SampleRail(
+              height: isTablet ? 168 : 134,
+              children: [
+                for (final item in movies)
+                  SampleWideCard(
+                    imageUrl: item.posterUrl,
+                    title: item.title,
+                    subtitle: _continueDetailLabel(
+                      l10n,
+                      item.durationSeconds,
+                      item.positionSeconds,
+                      item.progressPercent,
                     ),
-                onPlay: () => context.push(moviePlayRoute(item.id)),
-              ),
-            for (final item in reading)
-              SampleBookCard(
-                // 站内书籍/漫画封面是鉴权接口：必须走 AuthCoverImage，
-                // 通用网络图会拿到 401，表现为整块空白。
-                cover: AuthCoverImage(
-                  itemId: item.id,
-                  coverUrl: item.coverUrl,
-                  thumbnailWidth: 300,
-                  fit: BoxFit.cover,
-                  fallback: ColoredBox(color: context.env.surfaceTint),
-                ),
-                eyebrow: l10n.readerSpaceContinueEyebrow,
-                title: item.title,
-                author: item.authorName ?? '',
-                progress: item.progressPercent ?? 0,
-                progressLabel:
-                    '${((item.progressPercent ?? 0) * 100).round()}%',
-                onTap: () => context.push('/reader/items/${item.id}'),
-              ),
-          ],
+                    progress: item.progressPercent / 100,
+                    imageBuilder: (url) => _authCoverBuilder(context, url),
+                    onTap:
+                        () => context.push(
+                          movieDetailRouteFromIds(
+                            videoItemId: item.id,
+                            seriesId: item.seriesId,
+                          ),
+                        ),
+                    onPlay: () => context.push(moviePlayRoute(item.id)),
+                  ),
+                for (final item in reading)
+                  SampleBookCard(
+                    // 站内书籍/漫画封面是鉴权接口：必须走 AuthCoverImage，
+                    // 通用网络图会拿到 401，表现为整块空白。
+                    cover: AuthCoverImage(
+                      itemId: item.id,
+                      coverUrl: item.coverUrl,
+                      thumbnailWidth: 300,
+                      fit: BoxFit.cover,
+                      fallback: ColoredBox(color: context.env.surfaceTint),
+                    ),
+                    eyebrow: l10n.readerSpaceContinueEyebrow,
+                    title: item.title,
+                    author: item.authorName ?? '',
+                    progress: item.progressPercent ?? 0,
+                    progressLabel:
+                        '${((item.progressPercent ?? 0) * 100).round()}%',
+                    onTap: () => context.push('/reader/items/${item.id}'),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -331,12 +378,14 @@ class _SpatialListeningSection extends ConsumerWidget {
                         : track.title,
                 subtitle: track.artistName,
                 imageBuilder: (url) => _authCoverBuilder(context, url),
-                onTap:
-                    () => unawaited(
-                      ref
-                          .read(portalMusicActionsProvider)
-                          .playTrackById(track.id),
-                    ),
+                onTap: () {
+                  unawaited(
+                    ref
+                        .read(portalMusicActionsProvider)
+                        .playTrackById(track.id),
+                  );
+                  unawaited(context.push('/music/now-playing'));
+                },
               ),
             if (album == null && tracks.isEmpty && music?.featuredTrack != null)
               SampleAlbumCard(
@@ -518,7 +567,11 @@ class _SpatialActivitySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SpatialEyebrowHeading(eyebrow: l10n.desktopActivity),
+        _SpatialEyebrowHeading(
+          eyebrow: l10n.desktopActivity,
+          actionLabel: l10n.notificationTitle,
+          onAction: () => context.push('/notifications'),
+        ),
         activity.when(
           loading: () => const MobileSkeletonBlock(height: 64),
           error:
@@ -789,9 +842,13 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropVisual = BackdropVisualScope.of(context);
     final shadows = backdropVisual.floatingShadows(env);
-    final pillInk = backdropVisual.actionPillInk(env);
+    final pillInk = backdropVisual.actionPillInk(
+      env,
+      solidSurface: solidSurface,
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -836,13 +893,23 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
         if (actionLabel != null && onAction != null)
           Builder(
             builder: (context) {
-              final isTablet = MediaQuery.sizeOf(context).width >= 700;
+              final size = MediaQuery.sizeOf(context);
+              final isTablet = size.width >= 700 && size.height > 480;
               return TextButton(
                 onPressed: onAction,
                 style: TextButton.styleFrom(
-                  // 对齐原型 Home / Library `.mx-sect-head > button`：浅底玻璃胶囊 + 柔和墨色。
-                  backgroundColor: backdropVisual.actionPillFill(env),
+                  // 对齐原型 Home / Library `.mx-sect-head > button`：实底走卡片实色+描边，玻璃走透明护底。
+                  backgroundColor: backdropVisual.actionPillFill(
+                    env,
+                    solidSurface: solidSurface,
+                  ),
                   foregroundColor: pillInk,
+                  side: BorderSide(
+                    color: backdropVisual.actionPillBorder(
+                      env,
+                      solidSurface: solidSurface,
+                    ),
+                  ),
                   minimumSize: Size(48, isTablet ? 36 : 32),
                   padding: EdgeInsets.symmetric(horizontal: isTablet ? 14 : 11),
                   shape: const StadiumBorder(),

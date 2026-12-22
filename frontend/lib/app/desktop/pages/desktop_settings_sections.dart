@@ -349,7 +349,7 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
               color: DesktopSkin.of(context).bad,
             ),
             content: Text(
-              l10n.profileAccountSubtitle,
+              l10n.profileRemoveAvatarConfirmMessage,
               style: DesktopType.dense(DesktopSkin.of(context).text2),
             ),
             actions: [
@@ -436,47 +436,52 @@ class _Card extends ConsumerWidget {
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
     // 仅对密度内边距做 AnimatedPadding；容器底色直接随 AnimatedTheme 同步插值，避免滞后发灰。
-    final box = Container(
-      decoration: BoxDecoration(
-        // 对齐 surface.css:20 + polish.css:660-661：Solid 实底 panelSolid，Glass 走 skin.card。
-        color: solidSurface ? skin.panelSolid : skin.card,
-        borderRadius: radius,
-        border: Border.all(color: skin.line),
-      ),
-      child: AnimatedPadding(
-        duration: DesktopMotion.of(context, DesktopMotion.soft),
-        curve: DesktopMotion.ease,
-        padding:
-            compact
-                ? const EdgeInsets.fromLTRB(20, 16, 20, 16)
-                : const EdgeInsets.fromLTRB(24, 22, 24, 22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (title != null && title!.isNotEmpty) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title!, style: DesktopType.panelTitle(skin.text)),
-                        if (subtitle != null) ...[
-                          const SizedBox(height: 3),
+    final box = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: radius,
+        ),
+        child: AnimatedPadding(
+          duration: DesktopMotion.of(context, DesktopMotion.soft),
+          curve: DesktopMotion.ease,
+          padding:
+              compact
+                  ? const EdgeInsets.fromLTRB(20, 16, 20, 16)
+                  : const EdgeInsets.fromLTRB(24, 22, 24, 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (title != null && title!.isNotEmpty) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            subtitle!,
-                            style: DesktopType.caption(skin.text3),
+                            title!,
+                            style: DesktopType.panelTitle(skin.text),
                           ),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle!,
+                              style: DesktopType.caption(skin.text3),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+              child,
             ],
-            child,
-          ],
+          ),
         ),
       ),
     );

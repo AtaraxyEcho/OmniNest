@@ -11,6 +11,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/motion_token.dart';
@@ -237,7 +238,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
         final isCompleted = progress >= 0.995;
         final viewport = MediaQuery.sizeOf(context);
         final landscape = viewport.width > viewport.height;
-        final tablet = viewport.shortestSide >= 600;
+        final tablet = ResponsiveBreakpoints.isTabletViewport(viewport);
         final tabletLandscape = tablet && landscape;
         final phoneLandscape = !tablet && landscape;
         final bookAsync =
@@ -530,7 +531,9 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
                   Expanded(
                     child: Column(
                       children: [
-                        SizedBox(height: MediaQuery.paddingOf(context).top + 56),
+                        SizedBox(
+                          height: MediaQuery.paddingOf(context).top + 56,
+                        ),
                         if (tabletLandscape)
                           _BookDetailTabs(
                             selected: activeTab,
@@ -571,9 +574,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
 
         final portraitSafe = MediaQuery.paddingOf(context);
         final portraitHorizontalPad =
-            viewport.width >= 700
-                ? math.max(20.0, (viewport.width - 650.0) / 2)
-                : 20.0;
+            tablet ? math.max(20.0, (viewport.width - 650.0) / 2) : 20.0;
         return Stack(
           children: [
             Positioned(

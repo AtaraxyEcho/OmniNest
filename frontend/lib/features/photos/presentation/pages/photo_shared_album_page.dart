@@ -17,6 +17,7 @@ import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/photos/application/photo_repository_providers.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/domain/photo_share_link.dart';
@@ -301,83 +302,148 @@ class _PasswordPromptState extends State<_PasswordPrompt> {
         hosted ? env.inkMuted : context.photosColors.onSurfaceVariant;
     final dangerColor = hosted ? env.statusDanger : context.photosColors.danger;
     return Center(
-      child: ConstrainedBox(
-        // 手机宽度不足 360 时固定宽会横向溢出，改为上限。
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Container(
-          padding: const EdgeInsets.all(32),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: hosted ? Border.all(color: env.line09) : null,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.lock_outline_rounded, color: accentColor, size: 48),
-              const SizedBox(height: 16),
-              Text(
-                AppLocalizations.of(context).photosSharedAlbumPasswordRequired,
-                style: TextStyle(
-                  color: inkColor,
-                  fontSize: AppTypography.titleMedium,
-                  fontWeight: FontWeight.w700,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: ConstrainedBox(
+          // 手机宽度不足 360 时固定宽会横向溢出，改为上限。
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Container(
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: hosted ? env.surfaceGlass : cardBg,
+              borderRadius: BorderRadius.circular(hosted ? 26 : 16),
+              border: hosted ? Border.all(color: env.line10) : null,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (hosted)
+                  Container(
+                    width: 52,
+                    height: 52,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: env.settingIconBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: OmniIcon(
+                      icon: OmniIcons.shield,
+                      color: env.accentInk,
+                      size: 24,
+                    ),
+                  )
+                else
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    color: accentColor,
+                    size: 48,
+                  ),
+                const SizedBox(height: 16),
+                Text(
+                  AppLocalizations.of(
+                    context,
+                  ).photosSharedAlbumPasswordRequired,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: inkColor,
+                    fontFamily: hosted ? AppTypography.serifFamily : null,
+                    fontFamilyFallback:
+                        hosted ? AppTypography.serifFamilyFallback : null,
+                    fontSize:
+                        hosted
+                            ? AppTypography.headlineSection
+                            : AppTypography.titleMedium,
+                    fontWeight: hosted ? FontWeight.w400 : FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                AppLocalizations.of(context).photosSharedAlbumPasswordHint,
-                style: TextStyle(
-                  color: mutedColor,
-                  fontSize: AppTypography.bodyMedium,
-                ),
-              ),
-              if (widget.errorText != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  widget.errorText!,
+                  AppLocalizations.of(context).photosSharedAlbumPasswordHint,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: dangerColor,
+                    color: mutedColor,
                     fontSize: AppTypography.bodyMedium,
                   ),
                 ),
-              ],
-              const SizedBox(height: 20),
-              TextField(
-                controller: _controller,
-                obscureText: true,
-                autofocus: true,
-                style: TextStyle(color: inkColor),
-                decoration: InputDecoration(
-                  hintText: AppLocalizations.of(context).photosEnterPassword,
-                  hintStyle: TextStyle(
-                    color: mutedColor.withValues(alpha: 0.6),
+                if (widget.errorText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.errorText!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: dangerColor,
+                      fontSize: AppTypography.bodyMedium,
+                    ),
                   ),
-                  prefixIcon: const Icon(Icons.key_rounded, size: 18),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
+                ],
+                const SizedBox(height: 20),
+                TextField(
+                  controller: _controller,
+                  obscureText: true,
+                  autofocus: true,
+                  style: TextStyle(color: inkColor),
+                  decoration: InputDecoration(
+                    hintText: AppLocalizations.of(context).photosEnterPassword,
+                    hintStyle: TextStyle(
+                      color: mutedColor.withValues(alpha: 0.6),
+                    ),
+                    filled: hosted,
+                    fillColor: hosted ? env.surfaceTint : null,
+                    prefixIcon:
+                        hosted
+                            ? Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: OmniIcon(
+                                icon: OmniIcons.key,
+                                size: 17,
+                                color: mutedColor,
+                              ),
+                            )
+                            : const Icon(Icons.key_rounded, size: 18),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(hosted ? 14 : 8),
+                      borderSide:
+                          hosted
+                              ? BorderSide(color: env.line12)
+                              : const BorderSide(),
+                    ),
+                    enabledBorder:
+                        hosted
+                            ? OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(color: env.line12),
+                            )
+                            : null,
                   ),
-                ),
-                onSubmitted: (v) {
-                  if (v.isNotEmpty) widget.onSubmit(v);
-                },
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    final text = _controller.text.trim();
-                    if (text.isNotEmpty) widget.onSubmit(text);
+                  onSubmitted: (v) {
+                    if (v.isNotEmpty) widget.onSubmit(v);
                   },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accentColor,
-                    foregroundColor: onAccentColor,
-                  ),
-                  child: Text(AppLocalizations.of(context).photosAccess),
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: hosted ? 48 : null,
+                  child: FilledButton(
+                    onPressed: () {
+                      final text = _controller.text.trim();
+                      if (text.isNotEmpty) widget.onSubmit(text);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: hosted ? env.actionFill : accentColor,
+                      foregroundColor:
+                          hosted ? env.actionFillInk : onAccentColor,
+                      shape:
+                          hosted
+                              ? RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              )
+                              : null,
+                    ),
+                    child: Text(AppLocalizations.of(context).photosAccess),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

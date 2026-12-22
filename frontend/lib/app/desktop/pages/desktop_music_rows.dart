@@ -165,6 +165,7 @@ class _TrackRows extends StatelessWidget {
     required this.playing,
     required this.onPlay,
     this.onRemoveFromPlaylist,
+    this.onReorder,
   });
 
   final List<MusicTrack> tracks;
@@ -172,22 +173,63 @@ class _TrackRows extends StatelessWidget {
   final bool playing;
   final ValueChanged<MusicTrack> onPlay;
   final ValueChanged<MusicTrack>? onRemoveFromPlaylist;
+  final void Function(int oldIndex, int newIndex)? onReorder;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final reorder = onReorder;
     return Column(
       children: [
         _TrackHead(),
-        for (var i = 0; i < tracks.length; i++)
-          _TrackRow(
-            index: i,
-            track: tracks[i],
-            current: tracks[i].id == currentId,
-            playing: playing,
-            onPlay: onPlay,
-            onRemoveFromPlaylist: onRemoveFromPlaylist,
-          ),
+        if (reorder != null && tracks.length > 1)
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            onReorderItem: reorder,
+            proxyDecorator:
+                (child, _, _) => Material(
+                  color: Colors.transparent,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: skin.pop,
+                      borderRadius: BorderRadius.circular(
+                        DesktopMetrics.radiusContextMenu,
+                      ),
+                      border: Border.all(color: skin.accentWash(0.45)),
+                      boxShadow: skin.shadow,
+                    ),
+                    child: child,
+                  ),
+                ),
+            itemCount: tracks.length,
+            itemBuilder: (context, i) {
+              final track = tracks[i];
+              return ReorderableDragStartListener(
+                key: ValueKey<String>('desktop-pl-track-${track.id}-$i'),
+                index: i,
+                child: _TrackRow(
+                  index: i,
+                  track: track,
+                  current: track.id == currentId,
+                  playing: playing,
+                  onPlay: onPlay,
+                  onRemoveFromPlaylist: onRemoveFromPlaylist,
+                ),
+              );
+            },
+          )
+        else
+          for (var i = 0; i < tracks.length; i++)
+            _TrackRow(
+              index: i,
+              track: tracks[i],
+              current: tracks[i].id == currentId,
+              playing: playing,
+              onPlay: onPlay,
+              onRemoveFromPlaylist: onRemoveFromPlaylist,
+            ),
         const SizedBox(height: 8),
         Divider(height: 1, color: skin.line),
       ],

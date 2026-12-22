@@ -145,6 +145,12 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         all
             .where((item) => _modifiedFromDefault(item) || _isDirty(item))
             .length;
+    final lightOnDark = DesktopShellScope.isLightOnDarkBackdrop(
+      context,
+      isDarkTheme: skin.isDark,
+    );
+    final groupHeaderInk =
+        lightOnDark ? DesktopPalette.wallpaperControlInkMuted : skin.text3;
     final parameterList =
         _group == '_HISTORY'
             ? _historyCard(l10n, skin)
@@ -164,12 +170,12 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                             Icon(
                               _configGroupIcon(entry.value.first.category),
                               size: 14,
-                              color: skin.text3,
+                              color: groupHeaderInk,
                             ),
                             const SizedBox(width: 8),
                             Text(
                               entry.key.toUpperCase(),
-                              style: DesktopType.eyebrow(skin.text3),
+                              style: DesktopType.eyebrow(groupHeaderInk),
                             ),
                           ],
                         ),
@@ -247,6 +253,9 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         ],
       ),
     );
+    final hasInvalid = all.any(
+      (item) => _isDirty(item) && _isInvalidConfigValue(item, _valueOf(item)),
+    );
     final saveBar =
         _dirtyCount > 0
             ? _DesktopConfigSaveBar(
@@ -255,6 +264,7 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                 (item) =>
                     _isDirty(item) && item.refreshScope == 'RESTART_REQUIRED',
               ),
+              hasInvalid: hasInvalid,
               saving: _saving,
               onDiscard: () => setState(_draft.clear),
               onReview: () => _review(all),
@@ -264,19 +274,30 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     Widget buildRailColumn() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _railButton(l10n.desktopFilterAll, 'ALL', all.length),
+        _railButton(
+          l10n.desktopFilterAll,
+          'ALL',
+          all.length,
+          icon: DesktopIcons.settings,
+        ),
         for (final name in names)
           _railButton(
             name,
             name,
             groups[name]!.length,
+            icon: _configGroupIcon(groups[name]!.first.category),
             dirty: groups[name]!.any(_isDirty),
           ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Divider(height: 1, color: skin.line),
         ),
-        _railButton(l10n.desktopConfigHistory, '_HISTORY', _history.length),
+        _railButton(
+          l10n.desktopConfigHistory,
+          '_HISTORY',
+          _history.length,
+          icon: DesktopIcons.history,
+        ),
       ],
     );
     Widget buildChipStrip() => SingleChildScrollView(
@@ -433,30 +454,38 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
   }
 
   Widget _emptyState(AppLocalizations l10n, DesktopSkin skin) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
-      decoration: BoxDecoration(
-        color: skin.card,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-        border: Border.all(color: skin.line),
-      ),
-      child: Column(
-        children: [
-          Icon(DesktopIcons.search, size: 22, color: skin.text3),
-          const SizedBox(height: 10),
-          Text(l10n.desktopConfigNoMatch, style: DesktopType.dense(skin.text2)),
-          const SizedBox(height: 8),
-          DesktopButton(
-            label: l10n.adminClearFilters,
-            variant: DesktopButtonVariant.ghost,
-            onPressed:
-                () => setState(() {
-                  _search.clear();
-                  _filter = _ConfigFilter.all;
-                  _group = 'ALL';
-                }),
-          ),
-        ],
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+        ),
+        child: Column(
+          children: [
+            Icon(DesktopIcons.search, size: 22, color: skin.text3),
+            const SizedBox(height: 10),
+            Text(
+              l10n.desktopConfigNoMatch,
+              style: DesktopType.dense(skin.text2),
+            ),
+            const SizedBox(height: 8),
+            DesktopButton(
+              label: l10n.adminClearFilters,
+              variant: DesktopButtonVariant.ghost,
+              onPressed:
+                  () => setState(() {
+                    _search.clear();
+                    _filter = _ConfigFilter.all;
+                    _group = 'ALL';
+                  }),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -465,63 +494,92 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     String label,
     String value,
     int count, {
+    IconData? icon,
     bool dirty = false,
   }) {
     final skin = DesktopSkin.of(context);
     final active = _group == value;
+    final lightOnDark = DesktopShellScope.isLightOnDarkBackdrop(
+      context,
+      isDarkTheme: skin.isDark,
+    );
+    final activeBg =
+        lightOnDark ? DesktopPalette.wallpaperControlGlassTop : skin.raise2;
+    final hoverBg =
+        lightOnDark ? DesktopPalette.wallpaperControlGlassHover : skin.raise;
+    final iconColor =
+        active
+            ? (lightOnDark ? skin.brightAccent : skin.accent)
+            : (lightOnDark
+                ? DesktopPalette.wallpaperControlInkMuted
+                : skin.text3);
+    final countColor =
+        lightOnDark ? DesktopPalette.wallpaperControlInkMuted : skin.text3;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: DesktopHover(
-        builder:
-            (context, hovered) => GestureDetector(
-              onTap: () => setState(() => _group = value),
-              behavior: HitTestBehavior.opaque,
-              child: AnimatedContainer(
-                duration: DesktopMotion.of(context, DesktopMotion.fast),
-                curve: DesktopMotion.ease,
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color:
-                      active
-                          ? skin.raise2
-                          : hovered
-                          ? skin.raise
-                          : skin.raise.withValues(alpha: 0),
-                  borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusSmall,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    if (dirty)
-                      Container(
-                        width: 7,
-                        height: 7,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: skin.warm,
-                        ),
-                      ),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.dense(
-                          active || hovered ? skin.text : skin.text2,
-                        ).copyWith(
-                          fontWeight:
-                              active ? FontWeight.w600 : FontWeight.w500,
-                        ),
+        builder: (context, hovered) {
+          final labelColor =
+              lightOnDark
+                  ? (active || hovered
+                      ? DesktopPalette.wallpaperControlInk
+                      : DesktopPalette.wallpaperControlInkMuted)
+                  : (active || hovered ? skin.text : skin.text2);
+          return GestureDetector(
+            onTap: () => setState(() => _group = value),
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              curve: DesktopMotion.ease,
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color:
+                    active
+                        ? activeBg
+                        : hovered
+                        ? hoverBg
+                        : skin.raise.withValues(alpha: 0),
+                border:
+                    active && lightOnDark
+                        ? Border.all(
+                          color: DesktopPalette.wallpaperControlBorder,
+                        )
+                        : null,
+                borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+              ),
+              child: Row(
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 14, color: iconColor),
+                    const SizedBox(width: 8),
+                  ],
+                  if (dirty)
+                    Container(
+                      width: 7,
+                      height: 7,
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: skin.warm,
                       ),
                     ),
-                    Text('$count', style: DesktopType.nano(skin.text3)),
-                  ],
-                ),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.dense(labelColor).copyWith(
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  Text('$count', style: DesktopType.nano(countColor)),
+                ],
               ),
             ),
+          );
+        },
       ),
     );
   }
@@ -551,16 +609,8 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         canEdit &&
         entry.modifiedFromDefault &&
         !_isSensitiveConfigEntry(entry);
-    final rowWidget = Container(
-      margin: const EdgeInsets.only(bottom: 4),
+    final cardBody = DesktopCard(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-      decoration: BoxDecoration(
-        color: dirty ? Color.lerp(skin.panel, skin.warm, 0.07) : skin.panel,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-        border: Border.all(
-          color: dirty ? skin.warm.withValues(alpha: 0.6) : skin.line,
-        ),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -601,6 +651,13 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                 ),
                 const SizedBox(height: 2),
                 Text(entry.key, style: DesktopType.micro(skin.text3)),
+                if (parentDisabled) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.adminConfigDependsOnParent,
+                    style: DesktopType.micro(skin.warm),
+                  ),
+                ],
               ],
             ),
           ),
@@ -617,7 +674,7 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
           ),
           const SizedBox(width: 4),
           DesktopIconButton(
-            icon: canResetToDefault ? DesktopIcons.restore : Icons.undo_rounded,
+            icon: canResetToDefault ? DesktopIcons.restore : DesktopIcons.undo,
             size: 30,
             iconSize: 15,
             tooltip:
@@ -634,6 +691,25 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
           ),
         ],
       ),
+    );
+    final rowWidget = Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child:
+          dirty
+              ? DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(
+                    DesktopMetrics.radiusCard,
+                  ),
+                  border: Border.all(
+                    color: skin.warm.withValues(alpha: 0.72),
+                    width: 1.5,
+                  ),
+                ),
+                child: cardBody,
+              )
+              : cardBody,
     );
     if (!parentDisabled) return rowWidget;
     return Opacity(

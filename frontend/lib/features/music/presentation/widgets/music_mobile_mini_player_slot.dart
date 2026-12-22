@@ -489,21 +489,22 @@ class _MusicMobileMiniPlayerSlotState
                   child: Stack(
                     children: [
                       // 样例 `.mini-player-glass::after` 位于 `overflow-hidden` 卡内底缘，
-                      // 贴封面下方柔和泛光且受 24dp 圆角裁切，不溢出到与底栏之间的空隙。
-                      Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: -10,
-                        height: 22,
-                        child: IgnorePointer(
-                          child: ExcludeSemantics(
-                            child: _AmbientGlow(
-                              color: ambient,
-                              opacity: tokens.ambientOpacity,
+                      // Solid 模式下严格隐藏（refglass.css:268），玻璃模式下贴封面下方柔和泛光。
+                      if (!widget.solidChrome)
+                        Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: -10,
+                          height: 22,
+                          child: IgnorePointer(
+                            child: ExcludeSemantics(
+                              child: _AmbientGlow(
+                                color: ambient,
+                                opacity: tokens.ambientOpacity,
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal:

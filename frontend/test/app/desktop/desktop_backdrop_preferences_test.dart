@@ -29,27 +29,27 @@ void main() {
     addTearDown(defaults.dispose);
     expect(
       defaults.read(desktopBackdropScopeProvider),
-      DesktopBackdropScope.everywhere,
+      DesktopBackdropScope.homeMusic,
     );
     await Future<void>.delayed(Duration.zero);
     expect(
       defaults.read(desktopBackdropScopeProvider),
-      DesktopBackdropScope.everywhere,
+      DesktopBackdropScope.homeMusic,
     );
 
     SharedPreferences.setMockInitialValues({
-      'desktop.backdrop.scope': DesktopBackdropScope.homeMusic.name,
+      'desktop.backdrop.scope': DesktopBackdropScope.everywhere.name,
     });
     final restored = ProviderContainer();
     addTearDown(restored.dispose);
     expect(
       restored.read(desktopBackdropScopeProvider),
-      DesktopBackdropScope.everywhere,
+      DesktopBackdropScope.homeMusic,
     );
     await Future<void>.delayed(Duration.zero);
     expect(
       restored.read(desktopBackdropScopeProvider),
-      DesktopBackdropScope.homeMusic,
+      DesktopBackdropScope.everywhere,
     );
 
     SharedPreferences.setMockInitialValues({
@@ -59,7 +59,7 @@ void main() {
     addTearDown(homeOnly.dispose);
     expect(
       homeOnly.read(desktopBackdropScopeProvider),
-      DesktopBackdropScope.everywhere,
+      DesktopBackdropScope.homeMusic,
     );
     await Future<void>.delayed(Duration.zero);
     expect(

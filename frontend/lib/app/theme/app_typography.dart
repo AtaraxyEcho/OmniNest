@@ -133,6 +133,12 @@ abstract final class AppTypography {
   /// 顶栏滚出后显现的紧凑时钟（原型 `.home-compact strong` 34px）。
   static const double compactClock = 34;
 
+  /// 四空间顶栏左上角无框衬线日期大数字（原型 `.top-pill .amb-daynum` 40px）。
+  static const double ambientDayNum = 40;
+
+  /// 内容空间页内随滚动滑走的副标题（原型 `.page-scroll-head small` 12.5px）。
+  static const double pageScrollHeadSubtitle = 12.5;
+
   /// 设置与相册大分组标题（原型 `.m-head h2` / `.mph-day-head strong` 24px）。
   static const double sectionHeadingLarge = 24;
 

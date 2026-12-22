@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
@@ -402,7 +403,11 @@ class _ContinueFeature extends StatelessWidget {
                               Text(
                                 l10n.readerSpaceContinueEyebrow.toUpperCase(),
                                 style: TextStyle(
-                                  color: hasCover ? env.accent : env.accentInk,
+                                  color:
+                                      hasCover
+                                          ? MobileEnvPalette.dark.ink
+                                              .withValues(alpha: 0.75)
+                                          : env.accentInk,
                                   fontSize: AppTypography.labelMicro,
                                   letterSpacing: 1.3,
                                   fontWeight: FontWeight.w700,
@@ -497,8 +502,14 @@ class _ContinueFeature extends StatelessWidget {
                               FilledButton.icon(
                                 onPressed: () => onResume(item),
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: env.buttonInk,
-                                  foregroundColor: env.onButtonInk,
+                                  backgroundColor:
+                                      hasCover
+                                          ? MobileEnvPalette.dark.buttonInk
+                                          : env.buttonInk,
+                                  foregroundColor:
+                                      hasCover
+                                          ? MobileEnvPalette.dark.onButtonInk
+                                          : env.onButtonInk,
                                   minimumSize: const Size(0, 38),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 15,
@@ -512,7 +523,10 @@ class _ContinueFeature extends StatelessWidget {
                                 icon: OmniIcon(
                                   icon: OmniIcons.book,
                                   size: 15,
-                                  color: env.onButtonInk,
+                                  color:
+                                      hasCover
+                                          ? MobileEnvPalette.dark.onButtonInk
+                                          : env.onButtonInk,
                                 ),
                                 label: Text(l10n.readerContinueChapter),
                               ),
@@ -562,8 +576,8 @@ class _FeatureCover extends StatelessWidget {
           right: Radius.circular(compact ? 8 : 14),
         ),
         child: SizedBox(
-          width: compact ? 60 : 132,
-          height: compact ? 90 : 190,
+          width: compact ? 60 : 104,
+          height: compact ? 90 : 156,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -659,6 +673,19 @@ class _InsightStrip extends StatelessWidget {
     ].join(' · ');
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropVisual = BackdropVisualScope.of(context);
+    final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solidSurface,
+    );
+    final ink = backdropVisual.l1CardInk(env, solidSurface: solidSurface);
+    final muted = backdropVisual.l1CardMutedInk(
+      env,
+      solidSurface: solidSurface,
+    );
+    final accentIconColor =
+        crystal ? MobileEnvPalette.dark.accent : env.accentInk;
     return Padding(
       padding: const EdgeInsets.only(
         bottom: ReaderSpaceMetrics.insightBottomGap,
@@ -667,7 +694,7 @@ class _InsightStrip extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           boxShadow:
-              isLight
+              isLight && !crystal && !solidSurface
                   ? [
                     BoxShadow(
                       color: env.cardGlow,
@@ -680,88 +707,91 @@ class _InsightStrip extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: isLight ? env.surfaceGlass : env.surfaceTint,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: isLight ? env.line07 : env.line09),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: onOpenStats,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 15,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: env.accent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(13),
+          child: MobileEnvBlur(
+            sigma: 14,
+            child: DecoratedBox(
+              decoration: backdropVisual.l1CardDecoration(
+                env,
+                solidSurface: solidSurface,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onOpenStats,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 15,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: accentIconColor.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          alignment: Alignment.center,
+                          child: OmniIcon(
+                            icon: OmniIcons.sparkle,
+                            size: 20,
+                            color: accentIconColor,
+                          ),
                         ),
-                        alignment: Alignment.center,
-                        child: OmniIcon(
-                          icon: OmniIcons.sparkle,
-                          size: 20,
-                          color: env.accentInk,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.readerSpaceInsightEyebrow.toUpperCase(),
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: AppTypography.labelMicro,
+                                  letterSpacing: 1.3,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                l10n.readerInsightFocus,
+                                style: TextStyle(
+                                  color: ink,
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  // ignore: font_size_whitelist
+                                  fontSize: 20,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w400,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                detail,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: AppTypography.labelMicro,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.readerSpaceInsightEyebrow.toUpperCase(),
-                              style: TextStyle(
-                                color: env.inkMuted,
-                                fontSize: AppTypography.labelMicro,
-                                letterSpacing: 1.3,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              l10n.readerInsightFocus,
-                              style: TextStyle(
-                                color: env.ink,
-                                fontFamily: AppTypography.serifFamily,
-                                fontFamilyFallback:
-                                    AppTypography.serifFamilyFallback,
-                                // ignore: font_size_whitelist
-                                fontSize: 21,
-                                height: 1.1,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              detail,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: env.inkMuted,
-                                fontSize: AppTypography.labelMicro,
-                                height: 1.3,
-                              ),
-                            ),
-                          ],
+                        const SizedBox(width: 8),
+                        OmniIcon(
+                          icon: OmniIcons.chevron,
+                          size: 16,
+                          color: muted,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      OmniIcon(
-                        icon: OmniIcons.chevron,
-                        size: 16,
-                        color: env.inkMuted,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1227,45 +1257,54 @@ class _NotesList extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: context.env.line13)),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '"${note.quote}"',
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.env.ink,
-                            fontFamily: AppTypography.serifFamily,
-                            fontFamilyFallback:
-                                AppTypography.serifFamilyFallback,
-                            fontSize: AppTypography.titleSmall + 1,
-                            height: 1.3,
-                          ),
+              child: Builder(
+                builder: (context) {
+                  final env = context.env;
+                  final visual = BackdropVisualScope.of(context);
+                  final shadows = visual.floatingShadows(env);
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '"${note.quote}"',
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: visual.floatingInk(env),
+                                fontFamily: AppTypography.serifFamily,
+                                fontFamilyFallback:
+                                    AppTypography.serifFamilyFallback,
+                                fontSize: AppTypography.titleSmall + 1,
+                                height: 1.3,
+                                shadows: shadows,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              _secondary(note, localizations),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: visual.floatingMutedInk(env),
+                                fontSize: AppTypography.labelMicro,
+                                shadows: shadows,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 5),
-                        Text(
-                          _secondary(note, localizations),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.env.inkMuted,
-                            fontSize: AppTypography.labelMicro,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  OmniIcon(
-                    icon: OmniIcons.chevron,
-                    size: 18,
-                    color: context.env.inkMuted,
-                  ),
-                ],
+                      ),
+                      const SizedBox(width: 8),
+                      OmniIcon(
+                        icon: OmniIcons.chevron,
+                        size: 18,
+                        color: visual.floatingMutedInk(env),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),

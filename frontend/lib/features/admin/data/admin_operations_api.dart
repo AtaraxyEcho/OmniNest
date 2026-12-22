@@ -432,6 +432,15 @@ class AdminOperationsApi {
     );
   }
 
+  Future<AdminStorageLocationProbeResult> probeStorageLocation(
+    String id,
+  ) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/admin/storage/locations/${Uri.encodeComponent(id)}/probe',
+    );
+    return AdminStorageLocationProbeResult.fromJson(parseData(response.data));
+  }
+
   /// 重算所有用户的存储用量，返回受影响的用户数
   Future<int> recalculateStorage() async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(
@@ -515,6 +524,17 @@ class AdminOperationsApi {
       },
     );
     return AdminConnectorOAuthApp.fromJson(parseData(response.data));
+  }
+
+  Future<void> deleteConnectorOAuthApp(String connectorCode) async {
+    final response = await apiClient.dio.delete<Map<String, dynamic>>(
+      '/admin/external-connectors/oauth-apps/${Uri.encodeComponent(connectorCode)}',
+    );
+    parseAdminEnvelope(
+      response.data,
+      defaultErrorCode: 'OAUTH_APP_DELETE_FAILED',
+      defaultMessage: '删除 OAuth 应用失败',
+    );
   }
 
   // ── 总览汇总 ──────────────────────────────────────────────────────────

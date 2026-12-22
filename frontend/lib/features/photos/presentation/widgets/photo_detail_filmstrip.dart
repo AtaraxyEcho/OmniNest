@@ -153,17 +153,18 @@ class _PhotoDetailFilmstripState extends State<PhotoDetailFilmstrip> {
                 ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    minWidth:
-                        (constraints.maxWidth - _horizontalPadding * 2).clamp(
-                          0.0,
-                          double.infinity,
-                        ),
+                    minWidth: (constraints.maxWidth - _horizontalPadding * 2)
+                        .clamp(0.0, double.infinity),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      for (var index = 0; index < widget.photos.length; index++) ...[
+                      for (
+                        var index = 0;
+                        index < widget.photos.length;
+                        index++
+                      ) ...[
                         if (index > 0) SizedBox(width: gap),
                         _FilmstripTile(
                           photo: widget.photos[index],

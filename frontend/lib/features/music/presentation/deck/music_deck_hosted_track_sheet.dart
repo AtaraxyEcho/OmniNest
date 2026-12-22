@@ -40,25 +40,21 @@ class MusicSourceTag extends StatelessWidget {
             : (platformName == 'netease'
                 ? (isZh ? '网易云' : 'NetEase')
                 : platformName.toUpperCase());
+    // 对齐原型 detail.css:258-274 `.mu-src.online`：无描边珊瑚红柔和胶囊。
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color:
             isLocal
                 ? env.surfaceTint
-                : env.accent.withValues(alpha: 0.14),
+                : env.statusDanger.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color:
-              isLocal
-                  ? env.line09
-                  : env.accent.withValues(alpha: 0.30),
-        ),
+        border: isLocal ? Border.all(color: env.line09) : null,
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: isLocal ? env.inkMuted : env.accentInk,
+          color: isLocal ? env.inkMuted : env.statusDanger,
           fontSize: AppTypography.labelNano,
           fontWeight: FontWeight.w600,
           height: 1.1,
@@ -95,11 +91,11 @@ Future<void> showMusicHostedTrackActionsSheet(
     child: Row(
       children: [
         SizedBox.square(
-          dimension: 52,
+          dimension: 56,
           child: MusicDeckArtwork(
             title: track.title,
             imageUrl: track.listCoverUrl,
-            borderRadius: 12,
+            borderRadius: 14,
           ),
         ),
         const SizedBox(width: 12),
@@ -113,34 +109,31 @@ Future<void> showMusicHostedTrackActionsSheet(
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
+                  fontFamily: AppTypography.serifFamily,
+                  fontFamilyFallback: AppTypography.serifFamilyFallback,
                   color: env.ink,
-                  fontSize: AppTypography.titleSmall,
-                  fontWeight: FontWeight.w600,
+                  fontSize: AppTypography.headlineSection,
+                  fontWeight: FontWeight.w400,
+                  height: 1.12,
                 ),
               ),
               const SizedBox(height: 4),
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      track.albumTitle.trim().isEmpty
-                          ? track.artistName
-                          : '${track.artistName} · ${track.albumTitle}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: env.inkMuted,
-                        fontSize: AppTypography.labelSmall,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  MusicSourceTag(item: item),
-                ],
+              Text(
+                track.albumTitle.trim().isEmpty
+                    ? track.artistName
+                    : '${track.artistName} · ${track.albumTitle}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: env.inkMuted,
+                  fontSize: AppTypography.labelSmall,
+                ),
               ),
             ],
           ),
         ),
+        const SizedBox(width: 8),
+        MusicSourceTag(item: item),
       ],
     ),
   );
@@ -151,9 +144,9 @@ Future<void> showMusicHostedTrackActionsSheet(
       label: l10n.musicPlay,
       onTap: () {
         unawaited(
-          ref
-              .read(musicCenterControllerProvider.notifier)
-              .playItems([item], startIndex: 0),
+          ref.read(musicCenterControllerProvider.notifier).playItems([
+            item,
+          ], startIndex: 0),
         );
       },
     ),
@@ -200,12 +193,13 @@ Future<void> showMusicHostedTrackActionsSheet(
         label: l10n.musicNavAlbums,
         subtitle: track.albumTitle,
         showChevron: true,
-        onTap: () => _openTrackAlbum(
-          item: item,
-          center: center,
-          onSectionChanged: onSectionChanged,
-          onOpenCollection: onOpenCollection,
-        ),
+        onTap:
+            () => _openTrackAlbum(
+              item: item,
+              center: center,
+              onSectionChanged: onSectionChanged,
+              onOpenCollection: onOpenCollection,
+            ),
       ),
     if (track.artistName.trim().isNotEmpty && onOpenCollection != null)
       MobileActionItem(
@@ -214,12 +208,13 @@ Future<void> showMusicHostedTrackActionsSheet(
         label: l10n.musicNavArtists,
         subtitle: track.artistName,
         showChevron: true,
-        onTap: () => _openTrackArtist(
-          item: item,
-          center: center,
-          onSectionChanged: onSectionChanged,
-          onOpenCollection: onOpenCollection,
-        ),
+        onTap:
+            () => _openTrackArtist(
+              item: item,
+              center: center,
+              onSectionChanged: onSectionChanged,
+              onOpenCollection: onOpenCollection,
+            ),
       ),
     MobileActionItem(
       group: 1,

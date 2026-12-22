@@ -22,8 +22,9 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
             autofocus: true,
             suffix: _PasswordVisibilityToggle(
               obscured: _obscurePassword,
-              onToggle: () =>
-                  _updateState(() => _obscurePassword = !_obscurePassword),
+              onToggle:
+                  () =>
+                      _updateState(() => _obscurePassword = !_obscurePassword),
             ),
           ),
           const SizedBox(height: 20),
@@ -50,13 +51,16 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
             hintText: l10n.twoFactorEnrollPasswordHint,
             prefixIcon: const Icon(Icons.lock_outline_rounded),
             suffixIcon: Semantics(
-              tooltip: _obscurePassword
-                  ? l10n.loginShowPassword
-                  : l10n.loginHidePassword,
+              tooltip:
+                  _obscurePassword
+                      ? l10n.loginShowPassword
+                      : l10n.loginHidePassword,
               child: IconButton(
                 tooltip: null,
-                onPressed: () =>
-                    _updateState(() => _obscurePassword = !_obscurePassword),
+                onPressed:
+                    () => _updateState(
+                      () => _obscurePassword = !_obscurePassword,
+                    ),
                 icon: Icon(
                   _obscurePassword
                       ? Icons.visibility_outlined
@@ -70,13 +74,14 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
         FilledButton.icon(
           key: const Key('twoFactorEnrollContinueButton'),
           onPressed: _submitting ? null : _submitEnrollPassword,
-          icon: _submitting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.qr_code_rounded),
+          icon:
+              _submitting
+                  ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : const Icon(Icons.qr_code_rounded),
           label: Text(l10n.twoFactorEnrollContinue),
         ),
       ],
@@ -138,16 +143,17 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
         Text(
           l10n.twoFactorEnrollScanHint,
           textAlign: TextAlign.center,
-          style: mobileForm
-              ? TextStyle(
-                  color: context.env.inkMuted,
-                  fontFamily: AppTypography.mobileFontFamily,
-                  fontSize: AppTypography.bodySmall,
-                  height: 1.5,
-                )
-              : Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+          style:
+              mobileForm
+                  ? TextStyle(
+                    color: context.env.inkMuted,
+                    fontFamily: AppTypography.mobileFontFamily,
+                    fontSize: AppTypography.bodySmall,
+                    height: 1.5,
+                  )
+                  : Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
         ),
         const SizedBox(height: 12),
         if (mobileForm)
@@ -204,13 +210,14 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
           FilledButton.icon(
             key: const Key('twoFactorEnrollConfirmButton'),
             onPressed: _submitting ? null : _submitEnrollCode,
-            icon: _submitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.check_rounded),
+            icon:
+                _submitting
+                    ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                    : const Icon(Icons.check_rounded),
             label: Text(l10n.twoFactorEnrollConfirmCode),
           ),
       ],
@@ -253,29 +260,31 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
       children: [
         Text(
           l10n.twoFactorEnrollBackupTitle,
-          style: mobileForm
-              ? TextStyle(
-                  color: env.ink,
-                  fontFamily: AppTypography.serifFamily,
-                  fontFamilyFallback: AppTypography.serifFamilyFallback,
-                  fontSize: AppTypography.headlineSection,
-                  fontWeight: FontWeight.w400,
-                )
-              : Theme.of(context).textTheme.titleMedium,
+          style:
+              mobileForm
+                  ? TextStyle(
+                    color: env.ink,
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize: AppTypography.headlineSection,
+                    fontWeight: FontWeight.w400,
+                  )
+                  : Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 6),
         Text(
           l10n.twoFactorEnrollBackupHint,
-          style: mobileForm
-              ? TextStyle(
-                  color: env.inkMuted,
-                  fontFamily: AppTypography.mobileFontFamily,
-                  fontSize: AppTypography.bodySmall,
-                  height: 1.5,
-                )
-              : Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+          style:
+              mobileForm
+                  ? TextStyle(
+                    color: env.inkMuted,
+                    fontFamily: AppTypography.mobileFontFamily,
+                    fontSize: AppTypography.bodySmall,
+                    height: 1.5,
+                  )
+                  : Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
         ),
         const SizedBox(height: 14),
         Wrap(
@@ -298,13 +307,13 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
           AuthGhostButton(
             label: l10n.twoFactorCopyCodes,
             icon: OmniIcons.check,
-            onPressed: () =>
-                _copyToClipboard(enableData.backupCodes.join('\n'), l10n),
+            onPressed:
+                () => _copyToClipboard(enableData.backupCodes.join('\n'), l10n),
           )
         else
           OutlinedButton.icon(
-            onPressed: () =>
-                _copyToClipboard(enableData.backupCodes.join('\n'), l10n),
+            onPressed:
+                () => _copyToClipboard(enableData.backupCodes.join('\n'), l10n),
             icon: const Icon(Icons.copy_all_rounded, size: 18),
             label: Text(l10n.twoFactorCopyCodes),
           ),
@@ -322,7 +331,8 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
             value: _codesSaved,
-            onChanged: (value) => _updateState(() => _codesSaved = value ?? false),
+            onChanged:
+                (value) => _updateState(() => _codesSaved = value ?? false),
             title: Text(l10n.twoFactorEnrollBackupSavedCheck),
           ),
         const SizedBox(height: 8),
@@ -330,9 +340,8 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
           AuthPrimaryButton(
             buttonKey: const Key('twoFactorEnrollFinishButton'),
             label: l10n.twoFactorEnrollSavedAndFinish,
-            onPressed: (_submitting || !_codesSaved)
-                ? null
-                : _submitEnrollFinish,
+            onPressed:
+                (_submitting || !_codesSaved) ? null : _submitEnrollFinish,
             mode: mode,
             busy: _submitting,
             icon: OmniIcons.check,
@@ -340,16 +349,16 @@ extension _LoginTwoFactorEnroll on _LoginTwoFactorPanelState {
         else
           FilledButton.icon(
             key: const Key('twoFactorEnrollFinishButton'),
-            onPressed: (_submitting || !_codesSaved)
-                ? null
-                : _submitEnrollFinish,
-            icon: _submitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.login_rounded),
+            onPressed:
+                (_submitting || !_codesSaved) ? null : _submitEnrollFinish,
+            icon:
+                _submitting
+                    ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                    : const Icon(Icons.login_rounded),
             label: Text(l10n.twoFactorEnrollSavedAndFinish),
           ),
       ],

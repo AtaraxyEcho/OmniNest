@@ -155,7 +155,7 @@ class MobileBackdropControls extends ConsumerWidget {
       _MobileBackdropSlider(
         label: l10n.portalLocalBackdropDim,
         value: settings.dimAmount * 100,
-        max: 85,
+        max: 90,
         valueLabel: '${(settings.dimAmount * 100).round()}%',
         onChanged: (value) => unawaited(controller.setDimAmount(value / 100)),
       ),
@@ -238,10 +238,10 @@ class MobileBackdropControls extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     await controller.setFit(AppBackdropFit.cover);
     await controller.setAlignment(AppBackdropAlignment.center);
-    await controller.setDimAmount(AppBackdropSettings.defaultDimAmount);
+    await controller.setDimAmount(0.35);
     await controller.setBlurAmount(0);
     await controller.setVideoMuted(true);
-    await scope.select(DesktopBackdropScope.everywhere);
+    await scope.select(DesktopBackdropScope.homeMusic);
     if (context.mounted) {
       showOmniFeedback(context, l10n.desktopBackdropResetDone);
     }

@@ -169,21 +169,21 @@ class _MobileCoverBackdrop extends StatelessWidget {
           // 原型 cover 背景：封面之上压 rgba(0,0,0,.25) → rgba(0,0,0,.75) 渐变罩。
           if (style == PortalMobileBackdropStyle.blurCover && hasCover)
             const Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      MusicChromeColors.coverScrimStart,
-                      MusicChromeColors.coverScrimEnd,
-                    ],
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        MusicChromeColors.coverScrimStart,
+                        MusicChromeColors.coverScrimEnd,
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
           if (darkness > 0)
             Positioned.fill(
               child: ColoredBox(
@@ -308,8 +308,11 @@ class _MobileAuroraLayerState extends ConsumerState<_MobileAuroraLayer>
 
   @override
   Widget build(BuildContext context) {
-    return Positioned.fill(
+    return Positioned(
+      left: 0,
+      right: 0,
       bottom: -60,
+      height: 420,
       child: RepaintBoundary(
         child: IgnorePointer(
           child: ExcludeSemantics(

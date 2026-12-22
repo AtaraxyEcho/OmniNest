@@ -5,6 +5,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/video/domain/movie_models.dart'
     hide SubtitleTrack;
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
@@ -110,7 +111,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
         final mediaQuery = MediaQuery.of(context);
         final horizontalPadding =
             isMobile
-                ? (controlMaxWidth >= 700
+                ? (ResponsiveBreakpoints.isTabletViewport(mediaQuery.size)
                     ? 28.0
                     : (controlMaxWidth * 0.012).clamp(14.0, 22.0))
                 : 28.0;
@@ -280,7 +281,6 @@ class MoviePlayerBottomBar extends StatelessWidget {
     }
     final l10n = AppLocalizations.of(context);
     final colors = context.videoColors;
-    final targetSize = 42.0;
     // 对齐原型 `.mxp-row`：单行底栏，左为 `current / total`，右为 `[倍速][CC][比例][旋转]`
     // （上/下集已在中键组，设置已在顶栏，不再重复堆砌）。
     return SizedBox(
@@ -328,8 +328,10 @@ class MoviePlayerBottomBar extends StatelessWidget {
             },
           ),
           const Spacer(),
-          if (onSpeedCycle != null)
+          if (onSpeedCycle != null) ...[
             SpeedButton(speed: playbackSpeed, onTap: onSpeedCycle!),
+            const SizedBox(width: 6),
+          ],
           MoviePlayerIconButton(
             glyph:
                 activeSubtitleId != null
@@ -339,25 +341,30 @@ class MoviePlayerBottomBar extends StatelessWidget {
             selected: activeSubtitleId != null,
             selectedColor: context.env.accent,
             onPressed: onSubtitleTap,
-            size: targetSize,
+            size: 40,
+            glassCircle: true,
           ),
-          if (onAspectRatioCycle != null)
+          if (onAspectRatioCycle != null) ...[
+            const SizedBox(width: 6),
             MoviePlayerIconButton(
               icon: Icons.aspect_ratio_rounded,
               iconSize: 20,
               tooltip: l10n.videoAspectRatio,
               onPressed: onAspectRatioCycle,
-              size: targetSize,
+              size: 40,
+              glassCircle: true,
             ),
-          if (onRotateTap != null)
+          ],
+          if (onRotateTap != null) ...[
+            const SizedBox(width: 6),
             MoviePlayerIconButton(
               glyph: MoviePlayerGlyphKind.rotate,
               tooltip: l10n.videoToggleOrientation,
               onPressed: onRotateTap,
-              selected: isLandscapeOrientation,
-              selectedColor: context.env.accent,
-              size: targetSize,
+              size: 40,
+              glassCircle: true,
             ),
+          ],
         ],
       ),
     );

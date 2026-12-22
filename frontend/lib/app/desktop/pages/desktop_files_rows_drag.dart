@@ -685,37 +685,39 @@ class _DropVeilState extends State<_DropVeil>
         ),
       ),
     );
-    return IgnorePointer(
-      child: ClipRect(
-        child: BackdropFilter.grouped(
-          filterConfig: ImageFilterConfig(
-            desktopGlassFilter(blur: 14, saturation: 1),
-          ),
-          child: ColoredBox(
-            color: skin.bg.withValues(alpha: 0.7),
-            child: Center(
-              child:
-                  reduce
-                      ? box
-                      : AnimatedBuilder(
-                        animation: _breathe,
-                        builder:
-                            (context, child) => Transform.scale(
-                              // 50% 处 scale 1.03（`@keyframes breathe`）。
-                              scale:
-                                  1 +
-                                  0.03 *
-                                      Curves.easeInOut.transform(
-                                        _breathe.value,
-                                      ),
-                              child: child,
-                            ),
-                        child: box,
+    final solid = LowPerfScope.disablesBlur(context);
+    final overlayBody = ColoredBox(
+      color: skin.bg.withValues(alpha: solid ? 0.94 : 0.7),
+      child: Center(
+        child:
+            reduce
+                ? box
+                : AnimatedBuilder(
+                  animation: _breathe,
+                  builder:
+                      (context, child) => Transform.scale(
+                        // 50% 处 scale 1.03（`@keyframes breathe`）。
+                        scale:
+                            1 +
+                            0.03 * Curves.easeInOut.transform(_breathe.value),
+                        child: child,
                       ),
-            ),
-          ),
-        ),
+                  child: box,
+                ),
       ),
+    );
+    return IgnorePointer(
+      child:
+          solid
+              ? overlayBody
+              : ClipRect(
+                child: BackdropFilter.grouped(
+                  filterConfig: ImageFilterConfig(
+                    desktopGlassFilter(blur: 14, saturation: 1),
+                  ),
+                  child: overlayBody,
+                ),
+              ),
     );
   }
 }

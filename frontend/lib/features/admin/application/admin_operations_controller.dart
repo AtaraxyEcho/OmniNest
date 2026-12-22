@@ -702,6 +702,14 @@ class AdminOperationsActions {
     scheduleStorageRelatedRefresh();
   }
 
+  Future<AdminStorageLocationProbeResult> probeStorageLocation(
+    String id,
+  ) async {
+    final result = await _api.probeStorageLocation(id);
+    scheduleStorageRelatedRefresh();
+    return result;
+  }
+
   /// 合并失效存储相关 Provider。
   ///
   /// 创建挂载位置可能同时触发：控制器动作、向导回写、库源 Provider 的
@@ -757,6 +765,11 @@ class AdminOperationsActions {
       redirectUri: redirectUri,
       enabled: enabled,
     );
+    ref.invalidate(adminConnectorOAuthAppsProvider);
+  }
+
+  Future<void> deleteConnectorOAuthApp(String connectorCode) async {
+    await _api.deleteConnectorOAuthApp(connectorCode);
     ref.invalidate(adminConnectorOAuthAppsProvider);
   }
 

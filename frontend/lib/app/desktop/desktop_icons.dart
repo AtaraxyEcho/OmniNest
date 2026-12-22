@@ -106,6 +106,8 @@ abstract final class DesktopIcons {
   static const IconData wifiOff = Icons.wifi_off_rounded;
   static const IconData server = Icons.dns_outlined;
   static const IconData info = Icons.info_outline_rounded;
+  static const IconData warning = Icons.warning_amber_rounded;
+  static const IconData error = Icons.error_outline_rounded;
   static const IconData pip = Icons.picture_in_picture_alt_outlined;
   static const IconData tasks = Icons.checklist_rounded;
   static const IconData wallpaper = Icons.wallpaper_outlined;

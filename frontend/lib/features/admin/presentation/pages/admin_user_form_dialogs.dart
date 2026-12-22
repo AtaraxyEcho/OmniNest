@@ -33,6 +33,46 @@ class _BatchQuotaDialogState extends ConsumerState<_BatchQuotaDialog> {
     final l10n = AppLocalizations.of(context);
     final selectedIds =
         ref.watch(adminUserControllerProvider).value?.selectedIds ?? {};
+    final desktopSkin = DesktopSkin.maybeOf(context);
+    if (desktopSkin != null) {
+      return DesktopDialog(
+        title: l10n.adminBatchSetStorageQuota('${selectedIds.length}'),
+        width: 460,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.adminBatchQuotaHint,
+              style: DesktopType.body(desktopSkin.text2),
+            ),
+            const SizedBox(height: 16),
+            DesktopTextField(
+              controller: _controller,
+              label: l10n.adminQuotaGib,
+              hint: l10n.adminQuotaHint,
+              autofocus: true,
+              error: _errorMessage,
+              onSubmitted: (_) => _submitting ? null : _submit(),
+            ),
+          ],
+        ),
+        actions: [
+          DesktopButton(
+            label: l10n.coreCancel,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: _submitting ? null : () => closeDesktopModal(context),
+          ),
+          DesktopButton(
+            label: _submitting ? l10n.adminSaving : l10n.adminSave,
+            icon: DesktopIcons.check,
+            variant: DesktopButtonVariant.primary,
+            busy: _submitting,
+            onPressed: _submitting ? null : _submit,
+          ),
+        ],
+      );
+    }
     return WorkstationDialogFrame(
       title: l10n.adminBatchSetStorageQuota('${selectedIds.length}'),
       width: 460,
@@ -163,6 +203,49 @@ class _EditQuotaDialogState extends ConsumerState<_EditQuotaDialog> {
         widget.user.isQuotaUnlimited
             ? l10n.adminUnlimited
             : '${_bytesToGiB(widget.user.quotaBytes).toStringAsFixed(1)} GiB';
+    final desktopSkin = DesktopSkin.maybeOf(context);
+    if (desktopSkin != null) {
+      return DesktopDialog(
+        title: l10n.adminEditQuota(widget.user.title),
+        width: 460,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.adminCurrentUsage(
+                '${usedGiB.toStringAsFixed(2)} GiB',
+                quotaText,
+              ),
+              style: DesktopType.body(desktopSkin.text2),
+            ),
+            const SizedBox(height: 16),
+            DesktopTextField(
+              controller: _controller,
+              label: l10n.adminNewQuotaGib,
+              hint: l10n.adminQuotaHint,
+              autofocus: true,
+              error: _errorMessage,
+              onSubmitted: (_) => _submitting ? null : _submit(),
+            ),
+          ],
+        ),
+        actions: [
+          DesktopButton(
+            label: l10n.coreCancel,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: _submitting ? null : () => closeDesktopModal(context),
+          ),
+          DesktopButton(
+            label: _submitting ? l10n.adminSaving : l10n.adminSave,
+            icon: DesktopIcons.check,
+            variant: DesktopButtonVariant.primary,
+            busy: _submitting,
+            onPressed: _submitting ? null : _submit,
+          ),
+        ],
+      );
+    }
     return WorkstationDialogFrame(
       title: l10n.adminEditQuota(widget.user.title),
       width: 460,
@@ -286,6 +369,62 @@ class _EditUserRolesDialogState extends ConsumerState<_EditUserRolesDialog> {
             ..._roles.where((role) => role != AdminRoles.superAdmin),
           }.toList()
           ..sort();
+    final desktopSkin = DesktopSkin.maybeOf(context);
+    if (desktopSkin != null) {
+      return DesktopDialog(
+        title: l10n.adminEditRoles(widget.user.title),
+        width: 460,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.adminEditRolesHint,
+              style: DesktopType.body(desktopSkin.text2),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final role in selectableRoles)
+                  DesktopChipButton(
+                    selected: _roles.contains(role),
+                    label: roleLabels[role] ?? adminRoleDisplayName(l10n, role),
+                    onTap: () {
+                      setState(() {
+                        if (_roles.contains(role)) {
+                          _roles.remove(role);
+                        } else {
+                          _roles.add(role);
+                        }
+                      });
+                    },
+                  ),
+              ],
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 14),
+              Text(_errorMessage!, style: DesktopType.caption(desktopSkin.bad)),
+            ],
+          ],
+        ),
+        actions: [
+          DesktopButton(
+            label: l10n.coreCancel,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: _submitting ? null : () => closeDesktopModal(context),
+          ),
+          DesktopButton(
+            label: _submitting ? l10n.adminSaving : l10n.adminSave,
+            icon: DesktopIcons.check,
+            variant: DesktopButtonVariant.primary,
+            busy: _submitting,
+            onPressed: _submitting ? null : _submit,
+          ),
+        ],
+      );
+    }
     return WorkstationDialogFrame(
       title: l10n.adminEditRoles(widget.user.title),
       width: 460,
@@ -557,10 +696,10 @@ class _ResetUserPasswordDialogState
         _errorMessage == l10n.loginInitialPasswordMismatch
             ? _errorMessage
             : null;
-    return WorkstationDialogFrame(
+    return DesktopDialog(
       title: l10n.adminResetPassword,
       width: 460,
-      body: Column(
+      content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -580,10 +719,7 @@ class _ResetUserPasswordDialogState
             trailing: Padding(
               padding: const EdgeInsets.only(right: 4),
               child: DesktopIconButton(
-                icon:
-                    _obscurePassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
+                icon: _obscurePassword ? DesktopIcons.eye : DesktopIcons.eyeOff,
                 size: 28,
                 tooltip:
                     _obscurePassword
@@ -610,10 +746,7 @@ class _ResetUserPasswordDialogState
             trailing: Padding(
               padding: const EdgeInsets.only(right: 4),
               child: DesktopIconButton(
-                icon:
-                    _obscurePassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
+                icon: _obscurePassword ? DesktopIcons.eye : DesktopIcons.eyeOff,
                 size: 28,
                 tooltip:
                     _obscurePassword

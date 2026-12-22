@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 
 /// 实际阅读画布使用的独立色板。
 ///
@@ -290,6 +291,25 @@ class ReaderPanelColors {
     );
   }
 
+  factory ReaderPanelColors.fromMobileEnv(MobileEnvPalette env) {
+    final isLight = env.brightness == Brightness.light;
+    return ReaderPanelColors(
+      onSurface: env.ink,
+      onSurfaceVariant: env.inkMuted,
+      faint: env.inkFaint,
+      line: env.line09,
+      controlFill: env.segmentBg,
+      controlActiveFill:
+          isLight
+              ? env.segmentActiveBg
+              : MobileSurfaceTokens.segSelectedDarkGlass,
+      cardSurface: env.surfaceTint,
+      accent: env.accentInk,
+      accentSoft: env.accent.withValues(alpha: 0.16),
+      isDarkGlass: false,
+    );
+  }
+
   static ReaderPanelColors resolve(
     BuildContext context,
     ReaderReadingPalette palette,
@@ -299,6 +319,9 @@ class ReaderPanelColors {
     if (scope?.darkGlass ?? false) {
       return ReaderPanelColors.darkGlass(accentColor: palette.accent);
     }
+    if (scope?.appSheetTheme ?? false) {
+      return ReaderPanelColors.fromMobileEnv(context.env);
+    }
     return ReaderPanelColors.fromPalette(palette);
   }
 }
@@ -306,11 +329,13 @@ class ReaderPanelColors {
 class ReaderPanelSurfaceScope extends InheritedWidget {
   const ReaderPanelSurfaceScope({
     required this.darkGlass,
+    this.appSheetTheme = false,
     required super.child,
     super.key,
   });
 
   final bool darkGlass;
+  final bool appSheetTheme;
 
   /// 是否处于桌面暗色毛玻璃浮层内，供只做取色分支的浮层组件直接判定。
   static bool isDarkGlass(BuildContext context) {
@@ -321,5 +346,6 @@ class ReaderPanelSurfaceScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ReaderPanelSurfaceScope oldWidget) =>
-      oldWidget.darkGlass != darkGlass;
+      oldWidget.darkGlass != darkGlass ||
+      oldWidget.appSheetTheme != appSheetTheme;
 }

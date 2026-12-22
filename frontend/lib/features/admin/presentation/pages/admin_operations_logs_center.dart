@@ -433,7 +433,7 @@ class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
   /// 打开操作审计详情弹窗：元数据 + 变更快照 + 原始负载。
   Future<void> _showAuditDetail(AdminAuditLog item) async {
     if (!mounted) return;
-    await showWorkstationDialog<void>(
+    await showResponsiveDialog<void>(
       context: context,
       builder: (dialogContext) => _AuditDetailDialog(item: item),
     );
@@ -443,7 +443,7 @@ class _AdminLogsPageState extends ConsumerState<AdminLogsPage>
   Future<void> _cleanupCurrentLog() async {
     final l10n = AppLocalizations.of(context);
     final isAudit = _tabController.index == 0;
-    final confirmed = await showWorkstationDialog<bool>(
+    final confirmed = await showResponsiveDialog<bool>(
       context: context,
       builder:
           (dialogContext) => _CleanupConfirmDialog(

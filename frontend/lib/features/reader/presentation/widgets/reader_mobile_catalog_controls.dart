@@ -19,6 +19,9 @@ class _StatusFilterChip extends StatelessWidget {
     final isLight = Theme.of(context).brightness == Brightness.light;
     final idleBg =
         isLight ? env.surfaceTint : Colors.white.withValues(alpha: 0.06);
+    // 对齐原型 surface.css:350-355：激活状态胶囊采用中性高对比反转（深态白底黑字 / 浅态深墨底白字），不再使用酸绿填底。
+    final activeBg = env.ink;
+    final activeFg = env.stageSolid;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -26,9 +29,9 @@ class _StatusFilterChip extends StatelessWidget {
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? env.accent.withValues(alpha: 0.16) : idleBg,
+          color: selected ? activeBg : idleBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: selected ? env.accent : env.line07),
+          border: Border.all(color: selected ? activeBg : env.line07),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -36,7 +39,7 @@ class _StatusFilterChip extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                color: selected ? env.ink : env.inkMuted,
+                color: selected ? activeFg : env.inkMuted,
                 fontSize: AppTypography.bodySmall,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               ),
@@ -45,7 +48,7 @@ class _StatusFilterChip extends StatelessWidget {
             Text(
               '$count',
               style: TextStyle(
-                color: (selected ? env.ink : env.inkMuted).withValues(
+                color: (selected ? activeFg : env.inkMuted).withValues(
                   alpha: 0.72,
                 ),
                 fontSize: AppTypography.labelSmall,
@@ -74,6 +77,8 @@ class _TagFilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final activeBg = env.ink;
+    final activeFg = env.stageSolid;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -81,18 +86,15 @@ class _TagFilterChip extends StatelessWidget {
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 11),
         decoration: BoxDecoration(
-          color:
-              selected
-                  ? env.accent.withValues(alpha: 0.16)
-                  : Colors.transparent,
+          color: selected ? activeBg : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: selected ? env.accent : env.line09),
+          border: Border.all(color: selected ? activeBg : env.line09),
         ),
         alignment: Alignment.center,
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? env.ink : env.inkMuted,
+            color: selected ? activeFg : env.inkMuted,
             fontSize: AppTypography.labelSmall,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
@@ -119,6 +121,7 @@ class _ToolsPillButton extends StatelessWidget {
     final isLight = Theme.of(context).brightness == Brightness.light;
     final idleBg =
         isLight ? env.surfaceTint : Colors.white.withValues(alpha: 0.065);
+    final activeBg = isLight ? env.surfaceRaised : env.line15;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -127,9 +130,9 @@ class _ToolsPillButton extends StatelessWidget {
         height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 13),
         decoration: BoxDecoration(
-          color: active ? env.accent : idleBg,
+          color: active ? activeBg : idleBg,
           borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: active ? Colors.transparent : env.line09),
+          border: Border.all(color: active ? env.line15 : env.line09),
         ),
         alignment: Alignment.center,
         child: child,

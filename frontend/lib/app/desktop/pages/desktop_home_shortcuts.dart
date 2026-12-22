@@ -369,15 +369,34 @@ class _QuietShortcutCellState extends State<_QuietShortcutCell> {
 
     if (widget.backdropActive) {
       final solidSurface = LowPerfScope.isSolidSurface(context);
+      final bgDecoration =
+          solidSurface
+              ? BoxDecoration(color: skin.panelSolid)
+              : (skin.isDark
+                  ? BoxDecoration(
+                    color: DesktopPalette.stageBlack.withValues(alpha: 0.46),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.14),
+                    ),
+                  )
+                  : BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.78),
+                        skin.panelSolid.withValues(alpha: 0.66),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.52),
+                    ),
+                  ));
       inner = DesktopGlassSurface(
         borderRadius: BorderRadius.zero,
-        blur: 18,
-        saturation: 1.3,
-        child: ColoredBox(
-          color:
-              solidSurface ? skin.panelSolid : skin.bg.withValues(alpha: 0.52),
-          child: inner,
-        ),
+        blur: 22,
+        saturation: skin.isDark ? 1.45 : 1.36,
+        child: DecoratedBox(decoration: bgDecoration, child: inner),
       );
     }
 

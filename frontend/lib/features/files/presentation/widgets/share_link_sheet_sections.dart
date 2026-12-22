@@ -210,7 +210,8 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
         const SizedBox(height: 16),
         Container(
           height: 1,
-          color: hosted ? context.env.line09 : context.filesColors.outlineVariant,
+          color:
+              hosted ? context.env.line09 : context.filesColors.outlineVariant,
         ),
         const SizedBox(height: 14),
         Text(
@@ -352,10 +353,7 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
             title: Text(l10n.filesSharePasswordClear),
           ),
         const SizedBox(height: 8),
-        _buildSharePolicySection(
-          hosted: hosted,
-          enabled: !busy,
-        ),
+        _buildSharePolicySection(hosted: hosted, enabled: !busy),
         if (shareState.hasError) ...[
           const SizedBox(height: 6),
           Text(
@@ -367,7 +365,8 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
                 : '',
             style: TextStyle(
               fontSize: AppTypography.bodySmall,
-              color: hosted ? context.env.statusDanger : context.filesColors.error,
+              color:
+                  hosted ? context.env.statusDanger : context.filesColors.error,
             ),
           ),
         ],

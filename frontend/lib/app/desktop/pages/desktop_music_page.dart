@@ -79,14 +79,16 @@ enum DesktopMusicTab {
 }
 
 class DesktopMusicPage extends ConsumerStatefulWidget {
-  const DesktopMusicPage({super.key});
+  const DesktopMusicPage({this.initialTab = DesktopMusicTab.home, super.key});
+
+  final DesktopMusicTab initialTab;
 
   @override
   ConsumerState<DesktopMusicPage> createState() => _DesktopMusicPageState();
 }
 
 class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
-  DesktopMusicTab _tab = DesktopMusicTab.home;
+  late DesktopMusicTab _tab = widget.initialTab;
   final TextEditingController _search = TextEditingController();
   final GlobalKey<MediaImportButtonState> _mediaImportKey =
       GlobalKey<MediaImportButtonState>();
@@ -342,6 +344,27 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
           .map(MusicPlayableItem.local)
           .toList(growable: false);
       controller.enqueueItems(additions, playNext: false);
+    }
+  }
+
+  Future<void> _reorderSelectedPlaylistTracks(
+    int oldIndex,
+    int newIndex,
+  ) async {
+    try {
+      await ref
+          .read(musicCenterControllerProvider.notifier)
+          .reorderSelectedPlaylistTracks(oldIndex, newIndex);
+    } on Object catch (error) {
+      if (!mounted) return;
+      showDesktopToast(
+        context,
+        describeUserFacingError(
+          error,
+          l10n: AppLocalizations.of(context),
+        ).displayMessage,
+        kind: DesktopToastKind.error,
+      );
     }
   }
 
@@ -640,6 +663,12 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                         track: track,
                       ),
                     ),
+                onReorderTracks:
+                    selectedPlaylist.playlistType.toUpperCase() == 'CUSTOM'
+                        ? (oldIndex, newIndex) => unawaited(
+                          _reorderSelectedPlaylistTracks(oldIndex, newIndex),
+                        )
+                        : null,
                 onBrowseTracks: () {
                   ref
                       .read(musicCenterControllerProvider.notifier)
@@ -691,6 +720,9 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                   onPlayOnlineTracks: _playOnlineTracks,
                   onSeePlaylists:
                       () => setState(() => _tab = DesktopMusicTab.playlists),
+                  onSeeArtists: () => selectTab(DesktopMusicTab.artists),
+                  onSeeHistory: () => selectTab(DesktopMusicTab.history),
+                  onSeeDaily: () => selectTab(DesktopMusicTab.daily),
                   onTogglePlayback: () => actions.togglePlayback(),
                   onOpenQueue:
                       () => ref
@@ -700,32 +732,81 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                       (index) => actions.playQueueAt(index).ignore(),
                 ),
                 DesktopMusicTab.artists when state == null => initialContent(),
-                DesktopMusicTab.artists => _ArtistsView(
-                  artists: state?.artists ?? const <MusicArtist>[],
-                  onlineTracks: knownPlatformTracks,
-                  currentId: state?.currentItem?.playableKey,
-                  playing: state?.isPlaying ?? false,
-                  onOpenLocal: (artist) => _openArtist(artist).ignore(),
-                  onPlayLocal: (artist) => _playArtist(artist).ignore(),
-                  onPlayOnline: (tracks) => _playOnlineTracks(tracks).ignore(),
+                DesktopMusicTab.artists => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: DesktopLink(
+                        label: l10n.desktopNavMusic,
+                        icon: DesktopIcons.left,
+                        trailing: false,
+                        onPressed: () => selectTab(DesktopMusicTab.home),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _ArtistsView(
+                      artists: state?.artists ?? const <MusicArtist>[],
+                      onlineTracks: knownPlatformTracks,
+                      currentId: state?.currentItem?.playableKey,
+                      playing: state?.isPlaying ?? false,
+                      onOpenLocal: (artist) => _openArtist(artist).ignore(),
+                      onPlayLocal: (artist) => _playArtist(artist).ignore(),
+                      onPlayOnline:
+                          (tracks) => _playOnlineTracks(tracks).ignore(),
+                    ),
+                  ],
                 ),
-                DesktopMusicTab.daily => _DailyRecommendationView(
-                  currentId: state?.currentItem?.playableKey,
-                  playing: state?.isPlaying ?? false,
-                  onPlayAll:
-                      dailyRecommendation == null
-                          ? null
-                          : () => unawaited(
-                            _playOnlineTracks(dailyRecommendation.tracks),
-                          ),
-                  onPlayTrack:
-                      (tracks, track) =>
-                          _playOnlineTracks(tracks, startTrack: track).ignore(),
+                DesktopMusicTab.daily => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: DesktopLink(
+                        label: l10n.desktopNavMusic,
+                        icon: DesktopIcons.left,
+                        trailing: false,
+                        onPressed: () => selectTab(DesktopMusicTab.home),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _DailyRecommendationView(
+                      currentId: state?.currentItem?.playableKey,
+                      playing: state?.isPlaying ?? false,
+                      onPlayAll:
+                          dailyRecommendation == null
+                              ? null
+                              : () => unawaited(
+                                _playOnlineTracks(dailyRecommendation.tracks),
+                              ),
+                      onPlayTrack:
+                          (tracks, track) =>
+                              _playOnlineTracks(
+                                tracks,
+                                startTrack: track,
+                              ).ignore(),
+                    ),
+                  ],
                 ),
-                DesktopMusicTab.history => _HistoryView(
-                  currentId: state?.currentItem?.playableKey,
-                  playing: state?.isPlaying ?? false,
-                  onPlay: (entry) => _playHistoryEntry(entry).ignore(),
+                DesktopMusicTab.history => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: DesktopLink(
+                        label: l10n.desktopNavMusic,
+                        icon: DesktopIcons.left,
+                        trailing: false,
+                        onPressed: () => selectTab(DesktopMusicTab.home),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _HistoryView(
+                      currentId: state?.currentItem?.playableKey,
+                      playing: state?.isPlaying ?? false,
+                      onPlay: (entry) => _playHistoryEntry(entry).ignore(),
+                    ),
+                  ],
                 ),
                 DesktopMusicTab.playlists when state == null =>
                   initialContent(),

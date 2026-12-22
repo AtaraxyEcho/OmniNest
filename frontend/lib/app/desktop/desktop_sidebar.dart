@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
@@ -104,6 +106,48 @@ class DesktopSidebar extends ConsumerStatefulWidget {
 
 class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
     with TickerProviderStateMixin {
+  static const _pinnedOrderPrefsKey = 'desktop.sidebar.pinnedOrder';
+  static const _defaultPinnedOrder = <String>['music', 'favorites', 'continue'];
+
+  /// 侧栏 Pinned 条目顺序（支持按住拖拽重排并持久化，对齐原型 `Shell.tsx:178-228`）。
+  final List<String> _pinnedOrder = List<String>.from(_defaultPinnedOrder);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restorePinnedOrder());
+  }
+
+  Future<void> _restorePinnedOrder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_pinnedOrderPrefsKey);
+      if (!mounted || saved == null || saved.isEmpty) return;
+      final valid = [
+        for (final key in saved)
+          if (_defaultPinnedOrder.contains(key)) key,
+        for (final key in _defaultPinnedOrder)
+          if (!saved.contains(key)) key,
+      ];
+      setState(() {
+        _pinnedOrder
+          ..clear()
+          ..addAll(valid);
+      });
+    } on Object {
+      // 测试或存储插件未就绪时保留默认顺序。
+    }
+  }
+
+  Future<void> _persistPinnedOrder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_pinnedOrderPrefsKey, _pinnedOrder);
+    } on Object {
+      // 忽略持久化失败，不影响当前会话排序。
+    }
+  }
+
   /// 侧栏宽度同步控制器（500ms `cubic-bezier(.22,.8,.24,1)`，
   /// 展开与收缩均使用同一缓出曲线，与文字透明控制器同帧起跑）。
   late final AnimationController _widthController = AnimationController(
@@ -248,16 +292,6 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!veryNarrow)
-                  _SidebarSectionLabel(
-                    label: l10n.desktopSidebarWorkspace,
-                    expanded: expanded,
-                    labelOpacity: _labelOpacity,
-                    expandedInnerWidth: expandedInnerWidth,
-                    topPadding: 0,
-                    bottomPadding: 13 + groupGap,
-                    chrome: chrome,
-                  ),
                 for (final item in desktopNavItems(l10n))
                   AnimatedPadding(
                     duration: densityDuration,
@@ -286,59 +320,93 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                     bottomPadding: 13,
                     chrome: chrome,
                   ),
-                  _SidebarItem(
-                    icon: DesktopIcons.music,
-                    label: l10n.desktopMusicTracks,
-                    count: musicTracksCount,
-                    active: false,
-                    expanded: expanded,
-                    labelOpacity: _labelOpacity,
-                    expandedInnerWidth: expandedInnerWidth,
-                    height: subItemHeight,
-                    dense: true,
-                    chrome: chrome,
-                    onTap: () => desktopGo(context, DesktopRoutes.music),
-                  ),
-                  const SizedBox(height: 1),
-                  _SidebarItem(
-                    icon: DesktopIcons.heart,
-                    label: l10n.photosTabFavorites,
-                    count: photoFavCount,
-                    active:
-                        widget.path ==
-                        '${DesktopRoutes.photos}?section=favorites',
-                    expanded: expanded,
-                    labelOpacity: _labelOpacity,
-                    expandedInnerWidth: expandedInnerWidth,
-                    height: subItemHeight,
-                    dense: true,
-                    chrome: chrome,
-                    onTap:
-                        () => desktopGo(
-                          context,
-                          '${DesktopRoutes.photos}?section=favorites',
-                        ),
-                  ),
-                  const SizedBox(height: 1),
-                  _SidebarItem(
-                    icon: DesktopIcons.film,
-                    label: l10n.desktopContinueWatching,
-                    count: continueCount,
-                    active:
-                        widget.path ==
-                        '${DesktopRoutes.movies}?section=history',
-                    expanded: expanded,
-                    labelOpacity: _labelOpacity,
-                    expandedInnerWidth: expandedInnerWidth,
-                    height: subItemHeight,
-                    dense: true,
-                    chrome: chrome,
-                    onTap:
-                        () => desktopGo(
-                          context,
-                          '${DesktopRoutes.movies}?section=history',
-                        ),
-                  ),
+                  for (var index = 0; index < _pinnedOrder.length; index++)
+                    Builder(
+                      builder: (context) {
+                        final keyId = _pinnedOrder[index];
+                        final (
+                          icon,
+                          label,
+                          count,
+                          route,
+                          active,
+                        ) = switch (keyId) {
+                          'music' => (
+                            DesktopIcons.music,
+                            l10n.desktopMusicTracks,
+                            musicTracksCount,
+                            DesktopRoutes.music,
+                            false,
+                          ),
+                          'favorites' => (
+                            DesktopIcons.heart,
+                            l10n.photosTabFavorites,
+                            photoFavCount,
+                            '${DesktopRoutes.photos}?section=favorites',
+                            widget.path ==
+                                '${DesktopRoutes.photos}?section=favorites',
+                          ),
+                          _ => (
+                            DesktopIcons.film,
+                            l10n.desktopContinueWatching,
+                            continueCount,
+                            '${DesktopRoutes.movies}?section=history',
+                            widget.path ==
+                                '${DesktopRoutes.movies}?section=history',
+                          ),
+                        };
+                        final item = _SidebarItem(
+                          icon: icon,
+                          label: label,
+                          count: count,
+                          active: active,
+                          expanded: expanded,
+                          labelOpacity: _labelOpacity,
+                          expandedInnerWidth: expandedInnerWidth,
+                          height: subItemHeight,
+                          dense: true,
+                          chrome: chrome,
+                          onTap: () => desktopGo(context, route),
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 1),
+                          child: DragTarget<String>(
+                            onWillAcceptWithDetails:
+                                (details) => details.data != keyId,
+                            onAcceptWithDetails: (details) {
+                              final from = _pinnedOrder.indexOf(details.data);
+                              final to = _pinnedOrder.indexOf(keyId);
+                              if (from < 0 || to < 0 || from == to) {
+                                return;
+                              }
+                              setState(() {
+                                final moved = _pinnedOrder.removeAt(from);
+                                _pinnedOrder.insert(to, moved);
+                              });
+                              unawaited(_persistPinnedOrder());
+                            },
+                            builder:
+                                (context, candidate, _) =>
+                                    LongPressDraggable<String>(
+                                      data: keyId,
+                                      feedback: Material(
+                                        type: MaterialType.transparency,
+                                        child: SizedBox(
+                                          width: expandedInnerWidth,
+                                          child: item,
+                                        ),
+                                      ),
+                                      childWhenDragging: Opacity(
+                                        opacity: 0.35,
+                                        alwaysIncludeSemantics: true,
+                                        child: item,
+                                      ),
+                                      child: item,
+                                    ),
+                          ),
+                        );
+                      },
+                    ),
                 ],
                 const Spacer(),
                 if (canAdmin) ...[

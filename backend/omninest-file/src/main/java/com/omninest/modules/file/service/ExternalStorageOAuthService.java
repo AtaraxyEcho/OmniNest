@@ -149,6 +149,29 @@ public class ExternalStorageOAuthService {
     }
 
     /**
+     * 删除指定连接器的实例级 OAuth 应用配置。
+     *
+     * @param actorUserId 操作管理员 ID
+     * @param connectorCode 连接器编码
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteApp(UUID actorUserId, String connectorCode) {
+        adminActorVerifier.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
+        String code = ExternalStorageProviders.requireAllowed(connectorCode);
+        StorageConnectorOAuthApp app = oauthAppRepository
+                .findFirstByConnectorCode(code)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "OAuth 应用配置不存在"));
+        oauthAppRepository.delete(app);
+        adminAuditRecorder.recordWithMetadata(
+                actorUserId,
+                "EXTERNAL_OAUTH_APP_DELETE",
+                "storage_connector_oauth_apps",
+                app.getId(),
+                Map.of("connectorCode", code));
+        log.info("外部连接器 OAuth 应用已删除: connectorCode={}, appId={}", code, app.getId());
+    }
+
+    /**
      * 开始 OAuth 授权。
      *
      * <p>除了一次性 state 之外再生成一个绑定随机数：它只写入发起请求的浏览器 Cookie，

@@ -205,31 +205,26 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
         .any((entry) => entry.id == item.id);
     final subtitle = _movieCardSubtitle(item);
 
+    final tabletModal = isMobileTabletModal(context);
     return Container(
       decoration: BoxDecoration(
         color: env.sheetSolid,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: env.line13)),
+        borderRadius: mobileSheetBorderRadius(context),
+        border:
+            tabletModal
+                ? Border.all(color: env.line13)
+                : Border(top: BorderSide(color: env.line13)),
       ),
       child: SafeArea(
         top: false,
+        bottom: !tabletModal,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+          padding: EdgeInsets.fromLTRB(16, tabletModal ? 18 : 10, 16, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: env.line25,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
+              const MobileSheetDragHandle(topMargin: 0, bottomMargin: 14),
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                 child: Row(

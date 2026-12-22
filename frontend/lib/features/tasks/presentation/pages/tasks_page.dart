@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
@@ -321,11 +322,21 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     ];
     final activeIndex = items.indexWhere((e) => e.$1 == _filter).clamp(0, 3);
     final isLight = env.brightness == Brightness.light;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final trackBg =
-        isLight
-            ? env.ink.withValues(alpha: 0.06)
-            : env.ink.withValues(alpha: 0.07);
-    final thumbBg = env.accent;
+        solidSurface
+            ? env.segmentBg
+            : (isLight
+                ? env.ink.withValues(alpha: 0.06)
+                : env.ink.withValues(alpha: 0.07));
+    final thumbBg =
+        solidSurface
+            ? (isLight
+                ? MobileSurfaceTokens.segSelectedLightSolid
+                : MobileSurfaceTokens.segSelectedDarkSolid)
+            : (isLight
+                ? MobileSurfaceTokens.segSelectedLightGlass
+                : MobileSurfaceTokens.segSelectedDarkGlass);
     return Padding(
       padding: EdgeInsets.fromLTRB(horizontalPad, 6, horizontalPad, 14),
       child: Align(
@@ -389,7 +400,7 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                                     style: TextStyle(
                                       color:
                                           _filter == filter
-                                              ? env.onAccent
+                                              ? env.ink
                                               : env.inkMuted,
                                       fontSize: AppTypography.labelMedium,
                                       fontWeight:
@@ -564,7 +575,11 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                           width: cardWidth,
                           child: Container(
                             decoration: BoxDecoration(
-                              color: isLight ? env.sheetSolid : env.surfaceTint,
+                              color:
+                                  LowPerfScope.isSolidSurface(context) ||
+                                          isLight
+                                      ? env.surfaceGlass
+                                      : env.surfaceTint,
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(color: env.line09),
                             ),
@@ -594,7 +609,10 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                 else if (filteredTasks.isNotEmpty)
                   Container(
                     decoration: BoxDecoration(
-                      color: isLight ? env.sheetSolid : env.surfaceTint,
+                      color:
+                          LowPerfScope.isSolidSurface(context) || isLight
+                              ? env.surfaceGlass
+                              : env.surfaceTint,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: env.line09),
                     ),

@@ -13,6 +13,7 @@ import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/profile/application/two_factor_controller.dart';
+import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
@@ -506,7 +507,7 @@ class _TwoFactorBackupCodesDialogState
       error:
           (_, _) => Row(
             children: [
-              Icon(Icons.error_outline_rounded, size: 18, color: skin.bad),
+              Icon(DesktopIcons.info, size: 18, color: skin.bad),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -515,7 +516,7 @@ class _TwoFactorBackupCodesDialogState
                 ),
               ),
               DesktopIconButton(
-                icon: Icons.refresh_rounded,
+                icon: DesktopIcons.retry,
                 size: 28,
                 tooltip: l10n.coreRetry,
                 onPressed:
@@ -571,10 +572,7 @@ class _TwoFactorBackupCodesDialogState
           trailing: Padding(
             padding: const EdgeInsets.only(right: 4),
             child: DesktopIconButton(
-              icon:
-                  _obscurePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
+              icon: _obscurePassword ? DesktopIcons.eye : DesktopIcons.eyeOff,
               size: 28,
               tooltip:
                   _obscurePassword
@@ -609,32 +607,39 @@ class _TwoFactorBackupCodesDialogState
           style: DesktopType.body(skin.text2).copyWith(height: 1.55),
         ),
         const SizedBox(height: 14),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            for (final code in _codes)
-              SelectableText(code, style: DesktopType.field(skin.text)),
-          ],
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: skin.raise,
+            borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+            border: Border.all(color: skin.line),
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              for (final code in _codes)
+                SelectableText(code, style: DesktopType.mono(skin.text)),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
         DesktopButton(
           label: l10n.twoFactorCopyCodes,
-          icon: Icons.content_copy_outlined,
+          icon: DesktopIcons.copy,
           variant: DesktopButtonVariant.soft,
           fullWidth: true,
           onPressed: () => _copy(_codes.join('\n'), l10n),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Row(
           children: [
-            Checkbox(
+            DesktopToggle(
               key: const Key('profileTwoFactorBackupCodesSavedCheck'),
               value: _codesSaved,
-              onChanged:
-                  (value) => setState(() => _codesSaved = value ?? false),
+              onChanged: (value) => setState(() => _codesSaved = value),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 l10n.twoFactorEnrollBackupSavedCheck,

@@ -125,6 +125,7 @@ abstract final class MovieOverlayColors {
   static const Color secondaryButtonBorder = Color(0x38FFFFFF);
   static const Color coralHeart = Color(0xFFEF8E8E);
   static const Color ratingGold = Color(0xFFE9C87C);
+  static const Color ratingAmberLight = Color(0xFFA87008);
 }
 
 /// 新版三字体排版：衬线展示、正文与等宽数据。

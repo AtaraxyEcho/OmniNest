@@ -215,8 +215,7 @@ mixin _LibrarySpaceRestoredSections on ConsumerState<LibrarySpacePage> {
     AsyncValue<MusicCenterState> musicCenter,
   ) {
     final center = musicCenter.asData?.value;
-    final platformState =
-        ref.watch(musicPlatformLibraryProvider).asData?.value;
+    final platformState = ref.watch(musicPlatformLibraryProvider).asData?.value;
     if (center == null && platformState == null) {
       return const SizedBox.shrink();
     }

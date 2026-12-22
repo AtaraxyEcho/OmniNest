@@ -16,6 +16,9 @@ class _Home extends StatelessWidget {
     required this.onPlayOnlinePlaylist,
     required this.onPlayOnlineTracks,
     required this.onSeePlaylists,
+    required this.onSeeArtists,
+    required this.onSeeHistory,
+    required this.onSeeDaily,
     required this.onTogglePlayback,
     required this.onOpenQueue,
     required this.onPlayQueueItem,
@@ -34,6 +37,9 @@ class _Home extends StatelessWidget {
   final ValueChanged<OnlinePlaylist> onPlayOnlinePlaylist;
   final ValueChanged<List<OnlineTrack>> onPlayOnlineTracks;
   final VoidCallback onSeePlaylists;
+  final VoidCallback onSeeArtists;
+  final VoidCallback onSeeHistory;
+  final VoidCallback onSeeDaily;
   final VoidCallback onTogglePlayback;
   final VoidCallback onOpenQueue;
   final ValueChanged<int> onPlayQueueItem;
@@ -55,6 +61,28 @@ class _Home extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _FocusHero(state: state, onTogglePlayback: onTogglePlayback),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            DesktopChipButton(
+              label: l10n.musicNavArtists,
+              selected: false,
+              onTap: onSeeArtists,
+            ),
+            DesktopChipButton(
+              label: l10n.musicHistoryTitle,
+              selected: false,
+              onTap: onSeeHistory,
+            ),
+            DesktopChipButton(
+              label: l10n.musicDailyRecommendationSection,
+              selected: false,
+              onTap: onSeeDaily,
+            ),
+          ],
+        ),
         DesktopSection(
           eyebrow: l10n.desktopMusicLibraryEyebrow,
           title: l10n.musicNavAlbums,

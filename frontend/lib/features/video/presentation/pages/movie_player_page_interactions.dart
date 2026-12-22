@@ -135,7 +135,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     if (_controlPanelOpen) {
       return;
     }
-    if (isMobilePlatform) {
+    if (_useMobilePlayerChrome(context)) {
       _toggleControlsVisibility();
       return;
     }
@@ -148,7 +148,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     if (_screenLocked) {
       return;
     }
-    if (!isMobilePlatform) {
+    if (!_useMobilePlayerChrome(context)) {
       _toggleFullscreen();
       return;
     }
@@ -398,7 +398,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
 
   void _showSettingsPanel(PlaybackPlan plan) {
     _onPanelOpening();
-    if (isMobilePlatform) {
+    if (_useMobilePlayerChrome(context)) {
       showMergedMobileSettingsSheet(
         context: context,
         plan: plan,

@@ -287,11 +287,7 @@ class _SetupCenteredMessage extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(
-          icon,
-          size: 40,
-          color: mobile ? env.inkMuted : null,
-        ),
+        Icon(icon, size: 40, color: mobile ? env.inkMuted : null),
         const SizedBox(height: 18),
         if (mobile)
           AuthCardTitle(label: title, mode: mode)
@@ -315,10 +311,7 @@ class _SetupCenteredMessage extends StatelessWidget {
             icon: OmniIcons.check,
           )
         else
-          FilledButton.tonal(
-            onPressed: onAction,
-            child: Text(actionLabel),
-          ),
+          FilledButton.tonal(onPressed: onAction, child: Text(actionLabel)),
       ],
     );
     if (mode.isTabletLandscape) {
@@ -330,9 +323,13 @@ class _SetupCenteredMessage extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: mobile
-              ? AuthCardSurface(mode: mode, child: card)
-              : WorkbenchPanel(padding: const EdgeInsets.all(28), child: card),
+          child:
+              mobile
+                  ? AuthCardSurface(mode: mode, child: card)
+                  : WorkbenchPanel(
+                    padding: const EdgeInsets.all(28),
+                    child: card,
+                  ),
         ),
       ),
     );

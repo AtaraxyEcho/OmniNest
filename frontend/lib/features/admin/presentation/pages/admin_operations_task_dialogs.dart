@@ -34,11 +34,87 @@ class _TaskDetailDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final skin = DesktopSkin.maybeOf(context);
     final errorSummary = item.errorSummary ?? '';
+    final shortId = item.id.length >= 8 ? item.id.substring(0, 8) : item.id;
+    if (skin != null) {
+      final statusColor = switch (_taskStatusTone(item.status)) {
+        AdminTagTone.success => skin.ok,
+        AdminTagTone.info => skin.accent,
+        AdminTagTone.error => skin.bad,
+        AdminTagTone.warning => skin.warn,
+        AdminTagTone.neutral => skin.text3,
+      };
+      return DesktopDialog(
+        title: l10n.adminTaskDetailTitle,
+        eyebrow: shortId,
+        width: 620,
+        actions: [
+          DesktopButton(
+            label: l10n.coreClose,
+            variant: DesktopButtonVariant.soft,
+            onPressed: () => closeDesktopModal(context),
+          ),
+        ],
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _DetailKeyValueRow(
+              label: l10n.adminTaskFieldHandler,
+              value: item.taskType,
+              mono: true,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminTaskFieldQueue,
+              value: item.routingKey ?? '-',
+              mono: true,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminTaskExecutionStatus,
+              child: DesktopChip(
+                _taskStatusLabel(l10n, item.status),
+                tone: statusColor,
+              ),
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminTaskFieldRetryCount,
+              value: '${item.retryCount} / 3',
+              mono: true,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminTaskUpdatedAt,
+              value: item.updatedAt,
+              mono: true,
+            ),
+            if (errorSummary.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.adminTaskErrorSummary.toUpperCase(),
+                style: DesktopType.eyebrow(skin.text3),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: skin.bad.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+                  border: Border.all(color: skin.bad.withValues(alpha: 0.38)),
+                ),
+                child: SelectableText(
+                  errorSummary,
+                  style: DesktopType.mono(skin.text),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
     return WorkstationDialogFrame(
       title: l10n.adminTaskDetailTitle,
-      headerLabel: item.id.length >= 8 ? item.id.substring(0, 8) : item.id,
+      headerLabel: shortId,
       width: 620,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

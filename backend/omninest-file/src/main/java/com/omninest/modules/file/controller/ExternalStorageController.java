@@ -347,4 +347,12 @@ public class ExternalStorageController {
     ) {
         return ApiResponse.success(oauthService.saveApp(currentUserContext.requireCurrentUserId(), body));
     }
+
+    @Operation(summary = "删除 OAuth 应用", description = "删除实例级连接器 OAuth 应用配置")
+    @DeleteMapping("/api/v1/admin/external-connectors/oauth-apps/{connectorCode}")
+    @PreAuthorize("hasAuthority('" + Permissions.SYSTEM_CONFIG_MANAGE + "')")
+    ApiResponse<Void> deleteOAuthApp(@PathVariable String connectorCode) {
+        oauthService.deleteApp(currentUserContext.requireCurrentUserId(), connectorCode);
+        return ApiResponse.success();
+    }
 }

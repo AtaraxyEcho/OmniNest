@@ -140,7 +140,7 @@ class _DesktopLogsPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (showTabs) ...[_buildTabs(l10n), const SizedBox(height: 12)],
-          const _DesktopShareAuditPanel(),
+          _DesktopShareAuditPanel(embedded: embedded),
         ],
       );
     }
@@ -250,6 +250,8 @@ class _DesktopLogsPanel extends StatelessWidget {
         AdminPager(
           page: page?.page ?? 0,
           totalPages: page?.totalPages ?? 1,
+          totalItems: page?.totalElements ?? 0,
+          pageSize: page?.size ?? 20,
           summary: auditMode ? l10n.adminTabAudit : l10n.adminTabLoginLog,
           onPageChanged: onPage,
         ),

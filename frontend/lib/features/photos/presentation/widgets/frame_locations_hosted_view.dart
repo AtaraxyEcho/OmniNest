@@ -1294,8 +1294,10 @@ class _PlaceChip extends StatelessWidget {
     final env = context.env;
     final cover = entry.photos.firstOrNull;
     final coverUrl = cover?.coverUrl ?? cover?.sourceUrl;
+    final activeBg = env.ink;
+    final activeFg = env.stageSolid;
     return Material(
-      color: selected ? env.accent : env.surfaceTint,
+      color: selected ? activeBg : env.surfaceTint,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(99),
         side: BorderSide(color: selected ? Colors.transparent : env.line10),
@@ -1327,7 +1329,7 @@ class _PlaceChip extends StatelessWidget {
                 style: TextStyle(
                   fontSize: AppTypography.bodySmall,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? env.onAccent : env.ink,
+                  color: selected ? activeFg : env.ink,
                 ),
               ),
               const SizedBox(width: 6),
@@ -1337,9 +1339,7 @@ class _PlaceChip extends StatelessWidget {
                   fontSize: AppTypography.labelSmall,
                   fontFeatures: const [FontFeature.tabularFigures()],
                   color:
-                      selected
-                          ? env.onAccent.withValues(alpha: 0.7)
-                          : env.inkMuted,
+                      selected ? activeFg.withValues(alpha: 0.7) : env.inkMuted,
                 ),
               ),
             ],

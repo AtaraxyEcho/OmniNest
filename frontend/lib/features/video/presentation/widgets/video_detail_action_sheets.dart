@@ -167,7 +167,11 @@ Future<void> _showVideoDetailSheet(
                                 clipBehavior: Clip.antiAlias,
                                 child: Column(
                                   children: [
-                                    for (var i = 0; i < actions.length; i++) ...[
+                                    for (
+                                      var i = 0;
+                                      i < actions.length;
+                                      i++
+                                    ) ...[
                                       if (i > 0)
                                         Divider(
                                           height: 1,
@@ -197,7 +201,11 @@ Future<void> _showVideoDetailSheet(
                                 clipBehavior: Clip.antiAlias,
                                 child: Column(
                                   children: [
-                                    for (var i = 0; i < manageRows.length; i++) ...[
+                                    for (
+                                      var i = 0;
+                                      i < manageRows.length;
+                                      i++
+                                    ) ...[
                                       if (i > 0)
                                         Divider(
                                           height: 1,

@@ -4,6 +4,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
@@ -30,7 +31,8 @@ enum AuthViewportMode {
 
   bool get isMobileForm => this != AuthViewportMode.desktop;
 
-  bool get isTablet => this == AuthViewportMode.tablet ||
+  bool get isTablet =>
+      this == AuthViewportMode.tablet ||
       this == AuthViewportMode.tabletLandscape;
 
   bool get isShortLandscape => this == AuthViewportMode.shortLandscape;
@@ -58,7 +60,10 @@ AuthViewportMode resolveAuthViewportMode(
     return AuthViewportMode.shortLandscape;
   }
   final spec = ResponsiveBreakpoints.layoutSpecFor(size);
-  if (spec.tablet && spec.landscape) {
+  if ((spec.tablet && spec.landscape) ||
+      (size.width >= 900 &&
+          size.height > ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+          size.width > size.height)) {
     return AuthViewportMode.tabletLandscape;
   }
   if (spec.tablet) {
@@ -108,14 +113,14 @@ class AuthFieldMetrics {
         contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         gap: 7,
       ),
-      AuthViewportMode.tablet || AuthViewportMode.tabletLandscape =>
-        const AuthFieldMetrics(
-          height: MobileLayoutTokens.loginTabletFieldHeight,
-          radius: 18,
-          fontSize: AppTypography.loginTabletInput,
-          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          gap: 12,
-        ),
+      AuthViewportMode.tablet ||
+      AuthViewportMode.tabletLandscape => const AuthFieldMetrics(
+        height: MobileLayoutTokens.loginTabletFieldHeight,
+        radius: 18,
+        fontSize: AppTypography.loginTabletInput,
+        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+        gap: 12,
+      ),
       _ => const AuthFieldMetrics(
         height: MobileLayoutTokens.minimumTarget,
         radius: 16,
@@ -140,9 +145,13 @@ class AuthArtPane extends StatelessWidget {
     final photoPalette = MobileEnvPalette.dark;
     final viewportWidth = MediaQuery.sizeOf(context).width;
     // 原型 `.login-art-copy h2` 是 clamp(38px, 4.4vw, 56px)。
-    final headlineSize = (viewportWidth * 0.044)
-        .clamp(AppTypography.loginArtTitleMin, AppTypography.loginArtTitleMax)
-        .toDouble();
+    final headlineSize =
+        (viewportWidth * 0.044)
+            .clamp(
+              AppTypography.loginArtTitleMin,
+              AppTypography.loginArtTitleMax,
+            )
+            .toDouble();
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -232,12 +241,13 @@ class AuthSplitLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewportWidth = MediaQuery.sizeOf(context).width;
-    final formWidth = (viewportWidth * 0.46)
-        .clamp(
-          MobileLayoutTokens.loginTabletSplitMinFormWidth,
-          MobileLayoutTokens.loginTabletSplitMaxFormWidth,
-        )
-        .toDouble();
+    final formWidth =
+        (viewportWidth * 0.46)
+            .clamp(
+              MobileLayoutTokens.loginTabletSplitMinFormWidth,
+              MobileLayoutTokens.loginTabletSplitMaxFormWidth,
+            )
+            .toDouble();
     return Row(
       children: [
         const Expanded(child: AuthArtPane()),
@@ -254,8 +264,7 @@ class AuthSplitLayout extends StatelessWidget {
                   ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
-                      maxWidth:
-                          MobileLayoutTokens.loginTabletSplitMinFormWidth,
+                      maxWidth: MobileLayoutTokens.loginTabletSplitMinFormWidth,
                     ),
                     child: form,
                   ),
@@ -274,11 +283,7 @@ class AuthSplitLayout extends StatelessWidget {
 /// 底色是 `--shade` 的 160° 渐变（86% → 90%）加 28px 背景模糊；分栏形态下
 /// 原型显式把卡片改成无底无描边无模糊，因此只留内边距。
 class AuthCardSurface extends StatelessWidget {
-  const AuthCardSurface({
-    required this.mode,
-    required this.child,
-    super.key,
-  });
+  const AuthCardSurface({required this.mode, required this.child, super.key});
 
   final AuthViewportMode mode;
   final Widget child;
@@ -293,14 +298,27 @@ class AuthCardSurface extends StatelessWidget {
     }
     final env = context.env;
     final shade = authShadeColor(context);
-    final cardRadius = mode.isTablet
-        ? MobileLayoutTokens.loginTabletCardRadius
-        : MobileLayoutTokens.loginCardRadius;
-    final cardPadding = mode.isShortLandscape
-        ? MobileLayoutTokens.loginShortLandscapeCardPadding
-        : mode.isTablet
-        ? MobileLayoutTokens.loginTabletCardPadding
-        : MobileLayoutTokens.loginPhoneCardPadding;
+    final cardRadius =
+        mode.isTablet
+            ? MobileLayoutTokens.loginTabletCardRadius
+            : MobileLayoutTokens.loginCardRadius;
+    final cardPadding =
+        mode.isShortLandscape
+            ? MobileLayoutTokens.loginShortLandscapeCardPadding
+            : mode.isTablet
+            ? MobileLayoutTokens.loginTabletCardPadding
+            : MobileLayoutTokens.loginPhoneCardPadding;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    if (solidSurface) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: env.surfaceGlass,
+          borderRadius: BorderRadius.all(Radius.circular(cardRadius)),
+          border: Border.fromBorderSide(BorderSide(color: env.line12)),
+        ),
+        child: Padding(padding: cardPadding, child: child),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(cardRadius),
       child: MobileEnvBlur(
@@ -409,9 +427,8 @@ class _AuthMobileFieldState extends State<AuthMobileField> {
       borderSide: BorderSide(color: env.line10),
     );
     // 浅态输入域是 90% 纯白（`light.css:171`）；暗态沿用 7.5% 提亮叠加。
-    final fill = isLight
-        ? env.surfaceGlass
-        : env.surfaceTint.withValues(alpha: 0.075);
+    final fill =
+        isLight ? env.surfaceGlass : env.surfaceTint.withValues(alpha: 0.075);
     // 聚焦光环：暗态是强调色 32%，浅态是深青 16%（`light.css:162-173`）。
     final ringAlpha = isLight ? 0.16 : 0.32;
     return AnimatedBuilder(
@@ -423,14 +440,15 @@ class _AuthMobileFieldState extends State<AuthMobileField> {
           curve: MotionToken.curve,
           decoration: BoxDecoration(
             borderRadius: radius,
-            boxShadow: focused
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: env.accentInk.withValues(alpha: ringAlpha),
-                      spreadRadius: 3,
-                    ),
-                  ]
-                : const <BoxShadow>[],
+            boxShadow:
+                focused
+                    ? <BoxShadow>[
+                      BoxShadow(
+                        color: env.accentInk.withValues(alpha: ringAlpha),
+                        spreadRadius: 3,
+                      ),
+                    ]
+                    : const <BoxShadow>[],
           ),
           child: TextFormField(
             key: widget.fieldKey,
@@ -457,9 +475,7 @@ class _AuthMobileFieldState extends State<AuthMobileField> {
             ),
             decoration: InputDecoration(
               hintText: widget.hintText,
-              hintStyle: TextStyle(
-                color: env.white70.withValues(alpha: 0.6),
-              ),
+              hintStyle: TextStyle(color: env.white70.withValues(alpha: 0.6)),
               filled: true,
               fillColor: fill,
               isDense: true,
@@ -520,15 +536,17 @@ class AuthPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final height = mode.isShortLandscape
-        ? MobileLayoutTokens.loginShortLandscapeButtonHeight
-        : mode.isTablet
-        ? MobileLayoutTokens.loginTabletFieldHeight
-        : MobileLayoutTokens.minimumTarget;
+    final height =
+        mode.isShortLandscape
+            ? MobileLayoutTokens.loginShortLandscapeButtonHeight
+            : mode.isTablet
+            ? MobileLayoutTokens.loginTabletFieldHeight
+            : MobileLayoutTokens.minimumTarget;
     final radius = mode.isTablet ? 18.0 : 16.0;
-    final fontSize = mode.isTablet
-        ? AppTypography.loginTabletButton
-        : AppTypography.labelMedium;
+    final fontSize =
+        mode.isTablet
+            ? AppTypography.loginTabletButton
+            : AppTypography.labelMedium;
     return FilledButton(
       key: buttonKey,
       onPressed: busy ? null : onPressed,
@@ -542,40 +560,44 @@ class AuthPrimaryButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
         ),
       ),
-      child: busy
-          ? SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: env.actionFillInk,
-              ),
-            )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: AppTypography.mobileFontFamily,
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w700,
-                  ),
+      child:
+          busy
+              ? SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: env.actionFillInk,
                 ),
-                if (icon != null) ...[
-                  const SizedBox(width: 7),
-                  Transform.scale(
-                    scaleX: -1.0,
-                    scaleY: 1.0,
-                    child: OmniIcon(
-                      icon: icon!,
-                      size: 16,
-                      color: env.actionFillInk,
+              )
+              : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: AppTypography.mobileFontFamily,
+                      fontSize: fontSize,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
+                  if (icon != null) ...[
+                    const SizedBox(width: 7),
+                    if (icon == OmniIcons.arrow)
+                      Transform.scale(
+                        scaleX: -1.0,
+                        scaleY: 1.0,
+                        child: OmniIcon(
+                          icon: icon!,
+                          size: 16,
+                          color: env.actionFillInk,
+                        ),
+                      )
+                    else
+                      OmniIcon(icon: icon!, size: 16, color: env.actionFillInk),
+                  ],
                 ],
-              ],
-            ),
+              ),
     );
   }
 }
@@ -609,16 +631,13 @@ class AuthTextLinkButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final glyph = icon == null
-        ? null
-        : Transform.rotate(
-            angle: (expanded ?? false) ? 1.5708 : 0,
-            child: OmniIcon(
-              icon: icon!,
-              size: 14,
-              color: env.inkMuted,
-            ),
-          );
+    final glyph =
+        icon == null
+            ? null
+            : Transform.rotate(
+              angle: (expanded ?? false) ? 1.5708 : 0,
+              child: OmniIcon(icon: icon!, size: 14, color: env.inkMuted),
+            );
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
@@ -635,9 +654,15 @@ class AuthTextLinkButton extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (!trailingIcon && glyph != null) ...[glyph, const SizedBox(width: 4)],
+          if (!trailingIcon && glyph != null) ...[
+            glyph,
+            const SizedBox(width: 4),
+          ],
           Text(label),
-          if (trailingIcon && glyph != null) ...[const SizedBox(width: 4), glyph],
+          if (trailingIcon && glyph != null) ...[
+            const SizedBox(width: 4),
+            glyph,
+          ],
         ],
       ),
     );
@@ -810,15 +835,16 @@ class _AuthSegmentButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected ? env.segmentActiveBg : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
-                boxShadow: selected
-                    ? <BoxShadow>[
-                        BoxShadow(
-                          color: env.pillGlow,
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : const <BoxShadow>[],
+                boxShadow:
+                    selected
+                        ? <BoxShadow>[
+                          BoxShadow(
+                            color: env.pillGlow,
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                        : const <BoxShadow>[],
               ),
               child: Center(
                 child: Text(
@@ -874,21 +900,23 @@ class AuthCheckRow extends StatelessWidget {
                   dimension: 20,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: value
-                          ? env.actionFill
-                          : env.surfaceTint.withValues(alpha: 0.07),
+                      color:
+                          value
+                              ? env.actionFill
+                              : env.surfaceTint.withValues(alpha: 0.07),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: value ? env.actionFill : env.line25,
                       ),
                     ),
-                    child: value
-                        ? OmniIcon(
-                            icon: OmniIcons.check,
-                            size: 14,
-                            color: env.actionFillInk,
-                          )
-                        : null,
+                    child:
+                        value
+                            ? OmniIcon(
+                              icon: OmniIcons.check,
+                              size: 14,
+                              color: env.actionFillInk,
+                            )
+                            : null,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -938,11 +966,7 @@ class AuthNoticeBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            OmniIcon(
-              icon: OmniIcons.key,
-              size: 18,
-              color: color,
-            ),
+            OmniIcon(icon: OmniIcons.key, size: 18, color: color),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -964,11 +988,7 @@ class AuthNoticeBanner extends StatelessWidget {
 
 /// 卡片标题（原型 `.login-card h1`：Instrument Serif 400，字号随形态）。
 class AuthCardTitle extends StatelessWidget {
-  const AuthCardTitle({
-    required this.label,
-    required this.mode,
-    super.key,
-  });
+  const AuthCardTitle({required this.label, required this.mode, super.key});
 
   final String label;
   final AuthViewportMode mode;
@@ -1013,18 +1033,18 @@ class AuthCardDescription extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     // 登录页遵循原型自身的墨色透明度；通用 inkMuted 在暗态刻意加深，不能直接复用。
-    final mutedInk = env.brightness == Brightness.dark
-        ? env.ink.withValues(alpha: 0.62)
-        : env.inkMuted;
+    final mutedInk =
+        env.brightness == Brightness.dark
+            ? env.ink.withValues(alpha: 0.62)
+            : env.inkMuted;
     return Text(
       label,
       textAlign: mode.isTabletLandscape ? TextAlign.start : TextAlign.center,
       style: TextStyle(
         color: mutedInk,
         fontFamily: AppTypography.mobileFontFamily,
-        fontSize: mode.isTablet
-            ? AppTypography.bodyLarge
-            : AppTypography.labelSmall,
+        fontSize:
+            mode.isTablet ? AppTypography.bodyLarge : AppTypography.labelSmall,
         height: 1.5,
       ),
     );
@@ -1033,11 +1053,7 @@ class AuthCardDescription extends StatelessWidget {
 
 /// 卡片底部小字（原型 `.login-card > small`）。
 class AuthCardFootnote extends StatelessWidget {
-  const AuthCardFootnote({
-    required this.label,
-    required this.mode,
-    super.key,
-  });
+  const AuthCardFootnote({required this.label, required this.mode, super.key});
 
   final String label;
   final AuthViewportMode mode;
@@ -1051,9 +1067,10 @@ class AuthCardFootnote extends StatelessWidget {
       style: TextStyle(
         color: env.ink.withValues(alpha: 0.38),
         fontFamily: AppTypography.mobileFontFamily,
-        fontSize: mode.isTablet
-            ? AppTypography.labelMedium
-            : AppTypography.labelSmall,
+        fontSize:
+            mode.isTablet
+                ? AppTypography.labelMedium
+                : AppTypography.labelSmall,
         letterSpacing: 0.6,
       ),
     );

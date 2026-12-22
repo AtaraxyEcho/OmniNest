@@ -197,7 +197,7 @@ class _FilmstripState extends State<_Filmstrip> {
                     tooltip: l10n.photosPause,
                     onPressed: widget.onToggleSlideshow,
                     icon: Icon(
-                      Icons.pause_rounded,
+                      DesktopIcons.pause,
                       color: Colors.white.withValues(alpha: 0.85),
                       size: 22,
                     ),

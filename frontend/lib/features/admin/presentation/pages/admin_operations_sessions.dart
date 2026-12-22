@@ -597,7 +597,7 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
       setState(_selectedSessionIds.clear);
       return;
     }
-    final confirmed = await showWorkstationConfirmDialog(
+    final confirmed = await showDesktopOrWorkstationConfirm(
       context,
       title: l10n.adminBatchConfirmTitle,
       message: l10n.adminBatchConfirmMessage('${ids.length}'),
@@ -633,7 +633,7 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
   /// 单个强制下线：破坏性确认文案包含目标设备名。
   Future<void> _revokeSession(AdminSessionItem session) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showWorkstationConfirmDialog(
+    final confirmed = await showDesktopOrWorkstationConfirm(
       context,
       title: l10n.adminConfirmKick,
       message: l10n.adminConfirmKickMessage(
@@ -658,7 +658,7 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
   /// 清理会话：弹窗内异步预估条数，确认后清理过期与已吊销会话。
   Future<void> _cleanupSessions() async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showWorkstationDialog<bool>(
+    final confirmed = await showResponsiveDialog<bool>(
       context: context,
       builder:
           (dialogContext) => _CleanupConfirmDialog(

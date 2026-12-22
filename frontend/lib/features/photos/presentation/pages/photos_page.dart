@@ -333,8 +333,6 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(height: topInset),
-                    // 原型 `Photos.tsx:162` & `index.css:90`：分段栏固定吸顶于顶栏下方，
-                    // 多选态不隐藏、滚动不随列表移出视口。
                     _PhotosViewTabBar(
                       activeView: data.frameView,
                       onSelectView: _selectView,
@@ -357,8 +355,9 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
                 data.isSelectionMode
                     ? Builder(
                       builder: (overlayContext) {
-                        final isTablet =
-                            MediaQuery.sizeOf(overlayContext).width >= 700;
+                        final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                          MediaQuery.sizeOf(overlayContext),
+                        );
                         return Positioned(
                           left: isTablet ? 28 : 14,
                           right: isTablet ? 28 : 14,
@@ -714,9 +713,11 @@ class _PhotosViewTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final width = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
     final horizontalPad =
-        width >= 700 ? (width * 0.036).clamp(24.0, 56.0) : 20.0;
+        ResponsiveBreakpoints.isTabletViewport(size)
+            ? (size.width * 0.036).clamp(24.0, 56.0)
+            : 20.0;
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(

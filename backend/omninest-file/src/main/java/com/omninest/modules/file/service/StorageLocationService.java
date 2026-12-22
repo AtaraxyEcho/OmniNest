@@ -12,6 +12,7 @@ import com.omninest.modules.file.dto.StorageLocationDtos;
 import com.omninest.modules.file.dto.StorageLocationDtos.CreateStorageLocationRequest;
 import com.omninest.modules.file.dto.StorageLocationDtos.StorageLocationDescriptor;
 import com.omninest.modules.file.dto.StorageLocationDtos.StorageLocationDto;
+import com.omninest.modules.file.dto.StorageLocationDtos.StorageLocationProbeResultDto;
 import com.omninest.modules.file.dto.StorageLocationDtos.UpdateStorageLocationRequest;
 import com.omninest.modules.file.dto.StorageLocationDtos.TrustedMountDto;
 import com.omninest.modules.file.repository.FileContentRefRepository;
@@ -21,6 +22,7 @@ import com.omninest.modules.quota.port.AdminActorVerifier;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -238,6 +240,116 @@ public class StorageLocationService {
                 locationId,
                 Map.of("mountKey", location.getMountKey()));
         log.info("本地媒体存储位置已删除: locationId={}", locationId);
+    }
+
+    /**
+     * 即时探测存储位置可用性与连通性（不加事务，避免远程 S3/Rclone 探测阻塞数据库连接池）。
+     *
+     * @param operatorId 操作管理员 ID
+     * @param locationId 存储位置 ID
+     * @return 探测结果（不含宿主机绝对路径或外部凭据）
+     */
+    public StorageLocationProbeResultDto probe(UUID operatorId, UUID locationId) {
+        adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
+        StorageLocation location = requireLocation(locationId);
+        long startedNanos = System.nanoTime();
+        if (!location.isEnabled()) {
+            return new StorageLocationProbeResultDto(
+                    location.getId(),
+                    location.getProviderType(),
+                    "DISABLED",
+                    false,
+                    elapsedMillis(startedNanos),
+                    "存储位置已停用",
+                    Instant.now()
+            );
+        }
+        if (isRemoteProvider(location.getProviderType())) {
+            if (remoteStorageDirectoryService == null) {
+                return new StorageLocationProbeResultDto(
+                        location.getId(),
+                        location.getProviderType(),
+                        "UNAVAILABLE",
+                        false,
+                        elapsedMillis(startedNanos),
+                        "远程存储探测能力未就绪",
+                        Instant.now()
+                );
+            }
+            try {
+                remoteStorageDirectoryService.validateRemoteLocation(location);
+                remoteStorageDirectoryService.listChildren(location, null, 0, 1);
+                return new StorageLocationProbeResultDto(
+                        location.getId(),
+                        location.getProviderType(),
+                        "AVAILABLE",
+                        true,
+                        elapsedMillis(startedNanos),
+                        "远程存储位置连接正常",
+                        Instant.now()
+                );
+            } catch (BusinessException exception) {
+                log.warn("远程存储位置探测不可用: locationId={}, code={}", locationId, exception.errorCode());
+                return new StorageLocationProbeResultDto(
+                        location.getId(),
+                        location.getProviderType(),
+                        "UNAVAILABLE",
+                        false,
+                        elapsedMillis(startedNanos),
+                        exception.getMessage(),
+                        Instant.now()
+                );
+            } catch (RuntimeException exception) {
+                log.warn("远程存储位置探测失败: locationId={}", locationId, exception);
+                return new StorageLocationProbeResultDto(
+                        location.getId(),
+                        location.getProviderType(),
+                        "UNAVAILABLE",
+                        false,
+                        elapsedMillis(startedNanos),
+                        "远程存储位置暂不可达",
+                        Instant.now()
+                );
+            }
+        }
+        if (!runtimeConfigService.isEnabled()) {
+            return new StorageLocationProbeResultDto(
+                    location.getId(),
+                    location.getProviderType(),
+                    "DISABLED",
+                    false,
+                    elapsedMillis(startedNanos),
+                    "本地媒体挂载功能当前未启用",
+                    Instant.now()
+            );
+        }
+        try {
+            pathResolver.resolveLocationRoot(location);
+            return new StorageLocationProbeResultDto(
+                    location.getId(),
+                    location.getProviderType(),
+                    "AVAILABLE",
+                    true,
+                    elapsedMillis(startedNanos),
+                    "本地存储挂载可读",
+                    Instant.now()
+            );
+        } catch (BusinessException exception) {
+            log.warn("本地存储位置探测不可用: locationId={}, code={}", locationId, exception.errorCode());
+            return new StorageLocationProbeResultDto(
+                    location.getId(),
+                    location.getProviderType(),
+                    "UNAVAILABLE",
+                    false,
+                    elapsedMillis(startedNanos),
+                    "存储位置在当前节点不可用，请检查本地媒体挂载与目录权限",
+                    Instant.now()
+            );
+        }
+    }
+
+    private long elapsedMillis(long startedNanos) {
+        return Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
     }
 
     /**

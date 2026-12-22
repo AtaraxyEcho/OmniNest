@@ -82,10 +82,26 @@ class _FrameTrashViewState extends State<FrameTrashView> {
   static const double _rowGap = 14;
 
   static const List<double> _trashedGrayscaleMatrix = <double>[
-    0.42, 0.34, 0.14, 0, -28,
-    0.18, 0.56, 0.16, 0, -28,
-    0.16, 0.32, 0.42, 0, -28,
-    0, 0, 0, 1, 0,
+    0.42,
+    0.34,
+    0.14,
+    0,
+    -28,
+    0.18,
+    0.56,
+    0.16,
+    0,
+    -28,
+    0.16,
+    0.32,
+    0.42,
+    0,
+    -28,
+    0,
+    0,
+    0,
+    1,
+    0,
   ];
 
   @override
@@ -317,11 +333,11 @@ class _FrameTrashViewState extends State<FrameTrashView> {
                               widget.photos.isNotEmpty
                                   ? dangerColor
                                   : env.ink40,
-                            fontSize: AppTypography.bodySmall,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          fontSize: AppTypography.bodySmall,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),

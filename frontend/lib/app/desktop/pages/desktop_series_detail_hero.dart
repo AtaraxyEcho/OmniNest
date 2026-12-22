@@ -563,12 +563,12 @@ String _seriesTypeLabel(String rawType, AppLocalizations l10n) {
 }
 
 String _seriesMetadataStatusLabel(String rawStatus, BuildContext context) {
-  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+  final l10n = AppLocalizations.of(context);
   return switch (rawStatus.trim().toUpperCase()) {
-    'MATCHED' => isZh ? '已匹配' : 'Matched',
-    'MANUAL' => isZh ? '手动编辑' : 'Manual',
-    'PENDING' => isZh ? '待刮削' : 'Pending',
-    'FAILED' => isZh ? '匹配失败' : 'Failed',
+    'MATCHED' => l10n.videoRedesignStatusMatched,
+    'MANUAL' => l10n.videoMetadataStatusManual,
+    'PENDING' => l10n.videoRedesignStatusPending,
+    'FAILED' => l10n.videoMetadataStatusFailed,
     _ => rawStatus.isEmpty ? '—' : rawStatus,
   };
 }

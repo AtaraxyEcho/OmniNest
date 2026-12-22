@@ -39,7 +39,9 @@ import 'package:omninest/features/admin/presentation/widgets/admin_common_widget
 import 'package:omninest/features/admin/presentation/widgets/admin_permission_tree.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_redesign_components.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_option_cards.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_operations_system_logs.dart';
@@ -95,6 +97,7 @@ part 'admin_operations_session_detail.dart';
 part 'admin_operations_dlq.dart';
 part 'admin_maintenance_page.dart';
 part 'admin_maintenance_desktop.dart';
+part 'admin_maintenance_desktop_tables.dart';
 part 'admin_maintenance_desktop_dialogs.dart';
 part 'admin_shared_space_matrix.dart';
 part 'admin_operations_library_cards.dart';
@@ -352,33 +355,34 @@ class _DetailKeyValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final skin = DesktopSkin.maybeOf(context);
     final scheme = Theme.of(context).colorScheme;
-    final valueStyle =
-        mono
-            ? TextStyle(
-              fontFamily: AppTypography.monoFamily,
-              fontFamilyFallback: AppTypography.monoFamilyFallback,
-              fontSize: AppTypography.bodySmall,
-              height: 16 / 12,
-              color: scheme.onSurface,
-            )
+    final labelStyle =
+        skin != null
+            ? DesktopType.caption(skin.text3)
             : Theme.of(
               context,
-            ).textTheme.bodyMedium?.copyWith(color: scheme.onSurface);
+            ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant);
+    final valueStyle =
+        skin != null
+            ? (mono ? DesktopType.mono(skin.text) : DesktopType.body(skin.text))
+            : (mono
+                ? TextStyle(
+                  fontFamily: AppTypography.monoFamily,
+                  fontFamilyFallback: AppTypography.monoFamilyFallback,
+                  fontSize: AppTypography.bodySmall,
+                  height: 16 / 12,
+                  color: scheme.onSurface,
+                )
+                : Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: scheme.onSurface));
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
+          SizedBox(width: 120, child: Text(label, style: labelStyle)),
           const SizedBox(width: 12),
           Expanded(child: child ?? Text(value ?? '-', style: valueStyle)),
         ],
@@ -404,6 +408,30 @@ class _SnapshotValueBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final skin = DesktopSkin.maybeOf(context);
+    if (skin != null) {
+      final color = tone == _SnapshotTone.oldValue ? skin.bad : skin.ok;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+          border: Border.all(color: color.withValues(alpha: 0.38)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label.toUpperCase(), style: DesktopType.eyebrow(color)),
+            const SizedBox(height: 8),
+            SelectableText(
+              text.isEmpty ? '-' : text,
+              style: DesktopType.mono(skin.text),
+            ),
+          ],
+        ),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     final color =
         tone == _SnapshotTone.oldValue
@@ -500,10 +528,105 @@ class _CleanupConfirmDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final skin = DesktopSkin.maybeOf(context);
     final preview = ref.watch(
       adminCleanupPreviewProvider((kind: kind, retentionDays: retentionDays)),
     );
+    if (skin != null) {
+      final Widget desktopPreviewValue =
+          preview.isLoading
+              ? SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.5,
+                  color: skin.accent,
+                ),
+              )
+              : Text(
+                preview.hasError ? '-' : '${preview.value}',
+                style: DesktopType.mono(skin.text),
+              );
+      return DesktopDialog(
+        title: l10n.adminCleanupConfirmTitle,
+        width: 480,
+        actions: [
+          DesktopButton(
+            label: l10n.coreCancel,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: () => closeDesktopModal(context, false),
+          ),
+          DesktopButton(
+            label: l10n.adminCleanup,
+            variant: DesktopButtonVariant.danger,
+            onPressed: () => closeDesktopModal(context, true),
+          ),
+        ],
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _DetailKeyValueRow(
+              label: l10n.adminCleanupTarget,
+              value: targetLabel,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminCleanupRetention,
+              value: l10n.adminRetentionDays('$retentionDays'),
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminCleanupPreviewCount,
+              child: desktopPreviewValue,
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(DesktopIcons.warning, size: 15, color: skin.bad),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.adminCleanupPhysicalWarning,
+                    style: DesktopType.caption(skin.bad),
+                  ),
+                ),
+              ],
+            ),
+            if (showExportHint) ...[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(DesktopIcons.download, size: 15, color: skin.text3),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.adminCleanupExportHint,
+                      style: DesktopType.caption(skin.text3),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (hintText != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(DesktopIcons.info, size: 15, color: skin.text3),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hintText!,
+                      style: DesktopType.caption(skin.text3),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
     final Widget previewValue;
     if (preview.isLoading) {
       previewValue = const SizedBox.square(

@@ -87,8 +87,7 @@ class _BookDetailComicCatalogState extends State<BookDetailComicCatalog> {
         allRows.length > 1 &&
         allRows.first.depth == 0 &&
         allRows[1].depth > 0;
-    final displayRows =
-        singleRootHeader ? allRows.sublist(1) : allRows;
+    final displayRows = singleRootHeader ? allRows.sublist(1) : allRows;
     final visibleCount =
         _showAll
             ? displayRows.length

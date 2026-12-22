@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_tone_sampler.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 
 /// 统一桌面壁纸范围判断，让常规工作区与沉浸路由切换到壁纸时使用同一条路由规则。
@@ -100,6 +103,15 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
       ref.watch(desktopBackdropScopeProvider),
       widget.path,
     );
+    final inkPref = ref.watch(desktopBackdropInkProvider);
+    final tone =
+        ref.watch(appBackdropToneProvider).asData?.value ??
+        BackdropVisualTone.darkDefault;
+    final useLightInk = switch (inkPref) {
+      DesktopBackdropInk.light => true,
+      DesktopBackdropInk.dark => false,
+      DesktopBackdropInk.auto => tone.isOverallDark,
+    };
     final motionAllowed =
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
@@ -129,7 +141,11 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
             // 边界出现对角亮缝（`app_backdrop_surface.dart` 的既有结论）。
             environmentBlurSigma: 0,
             active: _effectiveActive ?? desiredActive,
-            darkDimOnly: true,
+            darkDimOnly: useLightInk,
+            dimColorOverride:
+                useLightInk
+                    ? DesktopPalette.backdropDimDark
+                    : DesktopPalette.backdropDimLight,
           ),
         ),
       ),

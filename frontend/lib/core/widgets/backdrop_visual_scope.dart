@@ -197,39 +197,132 @@ class BackdropVisualData {
     ];
   }
 
-  /// 分区右侧「查看全部」胶囊填充色：无壁纸沿用 `surfaceTint`，有壁纸给通透护底。
-  Color actionPillFill(MobileEnvPalette env) {
+  /// 浅色玻璃模式 + 暗色壁纸（`glass.css:91-122`）：L1 浮动卡片切纯透水晶 + 白字。
+  bool isLightGlassOverDarkWallpaper(
+    MobileEnvPalette env, {
+    required bool solidSurface,
+  }) {
+    return !solidSurface &&
+        active &&
+        env.brightness == Brightness.light &&
+        tone.isOverallDark;
+  }
+
+  /// L1 浮动卡片装饰（Home 聚焦卡、快捷网格、媒体库统计条等）。
+  BoxDecoration l1CardDecoration(
+    MobileEnvPalette env, {
+    required bool solidSurface,
+    required BorderRadius borderRadius,
+  }) {
+    if (isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)) {
+      return BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: [0.0, 0.55, 1.0],
+          colors: [
+            MobileSurfaceTokens.crystalGlassTop,
+            MobileSurfaceTokens.crystalGlassMid,
+            MobileSurfaceTokens.crystalGlassBottom,
+          ],
+        ),
+        borderRadius: borderRadius,
+        border: Border.all(color: MobileSurfaceTokens.crystalGlassBorder),
+      );
+    }
+    return BoxDecoration(
+      color: solidSurface ? env.surfaceGlass : env.surfaceGlass,
+      borderRadius: borderRadius,
+      border: Border.all(color: solidSurface ? env.line09 : env.line10),
+    );
+  }
+
+  Color l1CardInk(MobileEnvPalette env, {required bool solidSurface}) {
+    return isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)
+        ? MobileSurfaceTokens.crystalGlassInk
+        : env.ink;
+  }
+
+  Color l1CardMutedInk(MobileEnvPalette env, {required bool solidSurface}) {
+    return isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)
+        ? MobileSurfaceTokens.crystalGlassMuted
+        : env.inkMuted;
+  }
+
+  /// 分区右侧「查看全部」胶囊填充色：实底模式严格走不透明卡片色，玻璃模式按壁纸自适配。
+  Color actionPillFill(MobileEnvPalette env, {bool solidSurface = false}) {
+    if (solidSurface) {
+      return env.surfaceGlass;
+    }
     if (!active) {
       return env.surfaceTint;
+    }
+    if (isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)) {
+      return MobileSurfaceTokens.crystalGlassFill;
     }
     return env.brightness == Brightness.light
         ? env.surfaceGlass.withValues(alpha: 0.78)
         : env.stage.withValues(alpha: 0.46);
   }
 
+  /// 分区右侧「查看全部」胶囊描边色。
+  Color actionPillBorder(MobileEnvPalette env, {bool solidSurface = false}) {
+    if (solidSurface) {
+      return env.line12;
+    }
+    if (isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)) {
+      return MobileSurfaceTokens.crystalGlassBorder;
+    }
+    return env.line10;
+  }
+
   /// 分区右侧「查看全部」胶囊文字色。
-  Color actionPillInk(MobileEnvPalette env) {
+  Color actionPillInk(MobileEnvPalette env, {bool solidSurface = false}) {
+    if (solidSurface) {
+      return env.ink;
+    }
     if (!active) {
       return env.inkMuted;
+    }
+    if (isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)) {
+      return MobileSurfaceTokens.crystalGlassInk;
     }
     return env.brightness == Brightness.light ? env.ink : env.inkMuted;
   }
 
-  /// 工作区轻磨砂背板（如文件页存储条与列表面板）：仅在有壁纸且非纯色时生效，
-  /// 无壁纸时返回 null，完全保持扁平无框纸面/板岩风格。
-  Color? workspaceSurfaceFill(MobileEnvPalette env) {
+  /// 工作区轻磨砂背板（如文件页存储条与列表面板）：实底模式走不透明卡片色，
+  /// 玻璃模式仅在壁纸可见时浮出磨砂背板，无壁纸时保持无框扁平风格。
+  Color? workspaceSurfaceFill(
+    MobileEnvPalette env, {
+    bool solidSurface = false,
+  }) {
+    if (solidSurface) {
+      return env.surfaceGlass;
+    }
     if (!active) {
       return null;
+    }
+    if (isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)) {
+      return MobileSurfaceTokens.crystalGlassFill;
     }
     return env.brightness == Brightness.light
         ? env.surfaceGlass.withValues(alpha: 0.80)
         : env.surfaceRaised.withValues(alpha: 0.60);
   }
 
-  /// 工作区轻磨砂背板发丝描边：无壁纸返回 null。
-  Color? workspaceSurfaceBorder(MobileEnvPalette env) {
+  /// 工作区轻磨砂背板发丝描边：实底模式给清晰描边，无壁纸玻璃模式返回 null。
+  Color? workspaceSurfaceBorder(
+    MobileEnvPalette env, {
+    bool solidSurface = false,
+  }) {
+    if (solidSurface) {
+      return env.line12;
+    }
     if (!active) {
       return null;
+    }
+    if (isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)) {
+      return MobileSurfaceTokens.crystalGlassBorder;
     }
     return env.line10;
   }
@@ -237,7 +330,10 @@ class BackdropVisualData {
   /// 文件页个人/共享空间切换轨道底色：无壁纸维持原值，有壁纸时浅色改通透白玻璃轨。
   Color switchTrackFill(MobileEnvPalette env, {required bool solidSurface}) {
     if (solidSurface) {
-      return env.sheetSolid;
+      return env.segmentBg;
+    }
+    if (isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)) {
+      return MobileSurfaceTokens.crystalGlassFill;
     }
     final isLight = env.brightness == Brightness.light;
     if (!active) {
@@ -248,10 +344,16 @@ class BackdropVisualData {
         : env.surfaceRaised.withValues(alpha: 0.56);
   }
 
-  /// 文件页搜索框与工具方钮填充色：无壁纸维持 `surfaceTint`，有壁纸给清晰磨砂承托。
-  Color toolControlFill(MobileEnvPalette env) {
+  /// 文件页搜索框与工具方钮填充色：实底模式严格走不透明卡片色，玻璃模式按壁纸自适配。
+  Color toolControlFill(MobileEnvPalette env, {bool solidSurface = false}) {
+    if (solidSurface) {
+      return env.surfaceGlass;
+    }
     if (!active) {
       return env.surfaceTint;
+    }
+    if (isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface)) {
+      return MobileSurfaceTokens.crystalGlassFill;
     }
     return env.brightness == Brightness.light
         ? env.surfaceGlass.withValues(alpha: 0.82)

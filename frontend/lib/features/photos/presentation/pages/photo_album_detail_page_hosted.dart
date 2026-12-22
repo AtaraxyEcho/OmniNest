@@ -27,95 +27,96 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
       },
       child: MobilePageSurface(
         backdropOpacity: 0.92,
-        child: Column(
-          children: [
-            MobileModuleHeader(
-              title: album.name,
-              subtitle:
-                  selectionMode
-                      ? l10n.photosSelectedCount(_selectedPhotoIds.length)
-                      : l10n.photosAlbumPhotoCountLabel(album.photoCount),
-              backTooltip: l10n.photosBack,
-              onBack: closeSelection,
-              actions:
-                  selectionMode
-                      ? [
-                        MobileGlassIconButton(
-                          tooltip:
-                              allSelected
-                                  ? l10n.photosDeselectAll
-                                  : l10n.photosSelectAll,
-                          icon:
-                              allSelected
-                                  ? Icons.deselect_rounded
-                                  : Icons.select_all_rounded,
-                          onPressed: _toggleSelectAll,
-                        ),
-                        MobileGlassIconButton(
-                          tooltip: l10n.photosRemoveFromAlbum,
-                          icon:
-                              _removingFromAlbum
-                                  ? Icons.hourglass_top_rounded
-                                  : Icons.delete_outline_rounded,
-                          onPressed:
-                              _removingFromAlbum
-                                  ? () {}
-                                  : () => unawaited(_removeSelectedFromAlbum()),
-                        ),
-                      ]
-                      : [
-                        MobileGlassIconButton(
-                          tooltip: l10n.photosAddPhotos,
-                          icon: Icons.add_rounded,
-                          onPressed: () => unawaited(_openAlbumPhotoPicker()),
-                        ),
-                        MobileGlassIconButton(
-                          tooltip: l10n.desktopCompactDensity,
-                          icon:
-                              _compactDensity
-                                  ? Icons.grid_view_rounded
-                                  : Icons.crop_square_rounded,
-                          onPressed: _toggleDensity,
-                        ),
-                        if (photos.isNotEmpty)
-                          MobileGlassIconButton(
-                            tooltip: l10n.photosSelectPhotos,
-                            icon: Icons.checklist_rounded,
-                            onPressed: () => _startPhotoSelection(photos.first),
-                          ),
-                      ],
-            ),
-            if (!selectionMode)
-              PhotoHostedToolbarRow(
-                label: _hostedMetaText(context, l10n),
-                actions: [
-                  if (photos.isNotEmpty)
-                    PhotoHostedPillButton(
-                      icon: Icons.slideshow_outlined,
-                      label: l10n.photosSlideshow,
-                      onTap: _startSlideshow,
+        child: MobileOverlayScaffold(
+          title: album.name,
+          subtitle:
+              selectionMode
+                  ? l10n.photosSelectedCount(_selectedPhotoIds.length)
+                  : l10n.photosAlbumPhotoCountLabel(album.photoCount),
+          backTooltip: l10n.photosBack,
+          onBack: closeSelection,
+          actions:
+              selectionMode
+                  ? [
+                    MobileGlassIconButton(
+                      tooltip:
+                          allSelected
+                              ? l10n.photosDeselectAll
+                              : l10n.photosSelectAll,
+                      icon:
+                          allSelected
+                              ? Icons.deselect_rounded
+                              : Icons.select_all_rounded,
+                      onPressed: _toggleSelectAll,
                     ),
-                  PhotoHostedPillButton(
-                    icon: Icons.share_outlined,
-                    label: l10n.photosShareAlbum,
-                    onTap:
-                        () =>
-                            unawaited(_showShareDialog(context, ref, album.id)),
-                  ),
-                  PhotoHostedPillButton(
-                    icon: Icons.delete_outline_rounded,
-                    label: l10n.photosDelete,
-                    onTap: () => unawaited(_confirmDelete(context, ref)),
+                    MobileGlassIconButton(
+                      tooltip: l10n.photosRemoveFromAlbum,
+                      icon:
+                          _removingFromAlbum
+                              ? Icons.hourglass_top_rounded
+                              : Icons.delete_outline_rounded,
+                      onPressed:
+                          _removingFromAlbum
+                              ? () {}
+                              : () => unawaited(_removeSelectedFromAlbum()),
+                    ),
+                  ]
+                  : [
+                    MobileGlassIconButton(
+                      tooltip: l10n.photosAddPhotos,
+                      vector: OmniIcons.plus,
+                      onPressed: () => unawaited(_openAlbumPhotoPicker()),
+                    ),
+                    MobileGlassIconButton(
+                      tooltip: l10n.desktopCompactDensity,
+                      vector:
+                          _compactDensity ? OmniIcons.grid : OmniIcons.image,
+                      onPressed: _toggleDensity,
+                    ),
+                    if (photos.isNotEmpty)
+                      MobileGlassIconButton(
+                        tooltip: l10n.photosSelectPhotos,
+                        vector: OmniIcons.check,
+                        onPressed: () => _startPhotoSelection(photos.first),
+                      ),
+                  ],
+          bodyBuilder:
+              (context, topInset) => Column(
+                children: [
+                  SizedBox(height: topInset),
+                  if (!selectionMode)
+                    PhotoHostedToolbarRow(
+                      label: _hostedMetaText(context, l10n),
+                      actions: [
+                        if (photos.isNotEmpty)
+                          PhotoHostedPillButton(
+                            icon: Icons.slideshow_outlined,
+                            label: l10n.photosSlideshow,
+                            onTap: _startSlideshow,
+                          ),
+                        PhotoHostedPillButton(
+                          icon: Icons.share_outlined,
+                          label: l10n.photosShareAlbum,
+                          onTap:
+                              () => unawaited(
+                                _showShareDialog(context, ref, album.id),
+                              ),
+                        ),
+                        PhotoHostedPillButton(
+                          icon: Icons.delete_outline_rounded,
+                          label: l10n.photosDelete,
+                          onTap: () => unawaited(_confirmDelete(context, ref)),
+                        ),
+                      ],
+                    ),
+                  Expanded(
+                    child:
+                        photos.isEmpty
+                            ? _hostedEmptyState(context, l10n)
+                            : _hostedPhotoGrid(context, l10n),
                   ),
                 ],
               ),
-            Expanded(
-              child:
-                  photos.isEmpty
-                      ? _hostedEmptyState(context, l10n)
-                      : _hostedPhotoGrid(context, l10n),
-            ),
-          ],
         ),
       ),
     );

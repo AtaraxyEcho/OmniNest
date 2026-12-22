@@ -514,6 +514,15 @@ const Map<String, (int, int)> kMusicBackdropPresetColors = <String, (int, int)>{
   'mono': (0xFF3C4147, 0xFF080909),
 };
 
+/// 移动端外观预设匹配的在读歌词高光色（对齐原型 `NowPlaying.tsx:40-44` PRESETS）。
+const Map<String, int> kMusicBackdropPresetLyricColors = <String, int>{
+  'sunset': 0xFFFFD29A,
+  'ocean': 0xFF8FE3FF,
+  'forest': 0xFFC9F0A8,
+  'rose': 0xFFFFB3CF,
+  'mono': 0xFFFFFFFF,
+};
+
 /// 移动端渐变背景可选色板（供外观面板顶/底色选择器使用，避免表现层硬编码颜色常量）。
 const List<int> kMusicGradientSwatches = <int>[
   0xFF2193B0,
@@ -576,12 +585,18 @@ class PortalMusicVisualizerSettings {
       ).clamp(0.0, 0.85),
       mobileGradientFollowCover:
           json?['mobileGradientFollowCover'] as bool? ?? true,
-      mobileGradientTopColor:
-          _readColorValue(json?['mobileGradientTopColor'], 0xFF2193B0),
-      mobileGradientBottomColor:
-          _readColorValue(json?['mobileGradientBottomColor'], 0xFF0B132B),
-      mobileGradientAngle:
-          _readDouble(json?['mobileGradientAngle'], 180.0).clamp(0.0, 360.0),
+      mobileGradientTopColor: _readColorValue(
+        json?['mobileGradientTopColor'],
+        0xFF2193B0,
+      ),
+      mobileGradientBottomColor: _readColorValue(
+        json?['mobileGradientBottomColor'],
+        0xFF0B132B,
+      ),
+      mobileGradientAngle: _readDouble(
+        json?['mobileGradientAngle'],
+        180.0,
+      ).clamp(0.0, 360.0),
     );
   }
 

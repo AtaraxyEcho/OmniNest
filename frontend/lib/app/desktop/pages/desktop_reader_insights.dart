@@ -33,6 +33,8 @@ class _InsightRow extends StatelessWidget {
       ),
     ];
     final skin = DesktopSkin.of(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
     // 样例 `.insight`：整块是一个玻璃面板（26/28 内距、26 圆角），四张
     // 卡片是面板内的 raise 小格（12/14、14 圆角、无描边），不是四张
     // 各自独立的 panel 卡；面板下半部是 14 天柱图与日期轴。
@@ -40,39 +42,42 @@ class _InsightRow extends StatelessWidget {
     return DesktopGlassSurface(
       borderRadius: radius,
       blur: 20,
-      saturation: 1,
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 26),
-        decoration: BoxDecoration(color: skin.panel, borderRadius: radius),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: radius,
-          border: Border.all(color: skin.line),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (var i = 0; i < cards.length; i++)
-                  SizedBox(
-                    width: ((panelWidth - 56) - (columns - 1) * 12) / columns,
-                    child: DesktopStagger(
-                      index: i,
-                      child: _InsightCard(
-                        label: cards[i].$1,
-                        value: cards[i].$2,
-                        subtitle: cards[i].$3,
+      saturation: 1.25,
+      child: DesktopSurfaceContext(
+        onCardSurface: true,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 26),
+          decoration: skin.cardDecorationFor(
+            solid: solidSurface,
+            backdropActive: backdropActive,
+            borderRadius: radius,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (var i = 0; i < cards.length; i++)
+                    SizedBox(
+                      width: ((panelWidth - 56) - (columns - 1) * 12) / columns,
+                      child: DesktopStagger(
+                        index: i,
+                        child: _InsightCard(
+                          label: cards[i].$1,
+                          value: cards[i].$2,
+                          subtitle: cards[i].$3,
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            _ReadingBars(days: dailyReading),
-          ],
+                ],
+              ),
+              const SizedBox(height: 20),
+              _ReadingBars(days: dailyReading),
+            ],
+          ),
         ),
       ),
     );

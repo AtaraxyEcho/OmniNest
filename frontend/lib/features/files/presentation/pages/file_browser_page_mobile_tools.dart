@@ -108,9 +108,16 @@ class _InlineGoUpBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropVisual = BackdropVisualScope.of(context);
-    final panelFill = backdropVisual.workspaceSurfaceFill(env);
-    final panelBorder = backdropVisual.workspaceSurfaceBorder(env);
+    final panelFill = backdropVisual.workspaceSurfaceFill(
+      env,
+      solidSurface: solidSurface,
+    );
+    final panelBorder = backdropVisual.workspaceSurfaceBorder(
+      env,
+      solidSurface: solidSurface,
+    );
     final crumbs = state.breadcrumbs;
     final rootLabel =
         state.spaceType == 'SHARED'

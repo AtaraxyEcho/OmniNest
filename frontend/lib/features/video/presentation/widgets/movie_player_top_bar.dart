@@ -5,6 +5,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/app/theme/feature/residual_chrome_colors.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_controls.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 
@@ -40,7 +41,10 @@ class MoviePlayerTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.videoColors;
     final l10n = AppLocalizations.of(context);
-    final horizontalPadding = isMobile ? 18.0 : 28.0;
+    final isTabletMobile =
+        isMobile &&
+        ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context));
+    final horizontalPadding = isMobile && !isTabletMobile ? 18.0 : 28.0;
     final speedTag =
         playbackSpeed != 1.0
             ? '${playbackSpeed.toStringAsFixed(playbackSpeed == playbackSpeed.roundToDouble() ? 0 : 2)}x'
@@ -79,7 +83,9 @@ class MoviePlayerTopBar extends StatelessWidget {
                       if (!isMobile) const DesktopMacOsTrafficLightGap(),
                       MoviePlayerIconButton(
                         glyph: MoviePlayerGlyphKind.back,
-                        iconSize: 22,
+                        iconSize: isTabletMobile ? 24 : 22,
+                        size: isMobile ? 48 : null,
+                        glassCircle: isMobile,
                         tooltip: l10n.videoBackToDetail,
                         onPressed: onBack,
                       ),
@@ -106,7 +112,7 @@ class MoviePlayerTopBar extends StatelessWidget {
                                     isMobile
                                         ? TextStyle(
                                           color: colors.playerControlForeground,
-                                          fontSize: AppTypography.titleMedium,
+                                          fontSize: AppTypography.bodyMedium,
                                           fontWeight: FontWeight.w700,
                                         )
                                         : DesktopType.displaySm(
@@ -139,22 +145,26 @@ class MoviePlayerTopBar extends StatelessWidget {
                         ),
                       ),
                       if (onEpisodesTap != null) ...[
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 6),
                         MoviePlayerIconButton(
                           icon: Icons.playlist_play_rounded,
-                          iconSize: 24,
+                          iconSize: 22,
+                          size: isMobile ? 48 : null,
+                          glassCircle: isMobile,
                           tooltip: l10n.videoEpisodeList,
                           onPressed: onEpisodesTap,
                         ),
                       ],
                       if (isMobile && onToggleMute != null) ...[
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 6),
                         MoviePlayerIconButton(
                           glyph:
                               isMuted
                                   ? MoviePlayerGlyphKind.volumeMute
                                   : MoviePlayerGlyphKind.volumeHigh,
                           iconSize: 22,
+                          size: 48,
+                          glassCircle: true,
                           selected: isMuted,
                           tooltip:
                               isMuted
@@ -163,13 +173,15 @@ class MoviePlayerTopBar extends StatelessWidget {
                           onPressed: onToggleMute,
                         ),
                       ],
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 6),
                       MoviePlayerIconButton(
                         glyph:
                             isMobile
                                 ? MoviePlayerGlyphKind.settings
                                 : MoviePlayerGlyphKind.info,
                         iconSize: isMobile ? 22 : 21,
+                        size: isMobile ? 48 : null,
+                        glassCircle: isMobile,
                         tooltip:
                             isMobile
                                 ? l10n.videoPlaybackSettings

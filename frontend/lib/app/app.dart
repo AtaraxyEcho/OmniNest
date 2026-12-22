@@ -190,6 +190,9 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
               desktopAppearanceProvider.select((value) => value.accent),
             )
             : DesktopAccent.sage;
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select((value) => value.mobileChromeSolid),
+    );
     final reduceMotion =
         mobileForm
             ? ref.watch(
@@ -198,7 +201,11 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
             : false;
     // 系统栏样式必须跟随壳层实际极性：壳层在浅色根主题且无壁纸时是纸面基底，
     // 沿用"移动形态一律暗图标"会让浅色图标压在浅底上不可读。
-    final envPalette = mobileEnvPaletteFor(rootTheme, accent: accent);
+    final envPalette = mobileEnvPaletteFor(
+      rootTheme,
+      accent: accent,
+      solidSurface: solidSurface,
+    );
     final overlayDark =
         mobileForm
             ? envPalette.brightness == Brightness.dark
@@ -311,9 +318,6 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
     // 移动端离线态由 MobileAppShell 统一以顶部单枚悬浮胶囊呈现，此处不再叠加
     // OfflineBannerLayer，根治离线时同时渲染两条横幅的重复问题。
     final lowPerf = ref.watch(isLowPerfEnabledProvider);
-    final solidSurface = ref.watch(
-      desktopAppearanceProvider.select((value) => value.mobileChromeSolid),
-    );
     final layered = LowPerfScope(
       enabled: mobileForm && lowPerf,
       solidSurface: solidSurface,

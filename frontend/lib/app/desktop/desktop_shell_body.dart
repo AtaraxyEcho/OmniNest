@@ -106,6 +106,13 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
             ? (ref.watch(appBackdropToneProvider).asData?.value ??
                 BackdropVisualTone.darkDefault)
             : BackdropVisualTone.darkDefault;
+    final forceLightBackdropInk = switch (ref.watch(
+      desktopBackdropInkProvider,
+    )) {
+      DesktopBackdropInk.auto => null,
+      DesktopBackdropInk.light => true,
+      DesktopBackdropInk.dark => false,
+    };
 
     final skin = DesktopSkin.of(context);
     final hostedOrImmersive =
@@ -119,6 +126,7 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
       hosted: !routerManaged && mode == DesktopShellMode.chrome,
       backdropActive: backdropActive,
       backdropTone: backdropTone,
+      forceLightBackdropInk: forceLightBackdropInk,
       // 壳层与沉浸页都是自绘表面，没有 Scaffold/Card：Material 控件
       // （TextField、Chip、Checkbox…）要求最近的 Material 祖先，缺了
       // 会抛 “No Material widget found.”。这里补一层透明 Material，
@@ -302,11 +310,19 @@ class _DesktopWorkspaceContentState
             ? (ref.watch(appBackdropToneProvider).asData?.value ??
                 BackdropVisualTone.darkDefault)
             : BackdropVisualTone.darkDefault;
+    final forceLightBackdropInk = switch (ref.watch(
+      desktopBackdropInkProvider,
+    )) {
+      DesktopBackdropInk.auto => null,
+      DesktopBackdropInk.light => true,
+      DesktopBackdropInk.dark => false,
+    };
 
     return DesktopShellScope(
       hosted: true,
       backdropActive: backdropActive,
       backdropTone: backdropTone,
+      forceLightBackdropInk: forceLightBackdropInk,
       child: PageStorage(
         bucket: _storageBucket,
         child: _Workspace(path: widget.path, child: widget.child),

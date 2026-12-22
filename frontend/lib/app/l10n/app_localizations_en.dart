@@ -17771,4 +17771,227 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get videoExternalTranscodeHint =>
       'External reference media streams directly without server transcoding. Copy to OmniNest first if transcoding is needed.';
+
+  @override
+  String get desktopBackdropTextOnWallpaper => 'Text on wallpaper';
+
+  @override
+  String get desktopBackdropTextOnWallpaperDesc =>
+      'Pick one ink tone across the page to match bright or dark wallpapers';
+
+  @override
+  String get desktopBackdropInkAuto => 'Auto';
+
+  @override
+  String get desktopBackdropInkLight => 'Light';
+
+  @override
+  String get desktopBackdropInkDark => 'Dark';
+
+  @override
+  String get adminRoleColorLabel => 'Role color';
+
+  @override
+  String get videoMetadataStatusManual => 'Manual';
+
+  @override
+  String get videoMetadataStatusFailed => 'Failed';
+
+  @override
+  String get taskTypePhotoAiAnalysis => 'Photo AI Analysis';
+
+  @override
+  String get taskTypeThumbnail => 'Thumbnail Generation';
+
+  @override
+  String get taskTypeMediaAutoImport => 'Media Auto Import';
+
+  @override
+  String get taskTypeFileSecurityScan => 'File Security Scan';
+
+  @override
+  String get taskTypeComicParse => 'Comic Parse';
+
+  @override
+  String get taskTypeMusicScan => 'Music Library Scan';
+
+  @override
+  String get taskTypeVideoScan => 'Video Library Scan';
+
+  @override
+  String get taskTypeVideoTranscode => 'Video Transcode';
+
+  @override
+  String get taskTypeBookParse => 'Book Parse';
+
+  @override
+  String get taskTypeStorageRecalculate => 'Storage Recalculation';
+
+  @override
+  String get taskTypeBackgroundDefault => 'Background Task';
+
+  @override
+  String get weekdayShortMon => 'Mon';
+
+  @override
+  String get weekdayShortTue => 'Tue';
+
+  @override
+  String get weekdayShortWed => 'Wed';
+
+  @override
+  String get weekdayShortThu => 'Thu';
+
+  @override
+  String get weekdayShortFri => 'Fri';
+
+  @override
+  String get weekdayShortSat => 'Sat';
+
+  @override
+  String get weekdayShortSun => 'Sun';
+
+  @override
+  String desktopPhraseConfirmPrompt(String phrase) {
+    return 'Type \"$phrase\" to confirm';
+  }
+
+  @override
+  String get videoClearHistoryConfirm =>
+      'Clear your watch history? You can still undo immediately afterward.';
+
+  @override
+  String get adminRolePermissionAutoReadHint =>
+      'Write, admin and manage permissions automatically include read access to the same area.';
+
+  @override
+  String get adminRoleBuiltinEditHint =>
+      'Built-in roles keep their name. You can fine-tune their module permissions and shared space capabilities here.';
+
+  @override
+  String adminMatrixUnsavedCount(int count) {
+    return '$count unsaved';
+  }
+
+  @override
+  String get adminMatrixRevert => 'Revert';
+
+  @override
+  String adminOtherLibraryMusicSummary(int tracks, int albums, int artists) {
+    return '$tracks tracks · $albums albums · $artists artists';
+  }
+
+  @override
+  String adminOtherLibraryPhotoSummary(int photos, int videos, int albums) {
+    return '$photos photos · $videos videos · $albums albums';
+  }
+
+  @override
+  String adminOtherLibraryReaderSummary(int total, int reading) {
+    return '$total indexed · $reading reading';
+  }
+
+  @override
+  String get desktopBackdropPreview => 'Preview';
+
+  @override
+  String get desktopBackdropUseAsBackdrop => 'Use as backdrop';
+
+  @override
+  String desktopBackdropQuotaUsed(String used, String limit) {
+    return '$used / $limit used';
+  }
+
+  @override
+  String get desktopBackdropPlayVideoSound => 'Play video sound';
+
+  @override
+  String get desktopBackdropPlayVideoSoundDesc =>
+      'Unmute ambient audio for motion video backdrops';
+
+  @override
+  String get desktopBackdropFitDesc =>
+      'Fill crops to cover the frame; Contain keeps the whole image visible';
+
+  @override
+  String get desktopBackdropAlignDesc =>
+      'Focal anchor used when the backdrop is cropped';
+
+  @override
+  String get desktopBackdropDimDesc =>
+      'Adjusts scrim opacity so foreground text stays readable';
+
+  @override
+  String get desktopBackdropBlurDesc =>
+      'Softens wallpaper detail behind cards and chrome';
+
+  @override
+  String get weatherSettingsStopDeviceLocation => 'Stop';
+
+  @override
+  String get profileRemoveAvatarConfirmMessage =>
+      'Your custom avatar will be removed and replaced with your initials.';
+
+  @override
+  String profileSessionRevokeConfirmMessage(String device) {
+    return 'Sign out \"$device\"? That device will need to sign in again.';
+  }
+
+  @override
+  String get adminConfigInvalidBanner =>
+      'Fix invalid numeric or size values before saving.';
+
+  @override
+  String get adminConfigDependsOnParent =>
+      'Inactive while its parent setting is disabled.';
+
+  @override
+  String get adminRoleCreateCustomCard => 'Create custom role';
+
+  @override
+  String get adminRoleRestoreDefaults => 'Restore defaults';
+
+  @override
+  String get adminLibraryViewLastScan => 'View last scan';
+
+  @override
+  String get adminLibraryDisableSource => 'Disable source';
+
+  @override
+  String get adminLibraryEnableSource => 'Enable source';
+
+  @override
+  String get adminStorageProbeAction => 'Probe';
+
+  @override
+  String get adminStorageProbeDone => 'Storage health refreshed';
+
+  @override
+  String adminStorageProbeReachable(int latencyMs) {
+    return 'Reachable ($latencyMs ms)';
+  }
+
+  @override
+  String adminStorageProbeUnreachable(String reason) {
+    return 'Unreachable: $reason';
+  }
+
+  @override
+  String adminOAuthDeleteTitle(String provider) {
+    return 'Remove $provider OAuth app?';
+  }
+
+  @override
+  String adminOAuthDeleteMessage(String provider) {
+    return 'Removes stored client credentials for $provider. New OAuth authorizations will be unavailable until configured again.';
+  }
+
+  @override
+  String adminOAuthDeleted(String provider) {
+    return '$provider OAuth app removed';
+  }
+
+  @override
+  String get desktopSetupDoneBanner =>
+      'Setup complete. Sign in with your new administrator account.';
 }

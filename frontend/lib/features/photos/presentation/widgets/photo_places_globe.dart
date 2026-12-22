@@ -1555,10 +1555,7 @@ class _PhotoGlobePainter extends CustomPainter {
         )..layout();
         countBadge.paint(
           canvas,
-          Offset(
-            pt.dx - countBadge.width / 2,
-            pt.dy - countBadge.height / 2,
-          ),
+          Offset(pt.dx - countBadge.width / 2, pt.dy - countBadge.height / 2),
         );
         continue;
       }

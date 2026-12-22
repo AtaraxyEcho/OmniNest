@@ -235,7 +235,9 @@ class _FrameViewContent extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     state.isSelectionMode
-                        ? l10n.photosSelectedCount(state.selectedPhotoIds.length)
+                        ? l10n.photosSelectedCount(
+                          state.selectedPhotoIds.length,
+                        )
                         : l10n.photosHostedToolbarCount(totalCount),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -282,7 +284,6 @@ class _FrameViewContent extends ConsumerWidget {
                   const SizedBox(width: 7),
                 ],
                 _ToolbarPillButton(
-                  icon: Icons.checklist_rounded,
                   label:
                       state.isSelectionMode
                           ? l10n.photosDone
@@ -400,13 +401,13 @@ class _FrameViewContent extends ConsumerWidget {
 /// 图标 15 + 11px 文字；激活态是酸绿实底 + 深字加粗）。
 class _ToolbarPillButton extends StatelessWidget {
   const _ToolbarPillButton({
-    required this.icon,
+    this.icon,
     required this.label,
     required this.onPressed,
     this.active = false,
   });
 
-  final IconData icon;
+  final IconData? icon;
   final String label;
   final VoidCallback onPressed;
   final bool active;
@@ -414,8 +415,10 @@ class _ToolbarPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final activeBg = env.ink;
+    final activeFg = env.stageSolid;
     return Material(
-      color: active ? env.accent : env.line07,
+      color: active ? activeBg : env.line07,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: active ? Colors.transparent : env.line09),
@@ -425,17 +428,20 @@ class _ToolbarPillButton extends StatelessWidget {
         onTap: onPressed,
         child: Container(
           constraints: const BoxConstraints(minHeight: 38),
-          padding: const EdgeInsets.symmetric(horizontal: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 15, color: active ? env.onAccent : env.ink),
-              const SizedBox(width: 6),
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: active ? activeFg : env.ink),
+                const SizedBox(width: 5),
+              ],
               Text(
                 label,
                 style: TextStyle(
                   fontSize: AppTypography.labelSmall,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-                  color: active ? env.onAccent : env.ink,
+                  color: active ? activeFg : env.ink,
                 ),
               ),
             ],

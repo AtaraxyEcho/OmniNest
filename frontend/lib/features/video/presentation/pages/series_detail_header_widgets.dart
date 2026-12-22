@@ -27,9 +27,9 @@ class _SeriesSliverBackdropBar extends StatelessWidget {
       leading: Center(
         child: Padding(
           padding: const EdgeInsets.only(left: 12),
-          child: MobileGlassIconButton(
+          child: MovieDetailHeroScrimButton(
             tooltip: l10n.videoDetailBack,
-            vector: OmniIcons.chevronLeft,
+            icon: OmniIcons.chevronLeft,
             onPressed: onBack,
           ),
         ),
@@ -37,9 +37,9 @@ class _SeriesSliverBackdropBar extends StatelessWidget {
       actions: [
         if (canEdit)
           Center(
-            child: MobileGlassIconButton(
+            child: MovieDetailHeroScrimButton(
               tooltip: l10n.videoDetailEdit,
-              vector: OmniIcons.edit,
+              icon: OmniIcons.edit,
               iconSize: 18,
               onPressed: onEdit,
             ),
@@ -256,7 +256,7 @@ class _SeriesPosterIdentityBlock extends ConsumerWidget {
                 label: '★ ${series.rating!.toStringAsFixed(1)}',
                 foreground:
                     env.brightness == Brightness.light
-                        ? env.accentInk
+                        ? MovieOverlayColors.ratingAmberLight
                         : MovieOverlayColors.ratingGold,
               ),
             if (series.year.isNotEmpty) _SeriesBadge(label: series.year),
@@ -368,7 +368,10 @@ class _SeriesPlayAndMetricsStrip extends StatelessWidget {
                         ? l10n.desktopMoviesInWatchlist
                         : l10n.desktopMoviesAddWatchlist,
                 child: Material(
-                  color: Colors.transparent,
+                  color:
+                      LowPerfScope.isSolidSurface(context)
+                          ? env.surfaceGlass
+                          : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   child: InkWell(
                     onTap: engagingWatchlist ? null : onToggleWatchlist,
@@ -465,7 +468,10 @@ class _SeriesSquareAction extends StatelessWidget {
         toggled: toggled,
         label: tooltip,
         child: Material(
-          color: Colors.transparent,
+          color:
+              LowPerfScope.isSolidSurface(context)
+                  ? env.surfaceGlass
+                  : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             onTap: onTap,

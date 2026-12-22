@@ -1,5 +1,13 @@
 part of 'desktop_music_page.dart';
 
+const _kPrimaryMusicTabs = <DesktopMusicTab>[
+  DesktopMusicTab.home,
+  DesktopMusicTab.tracks,
+  DesktopMusicTab.albums,
+  DesktopMusicTab.playlists,
+  DesktopMusicTab.favorites,
+];
+
 class _MusicNavigation extends StatelessWidget {
   const _MusicNavigation({
     required this.value,
@@ -13,14 +21,16 @@ class _MusicNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final activePrimary =
+        _kPrimaryMusicTabs.contains(value) ? value : DesktopMusicTab.home;
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 820),
+      constraints: const BoxConstraints(maxWidth: 640),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DesktopSeg<DesktopMusicTab>(
-          options: DesktopMusicTab.values,
-          value: value,
-          labelOf: (value) => labels[value] ?? '',
+          options: _kPrimaryMusicTabs,
+          value: activePrimary,
+          labelOf: (tab) => labels[tab] ?? '',
           onChanged: onChanged,
         ),
       ),

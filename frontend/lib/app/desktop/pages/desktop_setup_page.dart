@@ -132,11 +132,20 @@ class _DesktopSetupPageState extends ConsumerState<DesktopSetupPage> {
         loading:
             () => Center(
               child: SizedBox(
-                width: 120,
-                child: LinearProgressIndicator(
-                  minHeight: 2,
-                  backgroundColor: skin.raise,
-                  color: skin.accent,
+                width: 140,
+                height: 2,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(1),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: skin.raise),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: 0.42,
+                        child: ColoredBox(color: skin.accent),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -522,18 +531,17 @@ class _DesktopSetupPageState extends ConsumerState<DesktopSetupPage> {
                         _passwordError = null;
                         _confirmError = null;
                       }),
-                  trailing: Semantics(
-                    tooltip:
-                        _obscure
-                            ? l10n.loginShowPassword
-                            : l10n.loginHidePassword,
-                    child: IconButton(
-                      tooltip: null,
-                      icon: Icon(
-                        _obscure ? DesktopIcons.eye : DesktopIcons.eyeOff,
-                        size: 16,
-                        color: skin.text3,
-                      ),
+                  trailing: Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: DesktopIconButton(
+                      icon: _obscure ? DesktopIcons.eye : DesktopIcons.eyeOff,
+                      size: 28,
+                      iconSize: 16,
+                      color: skin.text3,
+                      tooltip:
+                          _obscure
+                              ? l10n.loginShowPassword
+                              : l10n.loginHidePassword,
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
@@ -703,39 +711,32 @@ class _DesktopSetupPageState extends ConsumerState<DesktopSetupPage> {
                           style: DesktopType.mono(skin.text),
                         ),
                       ),
-                      Semantics(
+                      DesktopIconButton(
+                        icon: DesktopIcons.copy,
+                        size: 28,
+                        iconSize: 15,
+                        color: skin.text3,
                         tooltip: l10n.twoFactorEnrollSecretLabel,
-                        child: IconButton(
-                          tooltip: null,
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            DesktopIcons.copy,
-                            size: 15,
-                            color: skin.text3,
-                          ),
-                          onPressed: () async {
-                            final copied = await copyTextToClipboard(
-                              setup.secret,
-                            );
-                            if (!context.mounted) {
-                              return;
-                            }
-                            showDesktopToast(
-                              context,
-                              copied
-                                  ? l10n.twoFactorCopied
-                                  : l10n.clipboardCopyFailed,
-                              kind:
-                                  copied
-                                      ? DesktopToastKind.success
-                                      : DesktopToastKind.error,
-                              icon:
-                                  copied
-                                      ? DesktopIcons.check
-                                      : DesktopIcons.info,
-                            );
-                          },
-                        ),
+                        onPressed: () async {
+                          final copied = await copyTextToClipboard(
+                            setup.secret,
+                          );
+                          if (!context.mounted) {
+                            return;
+                          }
+                          showDesktopToast(
+                            context,
+                            copied
+                                ? l10n.twoFactorCopied
+                                : l10n.clipboardCopyFailed,
+                            kind:
+                                copied
+                                    ? DesktopToastKind.success
+                                    : DesktopToastKind.error,
+                            icon:
+                                copied ? DesktopIcons.check : DesktopIcons.info,
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -865,7 +866,7 @@ class _DesktopSetupPageState extends ConsumerState<DesktopSetupPage> {
     try {
       await ref.read(initialSetupProvider.notifier).refresh();
       if (mounted) {
-        context.go('/login');
+        context.go('/login?setupDone=1');
       }
     } finally {
       if (mounted) {

@@ -6,7 +6,6 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
-import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_env_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -157,15 +156,19 @@ class ReaderPageScaffold extends ConsumerStatefulWidget {
   /// 取值，否则两种滚动形态的内边距会漂移。
   static EdgeInsets contentPaddingOf(BuildContext context) {
     if (MobileShellScope.isHosted(context)) {
-      final shellBottom = MobileShellScope.overlayInsetsOf(context).bottom;
+      final shellInsets = MobileShellScope.overlayInsetsOf(context);
       final mediaPad = MediaQuery.paddingOf(context);
       final width = MediaQuery.sizeOf(context).width;
       final sidePad = width >= 700 ? 28.0 : 20.0;
+      final topPad =
+          shellInsets.top > 0
+              ? MobileContentTopFade.scrollTopPadding(context, isHome: false)
+              : 8.0;
       return EdgeInsets.fromLTRB(
         sidePad + mediaPad.left,
-        8,
+        topPad,
         sidePad + mediaPad.right,
-        shellBottom > 0 ? shellBottom + 24 : 24,
+        shellInsets.bottom > 0 ? shellInsets.bottom + 24 : 24,
       );
     }
     final wide = MediaQuery.sizeOf(context).width >= 1024;
@@ -227,40 +230,48 @@ class _ReaderPageScaffoldState extends ConsumerState<ReaderPageScaffold> {
             // 玻璃族，壳底透明由环境层绘制；非托管（桌面）维持纸感实底。
             backgroundColor:
                 hosted
-                    ? (widget.hostedBackgroundColor ??
-                        (widget.hostedSurface
-                            ? context.env.stage.withValues(alpha: 0.94)
-                            : Colors.transparent))
+                    ? (widget.hostedBackgroundColor ?? Colors.transparent)
                     : rc.surface,
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!hosted && !desktopHosted)
-                  _ReaderModuleTopBar(target: widget.target, user: user),
-                // 桌面统一壳：分区从侧栏收进页内分段条。
-                if (desktopHosted)
-                  DesktopSectionBar<ReaderPageTarget>(
-                    options: targets,
-                    value: widget.target,
-                    labelOf:
-                        (target) =>
-                            target.localizedLabel(AppLocalizations.of(context)),
-                    onChanged: (target) => context.go(target.location),
-                  ),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (isWide && !hosted && !desktopHosted)
-                        _ReaderSidebar(
-                          current: widget.target,
-                          targets: targets,
-                        ),
-                      Expanded(child: contentArea),
-                    ],
-                  ),
-                ),
-              ],
+            body: Builder(
+              builder: (bodyContext) {
+                final bodyColumn = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!hosted && !desktopHosted)
+                      _ReaderModuleTopBar(target: widget.target, user: user),
+                    // 桌面统一壳：分区从侧栏收进页内分段条。
+                    if (desktopHosted)
+                      DesktopSectionBar<ReaderPageTarget>(
+                        options: targets,
+                        value: widget.target,
+                        labelOf:
+                            (target) => target.localizedLabel(
+                              AppLocalizations.of(context),
+                            ),
+                        onChanged: (target) => context.go(target.location),
+                      ),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (isWide && !hosted && !desktopHosted)
+                            _ReaderSidebar(
+                              current: widget.target,
+                              targets: targets,
+                            ),
+                          Expanded(child: contentArea),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+                if (hosted &&
+                    widget.hostedSurface &&
+                    widget.hostedBackgroundColor == null) {
+                  return MobilePageSurface(child: bodyColumn);
+                }
+                return bodyColumn;
+              },
             ),
             bottomNavigationBar:
                 !hosted && !isWide
@@ -565,28 +576,25 @@ class _ReaderPageScrollArea extends StatelessWidget {
     final rc = context.readerColors;
     final wide = MediaQuery.sizeOf(context).width >= 1024;
     final pagePadding = ReaderPageScaffold.contentPaddingOf(context);
+    final hosted = MobileShellScope.isHosted(context);
     final shellTop =
-        MobileShellScope.isHosted(context)
-            ? MobileShellScope.overlayInsetsOf(context).top
-            : 0.0;
+        hosted ? MobileShellScope.overlayInsetsOf(context).top : 0.0;
     final Widget scroll;
     if (childOwnScroll) {
-      scroll =
-          shellTop > 0 && header == null
-              ? Padding(padding: EdgeInsets.only(top: shellTop), child: child)
-              : child;
+      scroll = child;
     } else {
       scroll = SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding:
-            shellTop > 0 && header == null
-                ? pagePadding.copyWith(top: pagePadding.top + shellTop)
-                : pagePadding,
+        padding: pagePadding,
         child: child,
       );
     }
+    final maskedScroll = MobileContentTopFade(
+      enabled: hosted && header == null && shellTop > 0,
+      child: scroll,
+    );
     final effectiveHeaderPadding =
         headerPadding ??
         EdgeInsets.fromLTRB(wide ? 32 : 24, 24, wide ? 32 : 0, 0);
@@ -606,7 +614,7 @@ class _ReaderPageScrollArea extends StatelessWidget {
             strokeWidth: 2.5,
             color: rc.reading,
             onRefresh: onRefresh ?? () async {},
-            child: scroll,
+            child: maskedScroll,
           ),
         ),
       ],

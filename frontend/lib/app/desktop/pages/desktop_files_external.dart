@@ -369,7 +369,7 @@ class _ExternalBrowsePanel extends StatelessWidget {
                     else
                       DesktopButton(
                         label: l10n.filesPreview,
-                        icon: Icons.visibility_outlined,
+                        icon: DesktopIcons.eye,
                         variant: DesktopButtonVariant.ghost,
                         onPressed:
                             enabled

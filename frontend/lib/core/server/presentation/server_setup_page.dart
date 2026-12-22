@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
@@ -86,9 +87,9 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         );
         final addressError =
             state.error == ServerSetupError.invalidAddress ||
-                state.error == ServerSetupError.httpsOnly
-            ? _errorText(l10n, state.error)
-            : null;
+                    state.error == ServerSetupError.httpsOnly
+                ? _errorText(l10n, state.error)
+                : null;
 
         // 回车即探测：三个输入框共用主按钮的同一条动作与同一个门禁，
         // 敲完地址不必再把指针移回按钮。
@@ -109,10 +110,12 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
           );
         }
 
-        final accent = ref.watch(
-          desktopAppearanceProvider.select((value) => value.accent),
+        final appearance = ref.watch(desktopAppearanceProvider);
+        final palette = mobileEnvPaletteFor(
+          rootTheme,
+          accent: appearance.accent,
+          solidSurface: appearance.mobileChromeSolid,
         );
-        final palette = mobileEnvPaletteFor(rootTheme, accent: accent);
         // 两极性都要过一遍 resolve：暗态此前直接用根主题，整页落在 Inter 上。
         final shellTheme = MobileAppTheme.resolve(
           rootTheme,
@@ -134,30 +137,32 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                 );
                 return Scaffold(
                   backgroundColor: palette.stage,
-                  body: mode.isTabletLandscape
-                      ? AuthSplitLayout(form: card)
-                      : _SetupPhotoBackdrop(
-                          child: SafeArea(
-                            child: Center(
-                              child: SingleChildScrollView(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 16,
-                                ),
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth: mode.isShortLandscape
-                                        ? 420
-                                        : mode.isTablet
-                                        ? 460
-                                        : 360,
+                  body:
+                      mode.isTabletLandscape
+                          ? AuthSplitLayout(form: card)
+                          : _SetupPhotoBackdrop(
+                            child: SafeArea(
+                              child: Center(
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 16,
                                   ),
-                                  child: card,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          mode.isShortLandscape
+                                              ? 420
+                                              : mode.isTablet
+                                              ? 460
+                                              : 360,
+                                    ),
+                                    child: card,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
                 );
               },
             ),
@@ -190,22 +195,24 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
           ],
           AuthCardTitle(label: l10n.serverSetupMobileTitle, mode: mode),
           SizedBox(
-            height: mode.isShortLandscape
-                ? 4
-                : mode.isTablet
-                ? 10
-                : 8,
+            height:
+                mode.isShortLandscape
+                    ? 4
+                    : mode.isTablet
+                    ? 10
+                    : 8,
           ),
           AuthCardDescription(
             label: l10n.serverSetupMobileSubtitle,
             mode: mode,
           ),
           SizedBox(
-            height: mode.isShortLandscape
-                ? 12
-                : mode.isTablet
-                ? 28
-                : 22,
+            height:
+                mode.isShortLandscape
+                    ? 12
+                    : mode.isTablet
+                    ? 28
+                    : 22,
           ),
           AuthMobileField(
             controller: _addressController,
@@ -255,9 +262,8 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
             icon: OmniIcons.chevron,
             trailingIcon: true,
             expanded: _advancedExpanded,
-            onPressed: () => setState(
-              () => _advancedExpanded = !_advancedExpanded,
-            ),
+            onPressed:
+                () => setState(() => _advancedExpanded = !_advancedExpanded),
           ),
           if (_advancedExpanded) ...[
             const SizedBox(height: 10),
@@ -286,31 +292,60 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
             AuthNoticeBanner(message: _errorText(l10n, state.error)),
           ],
           SizedBox(
-            height: mode.isShortLandscape
-                ? 8
-                : mode.isTablet
-                ? 16
-                : 12,
+            height:
+                mode.isShortLandscape
+                    ? 8
+                    : mode.isTablet
+                    ? 16
+                    : 12,
           ),
           AuthPrimaryButton(
-            label: state.isProbing
-                ? l10n.serverSetupConnecting
-                : l10n.serverSetupConnect,
+            label:
+                state.isProbing
+                    ? l10n.serverSetupConnecting
+                    : l10n.serverSetupConnect,
             onPressed: onSubmit,
             mode: mode,
             busy: state.isProbing,
           ),
+          if (_canReturnToSignIn(context)) ...[
+            const SizedBox(height: 8),
+            AuthTextLinkButton(
+              label: l10n.loginTwoFactorBackToLogin,
+              onPressed: () {
+                final router = GoRouter.maybeOf(context);
+                if (router != null && router.canPop()) {
+                  router.pop();
+                } else {
+                  router?.go('/login');
+                }
+              },
+            ),
+          ],
           SizedBox(
-            height: mode.isShortLandscape
-                ? 6
-                : mode.isTablet
-                ? 20
-                : 16,
+            height:
+                mode.isShortLandscape
+                    ? 6
+                    : mode.isTablet
+                    ? 20
+                    : 16,
           ),
           AuthCardFootnote(label: l10n.serverSetupMobileFooter, mode: mode),
         ],
       ),
     );
+  }
+
+  bool _canReturnToSignIn(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return false;
+    return router.canPop() ||
+        router
+                .routerDelegate
+                .currentConfiguration
+                .uri
+                .queryParameters['switch'] ==
+            '1';
   }
 
   Widget _buildDesktopScaffold(
@@ -395,22 +430,23 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
                       state.isProbing ? null : () => unawaited(_connect()),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: state.isProbing
-                        ? Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                    child:
+                        state.isProbing
+                            ? Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Text(l10n.serverSetupConnecting),
-                            ],
-                          )
-                        : Text(l10n.serverSetupConnect),
+                                const SizedBox(width: 12),
+                                Text(l10n.serverSetupConnecting),
+                              ],
+                            )
+                            : Text(l10n.serverSetupConnect),
                   ),
                 ),
               ],

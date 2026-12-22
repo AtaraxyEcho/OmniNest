@@ -16,6 +16,9 @@ class _FileRow extends StatelessWidget {
     this.hoveredAsDropTarget = false,
     this.selectedPrev = false,
     this.selectedNext = false,
+    this.renaming = false,
+    this.onCommitRename,
+    this.onCancelRename,
     super.key,
   });
 
@@ -44,6 +47,9 @@ class _FileRow extends StatelessWidget {
   /// 相邻选中行融合圆角（`.sel-p / .sel-n`）。
   final bool selectedPrev;
   final bool selectedNext;
+  final bool renaming;
+  final ValueChanged<String>? onCommitRename;
+  final VoidCallback? onCancelRename;
 
   @override
   Widget build(BuildContext context) {
@@ -150,15 +156,27 @@ class _FileRow extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Flexible(
-                                child: Text(
-                                  node.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: DesktopType.rowTitle(skin.text),
+                              if (renaming &&
+                                  onCommitRename != null &&
+                                  onCancelRename != null)
+                                Expanded(
+                                  child: _InlineFileNameEditor(
+                                    initialName: node.name,
+                                    isFolder: node.isFolder,
+                                    onCommit: onCommitRename!,
+                                    onCancel: onCancelRename!,
+                                  ),
+                                )
+                              else
+                                Flexible(
+                                  child: Text(
+                                    node.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: DesktopType.rowTitle(skin.text),
+                                  ),
                                 ),
-                              ),
-                              if (node.favorited) ...[
+                              if (!renaming && node.favorited) ...[
                                 const SizedBox(width: 6),
                                 Icon(
                                   DesktopIcons.starFilled,
@@ -559,6 +577,103 @@ class _FileInspectorExtraSectionState
               ),
         ],
       ],
+    );
+  }
+}
+
+class _InlineFileNameEditor extends StatefulWidget {
+  const _InlineFileNameEditor({
+    required this.initialName,
+    required this.isFolder,
+    required this.onCommit,
+    required this.onCancel,
+  });
+
+  final String initialName;
+  final bool isFolder;
+  final ValueChanged<String> onCommit;
+  final VoidCallback onCancel;
+
+  @override
+  State<_InlineFileNameEditor> createState() => _InlineFileNameEditorState();
+}
+
+class _InlineFileNameEditorState extends State<_InlineFileNameEditor> {
+  late final TextEditingController _controller;
+  final FocusNode _focus = FocusNode();
+  bool _finished = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+    final dot = widget.isFolder ? -1 : widget.initialName.lastIndexOf('.');
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: dot > 0 ? dot : widget.initialName.length,
+    );
+    _focus.addListener(_onFocusChange);
+  }
+
+  void _onFocusChange() {
+    if (!_focus.hasFocus && !_finished) {
+      _finished = true;
+      widget.onCommit(_controller.text);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChange);
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return Focus(
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.escape) {
+          _finished = true;
+          widget.onCancel();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: SizedBox(
+        height: 28,
+        child: TextField(
+          controller: _controller,
+          focusNode: _focus,
+          autofocus: true,
+          style: DesktopType.rowTitle(skin.text),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 5,
+            ),
+            filled: true,
+            fillColor: skin.panelSolid,
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+              borderSide: BorderSide(color: skin.accent),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+              borderSide: BorderSide(color: skin.accent, width: 1.5),
+            ),
+          ),
+          onSubmitted: (value) {
+            if (_finished) return;
+            _finished = true;
+            widget.onCommit(value);
+          },
+        ),
+      ),
     );
   }
 }

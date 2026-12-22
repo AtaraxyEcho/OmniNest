@@ -94,8 +94,52 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
   String? _selectionAnchorId;
   bool _dragging = false;
   String? _externalHoverId;
+  String? _renamingNodeId;
   Timer? _expandTimer;
   final Map<String, GlobalKey> _folderKeys = <String, GlobalKey>{};
+
+  void _beginRename(
+    FileBrowserController controller,
+    FileBrowserState? state,
+    FileNode node,
+  ) {
+    if (state != null && state.viewMode != FileBrowserViewMode.grid) {
+      setState(() => _renamingNodeId = node.id);
+      return;
+    }
+    unawaited(_showRenameDialog(context, controller, node));
+  }
+
+  void _cancelInlineRename() {
+    if (_renamingNodeId != null) {
+      setState(() => _renamingNodeId = null);
+    }
+  }
+
+  Future<void> _commitInlineRename(
+    FileBrowserController controller,
+    FileNode node,
+    String rawName,
+  ) async {
+    final nextName = rawName.trim();
+    setState(() => _renamingNodeId = null);
+    if (nextName.isEmpty || nextName == node.name) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    try {
+      await controller.renameFile(node, nextName);
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.filesRename, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -389,9 +433,9 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                     _selectedNodes(state).first,
                   ),
               onRename:
-                  () => _showRenameDialog(
-                    context,
+                  () => _beginRename(
                     controller,
+                    state,
                     _selectedNodes(state).first,
                   ),
             ),
@@ -708,15 +752,18 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                       alignment: Alignment.topCenter,
                       child: SizedBox(
                         height: cardHeight,
-                        child:
-                            backdropActive
-                                ? DesktopGlassSurface(
-                                  borderRadius: cardRadius,
-                                  blur: 28,
-                                  saturation: 1.25,
-                                  child: mainCardBody,
-                                )
-                                : mainCardBody,
+                        child: DesktopSurfaceContext(
+                          onCardSurface: true,
+                          child:
+                              backdropActive
+                                  ? DesktopGlassSurface(
+                                    borderRadius: cardRadius,
+                                    blur: 28,
+                                    saturation: 1.25,
+                                    child: mainCardBody,
+                                  )
+                                  : mainCardBody,
+                        ),
                       ),
                     );
                   },

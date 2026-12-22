@@ -48,15 +48,11 @@ class _MobileCoverPage extends StatelessWidget {
         final viewport = MediaQuery.sizeOf(context);
         final landscape = constraints.maxWidth > constraints.maxHeight;
         final shortLandscape =
-            viewport.height <=
-                ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+            viewport.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
             landscape;
-        // 原型横屏双栏覆盖手机短横屏与平板横屏（>=700 且高度 >480）。
+        // 原型横屏双栏覆盖手机短横屏与平板横屏（短边 >= 700）。
         final tabletLandscape =
-            landscape &&
-            viewport.height >
-                ResponsiveBreakpoints.shortLandscapeMaxHeight &&
-            viewport.width >= 700;
+            landscape && ResponsiveBreakpoints.isTabletViewport(viewport);
         if (shortLandscape || tabletLandscape) {
           final coverSize =
               (shortLandscape
@@ -130,7 +126,8 @@ class _MobileCoverPage extends StatelessWidget {
         // 原型 .np-cover：封面区 flex:1 居中吃满剩余高度，信息/进度/五键
         // 固定沉底；矮屏 <=640px 启用紧凑尺寸，宽屏竖向按 560/640px 居中限宽。
         final shortPortrait = constraints.maxHeight <= 640;
-        final maxColumnWidth = constraints.maxWidth >= 700 ? 640.0 : 560.0;
+        final maxColumnWidth =
+            ResponsiveBreakpoints.isTabletViewport(viewport) ? 640.0 : 560.0;
         return Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxColumnWidth),
@@ -262,9 +259,10 @@ class _MobileLyricsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final viewport = MediaQuery.sizeOf(context);
         final wide =
             constraints.maxWidth > constraints.maxHeight &&
-            constraints.maxWidth >= 700;
+            ResponsiveBreakpoints.isTabletViewport(viewport);
         // 严格对齐原型 `.np-lyr`：横屏或平板上歌词页仍是独立单列页（限宽 720px 居中），
         // 不把封面并排塞进歌词页，封面页与歌词页始终保持左右滑动切换的两页结构。
         if (wide) {

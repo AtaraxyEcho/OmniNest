@@ -317,11 +317,7 @@ class _CollectionDetailHeader extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    OmniIcon(
-                      icon: OmniIcons.shuffle,
-                      size: 16,
-                      color: env.ink,
-                    ),
+                    OmniIcon(icon: OmniIcons.shuffle, size: 16, color: env.ink),
                     const SizedBox(width: 7),
                     Text(
                       l10n.musicShuffle,
@@ -402,11 +398,7 @@ class _CollectionDetailHeader extends StatelessWidget {
                 ],
               )
               : Column(
-                children: [
-                  artwork,
-                  const SizedBox(height: 18),
-                  metaColumn,
-                ],
+                children: [artwork, const SizedBox(height: 18), metaColumn],
               ),
     );
   }
@@ -1033,12 +1025,14 @@ Widget _hostedHomeBody(
                   _MusicUpNextRow(
                     key: ValueKey<String>('up-next-${item.playableKey}'),
                     title: item.track.title,
-                    subtitle: '${item.track.artistName} · ${item.track.albumTitle}',
+                    subtitle:
+                        '${item.track.artistName} · ${item.track.albumTitle}',
                     imageUrl: item.track.coverUrl,
                     duration: _formatShortDuration(
                       Duration(seconds: item.track.durationSeconds ?? 0),
                     ),
-                    isCurrent: item.playableKey == center.currentItem?.playableKey,
+                    isCurrent:
+                        item.playableKey == center.currentItem?.playableKey,
                     isPlaying: center.isPlaying,
                     onTap: () {
                       if (useQueue) {
@@ -1098,7 +1092,7 @@ const List<double> _hostedNowHeroSaturateMatrix = <double>[
 ];
 
 /// 托管音乐主页顶部「正在播放」模糊专辑 hero 卡（对齐原型 `.mu-now`）。
-class _HostedMusicNowHero extends StatelessWidget {
+class _HostedMusicNowHero extends ConsumerWidget {
   const _HostedMusicNowHero({
     required this.eyebrow,
     required this.title,
@@ -1122,9 +1116,12 @@ class _HostedMusicNowHero extends StatelessWidget {
   final VoidCallback onTogglePlay;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final env = context.env;
-    final photo = MobileEnvPalette.dark;
+    final appearanceAccent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final photo = applyMobileEnvAccent(MobileEnvPalette.dark, appearanceAccent);
     final isLight = env.brightness == Brightness.light;
     return DecoratedBox(
       decoration: BoxDecoration(

@@ -5,7 +5,9 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -116,14 +118,18 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                 const <AppBackdropAsset>[]
             : const <AppBackdropAsset>[];
     AppBackdropAsset? selectedBackdrop;
+    AppBackdropAsset? firstStaticBackdrop;
     for (final asset in backdropAssets) {
-      if (asset.id == visual.mobileBackdropAssetId &&
-          asset.isSelectable &&
-          asset.mediaType != AppBackdropMediaType.live) {
+      if (!asset.isSelectable || asset.mediaType == AppBackdropMediaType.live) {
+        continue;
+      }
+      firstStaticBackdrop ??= asset;
+      if (asset.id == visual.mobileBackdropAssetId) {
         selectedBackdrop = asset;
         break;
       }
     }
+    selectedBackdrop ??= firstStaticBackdrop;
     // 歌词形态是设备级偏好：移动端同样可切换（两种形态都文本居中）。
     final lyricScrollMode =
         ref.watch(musicLyricScrollModeProvider).asData?.value ??
@@ -145,24 +151,31 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
             ? track
             : null;
     final allowBodyPull = _selectedView != _musicLyricPage || _lyricsAtTop;
-    // 播放详情页按原型恒为深色沉浸摄影面：浅色根主题下也固定注入暗调环境色板，
-    // 确保所有前景文字、玻璃圆钮与酸绿主播放盘保持高对比度，不被透明透底干扰。
+    // 播放详情页按原型恒为深色沉浸摄影面，同时继承用户选择的 Accent 与 Solid 材质档。
+    final userAccent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final immersiveEnv = MobileEnvPalette.resolveFor(
+      brightness: Brightness.dark,
+      accent: userAccent,
+      solidSurface: LowPerfScope.isSolidSurface(context),
+    );
     final darkBase = ThemeData.dark(useMaterial3: true);
     final immersiveTheme = darkBase
         .copyWith(
           colorScheme: darkBase.colorScheme.copyWith(
-            primary: MobileEnvPalette.dark.accent,
-            onPrimary: MobileEnvPalette.dark.onAccent,
-            surface: MobileEnvPalette.dark.sheetSolid,
-            onSurface: MobileEnvPalette.dark.ink,
-            onSurfaceVariant: MobileEnvPalette.dark.inkMuted,
+            primary: immersiveEnv.accent,
+            onPrimary: immersiveEnv.onAccent,
+            surface: immersiveEnv.sheetSolid,
+            onSurface: immersiveEnv.ink,
+            onSurfaceVariant: immersiveEnv.inkMuted,
           ),
           textTheme: Theme.of(context).textTheme.apply(
-            bodyColor: MobileEnvPalette.dark.ink,
-            displayColor: MobileEnvPalette.dark.ink,
+            bodyColor: immersiveEnv.ink,
+            displayColor: immersiveEnv.ink,
           ),
         )
-        .withEnvPalette(MobileEnvPalette.dark);
+        .withEnvPalette(immersiveEnv);
 
     return Theme(
       data: immersiveTheme,
@@ -197,15 +210,23 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                       PortalMobileBackdropStyle.ambient)
                     const _MobileAuroraLayer(intensity: 1),
                   SafeArea(
+                    top: false,
                     child: Column(
                       children: [
                         MusicMobileNowPlayingPullDetector(
                           pullController: _pullController,
                           allowDrag: true,
                           child: Padding(
-                            // 原型 header：左右 14、顶部 14，min-height 64；
-                            // 页面内容的 26px 留白不作用于头栏。
-                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+                            // 原型 nowplaying.css:27 `padding: max(14px, env(safe-area-inset-top)) 14px 0`。
+                            padding: EdgeInsets.fromLTRB(
+                              14,
+                              math.max(
+                                14.0,
+                                MediaQuery.paddingOf(darkContext).top,
+                              ),
+                              14,
+                              0,
+                            ),
                             child: SizedBox(
                               height: 50,
                               child: Row(
@@ -401,7 +422,7 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                                     // 原型移动端实测 `32px × 0.855 ≈ 27px`。
                                     lyricSpec: _mobileLyricSpec(
                                       visual,
-                                      context.env.accent,
+                                      darkContext.env.accent,
                                     ),
                                     enabled: track != null,
                                     isPlaying: center?.isPlaying == true,

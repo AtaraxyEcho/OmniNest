@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_account_sheet.dart';
+import 'package:omninest/app/mobile_shell/mobile_ambient_header_left.dart';
 import 'package:omninest/app/mobile_shell/mobile_bottom_dock.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/mobile_shell/mobile_navigation_config.dart';
@@ -15,11 +16,11 @@ import 'package:omninest/app/mobile_shell/mobile_shell_feature_bindings.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/mobile_shell/mobile_tablet_rail.dart';
 import 'package:omninest/app/providers.dart';
-import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
@@ -28,7 +29,6 @@ import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
-import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/music/music_shell_ui.dart';
 
@@ -48,76 +48,22 @@ class MobileAppShell extends ConsumerStatefulWidget {
   ConsumerState<MobileAppShell> createState() => _MobileAppShellState();
 }
 
-class _HomeCompactClockData {
-  const _HomeCompactClockData({
-    this.compact = false,
-    this.timeLabel = '',
-    this.weatherLabel = '',
-  });
-
-  final bool compact;
-  final String timeLabel;
-  final String weatherLabel;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _HomeCompactClockData &&
-        other.compact == compact &&
-        other.timeLabel == timeLabel &&
-        other.weatherLabel == weatherLabel;
-  }
-
-  @override
-  int get hashCode => Object.hash(compact, timeLabel, weatherLabel);
-}
-
 class _MobileAppShellState extends ConsumerState<MobileAppShell> {
-  /// 顶栏滚动态：样例 `App.tsx` 在非 Home 内容滚动 > 4px 时给 `.app-header`
-  /// 挂 `.is-scrolled`（blur(24px) saturate(1.4) + 发丝底边）。Home 页永远透明悬浮。
-  final ValueNotifier<bool> _topBarScrolled = ValueNotifier<bool>(false);
-  final ValueNotifier<_HomeCompactClockData> _homeCompactClock =
-      ValueNotifier<_HomeCompactClockData>(const _HomeCompactClockData());
+  final ValueNotifier<bool> _homeCompact = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _miniPlayerVisible = ValueNotifier<bool>(false);
 
   @override
   void dispose() {
-    _topBarScrolled.dispose();
-    _homeCompactClock.dispose();
+    _homeCompact.dispose();
     _miniPlayerVisible.dispose();
     super.dispose();
-  }
-
-  bool _onScrollNotification(ScrollNotification notification) {
-    if (notification is! ScrollUpdateNotification &&
-        notification is! ScrollStartNotification &&
-        notification is! ScrollEndNotification) {
-      return false;
-    }
-    if (notification.metrics.axis != Axis.vertical) {
-      return false;
-    }
-    final scrolled = notification.metrics.pixels > 4;
-    if (_topBarScrolled.value != scrolled) {
-      _topBarScrolled.value = scrolled;
-    }
-    // 让通知继续冒泡给页面自身的刷新/无限滚动监听。
-    return false;
   }
 
   bool _onHomeCompactHeaderNotification(
     MobileHomeCompactHeaderNotification notification,
   ) {
-    final prev = _homeCompactClock.value;
-    final next = _HomeCompactClockData(
-      compact: notification.compact,
-      timeLabel:
-          notification.timeLabel.isNotEmpty
-              ? notification.timeLabel
-              : prev.timeLabel,
-      weatherLabel: notification.weatherLabel,
-    );
-    if (next != prev) {
-      _homeCompactClock.value = next;
+    if (_homeCompact.value != notification.compact) {
+      _homeCompact.value = notification.compact;
     }
     return true;
   }
@@ -162,7 +108,12 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
         final accent = ref.watch(
           desktopAppearanceProvider.select((value) => value.accent),
         );
-        final envPalette = mobileEnvPaletteFor(baseTheme, accent: accent);
+        final solidSurface = LowPerfScope.isSolidSurface(context);
+        final envPalette = mobileEnvPaletteFor(
+          baseTheme,
+          accent: accent,
+          solidSurface: solidSurface,
+        );
         final shellTheme = MobileAppTheme.resolve(
           baseTheme,
           envPalette: envPalette,
@@ -248,24 +199,16 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
           ),
         );
         final backdropVisual = BackdropVisualScope.of(context);
-        final isHomeBranch = branch == MobileNavigationConfig.portalBranch;
-        final content = ValueListenableBuilder<bool>(
-          valueListenable: _topBarScrolled,
-          builder: (context, scrolled, child) {
-            // 非首页滚动后顶栏自带浅/深毛玻璃承托，状态栏图标随之回归主题极性，避免白字压浅色顶栏。
-            final useLightStatusBar =
-                (!isHomeBranch && scrolled)
-                    ? envPalette.brightness == Brightness.dark
-                    : backdropVisual.shouldUseLightInkOnTop(envPalette);
-            final statusBarStyle = (useLightStatusBar
-                    ? SystemUiOverlayStyle.light
-                    : SystemUiOverlayStyle.dark)
-                .copyWith(statusBarColor: Colors.transparent);
-            return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: statusBarStyle,
-              child: child!,
-            );
-          },
+        // 四空间顶栏均遵循原型 `polish.css:93-99` 永久透明无框，状态栏极性始终随顶部壁纸明暗自适应。
+        final useLightStatusBar = backdropVisual.shouldUseLightInkOnTop(
+          envPalette,
+        );
+        final statusBarStyle = (useLightStatusBar
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark)
+            .copyWith(statusBarColor: Colors.transparent);
+        final content = AnnotatedRegion<SystemUiOverlayStyle>(
+          value: statusBarStyle,
           child: AnimatedTheme(
             data: shellTheme,
             duration: MotionToken.reduced(context, MotionToken.fast),
@@ -316,17 +259,11 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
         tier == MobileViewportTier.tabletPortrait
             ? 560.0
             : MobileLayoutTokens.chromeMaxWidth;
-    // 对齐样例 `home_optical_liquid_glass.html`：滚动内容保持 100% 全饱和从光学玻璃下方穿过，
-    // 不再叠旧原型的底缘淡出遮罩。
-    final scrollContent = NotificationListener<ScrollNotification>(
-      onNotification: _onScrollNotification,
-      child: widget.navigationShell,
-    );
     return Stack(
       children: [
-        // 四个空间统一满高通屏渲染，悬浮顶栏与悬浮底栏叠在其上，使滚动内容能从
-        // 顶部羽化或毛玻璃顶栏下穿过，彻底消除对时钟的硬裁剪并保证 BackdropFilter 取样真实内容。
-        Positioned.fill(child: scrollContent),
+        // 四个空间统一满高通屏渲染，永久无框透明顶栏与悬浮底栏叠在其上，
+        // 滚动内容由各空间顶部羽化遮罩柔化淡出，底层原始壁纸保持 100% 完整。
+        Positioned.fill(child: widget.navigationShell),
         if (!subpageActive)
           Positioned(
             top: 0,
@@ -336,8 +273,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
               branch: widget.navigationShell.currentIndex,
               compactHeight: false,
               hideTrailingActions: false,
-              scrolledNotifier: _topBarScrolled,
-              homeCompactNotifier: _homeCompactClock,
+              homeCompactNotifier: _homeCompact,
             ),
           ),
         if (!selectionActive && !subpageActive)
@@ -437,12 +373,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
             Expanded(
               child: Stack(
                 children: [
-                  Positioned.fill(
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: _onScrollNotification,
-                      child: widget.navigationShell,
-                    ),
-                  ),
+                  Positioned.fill(child: widget.navigationShell),
                   if (!subpageActive)
                     Positioned(
                       top: 0,
@@ -452,8 +383,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                         branch: widget.navigationShell.currentIndex,
                         compactHeight: slim,
                         hideTrailingActions: !slim,
-                        scrolledNotifier: _topBarScrolled,
-                        homeCompactNotifier: _homeCompactClock,
+                        homeCompactNotifier: _homeCompact,
                       ),
                     ),
                   if (offline)
@@ -461,16 +391,21 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                   // 原型 tablet.css:352-419：平板端在主内容区底部居中停靠 780×74 三栏播放条，
                   // 并在首页焦点卡可见时平滑下滑隐藏，向下滚动后自动恢复。
                   if (!slim && !selectionActive && !subpageActive)
-                    ValueListenableBuilder<_HomeCompactClockData>(
-                      valueListenable: _homeCompactClock,
-                      builder: (context, clockData, child) {
+                    ValueListenableBuilder<bool>(
+                      valueListenable: _homeCompact,
+                      builder: (context, homeCompact, child) {
                         final hideOnTabletHomeTop =
                             widget.navigationShell.currentIndex ==
                                 MobileNavigationConfig.portalBranch &&
-                            !clockData.compact;
+                            !homeCompact;
+                        final dockGutter =
+                            MediaQuery.sizeOf(context).width >=
+                                    ResponsiveBreakpoints.tabletRail
+                                ? 40.0
+                                : 24.0;
                         return Positioned(
-                          left: 36,
-                          right: 36,
+                          left: dockGutter,
+                          right: dockGutter + mediaPadding.right,
                           bottom: miniBottom,
                           child: IgnorePointer(
                             ignoring: hideOnTabletHomeTop,
@@ -543,10 +478,6 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
   void _selectDestination(int index) {
     OmniHaptic.tap();
     final branch = MobileNavigationConfig.branchForDestination(index);
-    if (branch != widget.navigationShell.currentIndex &&
-        _topBarScrolled.value) {
-      _topBarScrolled.value = false;
-    }
     widget.navigationShell.goBranch(
       branch,
       initialLocation: branch == widget.navigationShell.currentIndex,
@@ -558,270 +489,135 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
   }
 }
 
-/// 顶栏：Home 为透明悬浮双圆钮（滚动滚走大时钟后左上平滑显现紧凑时钟/天气，永不模糊遮底）；
-/// 其余三空间内容滚入顶栏下方后触发 24px 毛玻璃洗底。
+/// 四空间永久无框透明顶栏（严格对齐原型 `polish.css:93-100, 149-207`）：
+/// - 永不叠背景、毛玻璃或底边线，保持原始壁纸 100% 透出；
+/// - 非首页（Library / Reader / Files）左上常驻可点击的 [MobileAmbientHeaderLeft]（日期+天气，无重复时钟）；
+/// - Home 页初始左上留空，滚走天气行后以可点击的 [MobileAmbientHeaderLeft] 平滑淡入。
 class _MobileTopBar extends ConsumerWidget {
   const _MobileTopBar({
     required this.branch,
     required this.compactHeight,
     required this.hideTrailingActions,
-    required this.scrolledNotifier,
     required this.homeCompactNotifier,
   });
 
   final int branch;
   final bool compactHeight;
   final bool hideTrailingActions;
-  final ValueNotifier<bool> scrolledNotifier;
-  final ValueNotifier<_HomeCompactClockData> homeCompactNotifier;
+  final ValueNotifier<bool> homeCompactNotifier;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final isHome = branch == MobileNavigationConfig.portalBranch;
-    final title = _title(l10n);
-    final subtitle = _subtitle(l10n);
-    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
+    final viewportWidth = size.width;
     final narrow = viewportWidth <= 360;
-    final horizontalPad = narrow ? 14.0 : 20.0;
+    final isTablet =
+        viewportWidth >= ResponsiveBreakpoints.tabletRailStart &&
+        !compactHeight;
+    final horizontalPad =
+        isTablet
+            ? (viewportWidth * 0.04).clamp(28.0, 44.0)
+            : (narrow ? 14.0 : 20.0);
     final mediaTop = MediaQuery.paddingOf(context).top;
-    final extraTopPad = compactHeight ? 8.0 : math.max(0.0, 20.0 - mediaTop);
+    final extraTopPad = compactHeight ? 6.0 : math.max(0.0, 20.0 - mediaTop);
     final baseHeight = compactHeight ? 60.0 : 64.0 + extraTopPad;
     final topBarMaxWidth =
-        ResponsiveBreakpoints.showsTabletRail(viewportWidth)
-            ? double.infinity
-            : (viewportWidth >= ResponsiveBreakpoints.tabletRailStart
-                ? 880.0
-                : MobileLayoutTokens.chromeMaxWidth);
-    return ValueListenableBuilder<bool>(
-      valueListenable: scrolledNotifier,
-      builder: (context, scrolled, _) {
-        Widget rowContent(BuildContext rowContext) {
-          final env = rowContext.env;
-          final backdropVisual = BackdropVisualScope.of(rowContext);
-          // 非首页滚动后顶栏自带毛玻璃/实底承托，恢复主题原墨色；未滚动时浮在壁纸上按顶部明暗自适应。
-          final floatingOverBackdrop = isHome || !scrolled;
-          final titleColor =
-              floatingOverBackdrop
-                  ? backdropVisual.floatingInk(env, topZone: true)
-                  : env.ink;
-          final subtitleColor =
-              floatingOverBackdrop
-                  ? backdropVisual.floatingMutedInk(env, topZone: true)
-                  : env.inkMuted;
-          final textShadows =
-              floatingOverBackdrop
-                  ? backdropVisual.floatingShadows(env, topZone: true)
-                  : null;
-          return Row(
-            children: [
-              if (!isHome) ...[
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: MotionToken.reduced(
-                      context,
-                      MotionToken.spaceSwitch,
-                    ),
-                    switchInCurve: MotionToken.easeOutMobile,
-                    switchOutCurve: MotionToken.mobileExitCurve,
-                    layoutBuilder: excludeExitingSemanticsStack,
-                    transitionBuilder: (child, animation) {
-                      return FadeTransition(
-                        opacity: animation,
-                        alwaysIncludeSemantics: true,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: const Offset(0, 0.14),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Align(
-                      key: ValueKey<String>('$title|$subtitle'),
-                      alignment: Alignment.centerLeft,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: titleColor,
-                              fontSize: AppTypography.titleLarge,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.4,
-                              height: 1.1,
-                              shadows: textShadows,
-                            ),
-                          ),
-                          if (!narrow)
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: subtitleColor,
-                                fontSize: AppTypography.labelSmall,
-                                height: 1.4,
-                                shadows: textShadows,
+        isTablet ? 1120.0 : MobileLayoutTokens.chromeMaxWidth;
+
+    Widget rowContent(BuildContext rowContext) {
+      return Row(
+        children: [
+          if (!isHome)
+            const Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: MobileAmbientHeaderLeft(),
+              ),
+            )
+          else
+            Expanded(
+              child:
+                  compactHeight
+                      ? const SizedBox.shrink()
+                      : ValueListenableBuilder<bool>(
+                        valueListenable: homeCompactNotifier,
+                        builder: (context, visible, child) {
+                          return IgnorePointer(
+                            ignoring: !visible,
+                            child: AnimatedSlide(
+                              offset:
+                                  visible
+                                      ? Offset.zero
+                                      : const Offset(0, -0.14),
+                              duration: MotionToken.reduced(
+                                context,
+                                MotionToken.pageSwitch,
+                              ),
+                              curve: MotionToken.easeOutMobile,
+                              child: AnimatedOpacity(
+                                opacity: visible ? 1.0 : 0.0,
+                                alwaysIncludeSemantics: true,
+                                duration: MotionToken.reduced(
+                                  context,
+                                  MotionToken.pageSwitch,
+                                ),
+                                curve: MotionToken.easeOutMobile,
+                                child: ExcludeSemantics(
+                                  excluding: !visible,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: child,
+                                  ),
+                                ),
                               ),
                             ),
-                        ],
+                          );
+                        },
+                        child: const MobileAmbientHeaderLeft(),
                       ),
-                    ),
-                  ),
-                ),
-              ] else ...[
-                Expanded(
-                  child: IgnorePointer(
-                    child:
-                        compactHeight
-                            ? const SizedBox.shrink()
-                            : ValueListenableBuilder<_HomeCompactClockData>(
-                              valueListenable: homeCompactNotifier,
-                              builder: (context, data, _) {
-                                return _HomeCompactClockHeader(data: data);
-                              },
-                            ),
-                  ),
-                ),
-              ],
-              // 平板左侧导轨底部（含横屏与竖屏）已承载搜索与账户入口，顶栏右侧不再重复渲染；
-              // 仅在底栏模式或手机横屏紧凑轨（无底部动作）下保留顶栏入口。
-              if (!hideTrailingActions) ...[
-                _GlassCircleButton(
-                  tooltip: l10n.searchTitle,
-                  icon: OmniIcons.search,
-                  iconSize: 20,
-                  onTap: () => unawaited(rowContext.push('/search')),
-                ),
-                const SizedBox(width: 12),
-                const MobileAccountAvatar(),
-              ],
-            ],
-          );
-        }
-
-        final Widget bar = SafeArea(
-          bottom: false,
-          child: SizedBox(
-            height: MobileLayoutTokens.scaleHeight(context, baseHeight),
-            child: Center(
-              child: ConstrainedBox(
-                key: const ValueKey('omninest.mobile.top-bar'),
-                constraints: BoxConstraints(maxWidth: topBarMaxWidth),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPad,
-                    extraTopPad,
-                    horizontalPad,
-                    8,
-                  ),
-                  child:
-                      isHome
-                          ? MobileEnvironmentScope(
-                            photographic: true,
-                            child: Builder(builder: rowContent),
-                          )
-                          : Builder(builder: rowContent),
-                ),
-              ),
             ),
-          ),
-        );
-        // Home 页顶栏按原型永远保持透明悬浮，不套背景装饰盒；其他空间滚动后经
-        // MobileScrolledBarChrome 300ms 平滑过渡到毛玻璃或 Solid 实底。
-        if (isHome) {
-          return bar;
-        }
-        return MobileScrolledBarChrome(scrolled: scrolled, child: bar);
-      },
-    );
-  }
+          // 平板左侧导轨底部（含横屏与竖屏）已承载搜索与账户入口，顶栏右侧不再重复渲染；
+          // 仅在底栏模式或手机横屏紧凑轨（无底部动作）下保留顶栏入口。
+          if (!hideTrailingActions) ...[
+            _GlassCircleButton(
+              tooltip: l10n.searchTitle,
+              icon: OmniIcons.search,
+              iconSize: 20,
+              compact: compactHeight,
+              onTap: () => unawaited(rowContext.push('/search')),
+            ),
+            const SizedBox(width: 12),
+            const MobileAccountAvatar(),
+          ],
+        ],
+      );
+    }
 
-  String _title(AppLocalizations l10n) {
-    return switch (branch) {
-      MobileNavigationConfig.libraryBranch => l10n.mobileNavLibrary,
-      MobileNavigationConfig.readerBranch => l10n.mobileNavReader,
-      _ => l10n.mobileNavFiles,
-    };
-  }
-
-  String _subtitle(AppLocalizations l10n) {
-    return switch (branch) {
-      MobileNavigationConfig.libraryBranch => l10n.mobileSpaceLibrarySubtitle,
-      MobileNavigationConfig.readerBranch => l10n.mobileSpaceReaderSubtitle,
-      _ => l10n.mobileSpaceFilesSubtitle,
-    };
-  }
-}
-
-/// Home 顶栏滚动接管态（`.home-compact`）：Instrument Serif 时钟 + 天气摘要从上轻淡入。
-class _HomeCompactClockHeader extends StatelessWidget {
-  const _HomeCompactClockHeader({required this.data});
-
-  final _HomeCompactClockData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final env = context.env;
-    final backdropVisual = BackdropVisualScope.of(context);
-    final clockColor = backdropVisual.floatingInk(env, topZone: true);
-    final weatherColor = backdropVisual.floatingMutedInk(env, topZone: true);
-    final textShadows = backdropVisual.floatingShadows(env, topZone: true);
-    final visible = data.compact && data.timeLabel.isNotEmpty;
-    return AnimatedSlide(
-      offset: visible ? Offset.zero : const Offset(0, -0.22),
-      duration: MotionToken.reduced(context, MotionToken.pageSwitch),
-      curve: MotionToken.easeOutMobile,
-      child: AnimatedOpacity(
-        opacity: visible ? 1.0 : 0.0,
-        alwaysIncludeSemantics: true,
-        duration: MotionToken.reduced(context, MotionToken.pageSwitch),
-        curve: MotionToken.easeOutMobile,
-        child: ExcludeSemantics(
-          excluding: !visible,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              MediaQuery.withNoTextScaling(
-                child: Text(
-                  data.timeLabel,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    fontSize: AppTypography.compactClock,
-                    height: 1.0,
-                    letterSpacing: -1,
-                    color: clockColor,
-                    shadows: textShadows,
-                  ),
-                ),
+    return SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: MobileLayoutTokens.scaleHeight(context, baseHeight),
+        child: Center(
+          child: ConstrainedBox(
+            key: const ValueKey('omninest.mobile.top-bar'),
+            constraints: BoxConstraints(maxWidth: topBarMaxWidth),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                extraTopPad,
+                horizontalPad,
+                compactHeight ? 6 : 8,
               ),
-              if (data.weatherLabel.isNotEmpty) ...[
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    data.weatherLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppTypography.bodySmall,
-                      fontWeight: FontWeight.w600,
-                      color: weatherColor,
-                      shadows: textShadows,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+              child:
+                  isHome
+                      ? MobileEnvironmentScope(
+                        photographic: true,
+                        child: Builder(builder: rowContent),
+                      )
+                      : Builder(builder: rowContent),
+            ),
           ),
         ),
       ),
@@ -836,15 +632,34 @@ class _GlassCircleButton extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.iconSize = 20,
+    this.compact = false,
   });
 
   final String tooltip;
   final OmniIconsData icon;
   final VoidCallback onTap;
   final double iconSize;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final crystal = BackdropVisualScope.of(
+      context,
+    ).isLightGlassOverDarkWallpaper(env, solidSurface: solidSurface);
+    final fill =
+        solidSurface
+            ? env.surfaceRaised
+            : (crystal
+                ? MobileSurfaceTokens.crystalGlassFill
+                : env.iconButtonGlass);
+    final borderColor =
+        solidSurface
+            ? env.line12
+            : (crystal ? MobileSurfaceTokens.crystalGlassBorder : env.line10);
+    final glyphColor = crystal ? MobileEnvPalette.dark.ink : env.ink;
+    final dimension = compact ? 44.0 : 48.0;
     return Tooltip(
       message: tooltip,
       child: MobilePressable(
@@ -855,19 +670,15 @@ class _GlassCircleButton extends StatelessWidget {
           child: MobileEnvBlur(
             sigma: 16,
             child: Container(
-              width: 48,
-              height: 48,
+              width: dimension,
+              height: dimension,
               decoration: BoxDecoration(
-                color: context.env.iconButtonGlass,
+                color: fill,
                 shape: BoxShape.circle,
-                border: Border.all(color: context.env.line10),
+                border: Border.all(color: borderColor),
               ),
               child: Center(
-                child: OmniIcon(
-                  icon: icon,
-                  size: iconSize,
-                  color: context.env.ink,
-                ),
+                child: OmniIcon(icon: icon, size: iconSize, color: glyphColor),
               ),
             ),
           ),

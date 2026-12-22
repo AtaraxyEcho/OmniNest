@@ -162,7 +162,10 @@ class _MoviePlayerGlyphPainter extends CustomPainter {
       case MoviePlayerGlyphKind.seekBack10:
       case MoviePlayerGlyphKind.seekForward10:
         final forward = kind == MoviePlayerGlyphKind.seekForward10;
-        final rect = Rect.fromCircle(center: const Offset(12, 12.5), radius: 7.4);
+        final rect = Rect.fromCircle(
+          center: const Offset(12, 12.5),
+          radius: 7.4,
+        );
         canvas.drawArc(
           rect,
           forward ? -math.pi * 0.65 : -math.pi * 0.35,
@@ -196,10 +199,7 @@ class _MoviePlayerGlyphPainter extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(
-          canvas,
-          Offset(12 - tp.width / 2, 13.0 - tp.height / 2),
-        );
+        tp.paint(canvas, Offset(12 - tp.width / 2, 13.0 - tp.height / 2));
 
       case MoviePlayerGlyphKind.volumeHigh:
       case MoviePlayerGlyphKind.volumeLow:

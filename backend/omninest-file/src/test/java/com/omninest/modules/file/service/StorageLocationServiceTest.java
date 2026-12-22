@@ -205,6 +205,46 @@ class StorageLocationServiceTest {
         assertThat(resolution.created()).isFalse();
     }
 
+    @Test
+    void probeReturnsAvailableForReadableLocalLocation() {
+        Mockito.when(runtimeConfigService.isEnabled()).thenReturn(true);
+        StorageLocation location = systemLocation("media", ".");
+        Mockito.when(locationRepository.findById(location.getId())).thenReturn(Optional.of(location));
+
+        var result = service.probe(UUID.randomUUID(), location.getId());
+
+        assertThat(result.reachable()).isTrue();
+        assertThat(result.healthStatus()).isEqualTo("AVAILABLE");
+        Mockito.verify(pathResolver).resolveLocationRoot(location);
+    }
+
+    @Test
+    void probeReturnsDisabledForDisabledLocation() {
+        StorageLocation location = systemLocation("media", ".");
+        location.setEnabled(false);
+        Mockito.when(locationRepository.findById(location.getId())).thenReturn(Optional.of(location));
+
+        var result = service.probe(UUID.randomUUID(), location.getId());
+
+        assertThat(result.reachable()).isFalse();
+        assertThat(result.healthStatus()).isEqualTo("DISABLED");
+        Mockito.verifyNoInteractions(pathResolver);
+    }
+
+    @Test
+    void probeReturnsUnavailableWhenLocalPathResolutionFails() {
+        Mockito.when(runtimeConfigService.isEnabled()).thenReturn(true);
+        StorageLocation location = systemLocation("media", ".");
+        Mockito.when(locationRepository.findById(location.getId())).thenReturn(Optional.of(location));
+        Mockito.doThrow(new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "不可用"))
+                .when(pathResolver).resolveLocationRoot(location);
+
+        var result = service.probe(UUID.randomUUID(), location.getId());
+
+        assertThat(result.reachable()).isFalse();
+        assertThat(result.healthStatus()).isEqualTo("UNAVAILABLE");
+    }
+
     private StorageLocation systemLocation(String mountKey, String relativeRoot) {
         StorageLocation location = new StorageLocation();
         location.setId(UUID.randomUUID());

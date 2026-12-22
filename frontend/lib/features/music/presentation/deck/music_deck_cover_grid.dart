@@ -3,6 +3,7 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
@@ -81,9 +82,11 @@ class MusicDeckCoverGrid extends StatelessWidget {
       builder: (context, constraints) {
         final width =
             constraints.maxWidth.isFinite ? constraints.maxWidth : 800.0;
-        final columns = (width / (minTileWidth + 18)).floor().clamp(1, 8);
+        final hosted = MobileShellScope.isHosted(context);
+        final minCols = hosted ? 2 : 1;
+        final columns = (width / (minTileWidth + 18)).floor().clamp(minCols, 8);
         final tileWidth = ((width - (columns - 1) * 18) / columns).clamp(
-          minTileWidth,
+          hosted ? 120.0 : minTileWidth,
           maxTileWidth,
         );
         return GridView.builder(
@@ -211,8 +214,11 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final platform = Theme.of(context).platform;
+    final hosted = MobileShellScope.isHosted(context);
     final mobile =
-        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+        hosted ||
+        platform == TargetPlatform.android ||
+        platform == TargetPlatform.iOS;
     final actionsVisible = !mobile && item.actions.isNotEmpty;
     final sourceLabel =
         item.platform == MusicPlatform.local
@@ -310,7 +316,8 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: context.musicColors.onSurface,
+                  color:
+                      hosted ? context.env.ink : context.musicColors.onSurface,
                   fontSize: AppTypography.bodyLarge,
                   fontWeight: FontWeight.w700,
                 ),
@@ -324,7 +331,10 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.musicColors.onSurfaceVariant,
+                        color:
+                            hosted
+                                ? context.env.inkMuted
+                                : context.musicColors.onSurfaceVariant,
                         fontSize: AppTypography.bodySmall,
                       ),
                     ),
